@@ -45,6 +45,22 @@ void JSLogger::reportFatalErrorOnJS(jsi::Runtime &rnRuntime, const JSErrorData &
   reportFatalErrorFunction.call(rnRuntime, errorInstance, force);
 }
 
+std::string JSLogger::getErrorName(jsi::Runtime &rt, const jsi::JSError &error, const std::string &fallback) {
+  const auto &errVal = error.value();
+  if (errVal.isObject()) {
+    auto errObj = errVal.asObject(rt);
+    try {
+      if (errObj.hasProperty(rt, "name")) {
+        auto nameVal = errObj.getProperty(rt, "name");
+        if (nameVal.isString()) {
+          return nameVal.asString(rt).utf8(rt);
+        }
+      }
+    } catch (const jsi::JSError &) {}
+  }
+  return fallback;
+}
+
 #ifndef NDEBUG
 static std::string labelStackFrames(const std::string &rawStack, const std::string &label) {
   static const std::string sep = "\n    at";
@@ -73,20 +89,7 @@ void JSLogger::handleJSError(
     const std::string &runtimeName,
     jsi::JSError &error,
     const std::optional<std::string> &scheduleStack) {
-  std::string name = "WorkletsError";
-  const auto &errVal = error.value();
-  if (errVal.isObject()) {
-    auto errObj = errVal.asObject(workletRuntime);
-    try {
-      if (errObj.hasProperty(workletRuntime, "name")) {
-        auto nameVal = errObj.getProperty(workletRuntime, "name");
-        if (nameVal.isString()) {
-          name = nameVal.asString(workletRuntime).utf8(workletRuntime);
-        }
-      }
-    } catch (const jsi::JSError &) {}
-  }
-
+  const auto name = getErrorName(workletRuntime, error, "WorkletsError");
   const auto &message = error.getMessage();
   const auto combined = joinStacks(message, error.getStack(), runtimeName, scheduleStack);
   reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = combined, .name = name});
