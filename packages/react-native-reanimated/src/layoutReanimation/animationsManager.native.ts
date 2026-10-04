@@ -1,14 +1,19 @@
 'use strict';
 
 import type { ShareableHost } from 'react-native-worklets';
-import { runOnUISync } from 'react-native-worklets';
+import { runOnUISync, scheduleOnRN } from 'react-native-worklets';
 
 import { cancelAnimation, withStyleAnimation } from '../animation';
 import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
-import { isValidLayoutAnimationProp } from '../animation/util';
+import {
+  getReduceMotionFromConfig,
+  isValidLayoutAnimationProp,
+} from '../animation/util';
 import { logger } from '../common';
 import type {
+  AnimationObject,
   LayoutAnimation,
+  LayoutAnimationBuildSummary,
   LayoutAnimationsManager,
   LayoutAnimationValues,
   Mutable,
@@ -101,16 +106,73 @@ function warnAboutUnsupportedProps(animations: Record<string, unknown>) {
   }
 }
 
+type LayoutAnimationBuild = {
+  /** Absent when the builder threw `error`. */
+  style?: LayoutAnimation;
+  error?: unknown;
+  originMs: number;
+  mountStart?: LayoutAnimationStart | undefined;
+  hasCallbackResult?: boolean;
+};
+
+function summarizeLeaf(
+  key: string,
+  initialValue: unknown,
+  animation: unknown
+): LayoutAnimationBuildSummary['leaves'][number] {
+  'worklet';
+  const { reduceMotion, __nativeTiming } = (animation ?? {}) as AnimationObject;
+  return {
+    key,
+    initialValue,
+    timing:
+      __nativeTiming && !(reduceMotion ?? getReduceMotionFromConfig())
+        ? __nativeTiming
+        : undefined,
+  };
+}
+
+function reportLayoutError(error: unknown) {
+  'worklet';
+  try {
+    scheduleOnRN(
+      reportFatalError,
+      error instanceof Error
+        ? error
+        : new Error(`[Reanimated] ${String(error)}`)
+    );
+  } catch {
+    scheduleOnRN(
+      reportFatalError,
+      new Error('[Reanimated] Cannot copy the layout animation error.')
+    );
+  }
+}
+
+function reportFatalError(error: Error) {
+  // @ts-expect-error React Native does not declare ErrorUtils on the global object.
+  globalThis.ErrorUtils.reportFatalError(error);
+}
+
+function callLayoutCallback(
+  animation: { callback?: ((finished: boolean) => void) | undefined },
+  finished: boolean
+) {
+  'worklet';
+  try {
+    animation.callback?.(finished);
+  } catch (error) {
+    reportLayoutError(error);
+  }
+}
+
 function createLayoutAnimationManager(): LayoutAnimationsManager {
   'worklet';
   const currentAnimationForTag = new Map();
   const mutableValuesForTag = new Map();
+  const builds = new Map<number, LayoutAnimationBuild>();
 
-  // Layout animation starts are scheduled separately on the UI runtime. With
-  // a large number of views, sampling the clock for every start noticeably
-  // staggers animations which belong to the same frame. Cache the first start
-  // timestamp until the frame finalizers run so the whole batch shares one
-  // timeline.
+  // Read the clock once for all layout starts before the next frame.
   let layoutAnimationStart: LayoutAnimationStart | undefined;
   const getLayoutAnimationStart = () => {
     if (layoutAnimationStart === undefined) {
@@ -152,6 +214,8 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     value.removeListener(tag + TAG_OFFSET);
     try {
       cancelAnimation(value);
+    } catch (error) {
+      reportLayoutError(error);
     } finally {
       currentAnimationForTag.delete(tag);
       mutableValuesForTag.delete(tag);
@@ -162,88 +226,172 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     start(
       tag: number,
       type: LayoutAnimationType,
-      /**
-       * CreateLayoutAnimationManager creates an animation manager for Layout
-       * animations.
-       */
       yogaValues: Partial<LayoutAnimationValues>,
       config: (arg: Partial<LayoutAnimationValues>) => LayoutAnimation
     ) {
       try {
-        const style = config(yogaValues);
-        if (__DEV__ && type !== LayoutAnimationType.SHARED_ELEMENT_TRANSITION) {
-          warnAboutUnsupportedProps(style.animations);
+        const timestamp = getStartTimestamp();
+        const mountStart = getMountStart();
+        const animation = startStyle(tag, type, config(yogaValues), timestamp);
+        if (mountStart) {
+          startAtLateFirstFrame(animation, mountStart);
         }
-        let currentAnimation = style.animations;
-
-        // When layout animation is requested, but a previous one is still running, we merge
-        // new layout animation targets into the ongoing animation
-        const previousAnimation = currentAnimationForTag.get(tag);
-        if (
-          previousAnimation &&
-          type !== LayoutAnimationType.SHARED_ELEMENT_TRANSITION
-        ) {
-          currentAnimation = { ...previousAnimation, ...style.animations };
-        }
-        currentAnimationForTag.set(tag, currentAnimation);
-
-        let value = mutableValuesForTag.get(tag);
-        if (value === undefined) {
-          value = makeMutableUI(style.initialValues);
-          mutableValuesForTag.set(tag, value);
-        } else {
-          removeProgressListener(tag, value);
-          value._value = style.initialValues;
-        }
-
-        const animation = withStyleAnimation(
-          currentAnimation,
-          (finished) => {
-            if (finished) {
-              currentAnimationForTag.delete(tag);
-              mutableValuesForTag.delete(tag);
-              const shouldRemoveView = type === LayoutAnimationType.EXITING;
-              stopObservingProgress(
-                tag,
-                value,
-                scheduleFlush,
-                shouldRemoveView
-              );
-            }
-            if (style.callback) {
-              style.callback(finished);
-            }
-          },
-          type === LayoutAnimationType.EXITING
-        );
-
-        startObservingProgress(tag, value, scheduleFlush);
-        const previousFrameTimestamp = global.__frameTimestamp;
-        // A start inside a frame does not run in a mount.
-        const start =
-          previousFrameTimestamp === undefined
-            ? getLayoutAnimationStart()
-            : undefined;
-        global.__frameTimestamp ??= start?.timestamp;
-        try {
-          value.value = animation;
-        } finally {
-          global.__frameTimestamp = previousFrameTimestamp;
-        }
-        if (start) {
-          startAtLateFirstFrame(animation, start);
-        }
+        return true;
       } catch (error) {
-        try {
-          stop(tag);
-        } catch {
-          throw error;
-        }
-        throw error;
+        return failStart(tag, error);
       }
+    },
+    build(
+      buildId: number,
+      yogaValues: Partial<LayoutAnimationValues>,
+      config: (arg: Partial<LayoutAnimationValues>) => LayoutAnimation,
+      maxLeaves: number
+    ): LayoutAnimationBuildSummary | undefined {
+      const originMs = getStartTimestamp();
+      let style: LayoutAnimation;
+      try {
+        style = config(yogaValues);
+      } catch (error) {
+        builds.set(buildId, { error, originMs });
+        return undefined;
+      }
+      builds.set(buildId, { style, originMs, mountStart: getMountStart() });
+      const animations = (style.animations ?? {}) as Record<string, unknown>;
+      const initialValues = (style.initialValues ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const keys = Object.keys(animations);
+      const exceedsLimit = keys.length > maxLeaves;
+      return {
+        originMs,
+        exceedsLimit,
+        hasInitialOnlyKeys: Object.keys(initialValues).some(
+          (key) => !(key in animations)
+        ),
+        leaves: exceedsLimit
+          ? []
+          : keys.map((key) =>
+              summarizeLeaf(key, initialValues[key], animations[key])
+            ),
+      };
+    },
+    startBuilt(
+      tag: number,
+      type: LayoutAnimationType,
+      buildId: number
+    ): boolean {
+      const build = builds.get(buildId)!;
+      builds.delete(buildId);
+      try {
+        const mountStart = mountStartOfNewBuild(tag, build);
+        if (!build.style) {
+          return failStart(tag, build.error);
+        }
+        const animation = startStyle(tag, type, build.style, build.originMs);
+        if (mountStart) {
+          startAtLateFirstFrame(animation, mountStart);
+        }
+        return true;
+      } catch (error) {
+        return failStart(tag, error);
+      }
+    },
+    finishBuilt(buildId: number, finished: boolean) {
+      const build = builds.get(buildId);
+      if (build && !build.hasCallbackResult) {
+        build.hasCallbackResult = true;
+        if (build.style) {
+          callLayoutCallback(build.style, finished);
+        }
+      }
+    },
+    releaseBuilt(buildId: number) {
+      builds.delete(buildId);
     },
     stop,
   };
+
+  function mountStartOfNewBuild(
+    tag: number,
+    { mountStart }: LayoutAnimationBuild
+  ): LayoutAnimationStart | undefined {
+    if (mutableValuesForTag.has(tag)) {
+      return undefined;
+    }
+    return mountStart === getMountStart() ? mountStart : undefined;
+  }
+
+  function getMountStart(): LayoutAnimationStart | undefined {
+    return global.__frameTimestamp === undefined
+      ? layoutAnimationStart
+      : undefined;
+  }
+
+  function getStartTimestamp(): number {
+    return global.__frameTimestamp ?? getLayoutAnimationStart().timestamp;
+  }
+
+  function failStart(tag: number, error: unknown) {
+    reportLayoutError(error);
+    stop(tag);
+    return false;
+  }
+
+  function startStyle(
+    tag: number,
+    type: LayoutAnimationType,
+    style: LayoutAnimation,
+    startTimestamp: number
+  ): MovableStyleLayoutAnimation {
+    if (__DEV__ && type !== LayoutAnimationType.SHARED_ELEMENT_TRANSITION) {
+      warnAboutUnsupportedProps(style.animations);
+    }
+    let currentAnimation = style.animations;
+
+    const previousAnimation = currentAnimationForTag.get(tag);
+    if (
+      previousAnimation &&
+      type !== LayoutAnimationType.SHARED_ELEMENT_TRANSITION
+    ) {
+      currentAnimation = { ...previousAnimation, ...style.animations };
+    }
+    currentAnimationForTag.set(tag, currentAnimation);
+
+    let value = mutableValuesForTag.get(tag);
+    if (value === undefined) {
+      value = makeMutableUI(style.initialValues);
+      mutableValuesForTag.set(tag, value);
+    } else {
+      removeProgressListener(tag, value);
+      value._value = style.initialValues;
+    }
+
+    const animation = withStyleAnimation(
+      currentAnimation,
+      callLayoutCallback,
+      (finished) => {
+        if (finished) {
+          currentAnimationForTag.delete(tag);
+          mutableValuesForTag.delete(tag);
+          const shouldRemoveView = type === LayoutAnimationType.EXITING;
+          stopObservingProgress(tag, value, scheduleFlush, shouldRemoveView);
+        }
+        callLayoutCallback(style, finished);
+      },
+      type === LayoutAnimationType.EXITING
+    );
+
+    startObservingProgress(tag, value, scheduleFlush);
+    const previousFrameTimestamp = global.__frameTimestamp;
+    global.__frameTimestamp = startTimestamp;
+    try {
+      value.value = animation;
+    } finally {
+      global.__frameTimestamp = previousFrameTimestamp;
+    }
+    return animation;
+  }
 }
 
 let isLayoutAnimationsManagerInitialized = false;

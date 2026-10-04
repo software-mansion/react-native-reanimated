@@ -77,6 +77,7 @@ export type MovableStyleLayoutAnimation = StyleLayoutAnimation &
 export function withStyleAnimation(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   styleAnimations: AnimatedStyle<any>,
+  callLeafCallback: (animation: AnimationObject, finished: boolean) => void,
   callback?: (finished: boolean) => void,
   startFromPreviousAnimation = false
 ): MovableStyleLayoutAnimation {
@@ -125,9 +126,7 @@ export function withStyleAnimation(
           );
           if (finished) {
             currentStyleAnimation.finished = true;
-            if (currentStyleAnimation.callback) {
-              currentStyleAnimation.callback(true);
-            }
+            callLeafCallback(currentStyleAnimation, true);
           } else {
             stillGoing = true;
           }
@@ -283,11 +282,8 @@ export function withStyleAnimation(
           } else {
             const currentStyleAnimation: AnimationObject =
               currentAnimation as AnimationObject;
-            if (
-              !currentStyleAnimation.finished &&
-              currentStyleAnimation.callback
-            ) {
-              currentStyleAnimation.callback(false);
+            if (!currentStyleAnimation.finished) {
+              callLeafCallback(currentStyleAnimation, false);
             }
           }
         }

@@ -7,6 +7,7 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import type { DelayAnimation } from './commonTypes';
+import { delayNativeTiming } from './nativeTiming';
 import { defineAnimation, getReduceMotionForAnimation } from './util';
 
 interface InnerDelayAnimation extends DelayAnimation {
@@ -127,7 +128,7 @@ export const withDelay = function <T extends AnimationObject>(
         }
       };
 
-      return {
+      const animation: InnerDelayAnimation = {
         isHigherOrder: true,
         onFrame: delay,
         setStartTime,
@@ -140,6 +141,15 @@ export const withDelay = function <T extends AnimationObject>(
         started: false,
         reduceMotion: getReduceMotionForAnimation(reduceMotion),
       };
+      const nativeTiming = delayNativeTiming(
+        delayMs,
+        nextAnimation,
+        reduceMotion
+      );
+      if (nativeTiming) {
+        animation.__nativeTiming = nativeTiming;
+      }
+      return animation;
     }
   );
 } as withDelayType;

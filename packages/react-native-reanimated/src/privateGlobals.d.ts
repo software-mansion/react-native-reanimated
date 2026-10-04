@@ -25,14 +25,6 @@ type ReanimatedModuleProxyTestHooks = {
     targetName: string,
     callback: (sample: unknown) => void
   ) => void;
-  armNativeLayoutStart?: (
-    tag: number,
-    durationMs: number,
-    delayMs: number,
-    animatesOpacity: boolean,
-    count: number
-  ) => void;
-  cancelNativeLayoutCommand?: (tag: number) => void;
 };
 
 declare global {

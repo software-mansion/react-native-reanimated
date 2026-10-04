@@ -224,11 +224,8 @@ declare global {
   ) => MountedViewProps | null;
   var _obtainCommittedTextAttributes: (tag: number) => string | null;
   var LayoutAnimationsManager: {
-    start: LayoutAnimationStartFunction;
+    start: (...args: Parameters<LayoutAnimationStartFunction>) => boolean;
     stop: (tag: number) => void;
   };
-  var originalLayoutAnimationsManager: {
-    start: LayoutAnimationStartFunction;
-    stop: (tag: number) => void;
-  };
+  var originalLayoutAnimationsManager: typeof global.LayoutAnimationsManager;
 }
