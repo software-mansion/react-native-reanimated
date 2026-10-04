@@ -4,7 +4,9 @@
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsManager.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsUtils.h>
+#include <reanimated/LayoutAnimations/NativeLayoutStart.h>
 #include <reanimated/LayoutAnimations/StaleSynchronousPropsTracker.h>
+#include <reanimated/NativeAnimations/NativeAnimationHost.h>
 #include <reanimated/Tools/PlatformDepMethodsHolder.h>
 
 #include <jsi/jsi.h>
@@ -161,6 +163,8 @@ struct LayoutAnimationsProxyDependencies {
   std::function<void(SurfaceId)> requestLayoutAnimationFlush;
   std::function<void(std::function<void()>)> scheduleOnNextUIFrame;
   std::function<std::optional<double>(Tag)> readSynchronousOpacity;
+  std::shared_ptr<native_animation::NativeAnimationHost> nativeAnimationHost;
+  GetAnimationTimestampFunction getAnimationTimestamp;
 #ifdef ANDROID
   PreserveMountedTagsFunction filterUnmountedTagsFunction;
   ReleaseViewTransitionsFunction releaseViewTransitions;
@@ -449,6 +453,8 @@ struct TransactionMeta {
   std::unordered_set<Tag> recreatedTags;
   // Whatever changes a node's children or their exiting states during updateLightTree must reset its cursors.
   std::unordered_map<Tag, IndexCursors> indexCursors;
+  /// One time origin for all native starts of the pull.
+  std::optional<double> nativeStartTimestampMs;
 };
 
 struct LayoutAnimationsProxy : public MountingOverrideDelegate,
@@ -559,6 +565,23 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   mutable StaleSynchronousPropsTracker staleSynchronousProps_;
   // It starts above the initial LightNode::followedInSynchronousBatch, so a view that no batch marked never matches.
   mutable uint64_t synchronousBatch_ = 1;
+  const std::shared_ptr<native_animation::NativeAnimationHost> nativeAnimationHost_;
+  const GetAnimationTimestampFunction getAnimationTimestamp_;
+  /// The native starts of the last pull. The mount report of that transaction takes them.
+  mutable std::vector<native_animation::MountedStart> pendingNativeStarts_;
+  mutable uint64_t nativeStartGeneration_ = 0;
+#ifndef NDEBUG
+  mutable std::unordered_map<Tag, ArmedNativeLayoutStart> armedNativeStarts_;
+  const std::shared_ptr<native_animation::NativeAnimationClient> nativeStartTraceClient_ =
+      nativeAnimationHost_ ? nativeAnimationHost_->makeTraceClient() : nullptr;
+  mutable MountingTransaction::Number pulledTransactionNumber_ = 0;
+  struct NativeCommand {
+    native_animation::AnimationHandle handle;
+    std::vector<native_animation::AnimationTarget> targetsWithoutFrameUpdate;
+  };
+  mutable std::unordered_map<Tag, NativeCommand> lastNativeCommands_;
+  mutable std::vector<native_animation::TrackKey> pulledFirstFrameUpdates_;
+#endif
   void warnAboutStaleSynchronousProps(Tag tag, Tag staleTag, LayoutAnimationType type) const;
   void warnIfSnapshotIsStale(const ShadowView &snapshot, const TransactionMeta &transaction) const;
 
@@ -577,6 +600,18 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
       const ShadowView &before) const;
+  struct NativeLayoutStart {
+    ShadowViewMutation update;
+    native_animation::MountedStart start;
+  };
+  /// The update that brings the host view to the final state of `node`.
+  ShadowViewMutation updateToMount(const ShadowViewMutation &mutation, const std::shared_ptr<LightNode> &node) const;
+  /// Has a value when the layout animation of `node` starts on the native host: the update that mounts the
+  /// final state and the request that starts after that mount.
+  std::optional<NativeLayoutStart> makeNativeLayoutStart(
+      const ShadowViewMutation &mutation,
+      const std::shared_ptr<LightNode> &node,
+      TransactionMeta &transaction) const;
   void startSharedTransition(
       SharedTransitionRun &run,
       const ShadowView &before,
@@ -752,6 +787,14 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   bool isUncommittedScreenPopSource(int tag) const;
   std::optional<SurfaceId> cancelUncommittedScreenPop() const;
   void shadowTreeWillCommit(bool isSurfaceRemoval);
+  /// The platform reports that the transaction of the last pull is on the host views. UI thread only.
+  void surfaceDidMount();
+#ifndef NDEBUG
+  bool armNativeLayoutStart(Tag tag, const ArmedNativeLayoutStart &armedStart);
+  bool cancelNativeLayoutCommand(Tag tag);
+  /// Records the targets of the last native command of the view that this frame-driven update changes first.
+  void traceFirstFrameUpdates(const ShadowView &currentView, const ShadowView &newView) const;
+#endif
   void clearSurfaceState() const;
 
   std::shared_ptr<LightNode> findActiveBoundary(const std::shared_ptr<LightNode> &node) const;

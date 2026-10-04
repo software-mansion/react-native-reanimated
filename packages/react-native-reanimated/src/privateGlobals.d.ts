@@ -20,6 +20,19 @@ import type { UpdatePropsManager } from './UpdateProps';
 // Only Debug builds register these methods.
 type ReanimatedModuleProxyTestHooks = {
   takeNativeAnimationTrace?: (callback: (events: unknown[]) => void) => void;
+  sampleNativeAnimationTarget?: (
+    tag: number,
+    targetName: string,
+    callback: (sample: unknown) => void
+  ) => void;
+  armNativeLayoutStart?: (
+    tag: number,
+    durationMs: number,
+    delayMs: number,
+    animatesOpacity: boolean,
+    count: number
+  ) => void;
+  cancelNativeLayoutCommand?: (tag: number) => void;
 };
 
 declare global {
