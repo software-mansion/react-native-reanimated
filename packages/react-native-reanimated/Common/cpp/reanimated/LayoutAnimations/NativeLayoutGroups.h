@@ -33,11 +33,14 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
 
   NativeLayoutGroups(std::shared_ptr<native_animation::NativeAnimationHost> host, BuildEndListener onBuildsEnded);
 
-  /// The request becomes the group of its view. The tracks of the old group that the request does not replace
-  /// join it with their keys. Gives the end of the old group, whose callback result is `false`.
+  /// The request becomes the group of its view. The live and ended tracks of the old group that the request does
+  /// not replace join it with their keys. Gives the end of the old group, whose callback result is `false`.
   std::optional<NativeLayoutBuildEnd> start(const native_animation::AnimationRequest &request);
   /// The tracks that the group of the view waits for.
   std::vector<native_animation::TrackKey> members(facebook::react::Tag tag);
+  /// The tracks of the group of the view that reached their end. Their builds stay on the UI runtime while the
+  /// group keeps them.
+  std::vector<native_animation::TrackKey> endedMembers(facebook::react::Tag tag);
   /// Stops each track of the group of the view. Gives the end of the group, whose callback result is `false`.
   std::optional<NativeLayoutBuildEnd> cancel(facebook::react::Tag tag);
   /// Ends all groups with `false` and releases all builds. The host stops the tracks when the surface closes.
@@ -52,11 +55,17 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
   struct Group {
     uint64_t buildId;
     std::vector<native_animation::TrackKey> members;
+    std::vector<native_animation::TrackKey> endedMembers;
     /// The tracks that the command of the group stops at its admission. They play until then.
     std::vector<native_animation::TrackKey> replacedAtAdmission;
   };
   using GroupMap = std::unordered_map<facebook::react::Tag, Group>;
 
+  /// The host or a group has one track less of the build. True when none is left. The lock is held.
+  bool releaseTrack(uint64_t buildId);
+  /// The group of the view of the command waits for the callback result of its build. The lock is held.
+  bool waitsForCallback(const native_animation::AnimationHandle &handle) const;
+  void releaseEndedMembers(const std::vector<native_animation::TrackKey> &endedMembers, NativeLayoutBuildEnds &ends);
   /// The end of a group that is no longer in `groups_`. The lock is held.
   NativeLayoutBuildEnd groupEnd(uint64_t buildId, bool callbackResult) const;
   /// Stops the tracks of the group and removes it. Gives its end. The lock is held.
@@ -66,8 +75,12 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
   const BuildEndListener onBuildsEnded_;
   std::mutex mutex_;
   GroupMap groups_;
-  /// For each build with such tracks, the number of its tracks with no end report from the host.
+  /// For each build with such tracks, the number of its tracks with no end report from the host, and of its
+  /// ended tracks in a group or in `removedEndedMembers_`.
   std::unordered_map<uint64_t, size_t> liveTrackCounts_;
+  /// The ended tracks of the groups that were removed or replaced. They keep their builds until a later track end
+  /// or command end report, so a start in the pull that removed them can still read them.
+  std::vector<native_animation::TrackKey> removedEndedMembers_;
 };
 
 } // namespace reanimated
