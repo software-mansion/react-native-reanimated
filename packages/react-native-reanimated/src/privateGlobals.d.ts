@@ -17,12 +17,19 @@ import type { RNScreensTurboModuleType } from './screenTransition/commonTypes';
 import type { SensorContainer } from './SensorContainer';
 import type { UpdatePropsManager } from './UpdateProps';
 
+// Only Debug builds register these methods.
+type ReanimatedModuleProxyTestHooks = {
+  takeNativeAnimationTrace?: (callback: (events: unknown[]) => void) => void;
+};
+
 declare global {
   var __DISALLOW_WORKLETS_IMPORT: boolean | undefined;
   var _REANIMATED_IS_REDUCED_MOTION: boolean | undefined;
   var _REANIMATED_VERSION_CPP: string | undefined;
   var _REANIMATED_VERSION_JS: string | undefined;
-  var __reanimatedModuleProxy: ReanimatedModuleProxy | undefined;
+  var __reanimatedModuleProxy:
+    | (ReanimatedModuleProxy & ReanimatedModuleProxyTestHooks)
+    | undefined;
   var _log: (value: unknown) => void;
   var _startProfiling: (meanHzFreq?: number) => void;
   var _stopProfiling: () => string;
