@@ -1,6 +1,7 @@
 #include <reanimated/LayoutAnimations/NativeLayoutGroups.h>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace reanimated {
@@ -31,11 +32,16 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(const AnimationReq
     auto &oldGroup = oldGroupIt->second;
     oldGroupEnd = groupEnd(oldGroup.buildId, false);
     group.replacedAtAdmission = std::move(oldGroup.replacedAtAdmission);
-    for (const auto &member : oldGroup.members) {
-      const auto isReplaced = std::ranges::any_of(request.tracks, [&member](const AnimationTrack &track) {
+    const auto isReplaced = [&request](const TrackKey &member) {
+      return std::ranges::any_of(request.tracks, [&member](const AnimationTrack &track) {
         return targetsOverlap(track.target, member.target);
       });
-      (isReplaced ? group.replacedAtAdmission : group.members).push_back(member);
+    };
+    for (const auto &member : oldGroup.members) {
+      (isReplaced(member) ? group.replacedAtAdmission : group.members).push_back(member);
+    }
+    for (const auto &member : oldGroup.endedMembers) {
+      (isReplaced(member) ? removedEndedMembers_ : group.endedMembers).push_back(member);
     }
   }
 
@@ -51,6 +57,12 @@ std::vector<TrackKey> NativeLayoutGroups::members(const Tag tag) {
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto groupIt = groups_.find(tag);
   return groupIt == groups_.end() ? std::vector<TrackKey>{} : groupIt->second.members;
+}
+
+std::vector<TrackKey> NativeLayoutGroups::endedMembers(const Tag tag) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto groupIt = groups_.find(tag);
+  return groupIt == groups_.end() ? std::vector<TrackKey>{} : groupIt->second.endedMembers;
 }
 
 std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::cancel(const Tag tag) {
@@ -71,6 +83,7 @@ NativeLayoutBuildEnds NativeLayoutGroups::clear() {
     ends.push_back({buildId, std::nullopt, true});
   }
   liveTrackCounts_.clear();
+  removedEndedMembers_.clear();
   return ends;
 }
 
@@ -90,30 +103,24 @@ void NativeLayoutGroups::onTrackEnded(const TrackKey &track, const bool finished
   {
     const std::lock_guard<std::mutex> lock(mutex_);
     const auto buildId = track.handle.generation;
-    const auto countIt = liveTrackCounts_.find(buildId);
-    const bool hasNoLiveTrack = countIt != liveTrackCounts_.end() && --countIt->second == 0;
-    if (hasNoLiveTrack) {
-      liveTrackCounts_.erase(countIt);
-    }
-
     const auto groupIt = groups_.find(track.handle.tag);
-    const bool hasOpenCallback = groupIt != groups_.end() && groupIt->second.buildId == buildId;
-    if (hasNoLiveTrack && !hasOpenCallback) {
+    const bool isMember =
+        groupIt != groups_.end() && std::ranges::find(groupIt->second.members, track) != groupIt->second.members.end();
+    const bool becomesEndedMember = finished && isMember && groupIt->second.members.size() > 1;
+    if (!becomesEndedMember && releaseTrack(buildId) && !waitsForCallback(track.handle)) {
       ends.push_back({buildId, std::nullopt, true});
     }
-    if (groupIt != groups_.end()) {
-      auto &group = groupIt->second;
-      if (const auto memberIt = std::ranges::find(group.members, track); memberIt != group.members.end()) {
-        if (!finished) {
-          ends.push_back(fail(groupIt));
-        } else if (group.members.size() == 1) {
-          ends.push_back(groupEnd(group.buildId, true));
-          groups_.erase(groupIt);
-        } else {
-          group.members.erase(memberIt);
-        }
-      }
+    if (isMember && !finished) {
+      ends.push_back(fail(groupIt));
+    } else if (becomesEndedMember) {
+      std::erase(groupIt->second.members, track);
+      groupIt->second.endedMembers.push_back(track);
+    } else if (isMember) {
+      releaseEndedMembers(groupIt->second.endedMembers, ends);
+      ends.push_back(groupEnd(groupIt->second.buildId, true));
+      groups_.erase(groupIt);
     }
+    releaseEndedMembers(std::exchange(removedEndedMembers_, {}), ends);
   }
   if (!ends.empty()) {
     onBuildsEnded_(std::move(ends));
@@ -139,16 +146,38 @@ void NativeLayoutGroups::onAnimationEnded(const AnimationHandle &handle, const A
     const auto needsCommand = [&handle](const Group &group) {
       return std::ranges::any_of(group.members, [&handle](const TrackKey &member) { return member.handle == handle; });
     };
-    const bool hasOpenCallback = groupIt != groups_.end() && groupIt->second.buildId == handle.generation;
-    if (!hasOpenCallback) {
+    if (!waitsForCallback(handle)) {
       ends.push_back({handle.generation, std::nullopt, true});
     }
     if (groupIt != groups_.end() && needsCommand(groupIt->second)) {
       ends.push_back(fail(groupIt));
     }
+    releaseEndedMembers(std::exchange(removedEndedMembers_, {}), ends);
   }
   if (!ends.empty()) {
     onBuildsEnded_(std::move(ends));
+  }
+}
+
+bool NativeLayoutGroups::releaseTrack(const uint64_t buildId) {
+  const auto countIt = liveTrackCounts_.find(buildId);
+  if (countIt == liveTrackCounts_.end() || --countIt->second > 0) {
+    return false;
+  }
+  liveTrackCounts_.erase(countIt);
+  return true;
+}
+
+bool NativeLayoutGroups::waitsForCallback(const AnimationHandle &handle) const {
+  const auto groupIt = groups_.find(handle.tag);
+  return groupIt != groups_.end() && groupIt->second.buildId == handle.generation;
+}
+
+void NativeLayoutGroups::releaseEndedMembers(const std::vector<TrackKey> &endedMembers, NativeLayoutBuildEnds &ends) {
+  for (const auto &member : endedMembers) {
+    if (releaseTrack(member.handle.generation) && !waitsForCallback(member.handle)) {
+      ends.push_back({member.handle.generation, std::nullopt, true});
+    }
   }
 }
 
@@ -159,6 +188,7 @@ NativeLayoutBuildEnd NativeLayoutGroups::groupEnd(const uint64_t buildId, const 
 NativeLayoutBuildEnd NativeLayoutGroups::fail(const GroupMap::iterator groupIt) {
   const auto group = std::move(groupIt->second);
   groups_.erase(groupIt);
+  std::ranges::copy(group.endedMembers, std::back_inserter(removedEndedMembers_));
 
   std::vector<AnimationHandle> handles;
   appendHandles(handles, group.members);

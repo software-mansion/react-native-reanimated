@@ -127,6 +127,8 @@ struct ManagedLayoutAnimationStart {
   bool isContentFadeIn = false;
   /// Has a value when the UI runtime already holds the result of the builder of `config`.
   std::optional<uint64_t> buildId;
+  /// The leaves of the view that native tracks play at the build. A frame-driven start continues them.
+  LiveLayoutLeaves liveLeaves;
 };
 
 struct ProgressLayoutAnimationStart {
@@ -179,6 +181,27 @@ struct LayoutAnimationsProxyDependencies {
   NativeViewPlacementFunction nativeViewPlacement;
   IsMovedByContainerTransitionFunction isMovedByContainerTransition;
 #endif
+};
+
+/// The time in which a thread runs a pull of a layout animations proxy. The mounting coordinator holds its
+/// lock for the pull, so a commit of the same surface on that thread in that time cannot end.
+class LayoutAnimationsPull final {
+ public:
+  LayoutAnimationsPull() {
+    ++depth_;
+  }
+  ~LayoutAnimationsPull() {
+    --depth_;
+  }
+  LayoutAnimationsPull(const LayoutAnimationsPull &) = delete;
+  LayoutAnimationsPull &operator=(const LayoutAnimationsPull &) = delete;
+
+  static bool isRunningOnThisThread() {
+    return depth_ > 0;
+  }
+
+ private:
+  inline static thread_local int depth_ = 0;
 };
 
 struct SubtreeRemovalConfig {
@@ -600,9 +623,17 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   /// is then in the transaction, and the request starts after that mount. Else the UI runtime holds the
   /// result of the builder under the build of `start`. UI thread only.
   bool startNativeLayoutAnimation(ManagedLayoutAnimationStart &start, TransactionMeta &transaction) const;
-  /// Ends the native playback of the view. A frame-driven animation or a removal takes the view.
-  // TODO (Objective 09): a frame-driven start must continue from the value on screen.
+  /// Runs the builder of `start` one time with the values that the view shows, and keeps the result on the UI
+  /// runtime under the build of `start`. Gives the summary of the result. UI thread only.
+  jsi::Value buildLayoutAnimation(ManagedLayoutAnimationStart &start) const;
+  /// Gives the view of `start` to the frame driver: the start gets the live leaves of the view, and the native
+  /// playback of the view ends. UI thread only when the view has live leaves.
+  void continueOnFrameDriver(ManagedLayoutAnimationStart &start) const;
+  /// Ends the native playback of the view. Its group gets `false`.
   void cancelNativeLayoutAnimation(Tag tag) const;
+  /// Ends the native playback of a view that goes hidden when it has an opacity track. That track shows the
+  /// view until it ends; a group with no opacity track continues on the hidden view.
+  void cancelNativeOpacityAnimation(Tag tag) const;
   void flushNativeBuildEnds() const;
   void startSharedTransition(
       SharedTransitionRun &run,
@@ -1082,6 +1113,12 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void adjustForNativePlacement(CollectedTransition &collectedTransition, BeforeOrAfter index) const;
   void adjustForNativePlacement(CollectedTransitions &transitions) const;
   const ShadowView &viewOnScreen(const std::shared_ptr<LightNode> &node) const;
+  /// `mounted` with the values that the live native tracks of the view show at the time of this batch.
+  /// UI thread only.
+  ShadowView viewWithLiveLeafValues(const ShadowView &mounted, const LiveLayoutLeaves &liveLeaves) const;
+  /// The same for the live native tracks of the view; no value when it has none. The capture runs only
+  /// animation code of the library, so the caller can hold the config lock.
+  std::optional<ShadowView> viewWithLiveLeafValues(const ShadowView &mounted) const;
 
   void overrideTransform(
       ShadowView &shadowView,
@@ -1189,8 +1226,8 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void enqueueLayoutAnimation(ManagedLayoutAnimationStart start) const;
   void enqueueLayoutAnimation(ProgressLayoutAnimationStart start) const;
   void flushLayoutAnimationOperations(std::unique_lock<std::recursive_mutex> &lock) const;
-  /// The values that the builder of the layout animation gets.
-  jsi::Object layoutAnimationValues(const ManagedLayoutAnimationStart &start, Rect window) const;
+  jsi::Object
+  layoutAnimationValues(const ManagedLayoutAnimationStart &start, const ShadowView &currentView, Rect window) const;
   void cancelLayoutAnimation(Tag tag) const;
   void cancelAllLayoutAnimations() const;
   bool hasPendingLayoutAnimation(Tag tag) const;
