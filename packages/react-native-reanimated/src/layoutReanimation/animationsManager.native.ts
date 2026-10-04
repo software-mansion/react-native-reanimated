@@ -5,10 +5,7 @@ import { runOnUISync, scheduleOnRN } from 'react-native-worklets';
 
 import { cancelAnimation, withStyleAnimation } from '../animation';
 import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
-import {
-  getReduceMotionFromConfig,
-  isValidLayoutAnimationProp,
-} from '../animation/util';
+import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
 import type {
   AnimationObject,
@@ -16,6 +13,7 @@ import type {
   LayoutAnimationBuildSummary,
   LayoutAnimationsManager,
   LayoutAnimationValues,
+  LiveLayoutLeaf,
   Mutable,
   SharedValue,
   Timestamp,
@@ -23,6 +21,12 @@ import type {
 import { LayoutAnimationType } from '../commonTypes';
 import { getStaticFeatureFlag } from '../featureFlags';
 import { mutableHostDecorator } from '../mutablesCommon';
+import type { LiveLeafRelation } from './nativeLeaves';
+import {
+  advanceNativeLeaf,
+  playableTimingOf,
+  relateToLiveLeaf,
+} from './nativeLeaves';
 
 const TAG_OFFSET = 1e9;
 // Android moves the start of an animator whose first frame is two frames
@@ -118,17 +122,21 @@ type LayoutAnimationBuild = {
 function summarizeLeaf(
   key: string,
   initialValue: unknown,
-  animation: unknown
+  animation: unknown,
+  continuesLiveLeaf: boolean
 ): LayoutAnimationBuildSummary['leaves'][number] {
   'worklet';
-  const { reduceMotion, __nativeTiming } = (animation ?? {}) as AnimationObject;
+  const description = playableTimingOf(animation);
+  if (!description) {
+    return { key, initialValue, continuesLiveLeaf };
+  }
+  const { delaysMs, ...timing } = description;
+  const delayMs = delaysMs.reduce((sum, each) => sum + each, 0);
   return {
     key,
     initialValue,
-    timing:
-      __nativeTiming && !(reduceMotion ?? getReduceMotionFromConfig())
-        ? __nativeTiming
-        : undefined,
+    continuesLiveLeaf,
+    timing: { ...timing, delayMs },
   };
 }
 
@@ -245,7 +253,8 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       buildId: number,
       yogaValues: Partial<LayoutAnimationValues>,
       config: (arg: Partial<LayoutAnimationValues>) => LayoutAnimation,
-      maxLeaves: number
+      maxLeaves: number,
+      liveLeaves: LiveLayoutLeaf[]
     ): LayoutAnimationBuildSummary | undefined {
       const originMs = getStartTimestamp();
       let style: LayoutAnimation;
@@ -263,28 +272,53 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       >;
       const keys = Object.keys(animations);
       const exceedsLimit = keys.length > maxLeaves;
+      const relations: Record<string, LiveLeafRelation> = {};
+      for (const liveLeaf of liveLeaves) {
+        relations[liveLeaf.key] = relateToLiveLeaf(
+          advanceLiveLeaf(liveLeaf, originMs),
+          animations[liveLeaf.key] as AnimationObject | undefined
+        );
+      }
       return {
         originMs,
         exceedsLimit,
         hasInitialOnlyKeys: Object.keys(initialValues).some(
           (key) => !(key in animations)
         ),
+        needsFrameDriver: Object.values(relations).includes('frameDriver'),
         leaves: exceedsLimit
           ? []
           : keys.map((key) =>
-              summarizeLeaf(key, initialValues[key], animations[key])
+              summarizeLeaf(
+                key,
+                initialValues[key],
+                animations[key],
+                relations[key] === 'continues'
+              )
             ),
       };
+    },
+    captureLiveLeaves(liveLeaves: LiveLayoutLeaf[]): Record<string, number> {
+      const now = getStartTimestamp();
+      const values: Record<string, number> = {};
+      for (const liveLeaf of liveLeaves) {
+        values[liveLeaf.key] = advanceLiveLeaf(liveLeaf, now).current as number;
+      }
+      return values;
     },
     startBuilt(
       tag: number,
       type: LayoutAnimationType,
-      buildId: number
+      buildId: number,
+      liveLeaves: LiveLayoutLeaf[]
     ): boolean {
       const build = builds.get(buildId)!;
       builds.delete(buildId);
       try {
-        const mountStart = mountStartOfNewBuild(tag, build);
+        const mountStart = mountStartOfNewBuild(tag, build, liveLeaves);
+        if (liveLeaves.length > 0) {
+          continueLiveLeaves(tag, liveLeaves, build.originMs);
+        }
         if (!build.style) {
           return failStart(tag, build.error);
         }
@@ -312,11 +346,46 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     stop,
   };
 
+  /** Gives the leaf in the state that the frame driver gives it at `now`. */
+  function advanceLiveLeaf(
+    { buildId, key }: LiveLayoutLeaf,
+    now: number
+  ): AnimationObject {
+    const { style, originMs } = builds.get(buildId)!;
+    const leaf = (style!.animations as Record<string, AnimationObject>)[key];
+    const initialValue = (style!.initialValues as Record<string, number>)[key];
+    advanceNativeLeaf(leaf, initialValue, originMs, now);
+    return leaf;
+  }
+
+  /**
+   * Makes the live leaves the previous animation of the view, as if the frame
+   * driver played them until now. Nothing runs them before the next start.
+   */
+  function continueLiveLeaves(
+    tag: number,
+    liveLeaves: LiveLayoutLeaf[],
+    now: number
+  ) {
+    const animations: Record<string, AnimationObject> = {};
+    const values: Record<string, unknown> = {};
+    for (const liveLeaf of liveLeaves) {
+      const leaf = advanceLiveLeaf(liveLeaf, now);
+      animations[liveLeaf.key] = leaf;
+      values[liveLeaf.key] = leaf.current;
+    }
+    const value = makeMutableUI(values);
+    value._animation = withStyleAnimation(animations, callLayoutCallback);
+    currentAnimationForTag.set(tag, animations);
+    mutableValuesForTag.set(tag, value);
+  }
+
   function mountStartOfNewBuild(
     tag: number,
-    { mountStart }: LayoutAnimationBuild
+    { mountStart }: LayoutAnimationBuild,
+    liveLeaves: LiveLayoutLeaf[]
   ): LayoutAnimationStart | undefined {
-    if (mutableValuesForTag.has(tag)) {
+    if (liveLeaves.length > 0 || mutableValuesForTag.has(tag)) {
       return undefined;
     }
     return mountStart === getMountStart() ? mountStart : undefined;
