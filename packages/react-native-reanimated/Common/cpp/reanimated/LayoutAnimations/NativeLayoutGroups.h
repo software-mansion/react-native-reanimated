@@ -38,6 +38,8 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
   std::optional<NativeLayoutBuildEnd> start(const native_animation::AnimationRequest &request);
   /// The tracks that the group of the view waits for.
   std::vector<native_animation::TrackKey> members(facebook::react::Tag tag);
+  /// The tracks of the group of the view that reached their end, of builds that still have a live track.
+  std::vector<native_animation::TrackKey> endedMembers(facebook::react::Tag tag);
   /// Stops each track of the group of the view. Gives the end of the group, whose callback result is `false`.
   std::optional<NativeLayoutBuildEnd> cancel(facebook::react::Tag tag);
   /// Ends all groups with `false` and releases all builds. The host stops the tracks when the surface closes.
@@ -52,6 +54,7 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
   struct Group {
     uint64_t buildId;
     std::vector<native_animation::TrackKey> members;
+    std::vector<native_animation::TrackKey> endedMembers;
     /// The tracks that the command of the group stops at its admission. They play until then.
     std::vector<native_animation::TrackKey> replacedAtAdmission;
   };

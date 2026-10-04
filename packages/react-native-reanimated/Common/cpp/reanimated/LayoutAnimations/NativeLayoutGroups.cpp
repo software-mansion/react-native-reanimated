@@ -1,6 +1,7 @@
 #include <reanimated/LayoutAnimations/NativeLayoutGroups.h>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace reanimated {
@@ -51,6 +52,19 @@ std::vector<TrackKey> NativeLayoutGroups::members(const Tag tag) {
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto groupIt = groups_.find(tag);
   return groupIt == groups_.end() ? std::vector<TrackKey>{} : groupIt->second.members;
+}
+
+std::vector<TrackKey> NativeLayoutGroups::endedMembers(const Tag tag) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto groupIt = groups_.find(tag);
+  if (groupIt == groups_.end()) {
+    return {};
+  }
+  std::vector<TrackKey> ended;
+  std::ranges::copy_if(groupIt->second.endedMembers, std::back_inserter(ended), [this](const TrackKey &track) {
+    return liveTrackCounts_.contains(track.handle.generation);
+  });
+  return ended;
 }
 
 std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::cancel(const Tag tag) {
@@ -111,6 +125,7 @@ void NativeLayoutGroups::onTrackEnded(const TrackKey &track, const bool finished
           groups_.erase(groupIt);
         } else {
           group.members.erase(memberIt);
+          group.endedMembers.push_back(track);
         }
       }
     }
