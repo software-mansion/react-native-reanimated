@@ -366,6 +366,7 @@ void LayoutAnimationsProxy::enqueueLayoutAnimation(ManagedLayoutAnimationStart s
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag);
       pendingIt != pendingLayoutAnimations_.end() && pendingIt->second.type == type) {
     auto &pending = std::get<ManagedLayoutAnimationStart>(layoutAnimationOperations_[pendingIt->second.operationIndex]);
+    react_native_assert(!pending.buildId && "the start that this one replaces has a build");
     start.before = std::move(pending.before);
     pending = std::move(start);
     return;
@@ -597,7 +598,9 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
   return LayoutAnimationStop{cancellation.tag};
 }
 
-void LayoutAnimationsProxy::reconcileLayoutAnimationOperations(std::deque<LayoutAnimationOperation> &operations) const {
+std::vector<uint64_t> LayoutAnimationsProxy::reconcileLayoutAnimationOperations(
+    std::deque<LayoutAnimationOperation> &operations) const {
+  std::vector<uint64_t> droppedBuildIds;
   std::unordered_set<Tag> cancelledTags;
   auto reconciled = std::deque<LayoutAnimationOperation>{};
   for (auto operationIt = operations.rbegin(); operationIt != operations.rend(); operationIt++) {
@@ -612,9 +615,13 @@ void LayoutAnimationsProxy::reconcileLayoutAnimationOperations(std::deque<Layout
     const auto tag = std::visit([](const auto &start) { return start.tag; }, operation);
     if (!cancelledTags.contains(tag)) {
       reconciled.push_front(std::move(operation));
+    } else if (const auto *managedStart = std::get_if<ManagedLayoutAnimationStart>(&operation);
+               managedStart && managedStart->buildId) {
+      droppedBuildIds.push_back(*managedStart->buildId);
     }
   }
   operations = std::move(reconciled);
+  return droppedBuildIds;
 }
 
 void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
@@ -625,7 +632,9 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
   }
   auto operations = std::exchange(layoutAnimationOperations_, std::deque<LayoutAnimationOperation>{});
   pendingLayoutAnimations_.clear();
-  reconcileLayoutAnimationOperations(operations);
+  for (const auto buildId : reconcileLayoutAnimationOperations(operations)) {
+    layoutAnimationsManager_->releaseBuiltLayoutAnimation(uiRuntime_, buildId);
+  }
   auto deferredStarts = takeDeferredLayoutAnimationStarts(operations);
   bool hasFailedStart = false;
   for (auto operation = takeNextLayoutAnimationOperation(operations); operation;
@@ -644,42 +653,11 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
       layoutAnimationsManager_->cancelLayoutAnimation(uiRuntime_, start.tag);
     }
 
-    jsi::Object values(uiRuntime_);
-    if (start.type == LayoutAnimationType::SHARED_ELEMENT_TRANSITION) {
-      values = SharedTransitionValuesFactory(uiRuntime_).create(start.before, start.after);
-      if (start.contentOpacity) {
-        values.setProperty(uiRuntime_, "currentContentOpacity", start.contentOpacity->from);
-        values.setProperty(uiRuntime_, "targetContentOpacity", start.contentOpacity->to);
-      }
-      if (start.clip) {
-        setClipValues(uiRuntime_, values, *start.clip);
-      }
-    } else {
-      const Snapshot current(start.before, window);
-      const Snapshot target(start.after, window);
-      if (start.type != LayoutAnimationType::ENTERING) {
-        values.setProperty(uiRuntime_, "currentOriginX", current.x);
-        values.setProperty(uiRuntime_, "currentGlobalOriginX", current.x);
-        values.setProperty(uiRuntime_, "currentOriginY", current.y);
-        values.setProperty(uiRuntime_, "currentGlobalOriginY", current.y);
-        values.setProperty(uiRuntime_, "currentWidth", current.width);
-        values.setProperty(uiRuntime_, "currentHeight", current.height);
-      }
-      if (start.isContentFadeIn && start.opacity) {
-        values.setProperty(uiRuntime_, "targetOpacity", *start.opacity);
-      }
-      if (start.type != LayoutAnimationType::EXITING) {
-        values.setProperty(uiRuntime_, "targetOriginX", target.x);
-        values.setProperty(uiRuntime_, "targetGlobalOriginX", target.x);
-        values.setProperty(uiRuntime_, "targetOriginY", target.y);
-        values.setProperty(uiRuntime_, "targetGlobalOriginY", target.y);
-        values.setProperty(uiRuntime_, "targetWidth", target.width);
-        values.setProperty(uiRuntime_, "targetHeight", target.height);
-      }
-    }
-    values.setProperty(uiRuntime_, "windowWidth", window.width);
-    values.setProperty(uiRuntime_, "windowHeight", window.height);
-    if (!layoutAnimationsManager_->startLayoutAnimation(uiRuntime_, start.tag, start.type, values, start.config)) {
+    const bool started = start.buildId
+        ? layoutAnimationsManager_->startBuiltLayoutAnimation(uiRuntime_, start.tag, start.type, *start.buildId)
+        : layoutAnimationsManager_->startLayoutAnimation(
+              uiRuntime_, start.tag, start.type, layoutAnimationValues(start, window), start.config);
+    if (!started) {
       endLayoutAnimation(start.tag, start.type == LayoutAnimationType::EXITING);
       hasFailedStart = true;
     }
@@ -726,6 +704,46 @@ void LayoutAnimationsProxy::requeueLayoutAnimationStarts(std::deque<LayoutAnimat
         },
         layoutAnimationOperations_[index]);
   }
+}
+
+jsi::Object LayoutAnimationsProxy::layoutAnimationValues(const ManagedLayoutAnimationStart &start, const Rect window)
+    const {
+  jsi::Object values(uiRuntime_);
+  if (start.type == LayoutAnimationType::SHARED_ELEMENT_TRANSITION) {
+    values = SharedTransitionValuesFactory(uiRuntime_).create(start.before, start.after);
+    if (start.contentOpacity) {
+      values.setProperty(uiRuntime_, "currentContentOpacity", start.contentOpacity->from);
+      values.setProperty(uiRuntime_, "targetContentOpacity", start.contentOpacity->to);
+    }
+    if (start.clip) {
+      setClipValues(uiRuntime_, values, *start.clip);
+    }
+  } else {
+    const Snapshot current(start.before, window);
+    const Snapshot target(start.after, window);
+    if (start.type != LayoutAnimationType::ENTERING) {
+      values.setProperty(uiRuntime_, "currentOriginX", current.x);
+      values.setProperty(uiRuntime_, "currentGlobalOriginX", current.x);
+      values.setProperty(uiRuntime_, "currentOriginY", current.y);
+      values.setProperty(uiRuntime_, "currentGlobalOriginY", current.y);
+      values.setProperty(uiRuntime_, "currentWidth", current.width);
+      values.setProperty(uiRuntime_, "currentHeight", current.height);
+    }
+    if (start.isContentFadeIn && start.opacity) {
+      values.setProperty(uiRuntime_, "targetOpacity", *start.opacity);
+    }
+    if (start.type != LayoutAnimationType::EXITING) {
+      values.setProperty(uiRuntime_, "targetOriginX", target.x);
+      values.setProperty(uiRuntime_, "targetGlobalOriginX", target.x);
+      values.setProperty(uiRuntime_, "targetOriginY", target.y);
+      values.setProperty(uiRuntime_, "targetGlobalOriginY", target.y);
+      values.setProperty(uiRuntime_, "targetWidth", target.width);
+      values.setProperty(uiRuntime_, "targetHeight", target.height);
+    }
+  }
+  values.setProperty(uiRuntime_, "windowWidth", window.width);
+  values.setProperty(uiRuntime_, "windowHeight", window.height);
+  return values;
 }
 
 void LayoutAnimationsProxy::flushLayoutAnimationOperations() const {
