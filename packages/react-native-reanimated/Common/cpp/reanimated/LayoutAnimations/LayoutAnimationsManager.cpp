@@ -195,7 +195,8 @@ bool LayoutAnimationsManager::startBuiltLayoutAnimation(
     const int tag,
     const LayoutAnimationType type,
     const uint64_t buildId,
-    const LiveLayoutLeaves &liveLeaves) {
+    const LiveLayoutLeaves &liveLeaves,
+    const bool isNativeHandover) {
   bool started = false;
   const bool completed =
       callLayoutAnimationsManager(rt, "startBuilt", [&](jsi::Runtime &runtime, const jsi::Function &startBuilt) {
@@ -205,7 +206,8 @@ bool LayoutAnimationsManager::startBuiltLayoutAnimation(
                           jsi::Value(tag),
                           jsi::Value(static_cast<int>(type)),
                           jsi::Value(static_cast<double>(buildId)),
-                          toJSValue(runtime, liveLeaves))
+                          toJSValue(runtime, liveLeaves),
+                          jsi::Value(isNativeHandover))
                       .asBool();
       });
   return completed && started;

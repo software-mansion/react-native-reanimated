@@ -268,6 +268,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           exceedsLimit,
           hasInitialOnlyKeys: false,
           needsFrameDriver: false,
+          replacesLiveLeaf: false,
           leaves: [],
         };
       }
@@ -288,6 +289,9 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           (key) => !(key in animations)
         ),
         needsFrameDriver: Object.values(relations).includes('frameDriver'),
+        replacesLiveLeaf: liveLeaves.some(
+          ({ key }) => key in animations && relations[key] !== 'continues'
+        ),
         leaves: keys.map((key) => ({
           key,
           ...summarizeNativeLeaf(initialValues[key], animations[key]),
@@ -309,12 +313,15 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       tag: number,
       type: LayoutAnimationType,
       buildId: number,
-      liveLeaves: LiveLayoutLeaf[]
+      liveLeaves: LiveLayoutLeaf[],
+      isNativeHandover = false
     ): boolean {
       const build = builds.get(buildId)!;
       builds.delete(buildId);
       try {
-        const mountStart = mountStartOfNewBuild(tag, build, liveLeaves);
+        const mountStart = isNativeHandover
+          ? undefined
+          : mountStartOfNewBuild(tag, build, liveLeaves);
         if (liveLeaves.length > 0) {
           continueLiveLeaves(tag, liveLeaves, build.originMs);
         }
@@ -322,6 +329,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           return failStart(tag, build.error);
         }
         const animation = startStyle(tag, type, build.style, build.originMs);
+        showStart(tag, build.originMs);
         if (mountStart) {
           startAtLateFirstFrame(animation, mountStart);
         }
@@ -377,6 +385,21 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     value._animation = withStyleAnimation(animations, callLayoutCallback);
     currentAnimationForTag.set(tag, animations);
     mutableValuesForTag.set(tag, value);
+  }
+
+  /**
+   * The first frame of a start shows the origin of its build. A start after
+   * that origin shows its own time.
+   */
+  function showStart(tag: number, originMs: number) {
+    const value = mutableValuesForTag.get(tag);
+    const animation = value?._animation;
+    const now = getStartTimestamp();
+    if (!value || !animation || now <= originMs) {
+      return;
+    }
+    animation.onFrame(animation, now);
+    value._value = animation.current;
   }
 
   function mountStartOfNewBuild(

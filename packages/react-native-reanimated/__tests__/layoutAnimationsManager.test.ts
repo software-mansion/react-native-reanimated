@@ -1,5 +1,7 @@
 import {
   Easing,
+  FadeIn,
+  SlideInLeft,
   withDelay,
   withRepeat,
   withSequence,
@@ -11,6 +13,7 @@ import { logger } from '../src/common';
 import type {
   AnimatableValue,
   AnimationObject,
+  EntryAnimationsValues,
   LayoutAnimation,
   Timestamp,
 } from '../src/commonTypes';
@@ -95,6 +98,8 @@ function makePendingConfig(callback: jest.Mock) {
   });
 }
 
+const LIMITS = { leaves: 3, transformOperations: 4 };
+
 const onUIRuntime = <T>(create: () => T): T => {
   const runtimeKind = globalThis.__RUNTIME_KIND;
   globalThis.__RUNTIME_KIND = 2;
@@ -104,8 +109,6 @@ const onUIRuntime = <T>(create: () => T): T => {
     globalThis.__RUNTIME_KIND = runtimeKind;
   }
 };
-
-const LIMITS = { leaves: 3, transformOperations: 4 };
 
 describe('LayoutAnimationsManager', () => {
   let frameFinalizers: Array<() => void>;
@@ -712,6 +715,30 @@ describe('LayoutAnimationsManager', () => {
       manager.stop(95);
     });
 
+    test('keeps the native clock when a single build hands over before the first frame', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.build(
+        98,
+        {},
+        () => ({
+          initialValues: { opacity: 0 },
+          animations: { opacity: linear(1) },
+        }),
+        LIMITS,
+        []
+      );
+      manager.startBuilt(98, LayoutAnimationType.LAYOUT, 98, [], true);
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(100));
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(98, {
+        opacity: expect.closeTo((750 - 100) / 1000),
+      });
+      manager.stop(98);
+    });
+
     test('does not move a build that starts inside a frame', () => {
       getAnimationTimestamp.mockReturnValue(100);
       manager.build(
@@ -1296,6 +1323,92 @@ describe('LayoutAnimationsManager', () => {
       manager.finishBuilt(5, true);
 
       expect(callback.mock.calls).toEqual([[false]]);
+    });
+  });
+
+  describe('builds of entering presets', () => {
+    const VALUES = {
+      targetOriginX: 30,
+      targetOriginY: 0,
+      targetWidth: 50,
+      targetHeight: 50,
+      targetGlobalOriginX: 30,
+      targetGlobalOriginY: 0,
+      windowWidth: 400,
+      windowHeight: 800,
+    };
+    let lastBuildId = 100;
+    const leavesOf = (
+      entering: (values: EntryAnimationsValues) => LayoutAnimation
+    ) => {
+      const buildId = ++lastBuildId;
+      const summary = manager.build(
+        buildId,
+        VALUES,
+        () => onUIRuntime(() => entering(VALUES)),
+        LIMITS,
+        []
+      );
+      manager.releaseBuilt(buildId);
+      return summary?.leaves;
+    };
+    const linear = <Builder extends FadeIn | SlideInLeft>(builder: Builder) =>
+      builder.duration(400).easing(Easing.linear);
+
+    test('the initial values of a preset are the start values of its leaves', () => {
+      expect(leavesOf(linear(new FadeIn()).build())).toEqual([
+        {
+          key: 'opacity',
+          initialValue: 0,
+          timing: { toValue: 1, durationMs: 400, delayMs: 0 },
+          continuesLiveLeaf: false,
+        },
+      ]);
+      expect(leavesOf(linear(new SlideInLeft()).build())).toEqual([
+        {
+          key: 'originX',
+          initialValue: -370,
+          timing: { toValue: 30, durationMs: 400, delayMs: 0 },
+          continuesLiveLeaf: false,
+        },
+      ]);
+    });
+
+    test('each build of a preset with a random delay has the one delay that the preset resolved', () => {
+      const random = jest
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(0.25)
+        .mockReturnValue(0.75);
+      const entering = linear(new FadeIn()).delay(800).randomDelay().build();
+
+      const delays = [leavesOf(entering), leavesOf(entering)].map(
+        (leaves) => leaves?.[0].timing?.delayMs
+      );
+      random.mockRestore();
+
+      expect(delays).toEqual([200, 200]);
+    });
+
+    test('a negative delay of a preset is no delay', () => {
+      const leaves = leavesOf(linear(new FadeIn()).delay(-500).build());
+
+      expect(leaves?.[0].timing).toEqual({
+        toValue: 1,
+        durationMs: 400,
+        delayMs: 0,
+      });
+    });
+
+    test('a preset with reduced motion has no timing', () => {
+      const withDelayWrapper = linear(new FadeIn())
+        .delay(100)
+        .reduceMotion(ReduceMotion.Always);
+      const withoutDelayWrapper = linear(new FadeIn()).reduceMotion(
+        ReduceMotion.Always
+      );
+
+      expect(leavesOf(withDelayWrapper.build())?.[0].timing).toBeUndefined();
+      expect(leavesOf(withoutDelayWrapper.build())?.[0].timing).toBeUndefined();
     });
   });
 
