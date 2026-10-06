@@ -199,6 +199,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           exceedsLimit,
           hasInitialOnlyKeys: false,
           needsFrameDriver: false,
+          replacesLiveLeaf: false,
           leaves: [],
         };
       }
@@ -219,6 +220,9 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           (key) => !(key in animations)
         ),
         needsFrameDriver: Object.values(relations).includes('frameDriver'),
+        replacesLiveLeaf: liveLeaves.some(
+          ({ key }) => key in animations && relations[key] !== 'continues'
+        ),
         leaves: keys.map((key) => ({
           key,
           ...summarizeNativeLeaf(initialValues[key], animations[key]),
@@ -258,6 +262,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         },
         build.originMs
       );
+      showStart(tag, build.originMs);
     },
     finishBuilt(buildId: number, finished: boolean) {
       const build = builds.get(buildId);
@@ -304,6 +309,21 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     value._animation = withStyleAnimation(animations);
     currentAnimationForTag.set(tag, animations);
     mutableValuesForTag.set(tag, value);
+  }
+
+  /**
+   * The first frame of a start shows the origin of its build. A start after
+   * that origin shows its own time.
+   */
+  function showStart(tag: number, originMs: number) {
+    const value = mutableValuesForTag.get(tag);
+    const animation = value?._animation;
+    const now = getStartTimestamp();
+    if (!value || !animation || now <= originMs) {
+      return;
+    }
+    animation.onFrame(animation, now);
+    value._value = animation.current;
   }
 
   function getStartTimestamp(): number {
