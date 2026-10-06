@@ -1,4 +1,10 @@
-import { Easing, ReduceMotion, withDelay, withTiming } from '../src';
+import {
+  Easing,
+  ReduceMotion,
+  withDelay,
+  withSequence,
+  withTiming,
+} from '../src';
 import type {
   EasingFunction,
   EasingFunctionFactory,
@@ -242,11 +248,28 @@ describe('withTiming', () => {
     expect('__nativeTiming' in withDelay(50, animation)).toBe(false);
   });
 
-  test('skips native data in a delay when the route is off', () => {
+  test('skips native easing data when the native layout route is off', () => {
+    const read = jest.fn();
+    const factory = jest.fn(() => Easing.linear);
+    const easing = Object.defineProperty({ factory }, 'bezier', { get: read });
+    const animation = withTiming(10, { easing }) as unknown as TimingAnimation;
+    expect(read).not.toHaveBeenCalled();
+    expect(factory).not.toHaveBeenCalled();
+    animation.onStart(animation, 0, START, null);
+    expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['delay', (animation: number) => withDelay(50, animation)],
+    [
+      'sequence',
+      (animation: number) => withSequence(animation, withTiming(20)),
+    ],
+  ] as const)('skips native data in a %s when the route is off', (_, wrap) => {
     const read = jest.fn();
     const animation = withTiming(10);
     Object.defineProperty(animation, '__nativeTiming', { get: read });
-    withDelay(50, animation);
+    wrap(animation);
     expect(read).not.toHaveBeenCalled();
   });
 });
