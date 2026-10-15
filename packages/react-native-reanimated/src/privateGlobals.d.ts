@@ -17,7 +17,7 @@ import type { RNScreensTurboModuleType } from './screenTransition/commonTypes';
 import type { SensorContainer } from './SensorContainer';
 import type { UpdatePropsManager } from './UpdateProps';
 
-// Only Debug builds register these methods.
+// Only Debug builds and builds with `REANIMATED_RUNTIME_TEST_HOOKS` register these methods.
 type ReanimatedModuleProxyTestHooks = {
   takeNativeAnimationTrace?: (callback: (events: unknown[]) => void) => void;
   sampleNativeAnimationTarget?: (
