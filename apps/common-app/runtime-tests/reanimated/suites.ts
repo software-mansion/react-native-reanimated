@@ -257,6 +257,12 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'native layout mount window',
+    importTest: () => {
+      require('./tests/layoutAnimations/nativeLayoutMountWindow.test');
+    },
+  },
+  {
     testSuiteName: 'native layout transform',
     importTest: () => {
       require('./tests/layoutAnimations/nativeLayoutTransform.test');

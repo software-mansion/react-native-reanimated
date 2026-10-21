@@ -2852,7 +2852,7 @@ SPEC CHECKSUMS:
   RNCClipboard: f9431aff11c3a0f6b4fb92d57ea719385594ddb3
   RNCMaskedView: 3c083fa3b863ec66f3b4ac1f55d8b1104c5514f7
   RNGestureHandler: ad0afd71e674c1d676faa813eed2a861f46082f6
-  RNReanimated: 86b867a747d399e0f608755bfc999aab027f7bc0
+  RNReanimated: e45736fe0f49fd9b00270ba8bcd02f7d69c6cf10
   RNScreens: 2a2dc4a9812d59b4427a830b6f93dc025fc35907
   RNSVG: ac4b01d92ed3f87daea3b4041738a9269d1a96cc
   RNWorklets: 8e12db02fe1daa2a6f56eadcdd2de65e079a80b7
