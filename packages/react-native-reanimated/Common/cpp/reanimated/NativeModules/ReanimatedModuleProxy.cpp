@@ -830,7 +830,11 @@ bool ReanimatedModuleProxy::handleRawEvent(const RawEvent &rawEvent, double curr
     }
   }
 
+  const bool touchStart = synchronousWritesTracker_ && eventType == "onTouchStart";
   if (!isAnyHandlerWaitingForEvent(eventType, tag)) {
+    if (touchStart) {
+      commitTouchUpdates(eventTarget->getSurfaceId(), false);
+    }
     return false;
   }
 
@@ -847,7 +851,7 @@ bool ReanimatedModuleProxy::handleRawEvent(const RawEvent &rawEvent, double curr
   // (res == true), but for now handleEvent always returns false. Thankfully,
   // performOperations does not trigger a lot of code if there is nothing to
   // be done so this is fine for now.
-  performOperations();
+  performOperations(touchStart ? std::optional{eventTarget->getSurfaceId()} : std::nullopt);
   return res;
 }
 
@@ -865,7 +869,7 @@ void ReanimatedModuleProxy::executeLayoutAnimationsRequests() {
   }
 }
 
-void ReanimatedModuleProxy::performOperations() {
+void ReanimatedModuleProxy::performOperations(const std::optional<SurfaceId> touchSurface) {
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     react_native_assert(
         false && "[Reanimated] performOperations must not be called when USE_ANIMATION_BACKEND is enabled");
@@ -954,6 +958,10 @@ void ReanimatedModuleProxy::performOperations() {
 
   if constexpr (shouldUseSynchronousUpdatesInPerformOperations()) {
     applySynchronousUpdates(std::move(synchronousUpdatesBatch));
+  }
+
+  if (touchSurface && synchronousWritesTracker_) {
+    synchronousWritesTracker_->requestTouchCommit(*touchSurface);
   }
 
   if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
@@ -1259,12 +1267,26 @@ void ReanimatedModuleProxy::requestSettleCheckFrame() {
   });
 }
 
-void ReanimatedModuleProxy::commitUpdates(std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface) {
+void ReanimatedModuleProxy::commitTouchUpdates(const SurfaceId surfaceId, const bool defer) {
+  if (!synchronousWritesTracker_) {
+    return;
+  }
+  synchronousWritesTracker_->requestTouchCommit(surfaceId);
+  if (!defer && !updatesRegistryManager_->shouldReanimatedSkipCommit()) {
+    std::unordered_map<SurfaceId, PropsMap> updates;
+    commitUpdates(updates, surfaceId);
+  }
+  requestSettleCheckFrame();
+}
+
+void ReanimatedModuleProxy::commitUpdates(
+    std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface,
+    const std::optional<SurfaceId> touchOnly) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::commitUpdates");
   react_native_assert(uiManager_ != nullptr);
   const auto &shadowTreeRegistry = uiManager_->getShadowTreeRegistry();
   const auto revision =
-      synchronousWritesTracker_ ? synchronousWritesTracker_->collectSettledWrites(propsMapBySurface) : 0;
+      synchronousWritesTracker_ ? synchronousWritesTracker_->collectWrites(propsMapBySurface, touchOnly) : 0;
 
   // No registry lock is held here - shadowTree.commit re-enters via ReanimatedCommitHook.
   for (auto const &[surfaceId, propsMap] : propsMapBySurface) {
@@ -1294,8 +1316,10 @@ void ReanimatedModuleProxy::commitUpdates(std::unordered_map<SurfaceId, PropsMap
           synchronousWritesTracker_->onReanimatedCommit(surfaceId, propsMap, revision);
         }
 #ifdef ANDROID
-        auto lock = updatesRegistryManager_->lock();
-        updatesRegistryManager_->clearPropsToRevert(surfaceId);
+        if (!touchOnly) {
+          auto lock = updatesRegistryManager_->lock();
+          updatesRegistryManager_->clearPropsToRevert(surfaceId);
+        }
 #endif
       }
     });

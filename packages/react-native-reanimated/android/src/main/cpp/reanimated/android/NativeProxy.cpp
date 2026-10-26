@@ -141,6 +141,10 @@ bool NativeProxy::performNonLayoutOperations() {
   return reanimatedModuleProxy_->performNonLayoutOperations();
 }
 
+void NativeProxy::commitTouchUpdates(jint surfaceId, jboolean defer) {
+  reanimatedModuleProxy_->commitTouchUpdates(surfaceId, defer);
+}
+
 void NativeProxy::flushDeferredOperations() {
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     reanimatedModuleProxy_->flushDeferredEventUpdates();
@@ -177,6 +181,7 @@ void NativeProxy::registerNatives() {
        makeNativeMethod("isAnyHandlerWaitingForEventCpp", NativeProxy::isAnyHandlerWaitingForEvent),
        makeNativeMethod("performOperationsCpp", NativeProxy::performOperations),
        makeNativeMethod("performNonLayoutOperationsCpp", NativeProxy::performNonLayoutOperations),
+       makeNativeMethod("commitTouchUpdatesCpp", NativeProxy::commitTouchUpdates),
        makeNativeMethod("flushDeferredOperationsCpp", NativeProxy::flushDeferredOperations),
        makeNativeMethod("isAnimationBackendEnabled", NativeProxy::isAnimationBackendEnabled),
        makeNativeMethod("hasSynchronousWritesTracker", NativeProxy::hasSynchronousWritesTracker),

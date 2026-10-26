@@ -38,6 +38,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -105,7 +106,8 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
 
   bool handleRawEvent(const RawEvent &rawEvent, double currentTime);
 
-  void performOperations();
+  void performOperations(std::optional<SurfaceId> touchSurface = std::nullopt);
+  void commitTouchUpdates(SurfaceId surfaceId, bool defer);
   bool performNonLayoutOperations();
   void flushDeferredEventUpdates();
   bool hasPendingEventUpdates();
@@ -208,7 +210,9 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   void requestFlushRegistry();
   std::function<std::string()> createRegistriesLeakCheck();
 
-  void commitUpdates(std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface);
+  void commitUpdates(
+      std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface,
+      std::optional<SurfaceId> touchOnly = std::nullopt);
   void requestSettleCheckFrame();
   void applySynchronousUpdates(UpdatesBatch synchronousUpdatesBatch);
   void writeSynchronousPropsToViews(UpdatesBatch synchronousUpdatesBatch);
