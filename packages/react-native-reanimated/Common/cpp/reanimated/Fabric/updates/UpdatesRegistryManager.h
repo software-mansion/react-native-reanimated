@@ -8,6 +8,7 @@
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -17,6 +18,8 @@
 namespace reanimated {
 
 using namespace css;
+
+using ReactCommitSnapshotCounts = std::unordered_map<SurfaceId, uint64_t>;
 
 class UpdatesRegistryManager {
  public:
@@ -52,6 +55,8 @@ class UpdatesRegistryManager {
   void unmarkNodeAsRemovable(Tag viewTag);
   std::vector<Tag> handleNodeRemovals(SurfaceId surfaceId);
   PropsMap collectProps();
+  void countReactCommitSnapshot(SurfaceId surfaceId);
+  ReactCommitSnapshotCounts getReactCommitSnapshotCounts() const;
   void mergeRegistryProps(Tag viewTag, folly::dynamic &target);
   std::optional<folly::dynamic> getRegistryProp(Tag viewTag, const char *propName) const;
 #ifdef ANDROID
@@ -74,6 +79,8 @@ class UpdatesRegistryManager {
   std::vector<std::shared_ptr<UpdatesRegistry>> registries_;
   const std::shared_ptr<StaticPropsRegistry> staticPropsRegistry_;
   const std::shared_ptr<MountedRootsRegistry> mountedRootsRegistry_;
+  mutable std::mutex reactCommitSnapshotCountsMutex_;
+  ReactCommitSnapshotCounts reactCommitSnapshotCounts_;
 
 #ifdef ANDROID
   PropsToRevertMap propsToRevertMap_;
