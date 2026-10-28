@@ -1,0 +1,1 @@
+Play a `width` or `height` change of an Android native layout animation (`ANDROID_NATIVE_LAYOUT_ANIMATIONS`) when it ends at the mounted size, each step starts and ends at most one physical pixel from that size, and the value always stays less than 1.5 pixels from it.
