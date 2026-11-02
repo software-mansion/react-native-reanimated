@@ -10,13 +10,13 @@
 
 namespace reanimated {
 
-namespace {
-
-using ChildrenList = std::vector<std::shared_ptr<const ShadowNode>>;
-
 bool isTextComponent(const ShadowNode &shadowNode) {
   return !strcmp(shadowNode.getComponentName(), "Paragraph") || !strcmp(shadowNode.getComponentName(), "Text");
 }
+
+namespace {
+
+using ChildrenList = std::vector<std::shared_ptr<const ShadowNode>>;
 
 std::shared_ptr<const ShadowNode> cloneRawTextWithNewText(const ShadowNode &rawTextNode, const std::string &text) {
   PropsParserContext propsParserContext{rawTextNode.getSurfaceId(), *rawTextNode.getContextContainer()};
