@@ -4,7 +4,7 @@ import { Text } from 'react-native';
 
 import { initialUpdaterRun } from '../animation';
 import type { StyleProps } from '../commonTypes';
-import { isCSSConfigProp, isPseudoSelectorValue } from '../css/utils';
+import { getStaticFeatureFlag } from '../featureFlags';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
 import { isSharedValue } from '../isSharedValue';
 import { WorkletEventHandler } from '../WorkletEventHandler';
@@ -17,7 +17,14 @@ import type {
 } from './commonTypes';
 import { getInlineStyle, hasInlineStyles } from './InlinePropManager';
 import { svgHitTestResponder } from './platform';
-import { flattenArray, has, normalizeTextProp } from './utils';
+import {
+  assignRenderedValues,
+  flattenArray,
+  has,
+  normalizeTextProp,
+} from './utils';
+
+const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
 function dummyListener() {
   // empty listener we use to assign to listener properties for which animated
@@ -26,6 +33,8 @@ function dummyListener() {
 
 export class PropsFilter implements IPropsFilter {
   private _initialPropsMap = new Map<AnimatedStyleHandle, StyleProps>();
+  private _initialInlineStyles: Record<string, unknown>[] = [];
+  private _initialInlineProps: Record<string, unknown> = {};
 
   public filterNonAnimatedProps(
     component: AnimatedComponentTypeInternal
@@ -34,6 +43,12 @@ export class PropsFilter implements IPropsFilter {
       component.props as AnimatedComponentProps<InitialComponentProps>;
     const props: Record<string, unknown> = {};
     let hasPseudoSelectors = false;
+    // React Native clears the values the animation backend wrote after each
+    // React commit, so inline shared values keep their first-render values on
+    // every render. Without the backend they render only on the first render.
+    const initialInlineProps = USE_ANIMATION_BACKEND
+      ? this._initialInlineProps
+      : {};
 
     for (const key in inputProps) {
       const value = inputProps[key];
@@ -41,7 +56,7 @@ export class PropsFilter implements IPropsFilter {
         const styleProp = inputProps.style;
         const styles = flattenArray<StyleProps>(styleProp ?? []);
 
-        const processedStyle: StyleProps[] = styles.map((style) => {
+        const processedStyle: StyleProps[] = styles.map((style, index) => {
           if (style?.viewDescriptors) {
             const handle = style as AnimatedStyleHandle;
 
@@ -54,7 +69,13 @@ export class PropsFilter implements IPropsFilter {
 
             return this._initialPropsMap.get(handle) ?? {};
           } else if (hasInlineStyles(style)) {
-            return getInlineStyle(style, component._isFirstRender);
+            return getInlineStyle(
+              style,
+              USE_ANIMATION_BACKEND
+                ? (this._initialInlineStyles[index] ??= {})
+                : {},
+              component._isFirstRender
+            );
           } else {
             return style;
           }
@@ -84,7 +105,10 @@ export class PropsFilter implements IPropsFilter {
         }
       } else if (isSharedValue(value)) {
         if (component._isFirstRender) {
-          props[key] = value.value;
+          initialInlineProps[key] = value.value;
+        }
+        if (key in initialInlineProps) {
+          props[key] = initialInlineProps[key];
         }
       } else {
         props[key] = value;
@@ -121,23 +145,8 @@ export class PropsFilter implements IPropsFilter {
             }
             props[initialValueKey] = value;
           }
-        } else {
-          for (const animatedPropKey in animatedProps) {
-            if (isCSSConfigProp(animatedPropKey)) {
-              continue;
-            }
-            const animatedPropValue = animatedProps[animatedPropKey];
-            if (isPseudoSelectorValue(animatedPropValue)) {
-              hasPseudoSelectors = true;
-              // Forward only the resting value; pseudo states are driven by
-              // the CSS manager, like pseudo values in style are.
-              if (animatedPropValue.default !== undefined) {
-                props[animatedPropKey] = animatedPropValue.default;
-              }
-              continue;
-            }
-            props[animatedPropKey] = animatedPropValue;
-          }
+        } else if (assignRenderedValues(props, animatedProps)) {
+          hasPseudoSelectors = true;
         }
       });
     }
