@@ -1,8 +1,8 @@
 #pragma once
 
+#include <React/RendererCore.h>
+#include <React/Utils.h>
 #include <jsi/jsi.h>
-#include <reanimated/Compat/ReactNativeRendererCore.h>
-#include <reanimated/Compat/ReactNativeVersionCompat.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
 
 #include <react/renderer/animationbackend/AnimatedProps.h>

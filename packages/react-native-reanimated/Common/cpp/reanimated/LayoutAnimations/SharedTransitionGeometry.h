@@ -1,8 +1,8 @@
 #pragma once
 
+#include <React/Utils.h>
 #include <folly/dynamic.h>
 #include <react/renderer/mounting/ShadowView.h>
-#include <reanimated/Compat/ReactNativeVersionCompat.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsUtils.h>
 
 #include <optional>
