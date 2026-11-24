@@ -59,7 +59,7 @@ export function installShareableGuestUnpacker() {
         'limit-init-data-hoisting';
         return globalThis.__serializer(worklet(...args));
       });
-      return proxy.runOnRuntimeSyncWithId(hostId, serializedWorklet);
+      return proxy.runOnRuntimeSyncWithId(hostId, serializedWorklet, undefined);
     }) as typeof BundleRunOnRuntimeSyncWithId;
 
     scheduleOnRuntimeFromId = ((
@@ -73,7 +73,8 @@ export function installShareableGuestUnpacker() {
           'worklet';
           'limit-init-data-hoisting';
           return globalThis.__serializer(worklet(...args));
-        })
+        }),
+        undefined
       );
     }) as typeof BundleScheduleOnRuntimeWithId;
 

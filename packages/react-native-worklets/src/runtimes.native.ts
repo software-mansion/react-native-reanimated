@@ -202,6 +202,7 @@ export function scheduleOnRuntime<Args extends unknown[], ReturnValue>(
       'worklet';
       worklet(...args);
     }),
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -224,7 +225,8 @@ if (!isBundleModeEnabled()) {
       globalThis.__serializer(() => {
         'worklet';
         worklet(...args);
-      })
+      }),
+      undefined
     );
   }
 
@@ -278,6 +280,7 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
       'worklet';
       worklet(...args);
     }),
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -300,7 +303,8 @@ if (!isBundleModeEnabled()) {
       globalThis.__serializer(() => {
         'worklet';
         worklet(...args);
-      })
+      }),
+      undefined
     );
   }
 
@@ -374,6 +378,7 @@ export function runOnRuntimeSync<Args extends unknown[], ReturnValue>(
       const result = worklet(...args);
       return makeShareableCloneOnUIRecursive(result);
     }),
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -424,6 +429,7 @@ export function runOnRuntimeSyncWithId<Args extends unknown[], ReturnValue>(
       const result = worklet(...args);
       return makeShareableCloneOnUIRecursive(result);
     }),
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -499,6 +505,7 @@ export function runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
           );
         }
       }),
+      undefined,
       scheduleStack,
       serializableResolve,
       serializableReject
@@ -578,6 +585,7 @@ export function runOnRuntimeAsyncWithId<Args extends unknown[], ReturnValue>(
           );
         }
       }),
+      undefined,
       scheduleStack,
       serializableResolve,
       serializableReject

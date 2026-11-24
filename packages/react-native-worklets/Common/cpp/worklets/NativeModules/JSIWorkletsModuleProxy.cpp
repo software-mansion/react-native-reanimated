@@ -95,25 +95,36 @@ inline void scheduleOnUI(
 }
 
 std::shared_ptr<Serializable> runSerializableWorkletSync(
+    jsi::Runtime &rt,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
-    const std::shared_ptr<SerializableWorklet> &serializableWorklet
+    const std::shared_ptr<SerializableWorklet> &serializableWorklet,
+    const jsi::Value &argumentsValue,
+    const char *argumentsError
 #ifndef NDEBUG
     ,
     const std::optional<std::string> &scheduleStack
 #endif // NDEBUG
 ) {
+  const auto serializableArguments = argumentsValue.isUndefined()
+      ? nullptr
+      : extractSerializableOrThrow<SerializableArray>(rt, argumentsValue, argumentsError);
 #ifndef NDEBUG
-  return workletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(
-      serializableWorklet, scheduleStack);
+  return serializableArguments ? workletRuntime->runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
+                                     serializableWorklet, serializableArguments, scheduleStack)
+                               : workletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(
+                                     serializableWorklet, scheduleStack);
 #else
-  return workletRuntime->runSyncAndDrainMicrotasksSerialized(serializableWorklet);
+  return serializableArguments
+      ? workletRuntime->runSyncAndDrainMicrotasksSerializedWithArguments(serializableWorklet, serializableArguments)
+      : workletRuntime->runSyncAndDrainMicrotasksSerialized(serializableWorklet);
 #endif // NDEBUG
 }
 
 inline jsi::Value runOnUISync(
     const std::weak_ptr<WorkletRuntime> &weakUIWorkletRuntime,
     jsi::Runtime &rt,
-    const jsi::Value &worklet
+    const jsi::Value &worklet,
+    const jsi::Value &argumentsValue
 #ifndef NDEBUG
     ,
     const std::optional<std::string> &scheduleStack
@@ -123,8 +134,11 @@ inline jsi::Value runOnUISync(
     auto serializableWorklet = extractSerializableOrThrow<SerializableWorklet>(
         rt, worklet, "[Worklets] Only worklets can be executed on UI runtime.");
     auto serializedResult = runSerializableWorkletSync(
+        rt,
         uiWorkletRuntime,
-        serializableWorklet
+        serializableWorklet,
+        argumentsValue,
+        "[Worklets] Arguments passed to UI runtime must be a serializable array."
 #ifndef NDEBUG
         ,
         scheduleStack
@@ -138,7 +152,8 @@ inline jsi::Value runOnUISync(
 jsi::Value runOnRuntimeSync(
     jsi::Runtime &rt,
     const jsi::Value &workletRuntimeValue,
-    const jsi::Value &serializableWorkletValue
+    const jsi::Value &serializableWorkletValue,
+    const jsi::Value &argumentsValue
 #ifndef NDEBUG
     ,
     const std::optional<std::string> &scheduleStack
@@ -151,8 +166,11 @@ jsi::Value runOnRuntimeSync(
     throw jsi::JSError(rt, "[Worklets] Cannot run work on an aborted Worklet Runtime.");
   }
   auto serializedResult = runSerializableWorkletSync(
+      rt,
       workletRuntime,
-      worklet
+      worklet,
+      argumentsValue,
+      "[Worklets] Arguments passed to a worklet runtime must be a serializable array."
 #ifndef NDEBUG
       ,
       scheduleStack
@@ -344,9 +362,14 @@ void scheduleSerializableWorklet(
     jsi::Runtime &rt,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     std::shared_ptr<SerializableWorklet> worklet,
-    [[maybe_unused]] const jsi::Value &scheduleStackValue,
+    const jsi::Value &argumentsValue,
+    const jsi::Value &scheduleStackValue,
     const jsi::Value &resolveValue,
     const jsi::Value &rejectValue) {
+  const auto serializableArguments = argumentsValue.isUndefined()
+      ? nullptr
+      : extractSerializableOrThrow<SerializableArray>(
+            rt, argumentsValue, "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
 #ifndef NDEBUG
   if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
     rt.global()
@@ -364,9 +387,18 @@ void scheduleSerializableWorklet(
   if (scheduleStackValue.isString()) {
     scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
   }
-  workletRuntime->scheduleWithStack(std::move(worklet), std::move(scheduleStack), std::move(dropGuard));
+  if (serializableArguments) {
+    workletRuntime->scheduleWithStack(
+        std::move(worklet), serializableArguments, std::move(scheduleStack), std::move(dropGuard));
+  } else {
+    workletRuntime->scheduleWithStack(std::move(worklet), std::move(scheduleStack), std::move(dropGuard));
+  }
 #else
-  workletRuntime->schedule(std::move(worklet), std::move(dropGuard));
+  if (serializableArguments) {
+    workletRuntime->schedule(std::move(worklet), serializableArguments, std::move(dropGuard));
+  } else {
+    workletRuntime->schedule(std::move(worklet), std::move(dropGuard));
+  }
 #endif // NDEBUG
 }
 
@@ -685,40 +717,40 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #endif // NDEBUG
       });
 
-  jsi_utils::addMethod<2>(
+  jsi_utils::addMethod<3>(
       rt,
       obj,
       "runOnUISync",
-      [uiWorkletRuntime = uiWorkletRuntime_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-#ifndef NDEBUG
-        std::optional<std::string> scheduleStack;
-        if (at<1>(args).isString()) {
-          scheduleStack = at<1>(args).asString(rt).utf8(rt);
-        }
-        return runOnUISync(uiWorkletRuntime, rt, at<0>(args), scheduleStack);
-#else
-        return runOnUISync(uiWorkletRuntime, rt, at<0>(args));
-#endif // NDEBUG
-      });
-
-  jsi_utils::addMethod<3>(
-      rt, obj, "runOnRuntimeSync", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
+      [uiWorkletRuntime = uiWorkletRuntime_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (at<2>(args).isString()) {
           scheduleStack = at<2>(args).asString(rt).utf8(rt);
         }
-        return runOnRuntimeSync(rt, at<0>(args), at<1>(args), scheduleStack);
+        return runOnUISync(uiWorkletRuntime, rt, at<0>(args), at<1>(args), scheduleStack);
 #else
-        return runOnRuntimeSync(rt, at<0>(args), at<1>(args));
+        return runOnUISync(uiWorkletRuntime, rt, at<0>(args), at<1>(args));
 #endif // NDEBUG
       });
 
-  jsi_utils::addMethod<3>(
+  jsi_utils::addMethod<4>(
+      rt, obj, "runOnRuntimeSync", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[4]) {
+#ifndef NDEBUG
+        std::optional<std::string> scheduleStack;
+        if (at<3>(args).isString()) {
+          scheduleStack = at<3>(args).asString(rt).utf8(rt);
+        }
+        return runOnRuntimeSync(rt, at<0>(args), at<1>(args), at<2>(args), scheduleStack);
+#else
+        return runOnRuntimeSync(rt, at<0>(args), at<1>(args), at<2>(args));
+#endif // NDEBUG
+      });
+
+  jsi_utils::addMethod<4>(
       rt,
       obj,
       "runOnRuntimeSyncWithId",
-      [runtimeManager = runtimeManager_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
+      [runtimeManager = runtimeManager_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[4]) {
         const auto runtimeId = runtimeIdFromJS(at<0>(args));
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
@@ -732,12 +764,23 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         }
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
-        if (at<2>(args).isString()) {
-          scheduleStack = at<2>(args).asString(rt).utf8(rt);
+        if (at<3>(args).isString()) {
+          scheduleStack = at<3>(args).asString(rt).utf8(rt);
         }
-        auto serializedResult = runSerializableWorkletSync(workletRuntime, serializableWorklet, scheduleStack);
+        auto serializedResult = runSerializableWorkletSync(
+            rt,
+            workletRuntime,
+            serializableWorklet,
+            at<2>(args),
+            "[Worklets] Arguments passed to a worklet runtime must be a serializable array.",
+            scheduleStack);
 #else
-        auto serializedResult = runSerializableWorkletSync(workletRuntime, serializableWorklet);
+        auto serializedResult = runSerializableWorkletSync(
+            rt,
+            workletRuntime,
+            serializableWorklet,
+            at<2>(args),
+            "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
 #endif // NDEBUG
         return serializedResult->toJSValue(rt);
       });
@@ -778,19 +821,19 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
             abortable);
       });
 
-  jsi_utils::addMethod<5>(
-      rt, obj, "scheduleOnRuntime", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[5]) {
+  jsi_utils::addMethod<6>(
+      rt, obj, "scheduleOnRuntime", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[6]) {
         const auto workletRuntime = extractWorkletRuntime(rt, at<0>(args));
         const auto worklet = extractSerializableOrThrow<SerializableWorklet>(
             rt, at<1>(args), "[Worklets] Function passed to `_scheduleOnRuntime` is not a serializable worklet.");
-        scheduleSerializableWorklet(rt, workletRuntime, worklet, at<2>(args), at<3>(args), at<4>(args));
+        scheduleSerializableWorklet(rt, workletRuntime, worklet, at<2>(args), at<3>(args), at<4>(args), at<5>(args));
       });
 
-  jsi_utils::addMethod<5>(
+  jsi_utils::addMethod<6>(
       rt,
       obj,
       "scheduleOnRuntimeWithId",
-      [runtimeManager = runtimeManager_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[5]) {
+      [runtimeManager = runtimeManager_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[6]) {
         const auto runtimeId = runtimeIdFromJS(at<0>(args));
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
@@ -799,7 +842,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         }
         const auto worklet = extractSerializableOrThrow<SerializableWorklet>(
             rt, at<1>(args), "[Worklets] Only worklets can be scheduled to run on a worklet runtime.");
-        scheduleSerializableWorklet(rt, workletRuntime, worklet, at<2>(args), at<3>(args), at<4>(args));
+        scheduleSerializableWorklet(rt, workletRuntime, worklet, at<2>(args), at<3>(args), at<4>(args), at<5>(args));
       });
 
   jsi_utils::addMethod<1>(
