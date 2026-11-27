@@ -1,3 +1,4 @@
+import { withSequence, withTiming } from '../src/animation';
 import { logger } from '../src/common';
 import type {
   AnimatableValue,
@@ -6,6 +7,7 @@ import type {
   Timestamp,
 } from '../src/commonTypes';
 import { LayoutAnimationType } from '../src/commonTypes';
+import { Easing } from '../src/Easing';
 import { initializeLayoutAnimationsManager } from '../src/layoutReanimation/animationsManager.native';
 import {
   SharedTransition,
@@ -236,11 +238,181 @@ describe('LayoutAnimationsManager', () => {
       enteringAnimation: LayoutAnimation,
       type = LayoutAnimationType.ENTERING
     ) {
-      getAnimationTimestamp.mockReturnValueOnce(100).mockReturnValueOnce(140);
+      getAnimationTimestamp.mockReturnValue(100);
       manager.start(tag, type, {}, () => enteringAnimation);
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(116);
+      frames.splice(0).forEach((frame) => frame(116));
+      getAnimationTimestamp.mockReturnValue(140);
       frames.splice(0).forEach((frame) => frame(140));
     }
+
+    const linear = (toValue: number) =>
+      withTiming(toValue, { duration: 1000, easing: Easing.linear });
+    const restartTimestamp = 700;
+
+    // Starts an opacity timing at 100 ms in a mount that blocks until 700 ms.
+    function startBlocked(tag: number) {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(tag, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+    }
+
+    test('restarts an animation whose first frame comes after a blocked mount', () => {
+      startBlocked(20);
+      frames.splice(0).forEach((frame) => frame(100));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(20, {
+        opacity: 0,
+      });
+
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(20, {
+        opacity: expect.closeTo((750 - restartTimestamp) / 1000),
+      });
+      manager.stop(20);
+    });
+
+    test('measures the block once for all animations that start together', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      for (const tag of [21, 22]) {
+        manager.start(tag, LayoutAnimationType.ENTERING, {}, () => ({
+          initialValues: { opacity: 0 },
+          animations: { opacity: linear(1) },
+        }));
+      }
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValueOnce(700).mockReturnValue(900);
+      frames.splice(0).forEach((frame) => frame(750));
+      frames.splice(0).forEach((frame) => frame(800));
+
+      for (const tag of [21, 22]) {
+        expect(globalThis._notifyAboutProgress).toHaveBeenCalledWith(tag, {
+          opacity: expect.closeTo((800 - restartTimestamp) / 1000),
+        });
+      }
+      manager.stop(21);
+      manager.stop(22);
+    });
+
+    test('keeps the values that finished at the start of a restarted animation', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(27, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0, zIndex: 0, width: 0 },
+        animations: {
+          opacity: linear(1),
+          zIndex: 5,
+          width: withTiming(50, { duration: 0 }),
+        },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(100));
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(27, {
+        opacity: expect.closeTo((750 - restartTimestamp) / 1000),
+        zIndex: 5,
+        width: 50,
+      });
+      manager.stop(27);
+    });
+
+    test('calls back once for a sequence step that finished at the start of a restarted animation', () => {
+      const firstStepCallback = jest.fn();
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(28, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: {
+          opacity: withSequence(
+            withTiming(0.5, { duration: 0 }, firstStepCallback),
+            linear(1)
+          ),
+        },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(100));
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(firstStepCallback).toHaveBeenCalledTimes(1);
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(28, {
+        opacity: expect.closeTo(0.5 + 0.5 * ((750 - restartTimestamp) / 1000)),
+      });
+      manager.stop(28);
+    });
+
+    test('does not restart an animation whose first frame is on time', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(23, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(130);
+      frames.splice(0).forEach((frame) => frame(130));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(23, {
+        opacity: expect.closeTo(0.03),
+      });
+      manager.stop(23);
+    });
+
+    test('does not restart an animation that starts inside a frame', () => {
+      globalThis.__frameTimestamp = 100;
+      manager.start(24, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+      }));
+      globalThis.__frameTimestamp = undefined;
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(700));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(24, {
+        opacity: expect.closeTo(0.6),
+      });
+      manager.stop(24);
+    });
+
+    test('lets a later retarget continue the restarted timing', () => {
+      const callbackTimestamps: Array<number | undefined> = [];
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(25, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+        callback: () => callbackTimestamps.push(globalThis.__frameTimestamp),
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(100));
+      frames.splice(0).forEach((frame) => frame(750));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(760);
+      manager.start(25, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { width: 0 },
+        animations: { width: linear(50) },
+      }));
+
+      expect(callbackTimestamps).toEqual([760]);
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(25, {
+        opacity: expect.closeTo((760 - restartTimestamp) / 1000),
+        width: 0,
+      });
+
+      getAnimationTimestamp.mockReturnValue(776);
+      frames.splice(0).forEach((frame) => frame(776));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(25, {
+        opacity: expect.closeTo((776 - restartTimestamp) / 1000),
+        width: expect.closeTo((16 / 1000) * 50),
+      });
+      manager.stop(25);
+    });
 
     beforeEach(() => {
       frames = [];
