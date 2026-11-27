@@ -1,1 +1,1 @@
-Fix a CSS transition cancellation on the Android shared native host that could show a value that the transition never drew.
+Fix a CSS transition cancel with `ANDROID_CSS_PLATFORM_TRANSITIONS` that could show a value that the transition never drew.
