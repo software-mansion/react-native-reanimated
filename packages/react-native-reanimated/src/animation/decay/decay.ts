@@ -4,6 +4,7 @@ import type {
   AnimationCallback,
   Timestamp,
 } from '../../commonTypes';
+import { initAndSetStartTime } from '../lifecycle';
 import {
   defineAnimation,
   getReduceMotionForAnimation,
@@ -90,15 +91,9 @@ export const withDecay = function (
         ? (animation, now) => rubberBandDecay(animation, now, config)
         : (animation, now) => rigidDecay(animation, now, config);
 
-    function onStart(
-      animation: DecayAnimation,
-      value: number,
-      now: Timestamp
-    ): void {
+    function onInit(animation: DecayAnimation, value: number): void {
       const initialVelocity = config.velocity;
       animation.current = value;
-      animation.lastTimestamp = now;
-      animation.startTimestamp = now;
       animation.initialVelocity = initialVelocity;
       animation.velocity = initialVelocity;
 
@@ -113,12 +108,19 @@ export const withDecay = function (
       }
     }
 
+    function setStartTime(animation: DecayAnimation, now: Timestamp): void {
+      animation.lastTimestamp = now;
+      animation.startTimestamp = now;
+    }
+
     // To ensure the animation is correctly initialized and starts as expected
     // we need to set its current value to undefined.
     // Setting current to 0 breaks the animation.
     return {
       onFrame: decay,
-      onStart,
+      onInit,
+      setStartTime,
+      onStart: initAndSetStartTime,
       callback,
       velocity: config.velocity ?? 0,
       initialVelocity: 0,

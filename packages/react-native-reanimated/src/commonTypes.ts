@@ -307,6 +307,19 @@ export interface AnimationObject<T = AnimatableValue> {
   __suffix?: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onFrame: (animation: any, timestamp: Timestamp) => boolean;
+  // `onStart` can be split into `onInit`, which prepares the animation
+  // without a timestamp, and `setStartTime`. `setStartTime` can be called
+  // again until the animation has advanced past its start.
+  onInit?: (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    nextAnimation: any,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    current: any,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    previousAnimation: any
+  ) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  setStartTime?: (animation: any, timestamp: Timestamp) => void;
   onStart: (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     nextAnimation: any,
@@ -320,6 +333,13 @@ export interface AnimationObject<T = AnimatableValue> {
 
 export interface Animation<T extends AnimationObject> extends AnimationObject {
   onFrame: (animation: T, timestamp: Timestamp) => boolean;
+  onInit?: (
+    nextAnimation: T,
+    current: AnimatableValue,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    previousAnimation: Animation<any> | null | T
+  ) => void;
+  setStartTime?: (animation: T, timestamp: Timestamp) => void;
   onStart: (
     nextAnimation: T,
     current: AnimatableValue,

@@ -5,6 +5,7 @@ import type {
   AnimationCallback,
   Timestamp,
 } from '../../commonTypes';
+import { initAndSetStartTime } from '../lifecycle';
 import {
   defineAnimation,
   getReduceMotionForAnimation,
@@ -159,10 +160,9 @@ export const withSpring = ((
       );
     }
 
-    function onStart(
+    function onInit(
       animation: SpringAnimation,
       value: number,
-      now: Timestamp,
       previousAnimation: SpringAnimation | undefined
     ): void {
       animation.current = value;
@@ -240,16 +240,22 @@ export const withSpring = ((
       );
       animation.initialEnergy = initialEnergy;
 
-      animation.lastTimestamp = previousAnimation?.lastTimestamp || now;
+      animation.previousLastTimestamp = previousAnimation?.lastTimestamp;
+      animation.previousStartTimestamp = triggeredTwice
+        ? previousAnimation?.startTimestamp
+        : undefined;
+    }
 
-      animation.startTimestamp = triggeredTwice
-        ? previousAnimation?.startTimestamp || now
-        : now;
+    function setStartTime(animation: SpringAnimation, now: Timestamp): void {
+      animation.lastTimestamp = animation.previousLastTimestamp || now;
+      animation.startTimestamp = animation.previousStartTimestamp || now;
     }
 
     return {
       onFrame: springOnFrame,
-      onStart,
+      onInit,
+      setStartTime,
+      onStart: initAndSetStartTime,
       toValue,
       velocity: config.velocity || 0,
       current: toValue,

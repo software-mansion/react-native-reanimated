@@ -7,6 +7,7 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import type { DelayAnimation } from './commonTypes';
+import { initAndSetStartTime, startAnimation } from './lifecycle';
 import { defineAnimation, getReduceMotionForAnimation } from './util';
 
 // TODO TYPESCRIPT This is a temporary type to get rid of .d.ts file.
@@ -73,15 +74,13 @@ export const withDelay = function <T extends AnimationObject>(
         return false;
       }
 
-      function onStart(
+      function onInit(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         animation: Animation<any>,
         value: AnimatableValue,
-        now: Timestamp,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         previousAnimation: Animation<any> | null
       ): void {
-        animation.startTime = now;
         animation.started = false;
         animation.current = value;
         if (previousAnimation === animation) {
@@ -97,6 +96,14 @@ export const withDelay = function <T extends AnimationObject>(
         }
       }
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      function setStartTime(animation: Animation<any>, now: Timestamp): void {
+        animation.startTime = now;
+        if (animation.started) {
+          startAnimation(nextAnimation, now);
+        }
+      }
+
       const callback = (finished?: boolean): void => {
         if (nextAnimation.callback) {
           nextAnimation.callback(finished);
@@ -106,7 +113,9 @@ export const withDelay = function <T extends AnimationObject>(
       return {
         isHigherOrder: true,
         onFrame: delay,
-        onStart,
+        onInit,
+        setStartTime,
+        onStart: initAndSetStartTime,
         current: nextAnimation.current!,
         callback,
         previousAnimation: null,

@@ -8,6 +8,11 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import type { RepeatAnimation } from './commonTypes';
+import {
+  initAndSetStartTime,
+  initAnimation,
+  startAnimation,
+} from './lifecycle';
 import { defineAnimation, getReduceMotionForAnimation } from './util';
 
 // TODO TYPESCRIPT This is a temporary type to get rid of .d.ts file.
@@ -100,10 +105,9 @@ export const withRepeat = function <T extends AnimationObject>(
         }
       };
 
-      function onStart(
+      function onInit(
         animation: RepeatAnimation,
         value: AnimatableValue,
-        now: Timestamp,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         previousAnimation: Animation<any> | null
       ): void {
@@ -126,14 +130,20 @@ export const withRepeat = function <T extends AnimationObject>(
           animation.current = animation.startValue;
           animation.onFrame = () => true;
         } else {
-          nextAnimation.onStart(nextAnimation, value, now, previousAnimation);
+          initAnimation(nextAnimation, value, previousAnimation);
         }
+      }
+
+      function setStartTime(_animation: RepeatAnimation, now: Timestamp): void {
+        startAnimation(nextAnimation, now);
       }
 
       return {
         isHigherOrder: true,
         onFrame: repeat,
-        onStart,
+        onInit,
+        setStartTime,
+        onStart: initAndSetStartTime,
         reps: 0,
         current: nextAnimation.current,
         callback: repCallback,

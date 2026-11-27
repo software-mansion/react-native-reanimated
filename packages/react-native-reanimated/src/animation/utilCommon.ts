@@ -20,6 +20,11 @@ import type {
 import { ReduceMotion } from '../commonTypes';
 import { ReducedMotionManager } from '../ReducedMotion';
 import type { HigherOrderAnimation, StyleLayoutAnimation } from './commonTypes';
+import {
+  initAndSetStartTime,
+  initAnimation,
+  startAnimation,
+} from './lifecycle';
 import type { AffineMatrixFlat } from './transformationMatrix/matrixUtils';
 import {
   interpolateMatrix,
@@ -158,10 +163,26 @@ export function decorateAnimation<
   T extends AnimationObject | StyleLayoutAnimation,
 >(animation: T): void {
   'worklet';
+  const baseOnInit = (animation as Animation<AnimationObject>).onInit;
+  const baseSetStartTime = (animation as Animation<AnimationObject>)
+    .setStartTime;
   const baseOnStart = (animation as Animation<AnimationObject>).onStart;
   const baseOnFrame = (animation as Animation<AnimationObject>).onFrame;
 
   if ((animation as HigherOrderAnimation).isHigherOrder) {
+    if (baseOnInit && baseSetStartTime) {
+      animation.onInit = (
+        animation: Animation<AnimationObject>,
+        value: number,
+        previousAnimation: Animation<AnimationObject>
+      ) => {
+        if (animation.reduceMotion === undefined) {
+          animation.reduceMotion = getReduceMotionFromConfig();
+        }
+        baseOnInit(animation, value, previousAnimation);
+      };
+      return;
+    }
     animation.onStart = (
       animation: Animation<AnimationObject>,
       value: number,
@@ -179,10 +200,41 @@ export function decorateAnimation<
   const animationCopy = Object.assign({}, animation);
   delete animationCopy.callback;
 
-  const prefNumberSuffOnStart = (
+  // The base animation's own `onInit` and `setStartTime` are replaced below.
+  const baseInit = (
+    animation: Animation<AnimationObject>,
+    value: AnimatableValue,
+    previousAnimation: Animation<AnimationObject>
+  ) => {
+    if (baseOnInit && baseSetStartTime) {
+      baseOnInit(animation, value, previousAnimation);
+    } else {
+      animation.pendingStart = { value, previousAnimation };
+    }
+  };
+  const baseStart = (
+    animation: Animation<AnimationObject>,
+    timestamp: Timestamp
+  ) => {
+    if (baseSetStartTime) {
+      baseSetStartTime(animation, timestamp);
+      return;
+    }
+    const { pendingStart } = animation;
+    if (pendingStart) {
+      animation.pendingStart = undefined;
+      baseOnStart(
+        animation,
+        pendingStart.value,
+        timestamp,
+        pendingStart.previousAnimation
+      );
+    }
+  };
+
+  const prefNumberSuffOnInit = (
     animation: Animation<AnimationObject>,
     value: string | number,
-    timestamp: number,
     previousAnimation: Animation<AnimationObject>
   ) => {
     // recognize prefix, suffix, and updates stripped value on animation start
@@ -207,7 +259,7 @@ export function decorateAnimation<
       previousAnimation.__suffix = paSuffix;
     }
 
-    baseOnStart(animation, strippedValue, timestamp, previousAnimation);
+    baseInit(animation, strippedValue, previousAnimation);
 
     animation.current =
       (animation.__prefix ?? '') +
@@ -238,10 +290,9 @@ export function decorateAnimation<
   };
 
   const tab = ['R', 'G', 'B', 'A'];
-  const colorOnStart = (
+  const colorOnInit = (
     animation: Animation<AnimationObject>,
     value: string | number,
-    timestamp: Timestamp,
     previousAnimation: Animation<AnimationObject>
   ): void => {
     let RGBAValue: ParsedColorArray;
@@ -259,10 +310,9 @@ export function decorateAnimation<
       animation[i] = Object.assign({}, animationCopy);
       animation[i].current = RGBACurrent[index];
       animation[i].toValue = RGBAToValue ? RGBAToValue[index] : undefined;
-      animation[i].onStart(
+      initAnimation(
         animation[i],
         RGBAValue[index],
-        timestamp,
         previousAnimation ? previousAnimation[i] : undefined
       );
       res.push(animation[i].current);
@@ -302,10 +352,9 @@ export function decorateAnimation<
     return finished;
   };
 
-  const transformationMatrixOnStart = (
+  const transformationMatrixOnInit = (
     animation: Animation<AnimationObject>,
     value: AffineMatrixFlat,
-    timestamp: Timestamp,
     previousAnimation: Animation<AnimationObject>
   ): void => {
     const toValue = animation.toValue as AffineMatrixFlat;
@@ -319,10 +368,9 @@ export function decorateAnimation<
     animation[0] = Object.assign({}, animationCopy);
     animation[0].current = 0;
     animation[0].toValue = 100;
-    animation[0].onStart(
+    initAnimation(
       animation[0],
       0,
-      timestamp,
       previousAnimation ? previousAnimation[0] : undefined
     );
 
@@ -348,20 +396,18 @@ export function decorateAnimation<
     return finished;
   };
 
-  const arrayOnStart = (
+  const arrayOnInit = (
     animation: Animation<AnimationObject>,
     value: Array<number>,
-    timestamp: Timestamp,
     previousAnimation: Animation<AnimationObject>
   ): void => {
     value.forEach((v, i) => {
       animation[i] = Object.assign({}, animationCopy);
       animation[i].current = v;
       animation[i].toValue = (animation.toValue as Array<number>)[i];
-      animation[i].onStart(
+      initAnimation(
         animation[i],
         v,
-        timestamp,
         previousAnimation ? previousAnimation[i] : undefined
       );
     });
@@ -383,24 +429,24 @@ export function decorateAnimation<
     return finished;
   };
 
-  const objectOnStart = (
+  const objectOnInit = (
     animation: Animation<AnimationObject>,
     value: AnimatableValueObject,
-    timestamp: Timestamp,
     previousAnimation: Animation<AnimationObject>
   ): void => {
     for (const key in value) {
       animation[key] = Object.assign({}, animationCopy);
+      animation[key].onInit = animation.onInit;
+      animation[key].setStartTime = animation.setStartTime;
       animation[key].onStart = animation.onStart;
 
       animation[key].current = value[key];
       animation[key].toValue = (animation.toValue as AnimatableValueObject)[
         key
       ];
-      animation[key].onStart(
+      initAnimation(
         animation[key],
         value[key],
-        timestamp,
         previousAnimation ? previousAnimation[key] : undefined
       );
     }
@@ -423,10 +469,9 @@ export function decorateAnimation<
     return finished;
   };
 
-  animation.onStart = (
+  animation.onInit = (
     animation: Animation<AnimationObject>,
-    value: number,
-    timestamp: Timestamp,
+    value: AnimatableValue,
     previousAnimation: Animation<AnimationObject>
   ) => {
     if (animation.reduceMotion === undefined) {
@@ -437,40 +482,64 @@ export function decorateAnimation<
         animation.current = animation.toValue;
       } else {
         // if there is no `toValue`, then the base function is responsible for setting the current value
-        baseOnStart(animation, value, timestamp, previousAnimation);
+        baseInit(animation, value, previousAnimation);
       }
       animation.startTime = 0;
       animation.onFrame = () => true;
       return;
     }
     if (isColor(value)) {
-      colorOnStart(animation, value, timestamp, previousAnimation);
+      colorOnInit(animation, value, previousAnimation);
       animation.onFrame = colorOnFrame;
       return;
     } else if (isAffineMatrixFlat(value)) {
-      transformationMatrixOnStart(
-        animation,
-        value,
-        timestamp,
-        previousAnimation
-      );
+      transformationMatrixOnInit(animation, value, previousAnimation);
       animation.onFrame = transformationMatrixOnFrame;
       return;
     } else if (Array.isArray(value)) {
-      arrayOnStart(animation, value, timestamp, previousAnimation);
+      arrayOnInit(animation, value as Array<number>, previousAnimation);
       animation.onFrame = arrayOnFrame;
       return;
     } else if (typeof value === 'string') {
-      prefNumberSuffOnStart(animation, value, timestamp, previousAnimation);
+      prefNumberSuffOnInit(animation, value, previousAnimation);
       animation.onFrame = prefNumberSuffOnFrame;
       return;
     } else if (typeof value === 'object' && value !== null) {
-      objectOnStart(animation, value, timestamp, previousAnimation);
+      objectOnInit(animation, value, previousAnimation);
       animation.onFrame = objectOnFrame;
       return;
     }
-    baseOnStart(animation, value, timestamp, previousAnimation);
+    baseInit(animation, value, previousAnimation);
   };
+
+  animation.setStartTime = (
+    animation: Animation<AnimationObject>,
+    timestamp: Timestamp
+  ) => {
+    if (animation.reduceMotion) {
+      if (animation.toValue === undefined) {
+        baseStart(animation, timestamp);
+      }
+      return;
+    }
+    const { onFrame } = animation;
+    if (onFrame === colorOnFrame) {
+      tab.forEach((i) => startAnimation(animation[i], timestamp));
+    } else if (onFrame === transformationMatrixOnFrame) {
+      startAnimation(animation[0], timestamp);
+    } else if (onFrame === arrayOnFrame) {
+      (animation.current as Array<number>).forEach((_, i) =>
+        startAnimation(animation[i], timestamp)
+      );
+    } else if (onFrame === objectOnFrame) {
+      for (const key in animation.current as AnimatableValueObject) {
+        startAnimation(animation[key], timestamp);
+      }
+    } else {
+      baseStart(animation, timestamp);
+    }
+  };
+  animation.onStart = initAndSetStartTime;
 }
 
 export type AnimationToDecoration<
