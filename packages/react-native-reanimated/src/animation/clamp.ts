@@ -9,6 +9,11 @@ import type {
 } from '../commonTypes';
 import type { ClampAnimation } from './commonTypes';
 import {
+  initAndSetStartTime,
+  initAnimation,
+  startAnimation,
+} from './lifecycle';
+import {
   defineAnimation,
   getReduceMotionForAnimation,
   recognizePrefixSuffix,
@@ -85,11 +90,10 @@ export const withClamp = function <T extends number | string>(
         return finished;
       }
 
-      function onStart(
+      function onInit(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         animation: Animation<any>,
         value: AnimatableValue,
-        now: Timestamp,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         previousAnimation: Animation<any> | null
       ): void {
@@ -106,16 +110,20 @@ export const withClamp = function <T extends number | string>(
           );
         }
 
-        animationToClamp.onStart(
+        initAnimation(
           animationToClamp,
           /**
            * Provide the current value of the previous animation of the clamped
            * animation so we can animate from the original "un-truncated" value
            */
           animationBeforeClamped?.current || value,
-          now,
           animationBeforeClamped
         );
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      function setStartTime(_animation: Animation<any>, now: Timestamp): void {
+        startAnimation(animationToClamp, now);
       }
 
       const callback = (finished?: boolean): void => {
@@ -127,7 +135,9 @@ export const withClamp = function <T extends number | string>(
       return {
         isHigherOrder: true,
         onFrame: clampOnFrame,
-        onStart,
+        onInit,
+        setStartTime,
+        onStart: initAndSetStartTime,
         current: animationToClamp.current!,
         callback,
         previousAnimation: null,

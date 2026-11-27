@@ -9,6 +9,7 @@ import type {
 } from '../commonTypes';
 import type { EasingFunctionFactory } from '../Easing';
 import { Easing } from '../Easing';
+import { initAndSetStartTime } from './lifecycle';
 import {
   assertEasingIsWorklet,
   defineAnimation,
@@ -134,10 +135,9 @@ export const withTiming = function (
       return false;
     }
 
-    function onStart(
+    function onInit(
       animation: TimingAnimation,
       value: number,
-      now: Timestamp,
       previousAnimation: Animation<TimingAnimation>
     ): void {
       if (
@@ -149,12 +149,14 @@ export const withTiming = function (
         // to maintain continuity of timing animations we check if we are starting
         // new timing over the old one with the same parameters. If so, we want
         // to copy animation timeline properties
-        animation.startTime = (previousAnimation as TimingAnimation).startTime;
+        animation.continuedStartTime = (
+          previousAnimation as TimingAnimation
+        ).startTime;
         animation.startValue = (
           previousAnimation as TimingAnimation
         ).startValue;
       } else {
-        animation.startTime = now;
+        animation.continuedStartTime = undefined;
         animation.startValue = value;
       }
       animation.current = value;
@@ -165,10 +167,16 @@ export const withTiming = function (
       }
     }
 
+    function setStartTime(animation: TimingAnimation, now: Timestamp): void {
+      animation.startTime = animation.continuedStartTime ?? now;
+    }
+
     return {
       type: 'timing',
       onFrame: timing,
-      onStart: onStart as (animation: TimingAnimation, now: number) => boolean,
+      onInit,
+      setStartTime,
+      onStart: initAndSetStartTime,
       progress: 0,
       toValue,
       startValue: 0,
