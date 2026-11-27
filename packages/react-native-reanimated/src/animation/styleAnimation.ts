@@ -11,6 +11,11 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import type { StyleLayoutAnimation } from './commonTypes';
+import {
+  initAndSetStartTime,
+  initAnimation,
+  startAnimation,
+} from './lifecycle';
 import { withTiming } from './timing';
 import { defineAnimation } from './util';
 
@@ -149,11 +154,10 @@ export function withStyleAnimation(
       return !stillGoing;
     };
 
-    const onStart = (
+    const onInit = (
       animation: StyleLayoutAnimation,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       value: AnimatedStyle<any>,
-      now: Timestamp,
       previousAnimation: StyleLayoutAnimation
     ): void => {
       const entriesToCheck: NestedObjectEntry<
@@ -224,12 +228,29 @@ export function withStyleAnimation(
           } else {
             currentAnimation = currentEntry.value as Animation<AnimationObject>;
           }
-          currentAnimation.onStart(
-            currentAnimation,
-            prevVal,
-            now,
-            prevAnimation
-          );
+          initAnimation(currentAnimation, prevVal, prevAnimation);
+        }
+      }
+    };
+
+    // A property that finished at its start keeps its value.
+    const setStartTime = (
+      animation: StyleLayoutAnimation,
+      now: Timestamp
+    ): void => {
+      const entriesToCheck: NestedObjectValues<AnimationObject>[] = [
+        animation.styleAnimations,
+      ];
+      while (entriesToCheck.length > 0) {
+        const entry = entriesToCheck.pop();
+        if (Array.isArray(entry)) {
+          entriesToCheck.push(...entry);
+        } else if (typeof entry !== 'object' || entry === null) {
+          continue;
+        } else if (entry.onFrame === undefined) {
+          entriesToCheck.push(...Object.values(entry));
+        } else if (!entry.finished) {
+          startAnimation(entry as AnimationObject, now);
         }
       }
     };
@@ -271,7 +292,9 @@ export function withStyleAnimation(
     return {
       isHigherOrder: true,
       onFrame,
-      onStart,
+      onInit,
+      setStartTime,
+      onStart: initAndSetStartTime,
       current: {},
       styleAnimations,
       callback: styleAnimationCallback,
