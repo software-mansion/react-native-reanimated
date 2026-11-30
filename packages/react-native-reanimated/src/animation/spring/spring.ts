@@ -244,7 +244,9 @@ export const withSpring = ((
     }
 
     function setStartTime(animation: SpringAnimation, now: Timestamp): void {
+      // The previous spring hands over its last frame time only once.
       animation.lastTimestamp = animation.previousLastTimestamp || now;
+      animation.previousLastTimestamp = undefined;
       animation.startTimestamp = animation.previousStartTimestamp || now;
     }
 
