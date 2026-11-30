@@ -269,8 +269,6 @@ const ReducedMotionLayoutExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/ReducedMotionLayoutExample').default
   );
-const RefExample: React.FC = () =>
-  React.createElement(require('./RefExample').default as React.FC);
 const ReparentingExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/ReparentingExample').default as React.FC
@@ -549,11 +547,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Layout props',
     section: REGRESSIONS,
     screen: WidthExample,
-  },
-  RefExample: {
-    icon: '🦑',
-    title: 'Ref & useImperativeHandle',
-    screen: RefExample,
   },
   ChessExample: {
     icon: '♟️',
