@@ -66,6 +66,21 @@ describe(processBackgroundImageWeb, () => {
     ).toBe('conic-gradient(from 45deg at top 50% left 20px, red, blue 50%)');
   });
 
+  test('treats unitless conic color stop positions as degrees', () => {
+    expect(
+      processBackgroundImageWeb([
+        {
+          type: 'conic-gradient',
+          colorStops: [
+            { color: 'red', positions: ['0'] },
+            { color: 'blue', positions: [90] },
+            { color: 'green', positions: ['50%'] },
+          ],
+        } as unknown as BackgroundImageLayer,
+      ])
+    ).toBe('conic-gradient(red 0deg, blue 90deg, green 50%)');
+  });
+
   test('converts a conic gradient object without angle and position', () => {
     expect(
       processBackgroundImageWeb([

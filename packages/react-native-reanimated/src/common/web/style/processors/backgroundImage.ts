@@ -21,12 +21,15 @@ type ConicGradientValue = {
   position?: RadialGradientValue['position'];
 };
 
-const processColorStops = (colorStops: BackgroundImageValue['colorStops']) =>
+const processColorStops = (
+  colorStops: BackgroundImageValue['colorStops'],
+  positionSuffix: 'px' | 'deg'
+) =>
   colorStops
     .map(({ color, positions }) => {
       const positionsString =
         positions
-          ?.map((position) => maybeAddSuffix(position, 'px'))
+          ?.map((position) => maybeAddSuffix(position, positionSuffix))
           .join(' ') ?? '';
       if (color == null) {
         return positionsString;
@@ -71,7 +74,13 @@ export const processBackgroundImageWeb: ValueProcessor<
 
   return value
     .map((backgroundImage) => {
-      const colorStops = processColorStops(backgroundImage.colorStops);
+      const colorStops = processColorStops(
+        backgroundImage.colorStops,
+        backgroundImage.type === 'linear-gradient' ||
+          backgroundImage.type === 'radial-gradient'
+          ? 'px'
+          : 'deg'
+      );
       if (backgroundImage.type === 'linear-gradient') {
         return `linear-gradient(${backgroundImage.direction ?? 'to bottom'}, ${colorStops})`;
       }
