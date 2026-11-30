@@ -2240,7 +2240,7 @@ var require_workletFactory = __commonJS({
     }
     function workletSelfName(fun) {
       if ((0, types_12.isObjectMethod)(fun.node) && (0, types_12.isIdentifier)(fun.node.key)) {
-        return fun.node.key.name;
+        return `.${fun.node.key.name}`;
       }
       if (((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id)) {
         return fun.node.id.name;

@@ -236,7 +236,7 @@ fn raw_function_text(
         params.push(slice(rest.span));
     }
     let mut import_names: Vec<&str> = imports.iter().map(|import| import.local.as_str()).collect();
-    import_names.sort_unstable();
+    import_names.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     import_names.dedup();
     let imports = if import_names.is_empty() {
         String::new()
@@ -245,7 +245,7 @@ fn raw_function_text(
     };
     format!(
         "{}[{}]{}{}{}({}){}{}",
-        input.self_name.unwrap_or_default(),
+        self_name_key(input),
         closure_variables.join(","),
         imports,
         if input.is_async { "async " } else { "" },
@@ -254,4 +254,12 @@ fn raw_function_text(
         if input.is_expression_body { "=>" } else { "" },
         slice(input.body.span)
     )
+}
+
+fn self_name_key(input: &WorkletInput<'_, '_>) -> String {
+    match input.self_name {
+        Some(name) if input.self_name_binds => name.to_string(),
+        Some(name) => format!(".{name}"),
+        None => String::new(),
+    }
 }
