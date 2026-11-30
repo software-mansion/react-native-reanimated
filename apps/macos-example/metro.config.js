@@ -6,6 +6,7 @@ const { getMonorepoMetroOptions } = require('../../scripts/metro');
 const path = require('path');
 
 const modulesToFilter = [
+  'metro-runtime',
   'react',
   'react-native',
   'react-native-macos',
