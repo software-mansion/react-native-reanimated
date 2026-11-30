@@ -19,4 +19,6 @@ pub struct PluginOptions {
     pub worklets_package_dir: Option<String>,
 
     pub hash_root: Option<String>,
+
+    pub disable_source_maps: Option<bool>,
 }
