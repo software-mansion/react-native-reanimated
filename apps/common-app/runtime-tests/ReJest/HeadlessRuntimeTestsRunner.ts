@@ -54,12 +54,6 @@ function runHeadlessRuntimeTests(
       declaredSuites: declareSuites(tests),
       onStatus: () => {},
       onFinished: resolve,
-      onUncaughtFatalError: (message) => {
-        const { recordUncaughtFatalError } = require('./RuntimeTestsApi') as {
-          recordUncaughtFatalError: (message: string) => boolean;
-        };
-        recordUncaughtFatalError(message);
-      },
       onStart: async ({ only, full, reportSuiteFinished, requestReload }) => {
         setFullRun(!!full);
         const selected = selectSuitesToRun(tests, only, full);

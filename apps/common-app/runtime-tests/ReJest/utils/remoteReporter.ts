@@ -32,8 +32,6 @@ export interface RemoteReporterOptions {
   onStatus: (message: string) => void;
   /** Called once, when the connection to the server has ended. */
   onFinished?: () => void;
-  /** Called for every fatal error that reaches the global error handler. */
-  onUncaughtFatalError?: (message: string) => void;
   onStart: (params: {
     only?: string[];
     full?: boolean;
@@ -79,7 +77,6 @@ export function runWithRemoteReporter({
   declaredSuites,
   onStatus,
   onFinished,
-  onUncaughtFatalError,
   onStart,
 }: RemoteReporterOptions): () => void {
   let socket: WebSocket | null = null;
@@ -164,13 +161,6 @@ export function runWithRemoteReporter({
     errorUtils.setGlobalHandler((error, isFatal) => {
       const message = `[uncaught${isFatal ? ' fatal' : ''}] ${error?.message ?? String(error)}`;
       nativeWarn(`[remoteReporter] ${message}`, error?.stack ?? '');
-      if (isFatal) {
-        onUncaughtFatalError?.(
-          error instanceof Error
-            ? (error.stack ?? error.message)
-            : String(error)
-        );
-      }
       safeSend({
         type: 'log',
         level: 'error',

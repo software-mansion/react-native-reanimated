@@ -253,11 +253,41 @@ export class TestRunner {
             : sum + suite.testCases.filter((testCase) => !testCase.skip).length,
         0
       );
-    for (const testSuite of this._testSuiteBuilder.getTestSuites()) {
-      await this.runTestSuite(testSuite);
+    const restoreGlobalErrorHandler = this.installUncaughtFatalErrorRecorder();
+    try {
+      for (const testSuite of this._testSuiteBuilder.getTestSuites()) {
+        await this.runTestSuite(testSuite);
+      }
+    } finally {
+      restoreGlobalErrorHandler();
     }
     this._testSummary.printSummary();
     return this._testSummary.getSummary();
+  }
+
+  private installUncaughtFatalErrorRecorder() {
+    const { ErrorUtils: errorUtils } = globalThis as unknown as {
+      ErrorUtils?: {
+        getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+        setGlobalHandler: (
+          handler: (error: Error, isFatal?: boolean) => void
+        ) => void;
+      };
+    };
+    if (!errorUtils) {
+      return () => {};
+    }
+    const previousHandler = errorUtils.getGlobalHandler();
+    errorUtils.setGlobalHandler((error, isFatal) => {
+      const message =
+        error instanceof Error ? (error.stack ?? error.message) : String(error);
+      if (isFatal && this.recordUncaughtFatalError(message)) {
+        console.warn(`[uncaught fatal] ${message}`);
+        return;
+      }
+      previousHandler(error, isFatal);
+    });
+    return () => errorUtils.setGlobalHandler(previousHandler);
   }
 
   private async runTestSuite(testSuite: TestSuite) {
@@ -304,6 +334,7 @@ export class TestRunner {
         await testSuite.beforeEach();
       }
       await testCase.run();
+      await waitForFrames(1, DRAIN_MAX_WAIT_TIME_MS);
     } catch (error) {
       const message =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -363,7 +394,7 @@ export class TestRunner {
     this._allowedFatalErrorSubstrings.push(messageSubstring);
   }
 
-  public recordUncaughtFatalError(message: string): boolean {
+  private recordUncaughtFatalError(message: string): boolean {
     if (!this._currentTestCase) {
       return false;
     }
