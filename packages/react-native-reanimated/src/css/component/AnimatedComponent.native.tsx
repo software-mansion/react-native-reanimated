@@ -261,6 +261,7 @@ export default class AnimatedComponent<
   }
 
   shouldComponentUpdate(nextProps: P) {
+    this._refreshComponentRef();
     this._updateStyles(nextProps);
 
     if (this._CSSManager) {

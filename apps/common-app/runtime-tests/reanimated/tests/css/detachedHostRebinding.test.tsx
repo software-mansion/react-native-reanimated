@@ -140,4 +140,28 @@ describe('CSS bindings after a detached getAnimatableRef host', () => {
 
     await render(null);
   });
+
+  test('transition the new view when the first update after the swap changes the color', async () => {
+    caughtErrors.length = 0;
+    await render(<Example highlighted={false} />);
+    await waitForFrames(3);
+    const previousTag = getTestComponent('box').getTag();
+
+    controls.swapInnerView?.();
+    await waitForFrames(5);
+    await wait(200);
+    expect(getTestComponent('box').getTag()).not.toBe(previousTag);
+
+    await render(<Example highlighted />);
+    await wait(TRANSITION_MS / 2);
+    expect(caughtErrors.length).toBe(0);
+
+    const presented = await getTestComponent('box').getPresentedViewProps();
+    expect(redChannel(presented?.backgroundColor ?? '')).toBeWithinRange(
+      40,
+      215
+    );
+
+    await render(null);
+  });
 });
