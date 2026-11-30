@@ -94,7 +94,7 @@ When enabled, the runtime provides `setTimeout`, `setImmediate`, `setInterval`, 
   ##### `enableNetworking`
 </Badges>
 
-Determines whether the [networking API](../bundleMode/usage.mdx#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`.
+Determines whether the [networking API](../bundleMode/usage.mdx#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`. Networking needs the event loop, so it's always disabled when [`enableEventLoop`](#enableeventloop) is `false`.
 
 <Badges version="0.14.0">
   ##### `abortable`
@@ -127,7 +127,7 @@ Controls the queue used for scheduling worklet functions on this runtime. Defaul
 
 ## Remarks
 
-- Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box. Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
+- Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box, plus the timers enabled by [`enableEventLoop`](#enableeventloop) and, when the event loop is enabled, the networking APIs enabled by [`enableNetworking`](#enablenetworking). Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
 
 - In development mode, all unhandled errors thrown in the runtime (except for those thrown in `initializer`) will be caught and thus logged to the console and displayed in a LogBox.
 

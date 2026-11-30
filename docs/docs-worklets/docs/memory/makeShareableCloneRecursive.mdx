@@ -20,6 +20,7 @@ import { makeShareableCloneRecursive } from 'react-native-worklets';
 // The function `() => { console.log('Hello world!'); }` is converted into a Shareable reference,
 // that can be passed to native C++ code via custom function `global.customWorkletScheduler()`.
 const shareable = makeShareableCloneRecursive(() => {
+  'worklet';
   console.log('Hello world!');
 });
 
@@ -32,12 +33,12 @@ global.customWorkletScheduler(shareable);
   <summary>Type definitions</summary>
 
   ```typescript
-  type ShareableRef<T = unknown> = {
-    __hostObjectShareableJSRef: T;
-  };
+  type ShareableRef<T> = SerializableRef<T>;
 
-  function makeShareableCloneRecursive<T>(value: T): ShareableRef<T> {
-    return value as ShareableRef<T>;
-  }
+  function makeShareableCloneRecursive<T>(
+    value: T,
+    shouldPersistRemote?: boolean,
+    depth?: number
+  ): ShareableRef<T>;
   ```
 </details>
