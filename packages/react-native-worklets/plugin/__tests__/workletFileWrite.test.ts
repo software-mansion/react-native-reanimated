@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockWriteFileSync = jest.fn();
 const mockRenameSync = jest.fn();
-const mockRmSync = jest.fn();
+const mockRm = jest.fn();
 
 jest.mock('fs', () => {
   const actual: object = jest.requireActual('fs');
@@ -11,7 +11,7 @@ jest.mock('fs', () => {
     ...actual,
     writeFileSync: (...args: unknown[]) => mockWriteFileSync(...args),
     renameSync: (...args: unknown[]) => mockRenameSync(...args),
-    rmSync: (...args: unknown[]) => mockRmSync(...args),
+    rm: (...args: unknown[]) => mockRm(...args),
   };
 });
 
@@ -39,7 +39,7 @@ describe('worklet file write', () => {
     process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION = '1';
     mockWriteFileSync.mockReset();
     mockRenameSync.mockReset();
-    mockRmSync.mockReset();
+    mockRm.mockReset();
   });
 
   test('writes to a temporary file and renames it over the worklet file', () => {
@@ -60,7 +60,7 @@ describe('worklet file write', () => {
     expect(tempPath.startsWith(`${renamedTo}.`)).toBe(true);
     expect(tempPath).toMatch(/\.tmp$/);
     expect(content).toContain('export default');
-    expect(mockRmSync).not.toHaveBeenCalled();
+    expect(mockRm).not.toHaveBeenCalled();
   });
 
   test('uses a different temporary file for each write', () => {
@@ -80,15 +80,19 @@ describe('worklet file write', () => {
 
     expect(runPlugin).toThrow('rename failed');
     const [tempPath] = mockWriteFileSync.mock.calls[0] as [string];
-    expect(mockRmSync).toHaveBeenCalledWith(tempPath, { force: true });
+    expect(mockRm).toHaveBeenCalledWith(
+      tempPath,
+      { force: true },
+      expect.any(Function)
+    );
   });
 
-  test('rethrows the write error when the cleanup also fails', () => {
+  test('ignores a failed cleanup and rethrows the write error', () => {
     mockRenameSync.mockImplementation(() => {
       throw new Error('rename failed');
     });
-    mockRmSync.mockImplementation(() => {
-      throw new Error('cleanup failed');
+    mockRm.mockImplementation((...args: unknown[]) => {
+      (args[2] as (error: Error) => void)(new Error('cleanup failed'));
     });
 
     expect(runPlugin).toThrow('rename failed');

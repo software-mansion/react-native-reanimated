@@ -15,7 +15,7 @@ import {
   stringLiteral,
 } from '@babel/types';
 import assert from 'assert';
-import { renameSync, rmSync, writeFileSync } from 'fs';
+import { renameSync, rm, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 
 import { createImportPathLiteral } from './imports';
@@ -114,17 +114,8 @@ function writeFileAtomically(filePath: string, content: string) {
     writeFileSync(tempFilePath, content);
     renameSync(tempFilePath, filePath);
   } catch (error) {
-    tryRemoveFile(tempFilePath);
+    rm(tempFilePath, { force: true }, () => {});
     throw error;
-  }
-}
-
-function tryRemoveFile(filePath: string): boolean {
-  try {
-    rmSync(filePath, { force: true });
-    return true;
-  } catch {
-    return false;
   }
 }
 
