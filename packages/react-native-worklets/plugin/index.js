@@ -2329,7 +2329,7 @@ var require_workletSubstitution = __commonJS({
       }
     }
     function substituteObjectMethodWithObjectProperty(path, workletFactoryCall) {
-      const replacement = (0, types_12.objectProperty)(path.node.key, workletFactoryCall);
+      const replacement = (0, types_12.objectProperty)(path.node.key, workletFactoryCall, path.node.computed);
       path.replaceWith(replacement);
     }
   }

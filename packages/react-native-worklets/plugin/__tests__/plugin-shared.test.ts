@@ -299,6 +299,21 @@ describe.each([
       }
     });
 
+    test('keeps a computed key of an object method worklet', () => {
+      const input = html`<script>
+        const key = 'foo';
+        const o = {
+          [key]() {
+            'worklet';
+            return 1;
+          },
+        };
+      </script>`;
+
+      const { code } = runPlugin(input, { bundleMode });
+      expect(code).toMatch(/\[key\]:/);
+    });
+
     test('renames an object method worklet that shares its name with a forwarded import', () => {
       const input = html`<script>
         import { f } from 'react-native-worklets';
