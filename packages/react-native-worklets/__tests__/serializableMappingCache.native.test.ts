@@ -16,7 +16,7 @@ type FakeMarker = { target: number };
 const CONTAINER_FACTORIES: Record<string, (...args: unknown[]) => unknown[]> = {
   createSerializableArray: (elements) => elements as unknown[],
   createSerializableObject: (props) => Object.values(props as object),
-  createSerializableWorklet: (_workletHash, closure, initData) =>
+  createSerializableWorklet: (_workletHash, closure, initData, _moduleId) =>
     [closure, initData].filter((child) => child !== undefined),
   createSerializableTurboModuleLike: (props) => Object.values(props as object),
   createSerializableMap: (keys, values) => [

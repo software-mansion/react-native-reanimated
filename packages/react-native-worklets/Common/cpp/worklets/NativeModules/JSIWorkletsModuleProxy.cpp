@@ -258,8 +258,16 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          double workletHash,
          const jsi_utils::DefaultArgument<std::shared_ptr<Serializable>, nullptr> &closure,
          const jsi_utils::DefaultArgument<std::shared_ptr<Serializable>, nullptr> &initData,
+         const jsi::Value &moduleId,
          bool shouldPersistRemote) {
-        return makeSerializableWorklet(rt, workletHash, closure.value(), initData.value(), shouldPersistRemote);
+        std::shared_ptr<Serializable> moduleIdSerializable;
+        if (moduleId.isNumber()) {
+          moduleIdSerializable = std::make_shared<SerializableScalar>(moduleId.asNumber());
+        } else if (moduleId.isString()) {
+          moduleIdSerializable = std::make_shared<SerializableString>(moduleId.asString(rt).utf8(rt));
+        }
+        return makeSerializableWorklet(
+            rt, workletHash, closure.value(), initData.value(), moduleIdSerializable, shouldPersistRemote);
       });
 
   methods.addMethod("makeWeakSerializableRef", [](jsi::Runtime &rt, const std::shared_ptr<Serializable> &serializable) {
