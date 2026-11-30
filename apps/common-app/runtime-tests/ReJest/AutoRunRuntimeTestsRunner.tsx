@@ -73,6 +73,7 @@ export default function AutoRunRuntimeTestsRunner({
       onStart: async ({ only, full, reportSuiteFinished, requestReload }) => {
         setFullRun(!!full);
         const selected = selectSuitesToRun(testsRef.current, only, full);
+        const forbidReanimatedInRun = !!forbidReanimatedRef.current;
 
         const { configure, importRuntimeTestSuite, runTests } =
           require('./RuntimeTestsApi') as {
@@ -94,17 +95,14 @@ export default function AutoRunRuntimeTestsRunner({
           onReloadRequested: (resumeFromSuite, summarySoFar) =>
             requestReload(
               resumeFromSuite,
-              applyIsolationCheck(summarySoFar, !!forbidReanimatedRef.current)
+              applyIsolationCheck(summarySoFar, forbidReanimatedInRun)
             ),
         });
         const currentWarmUp = warmUpRef.current;
         if (currentWarmUp) {
           await currentWarmUp();
         }
-        return applyIsolationCheck(
-          await runTests(),
-          !!forbidReanimatedRef.current
-        );
+        return applyIsolationCheck(await runTests(), forbidReanimatedInRun);
       },
     });
 
