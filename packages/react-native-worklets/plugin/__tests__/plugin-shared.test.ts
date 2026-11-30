@@ -281,6 +281,24 @@ describe.each([
       expect(text).toMatch(/countdown\(n - 1\)/);
     });
 
+    test('keeps the outer binding in the worklet code of an object method', () => {
+      const input = html`<script>
+        const f = (x) => x + 1;
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x);
+          },
+        };
+      </script>`;
+
+      const { code } = runPlugin(input, { bundleMode });
+      if (!bundleMode) {
+        const workletCode = code.match(/code: "([^"]*)"/)?.[1];
+        expect(workletCode).toMatch(/return f\(x\)/);
+      }
+    });
+
     test('renames an object method worklet that shares its name with a forwarded import', () => {
       const input = html`<script>
         import { f } from 'react-native-worklets';

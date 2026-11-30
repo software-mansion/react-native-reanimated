@@ -2008,11 +2008,11 @@ var require_workletFactory = __commonJS({
       const limitInitDataHoisting = hasDirective(fun, "limit-init-data-hoisting");
       stripWorkletDirectives(fun);
       (0, assert_1.strict)(state.file.opts.filename, "`state.file.opts.filename` is undefined.");
-      const codeObject = (0, generator_1.default)(fun.node, {
+      const codeObject = (0, generator_1.default)((0, types_12.isObjectMethod)(fun.node) ? (0, types_12.functionExpression)(null, fun.node.params, fun.node.body, fun.node.generator, fun.node.async) : fun.node, {
         sourceMaps: true,
         sourceFileName: state.file.opts.filename
       });
-      const prefix = "(" + (fun.isObjectMethod() ? "function " : "");
+      const prefix = "(";
       codeObject.code = prefix + codeObject.code + "\n)";
       if (codeObject.map) {
         codeObject.map = (0, workletStringCode_1.shiftFirstLine)(codeObject.map, prefix.length);

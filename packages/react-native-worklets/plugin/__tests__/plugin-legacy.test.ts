@@ -321,11 +321,9 @@ describe('babel plugin', () => {
         };
       </script>`;
 
-      // TODO: this is an edge case that wasn't ever handled.
-      expect(() => runPlugin(input)).toThrow();
-      // const { code } = runPlugin(input);
-      // expect(code).toMatch(/function foo_null[0-9]+\(\)/gm);
-      // expect(code).toMatchSnapshot();
+      const { code } = runPlugin(input);
+      expect(code).toHaveWorkletData();
+      expect(code).toMatch(/function null[0-9]+\(\)/gm);
     });
 
     test('appends file name to function name', () => {

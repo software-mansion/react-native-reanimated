@@ -72,16 +72,27 @@ export function makeWorkletFactory(
   // some even break them
   assert(state.file.opts.filename, '`state.file.opts.filename` is undefined.');
 
-  const codeObject = generate(fun.node, {
-    sourceMaps: true,
-    sourceFileName: state.file.opts.filename,
-  });
+  const codeObject = generate(
+    isObjectMethod(fun.node)
+      ? functionExpression(
+          null,
+          fun.node.params,
+          fun.node.body,
+          fun.node.generator,
+          fun.node.async
+        )
+      : fun.node,
+    {
+      sourceMaps: true,
+      sourceFileName: state.file.opts.filename,
+    }
+  );
 
   // We need to add a newline at the end, because there could potentially be a
   // comment after the function that gets included here, and then the closing
   // bracket would become part of the comment thus resulting in an error, since
   // there is a missing closing bracket.
-  const prefix = '(' + (fun.isObjectMethod() ? 'function ' : '');
+  const prefix = '(';
   codeObject.code = prefix + codeObject.code + '\n)';
   if (codeObject.map) {
     codeObject.map = shiftFirstLine(codeObject.map, prefix.length);
