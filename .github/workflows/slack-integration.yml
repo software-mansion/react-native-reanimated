@@ -92,6 +92,10 @@ jobs:
         if: matrix.reanimatedRange != 'main' && matrix.bundleMode
         run: node --experimental-strip-types .github/workflows/helper/patch-worklets-attribution.ts
 
+      - name: Make the released Worklets plugin rewrite relative imports in worklets
+        if: matrix.reanimatedRange != 'main' && matrix.bundleMode
+        run: node --experimental-strip-types .github/workflows/helper/patch-worklets-relative-imports.ts
+
       - name: Report what is actually installed
         id: installed
         run: |
