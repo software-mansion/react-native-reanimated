@@ -153,81 +153,6 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
   auto obj = jsi::Object(rt);
   jsi_utils::MethodRegistrar methods(rt, obj);
 
-  methods.addMethod(
-      "loadUnpackersWithCode",
-      [unpackerLoader = unpackerLoader_](
-          std::string &&valueUnpackerCode,
-          std::string &&valueUnpackerLocation,
-          std::string &&valueUnpackerSourceMap,
-          std::string &&synchronizableUnpackerCode,
-          std::string &&synchronizableUnpackerLocation,
-          std::string &&synchronizableUnpackerSourceMap,
-          std::string &&customSerializableUnpackerCode,
-          std::string &&customSerializableUnpackerLocation,
-          std::string &&customSerializableUnpackerSourceMap,
-          std::string &&shareableHostUnpackerCode,
-          std::string &&shareableHostUnpackerLocation,
-          std::string &&shareableHostUnpackerSourceMap,
-          std::string &&shareableGuestUnpackerCode,
-          std::string &&shareableGuestUnpackerLocation,
-          std::string &&shareableGuestUnpackerSourceMap,
-          std::string &&remoteFunctionUnpackerCode,
-          std::string &&remoteFunctionUnpackerLocation,
-          std::string &&remoteFunctionUnpackerSourceMap,
-          bool isDev) {
-        unpackerLoader->loadCodeUnpackers(
-            {
-                CodeUnpacker{
-                    .code = std::move(valueUnpackerCode),
-                    .location = std::move(valueUnpackerLocation),
-                    .sourceMap = std::move(valueUnpackerSourceMap)},
-                CodeUnpacker{
-                    .code = std::move(synchronizableUnpackerCode),
-                    .location = std::move(synchronizableUnpackerLocation),
-                    .sourceMap = std::move(synchronizableUnpackerSourceMap)},
-                CodeUnpacker{
-                    .code = std::move(customSerializableUnpackerCode),
-                    .location = std::move(customSerializableUnpackerLocation),
-                    .sourceMap = std::move(customSerializableUnpackerSourceMap)},
-                CodeUnpacker{
-                    .code = std::move(shareableHostUnpackerCode),
-                    .location = std::move(shareableHostUnpackerLocation),
-                    .sourceMap = std::move(shareableHostUnpackerSourceMap)},
-                CodeUnpacker{
-                    .code = std::move(shareableGuestUnpackerCode),
-                    .location = std::move(shareableGuestUnpackerLocation),
-                    .sourceMap = std::move(shareableGuestUnpackerSourceMap)},
-                CodeUnpacker{
-                    .code = std::move(remoteFunctionUnpackerCode),
-                    .location = std::move(remoteFunctionUnpackerLocation),
-                    .sourceMap = std::move(remoteFunctionUnpackerSourceMap)},
-            },
-            isDev);
-      });
-
-  methods.addMethod(
-      "loadUnpackersWithBytecode",
-      [unpackerLoader = unpackerLoader_](
-          jsi::Runtime &rt,
-          const jsi::ArrayBuffer &valueUnpackerBytecode,
-          const jsi::ArrayBuffer &synchronizableUnpackerBytecode,
-          const jsi::ArrayBuffer &customSerializableUnpackerBytecode,
-          const jsi::ArrayBuffer &shareableHostUnpackerBytecode,
-          const jsi::ArrayBuffer &shareableGuestUnpackerBytecode,
-          const jsi::ArrayBuffer &remoteFunctionUnpackerBytecode) {
-        const auto bytecode = [&](const jsi::ArrayBuffer &buffer) {
-          return std::vector<uint8_t>(buffer.data(rt), buffer.data(rt) + buffer.size(rt));
-        };
-        unpackerLoader->loadBytecodeUnpackers({
-            BytecodeUnpacker{.bytecode = bytecode(valueUnpackerBytecode)},
-            BytecodeUnpacker{.bytecode = bytecode(synchronizableUnpackerBytecode)},
-            BytecodeUnpacker{.bytecode = bytecode(customSerializableUnpackerBytecode)},
-            BytecodeUnpacker{.bytecode = bytecode(shareableHostUnpackerBytecode)},
-            BytecodeUnpacker{.bytecode = bytecode(shareableGuestUnpackerBytecode)},
-            BytecodeUnpacker{.bytecode = bytecode(remoteFunctionUnpackerBytecode)},
-        });
-      });
-
   methods.addMethod("createSerializableBigInt", [](jsi::Runtime &rt, const jsi::BigInt &bigInt) {
     return makeSerializableBigInt(rt, bigInt);
   });
@@ -818,21 +743,6 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
     obj.setNativeState(rt, std::move(nativeState));
     return obj;
   });
-
-  /* #region deprecated */
-
-  methods.addMethod(
-      "createSerializableLEGACY",
-      [hostRuntimeId = hostRuntimeId_](jsi::Runtime &rt, const jsi::Value &value, const jsi::Value &nativeStateSource) {
-        react_native_assert(
-            hostRuntimeId != RuntimeData::rnRuntimeId &&
-            "createSerializableLEGACY should never be called on the React Native runtime.");
-        (void)hostRuntimeId;
-        const auto shouldRetainRemote = jsi::Value::undefined();
-        return makeSerializableClone(rt, value, shouldRetainRemote, nativeStateSource);
-      });
-
-  /* #endregion deprecated */
 
   return obj;
 }
