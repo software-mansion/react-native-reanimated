@@ -70,6 +70,14 @@ pub fn make_worklet_factory<'a>(
 
     let closure = get_closure(&input, scoping, state, filename);
 
+    while closure
+        .imports
+        .iter()
+        .any(|import| import.local == names.factory_name)
+    {
+        names.factory_name.insert(0, '_');
+    }
+
     while closure.closure_variables.contains(&names.react_name)
         || closure
             .imports
@@ -97,6 +105,7 @@ pub fn make_worklet_factory<'a>(
             &state.source_text,
         ),
     ));
+    state.changed = true;
 
     let mut factory_expr = build_factory_expression(
         builder,
@@ -107,6 +116,11 @@ pub fn make_worklet_factory<'a>(
         hash,
         state,
     );
+
+    let call_scope = scoping
+        .scope_parent_id(input.function_scope_id)
+        .unwrap_or_else(|| scoping.root_scope_id());
+    let bound_closure = bind_closure_references(scoping, call_scope, &closure.closure_variables);
 
     if let Expression::FunctionExpression(func) = &mut factory_expr
         && let Some(body) = func.body.as_mut()
@@ -135,11 +149,6 @@ pub fn make_worklet_factory<'a>(
     {
         state.error = Some(message);
     }
-
-    let call_scope = scoping
-        .scope_parent_id(input.function_scope_id)
-        .unwrap_or_else(|| scoping.root_scope_id());
-    let bound_closure = bind_closure_references(scoping, call_scope, &closure.closure_variables);
 
     let factory_call = make_worklet_factory_call(builder, &file_path, &bound_closure);
     state.emitted_files.push((file_path, file_content));

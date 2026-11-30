@@ -88,7 +88,7 @@ export function generateWorkletFile(
     babelrc: false,
     configFile: false,
     comments: false,
-    sourceMaps: !state.opts.disableSourceMaps,
+    sourceMaps: true,
     sourceFileName: state.file.opts.filename ?? undefined,
   });
   const transformedProg = transformed?.code;
