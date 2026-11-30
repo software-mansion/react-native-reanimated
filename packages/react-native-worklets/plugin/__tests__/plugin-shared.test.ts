@@ -181,6 +181,44 @@ describe.each([
       expect(text).toMatch(/_f\.__closure = \[f\]/);
     });
 
+    test('renames an object method worklet named e without colliding with the stack details', () => {
+      const input = html`<script>
+        const e = (x) => x + 1;
+        const o = {
+          e(x) {
+            'worklet';
+            return e(x);
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(
+        bundleMode
+          ? /const _e = function\s*\(x\)/
+          : /const __e = function\s*\(x\)/
+      );
+    });
+
+    test('does not rename an object method worklet to a global it reads', () => {
+      const input = html`<script>
+        const f = (x) => x + 1;
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x) + _f;
+          },
+        };
+      </script>`;
+
+      const text = workletText(
+        runPlugin(input, { bundleMode, strictGlobal: true }),
+        bundleMode
+      );
+      expect(text).toMatch(/const __f = function\s*\(x\)/);
+      expect(text).toMatch(/return f\(x\) \+ _f/);
+    });
+
     test('renames an object method worklet that shares its name with a forwarded import', () => {
       const input = html`<script>
         import { f } from 'react-native-worklets';

@@ -6,6 +6,7 @@ import type {
   BlockStatement,
   ExpressionStatement,
   FunctionExpression,
+  Identifier,
   ReturnStatement,
   VariableDeclaration,
 } from '@babel/types';
@@ -131,6 +132,8 @@ export function makeWorkletFactory(
           (binding) => binding.identifier.name
         )
       : []),
+    ...outerReferenceNames(fun),
+    ...(!isRelease(state) && !state.opts.bundleMode ? ['_e'] : []),
   ]);
   while (reservedNames.has(reactName)) {
     reactName = `_${reactName}`;
@@ -477,6 +480,21 @@ function hash(str: string): number {
 
   // eslint-disable-next-line no-bitwise
   return (hash1 >>> 0) * 4096 + (hash2 >>> 0);
+}
+
+function outerReferenceNames(fun: NodePath<WorkletizableFunction>): string[] {
+  const names = new Set<string>();
+  fun.traverse({
+    ReferencedIdentifier(path) {
+      const name = (path.node as Identifier).name;
+      const binding = path.scope.getBinding(name);
+      if (binding && (binding.path === fun || binding.path.isDescendant(fun))) {
+        return;
+      }
+      names.add(name);
+    },
+  });
+  return [...names];
 }
 
 function makeWorkletName(

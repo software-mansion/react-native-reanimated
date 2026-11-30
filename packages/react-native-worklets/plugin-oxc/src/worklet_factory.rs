@@ -75,6 +75,13 @@ pub fn make_worklet_factory<'a>(
             .imports
             .iter()
             .any(|import| import.local == names.react_name)
+        || (input.recursion_name() != Some(names.react_name.as_str())
+            && body_references_name(
+                input.body,
+                &names.react_name,
+                scoping,
+                input.function_scope_id,
+            ))
     {
         names.react_name.insert(0, '_');
     }

@@ -2039,7 +2039,9 @@ var require_workletFactory = __commonJS({
       let reactName = initialReactName;
       const reservedNames = /* @__PURE__ */ new Set([
         ...closureVariables.map((variable) => variable.name),
-        ...state.opts.bundleMode ? [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name) : []
+        ...state.opts.bundleMode ? [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name) : [],
+        ...outerReferenceNames(fun),
+        ...!(0, utils_12.isRelease)(state) && !state.opts.bundleMode ? ["_e"] : []
       ]);
       while (reservedNames.has(reactName)) {
         reactName = `_${reactName}`;
@@ -2182,6 +2184,20 @@ var require_workletFactory = __commonJS({
         hash2 = hash2 * 33 ^ char;
       }
       return (hash1 >>> 0) * 4096 + (hash2 >>> 0);
+    }
+    function outerReferenceNames(fun) {
+      const names = /* @__PURE__ */ new Set();
+      fun.traverse({
+        ReferencedIdentifier(path) {
+          const name = path.node.name;
+          const binding = path.scope.getBinding(name);
+          if (binding && (binding.path === fun || binding.path.isDescendant(fun))) {
+            return;
+          }
+          names.add(name);
+        }
+      });
+      return [...names];
     }
     function makeWorkletName(fun, state) {
       let source = "unknownFile";
