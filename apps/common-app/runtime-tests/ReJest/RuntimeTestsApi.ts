@@ -101,6 +101,10 @@ test.skip = testSkip;
 test.only = testOnly;
 test.failing = testFailing;
 
+export function allowUncaughtFatalErrors(messageSubstring: string) {
+  testRunner.allowUncaughtFatalErrors(messageSubstring);
+}
+
 export function recordUncaughtFatalError(message: string): boolean {
   return testRunner.recordUncaughtFatalError(message);
 }

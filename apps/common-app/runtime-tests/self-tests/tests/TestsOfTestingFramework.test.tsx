@@ -12,6 +12,7 @@ import { scheduleOnRuntime, scheduleOnUI } from 'react-native-worklets';
 
 import {
   advanceAnimationTimer,
+  allowUncaughtFatalErrors,
   mockAnimationTimer,
   waitForFrames,
   callTracker,
@@ -440,6 +441,16 @@ describe('Tests of Test Framework', () => {
         };
       };
       ErrorUtils.getGlobalHandler()(new Error('OH, NO!'), false);
+    });
+
+    test('an allowed fatal error does not fail the test - ✅', () => {
+      allowUncaughtFatalErrors('OH, NO! (allowed)');
+      const { ErrorUtils } = globalThis as unknown as {
+        ErrorUtils: {
+          getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+        };
+      };
+      ErrorUtils.getGlobalHandler()(new Error('OH, NO! (allowed)'), true);
     });
 
     test.failing(

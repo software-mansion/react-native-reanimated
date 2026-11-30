@@ -41,6 +41,7 @@ const FRAME_INTERVAL_MS = 16;
 
 export class TestRunner {
   private _currentTestCase: TestCase | null = null;
+  private _allowedFatalErrorSubstrings: string[] = [];
   private _renderHook: (component: ReactElement<Component> | null) => void =
     () => {};
   private _renderLock: RenderLock = new RenderLock();
@@ -290,6 +291,7 @@ export class TestRunner {
     this._callTrackerRegistry.resetRegistry();
     this._notificationRegistry.resetRegistry();
     this._currentTestCase = testCase;
+    this._allowedFatalErrorSubstrings = [];
     this._progressIndex += 1;
     this._progressHook?.({
       current: this._progressIndex,
@@ -356,9 +358,21 @@ export class TestRunner {
     }
   }
 
+  public allowUncaughtFatalErrors(messageSubstring: string) {
+    assertTestCase(this._currentTestCase);
+    this._allowedFatalErrorSubstrings.push(messageSubstring);
+  }
+
   public recordUncaughtFatalError(message: string): boolean {
     if (!this._currentTestCase) {
       return false;
+    }
+    if (
+      this._allowedFatalErrorSubstrings.some((substring) =>
+        message.includes(substring)
+      )
+    ) {
+      return true;
     }
     this._currentTestCase.errors.push(`[uncaught fatal] ${message}`);
     return true;
