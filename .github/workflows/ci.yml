@@ -46,7 +46,7 @@ jobs:
       android-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.android-validation == 'true' }}
       apple-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.apple-validation == 'true' }}
       check-ruby-pods-versions: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.check-ruby-pods-versions == 'true' }}
-      docs-build: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.docs-build == 'true' }}
+      docs-build: ${{ (github.event_name != 'pull_request' || github.base_ref == 'main') && (!contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.docs-build == 'true') }}
       example-android-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-android-build-check == 'true' }}
       example-ios-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-ios-build-check == 'true' }}
       example-next-build-check-and-test: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-next-build-check-and-test == 'true' }}
@@ -284,6 +284,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
           FILTER_OUTCOME: ${{ steps.filter.outcome }}
           OUTPUTS: ${{ toJSON(steps.filter.outputs) }}
         run: |
@@ -295,7 +296,7 @@ jobs:
             else
               echo "| Check | Runs |"
               echo "| --- | --- |"
-              echo "$OUTPUTS" | jq -r --arg event "$EVENT" 'to_entries | map(select(.key != "changes" and (.key | endswith("_count") | not))) | sort_by(.key) | .[] | "| \(.key) | \(if $event == "push" and (.key | startswith("runtime-tests")) then "skipped, not run on pushes" elif .value == "true" then "yes" else "skipped, no matching changes" end) |"'
+              echo "$OUTPUTS" | jq -r --arg event "$EVENT" --arg base "$BASE_REF" 'to_entries | map(select(.key != "changes" and (.key | endswith("_count") | not))) | sort_by(.key) | .[] | "| \(.key) | \(if $event == "push" and (.key | startswith("runtime-tests")) then "skipped, not run on pushes" elif $event == "pull_request" and .key == "docs-build" and $base != "main" then "skipped, docs are built only for pull requests into main" elif .value == "true" then "yes" else "skipped, no matching changes" end) |"'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -320,7 +321,7 @@ jobs:
   docs-build:
     name: Docs build
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main') && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
     uses: $/.github/workflows/docs-build.yml
 
   example-android-build-check:
