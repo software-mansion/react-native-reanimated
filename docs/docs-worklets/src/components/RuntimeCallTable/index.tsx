@@ -1,4 +1,5 @@
 import Link from '@docusaurus/Link';
+import { useActiveVersion } from '@docusaurus/plugin-content-docs/client';
 
 import styles from './styles.module.css';
 
@@ -22,6 +23,8 @@ function renderCellValue(value: boolean) {
 }
 
 export function RuntimeCallTable({ calls }: RuntimeCallTableProps) {
+  const versionPath = useActiveVersion(undefined)?.path ?? '/docs';
+
   return (
     <div className={styles.container}>
       <table className={styles.table}>
@@ -41,7 +44,7 @@ export function RuntimeCallTable({ calls }: RuntimeCallTableProps) {
         </tbody>
       </table>
       <p className={styles.hint}>
-        <Link to="/docs/guides/call-tables">What does it mean?</Link>
+        <Link to={`${versionPath}/guides/call-tables`}>What does it mean?</Link>
       </p>
     </div>
   );
