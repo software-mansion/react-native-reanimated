@@ -94,6 +94,22 @@ inline void scheduleOnUI(
 #endif // NDEBUG
 }
 
+std::shared_ptr<Serializable> runSerializableWorkletSync(
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    const std::shared_ptr<SerializableWorklet> &serializableWorklet
+#ifndef NDEBUG
+    ,
+    const std::optional<std::string> &scheduleStack
+#endif // NDEBUG
+) {
+#ifndef NDEBUG
+  return workletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(
+      serializableWorklet, scheduleStack);
+#else
+  return workletRuntime->runSyncAndDrainMicrotasksSerialized(serializableWorklet);
+#endif // NDEBUG
+}
+
 inline jsi::Value runOnUISync(
     const std::weak_ptr<WorkletRuntime> &weakUIWorkletRuntime,
     jsi::Runtime &rt,
@@ -106,12 +122,14 @@ inline jsi::Value runOnUISync(
   if (auto uiWorkletRuntime = weakUIWorkletRuntime.lock()) {
     auto serializableWorklet = extractSerializableOrThrow<SerializableWorklet>(
         rt, worklet, "[Worklets] Only worklets can be executed on UI runtime.");
+    auto serializedResult = runSerializableWorkletSync(
+        uiWorkletRuntime,
+        serializableWorklet
 #ifndef NDEBUG
-    auto serializedResult = uiWorkletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(
-        serializableWorklet, scheduleStack);
-#else
-    auto serializedResult = uiWorkletRuntime->runSyncAndDrainMicrotasksSerialized(serializableWorklet);
+        ,
+        scheduleStack
 #endif // NDEBUG
+    );
     return serializedResult->toJSValue(rt);
   }
   return jsi::Value::undefined();
@@ -132,12 +150,14 @@ jsi::Value runOnRuntimeSync(
   if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
     throw jsi::JSError(rt, "[Worklets] Cannot run work on an aborted Worklet Runtime.");
   }
+  auto serializedResult = runSerializableWorkletSync(
+      workletRuntime,
+      worklet
 #ifndef NDEBUG
-  auto serializedResult =
-      workletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(worklet, scheduleStack);
-#else
-  auto serializedResult = workletRuntime->runSyncAndDrainMicrotasksSerialized(worklet);
+      ,
+      scheduleStack
 #endif // NDEBUG
+  );
   return serializedResult->toJSValue(rt);
 }
 
@@ -318,6 +338,36 @@ std::shared_ptr<void> makePromiseDropGuard(
   return std::make_shared<PromiseDropGuard>(
       extractSerializableOrThrow<SerializableRemoteFunction>(rt, resolveValue),
       extractSerializableOrThrow<SerializableRemoteFunction>(rt, rejectValue));
+}
+
+void scheduleSerializableWorklet(
+    jsi::Runtime &rt,
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    std::shared_ptr<SerializableWorklet> worklet,
+    [[maybe_unused]] const jsi::Value &scheduleStackValue,
+    const jsi::Value &resolveValue,
+    const jsi::Value &rejectValue) {
+#ifndef NDEBUG
+  if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
+    rt.global()
+        .getPropertyAsObject(rt, "console")
+        .getPropertyAsFunction(rt, "warn")
+        .call(
+            rt,
+            "[Worklets] Dropped work scheduled on the aborted Worklet Runtime \"" + workletRuntime->getRuntimeName() +
+                "\".");
+  }
+#endif // NDEBUG
+  auto dropGuard = makePromiseDropGuard(rt, *workletRuntime, resolveValue, rejectValue);
+#ifndef NDEBUG
+  std::optional<std::string> scheduleStack;
+  if (scheduleStackValue.isString()) {
+    scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+  }
+  workletRuntime->scheduleWithStack(std::move(worklet), std::move(scheduleStack), std::move(dropGuard));
+#else
+  workletRuntime->schedule(std::move(worklet), std::move(dropGuard));
+#endif // NDEBUG
 }
 
 RuntimeData::RuntimeId runtimeIdFromJS(const jsi::Value &value) {
@@ -685,10 +735,9 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         if (at<2>(args).isString()) {
           scheduleStack = at<2>(args).asString(rt).utf8(rt);
         }
-        auto serializedResult = workletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(
-            serializableWorklet, scheduleStack);
+        auto serializedResult = runSerializableWorkletSync(workletRuntime, serializableWorklet, scheduleStack);
 #else
-        auto serializedResult = workletRuntime->runSyncAndDrainMicrotasksSerialized(serializableWorklet);
+        auto serializedResult = runSerializableWorkletSync(workletRuntime, serializableWorklet);
 #endif // NDEBUG
         return serializedResult->toJSValue(rt);
       });
@@ -734,27 +783,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         const auto workletRuntime = extractWorkletRuntime(rt, at<0>(args));
         const auto worklet = extractSerializableOrThrow<SerializableWorklet>(
             rt, at<1>(args), "[Worklets] Function passed to `_scheduleOnRuntime` is not a serializable worklet.");
-#ifndef NDEBUG
-        if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
-          rt.global()
-              .getPropertyAsObject(rt, "console")
-              .getPropertyAsFunction(rt, "warn")
-              .call(
-                  rt,
-                  "[Worklets] Dropped work scheduled on the aborted Worklet Runtime \"" +
-                      workletRuntime->getRuntimeName() + "\".");
-        }
-#endif // NDEBUG
-        auto dropGuard = makePromiseDropGuard(rt, *workletRuntime, at<3>(args), at<4>(args));
-#ifndef NDEBUG
-        std::optional<std::string> scheduleStack;
-        if (at<2>(args).isString()) {
-          scheduleStack = at<2>(args).asString(rt).utf8(rt);
-        }
-        workletRuntime->scheduleWithStack(worklet, scheduleStack, std::move(dropGuard));
-#else
-        workletRuntime->schedule(worklet, std::move(dropGuard));
-#endif // NDEBUG
+        scheduleSerializableWorklet(rt, workletRuntime, worklet, at<2>(args), at<3>(args), at<4>(args));
       });
 
   jsi_utils::addMethod<5>(
@@ -770,27 +799,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         }
         const auto worklet = extractSerializableOrThrow<SerializableWorklet>(
             rt, at<1>(args), "[Worklets] Only worklets can be scheduled to run on a worklet runtime.");
-#ifndef NDEBUG
-        if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
-          rt.global()
-              .getPropertyAsObject(rt, "console")
-              .getPropertyAsFunction(rt, "warn")
-              .call(
-                  rt,
-                  "[Worklets] Dropped work scheduled on the aborted Worklet Runtime \"" +
-                      workletRuntime->getRuntimeName() + "\".");
-        }
-#endif // NDEBUG
-        auto dropGuard = makePromiseDropGuard(rt, *workletRuntime, at<3>(args), at<4>(args));
-#ifndef NDEBUG
-        std::optional<std::string> scheduleStack;
-        if (at<2>(args).isString()) {
-          scheduleStack = at<2>(args).asString(rt).utf8(rt);
-        }
-        workletRuntime->scheduleWithStack(worklet, scheduleStack, std::move(dropGuard));
-#else
-        workletRuntime->schedule(worklet, std::move(dropGuard));
-#endif // NDEBUG
+        scheduleSerializableWorklet(rt, workletRuntime, worklet, at<2>(args), at<3>(args), at<4>(args));
       });
 
   jsi_utils::addMethod<1>(
