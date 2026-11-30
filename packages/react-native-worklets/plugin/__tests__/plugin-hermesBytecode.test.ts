@@ -85,6 +85,21 @@ describe('worklets babel plugin - hermesBytecode', () => {
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
+  test('compiles the same code again with another Hermes compiler', () => {
+    runPlugin(worklet(101), {
+      hermesBytecode: true,
+      getHBCBinary: () => '/fake/first-hermesc',
+    });
+    runPlugin(worklet(101), {
+      hermesBytecode: true,
+      getHBCBinary: () => '/fake/second-hermesc',
+    });
+    expect(mockExecFileSync.mock.calls.map(([binary]) => binary)).toEqual([
+      '/fake/first-hermesc',
+      '/fake/second-hermesc',
+    ]);
+  });
+
   test('falls back to a source string when compilation fails', () => {
     mockExecFileSync.mockImplementation(() => {
       throw new Error();
