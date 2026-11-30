@@ -9,7 +9,8 @@ name: CI
 # Only `Required checks` is marked required in branch protection: a skipped
 # `uses:` job and a running one report under different check names.
 #
-# A failed gate runs everything rather than skipping it into green.
+# A failed gate runs everything rather than skipping it into green, except
+# docs-build, which runs only for pull requests into main.
 on:
   pull_request:
     types:
@@ -292,7 +293,11 @@ jobs:
             if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "push" ]; then
               echo "Not a pull request or push (\`$EVENT\`): every check runs."
             elif [ "$FILTER_OUTCOME" != "success" ]; then
-              echo "The changed-paths filter did not succeed (\`$FILTER_OUTCOME\`): every check runs."
+              if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "main" ]; then
+                echo "The changed-paths filter did not succeed (\`$FILTER_OUTCOME\`): every check runs except docs-build, which runs only for pull requests into main."
+              else
+                echo "The changed-paths filter did not succeed (\`$FILTER_OUTCOME\`): every check runs."
+              fi
             else
               echo "| Check | Runs |"
               echo "| --- | --- |"
