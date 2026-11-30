@@ -50,7 +50,8 @@ function runPlugin() {
     filename: 'test.js',
     babelrc: false,
     configFile: false,
-    plugins: [[plugin, { disableSourceMaps: true, bundleMode: true }]],
+    caller: { name: 'metro' },
+    plugins: [[plugin, {}]],
   });
 }
 
