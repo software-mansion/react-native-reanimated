@@ -2382,7 +2382,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNWorklets (0.15.0-main):
+  - RNWorklets (1.0.0-main):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2405,10 +2405,10 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNWorklets/apple (= 0.15.0-main)
-    - RNWorklets/common (= 0.15.0-main)
+    - RNWorklets/apple (= 1.0.0-main)
+    - RNWorklets/common (= 1.0.0-main)
     - Yoga
-  - RNWorklets/apple (0.15.0-main):
+  - RNWorklets/apple (1.0.0-main):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2432,7 +2432,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNWorklets/common (0.15.0-main):
+  - RNWorklets/common (1.0.0-main):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2854,7 +2854,7 @@ SPEC CHECKSUMS:
   RNReanimated: 0e25f36a99834dd17f565e12c272293ead56bb7e
   RNScreens: 2a2dc4a9812d59b4427a830b6f93dc025fc35907
   RNSVG: ac4b01d92ed3f87daea3b4041738a9269d1a96cc
-  RNWorklets: c87a74e0333b9a58d3d53b69e6139ebde12f8030
+  RNWorklets: c35b92541ecb43bfdf7fe58532c19aa3f87c8e0c
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
