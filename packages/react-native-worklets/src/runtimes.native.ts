@@ -212,7 +212,11 @@ export function createWorkletRuntime(
    * only after the runtime has evaluated the lazy chunks.
    */
   if (deferInitializer) {
-    runOnRuntimeSync(workletRuntime, initializerFn!);
+    const deferredInitializerFn = initializerFn!;
+    runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      deferredInitializerFn();
+    });
   }
 
   if (queue !== null && enableLocking) {

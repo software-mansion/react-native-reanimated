@@ -1,6 +1,7 @@
 'use strict';
 
 import { createSerializable } from '../memory/serializable';
+import type { SerializableRef } from '../memory/types';
 import { isWorkletRuntime, RuntimeKind } from '../runtimeKind';
 import { scheduleOnRN } from '../threads';
 import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
@@ -305,6 +306,10 @@ function evaluateOnWorkletRuntime(
         );
       }
     };
+    const onDropped = () => {
+      workerRuntimeIds.delete(runtimeId);
+      resolve();
+    };
     try {
       WorkletsModule.scheduleOnRuntimeWithId(
         runtimeId,
@@ -312,11 +317,13 @@ function evaluateOnWorkletRuntime(
           'worklet';
           evaluateLazyBundleJob(bundlePathAndQuery, body, onEvaluated);
         }),
-        undefined
+        undefined,
+        undefined,
+        createSerializable(onEvaluated),
+        createSerializable(onDropped)
       );
     } catch {
-      workerRuntimeIds.delete(runtimeId);
-      resolve();
+      onDropped();
     }
   });
 }
@@ -327,15 +334,18 @@ function evaluateLazyBundleJob(
   onEvaluated: (errorMessage?: string) => void
 ) {
   'worklet';
+  let errorMessage: string | undefined;
   try {
     globalThis.__workletsEvaluateLazyBundle!(bundlePathAndQuery, body);
-    scheduleOnRN(onEvaluated);
   } catch (error) {
-    scheduleOnRN(
-      onEvaluated,
-      `on the ${globalThis.__RUNTIME_NAME} Runtime: ${(error as Error)?.message ?? String(error)}`
-    );
+    errorMessage = `on the ${globalThis.__RUNTIME_NAME} Runtime: ${(error as Error)?.message ?? String(error)}`;
   }
+  globalThis.__workletsModuleProxy.handlePromise<string | undefined>(
+    onEvaluated as (
+      value: string | undefined | PromiseLike<string | undefined>
+    ) => void,
+    globalThis.__serializer(errorMessage) as SerializableRef<string | undefined>
+  );
 }
 
 function buildUrlForBundle(bundlePathAndQuery: string) {

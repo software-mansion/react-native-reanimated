@@ -13,3 +13,14 @@ export function initializeLazyRuntime() {
   (globalThis as Record<string, unknown>).__lazyInitializerRanOn =
     getRuntimeKind();
 }
+
+export function initializeLazyRuntimeWithUncloneableResult() {
+  'worklet';
+  (globalThis as Record<string, unknown>).__lazyInitializerWithResultRanOn =
+    getRuntimeKind();
+  return {
+    get value(): never {
+      throw new Error('The initializer result must not be cloned.');
+    },
+  };
+}

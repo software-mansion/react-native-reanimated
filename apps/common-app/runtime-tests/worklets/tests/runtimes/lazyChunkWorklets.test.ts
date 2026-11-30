@@ -1,4 +1,5 @@
 import {
+  abortWorkletRuntime,
   createWorkletRuntime,
   RuntimeKind,
   runOnRuntimeSync,
@@ -12,12 +13,17 @@ import {
   describe,
   expect,
   test,
+  wait,
   waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
 import { dispatchWorklet } from '../runLoop/dispatchWorklet';
 
 function importLazyWorkletModule() {
   return import('../../../../../fabric-example/runtime-tests/lazyWorkletModule');
+}
+
+function importLazyAbortedRuntimeWorkletModule() {
+  return import('../../../../../fabric-example/runtime-tests/lazyAbortedRuntimeWorkletModule');
 }
 
 function importLazyNoLockingWorkletModule() {
@@ -40,6 +46,33 @@ function resolveWorkletOnCurrentRuntime(workletHash: number) {
     return 'resolved';
   } catch (error) {
     return (error as Error).message;
+  }
+}
+
+type ErrorUtilsGlobal = {
+  ErrorUtils: {
+    getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+    setGlobalHandler: (
+      handler: (error: Error, isFatal?: boolean) => void
+    ) => void;
+  };
+};
+
+async function withGlobalErrorsCaptured<TResult>(
+  reportedErrors: string[],
+  action: () => TResult
+) {
+  const { ErrorUtils } = globalThis as unknown as ErrorUtilsGlobal;
+  const previousHandler = ErrorUtils.getGlobalHandler();
+  ErrorUtils.setGlobalHandler((error) => {
+    reportedErrors.push(error?.message ?? String(error));
+  });
+  try {
+    const result = action();
+    await wait(100);
+    return result;
+  } finally {
+    ErrorUtils.setGlobalHandler(previousHandler);
   }
 }
 
@@ -130,6 +163,28 @@ describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
 
     expect(initializerRanOn).toBe(RuntimeKind.Worker);
   });
+
+  test('ignores the return value of an initializer defined in the chunk on a Worker Runtime created after the chunk was loaded', async () => {
+    const { initializeLazyRuntimeWithUncloneableResult } =
+      await importLazyWorkletModule();
+    const reportedErrors: string[] = [];
+    const workletRuntime = await withGlobalErrorsCaptured(reportedErrors, () =>
+      createWorkletRuntime({
+        name: 'lazy chunk initializer with a result test runtime',
+        initializer: initializeLazyRuntimeWithUncloneableResult,
+      })
+    );
+
+    expect(reportedErrors.join('\n')).toBe('');
+
+    const initializerRanOn = runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      return (globalThis as Record<string, unknown>)
+        .__lazyInitializerWithResultRanOn as RuntimeKind;
+    });
+
+    expect(initializerRanOn).toBe(RuntimeKind.Worker);
+  });
 });
 
 describe('lazy chunks on a Worker Runtime without a queue', () => {
@@ -215,5 +270,37 @@ describe('lazy chunks on a Worker Runtime without locking', () => {
 
     await waitForNotification(notification);
     expect(result.value).toBe(`lazy:no-locking:${RuntimeKind.Worker}`);
+  });
+});
+
+describe('lazy chunks and an aborted Worker Runtime', () => {
+  afterEach(collectGarbage);
+
+  test('import() resolves after a Worker Runtime registered for lazy chunks was aborted', async () => {
+    const workletRuntime = createWorkletRuntime({
+      name: 'aborted runtime registered for lazy chunks',
+      abortable: true,
+    });
+    expect(abortWorkletRuntime(workletRuntime.runtimeId)).toBe(true);
+
+    const imported = await Promise.race([
+      importLazyAbortedRuntimeWorkletModule(),
+      wait(5000).then(() => undefined),
+    ]);
+    expect(imported === undefined ? 'timed out' : 'resolved').toBe('resolved');
+    if (imported === undefined) {
+      return;
+    }
+
+    const notification = 'aborted_runtime_chunk_ui_done';
+    const [result, setResult] = createTestValue<string>('not_run');
+    const { describeAbortedRuntimeChunk } = imported;
+    dispatchWorklet(() => {
+      'worklet';
+      setResult(describeAbortedRuntimeChunk('lazy'), notification);
+    }, RuntimeKind.UI);
+
+    await waitForNotification(notification);
+    expect(result.value).toBe(`lazy:aborted-runtime-chunk:${RuntimeKind.UI}`);
   });
 });
