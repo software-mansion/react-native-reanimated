@@ -1976,12 +1976,14 @@ var require_workletStringCode = __commonJS({
       }
       const args = path.scope.generateUidIdentifier("args");
       const original = (0, types_12.functionExpression)(null, path.node.params, (0, types_12.blockStatement)(body.body.slice(preludeLength)), path.node.generator, path.node.async);
-      const call = (0, types_12.callExpression)((0, types_12.memberExpression)(original, (0, types_12.identifier)("apply")), [(0, types_12.thisExpression)(), args]);
+      const call = (0, types_12.callExpression)((0, types_12.memberExpression)(original, (0, types_12.identifier)("apply")), [
+        (0, types_12.thisExpression)(),
+        args
+      ]);
       path.node.params = [(0, types_12.restElement)(args)];
-      body.body = [
-        ...prelude,
-        (0, types_12.returnStatement)(path.node.generator ? (0, types_12.yieldExpression)(call, true) : call)
-      ];
+      path.node.generator = false;
+      path.node.async = false;
+      body.body = [...prelude, (0, types_12.returnStatement)(call)];
     }
     function prependRecursiveDeclaration(path) {
       var _a;

@@ -506,6 +506,21 @@ describe('babel plugin', () => {
       ]).toEqual([5, 6]);
     });
 
+    test('initializes generator parameters when the worklet is called', () => {
+      expect(() =>
+        runWorkletCode(
+          html`<script>
+            const k = 5;
+            function* g(x = k, { y } = {}) {
+              'worklet';
+              yield x;
+            }
+          </script>`,
+          [1, null]
+        )
+      ).toThrow(/Cannot destructure/);
+    });
+
     test('keeps an explicit argument over a captured default', () => {
       expect(
         runWorkletCode(

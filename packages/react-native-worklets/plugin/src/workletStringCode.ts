@@ -30,7 +30,6 @@ import {
   thisExpression,
   variableDeclaration,
   variableDeclarator,
-  yieldExpression,
 } from '@babel/types';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { strict as assert } from 'assert';
@@ -270,10 +269,9 @@ function moveParametersAfterPrelude(
     args,
   ]);
   path.node.params = [restElement(args)];
-  body.body = [
-    ...prelude,
-    returnStatement(path.node.generator ? yieldExpression(call, true) : call),
-  ];
+  path.node.generator = false;
+  path.node.async = false;
+  body.body = [...prelude, returnStatement(call)];
 }
 
 function prependRecursiveDeclaration(path: NodePath<WorkletizableFunction>) {
