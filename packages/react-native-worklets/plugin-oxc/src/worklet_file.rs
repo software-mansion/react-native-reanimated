@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use oxc_allocator::TakeIn;
 use oxc_ast::AstBuilder;
@@ -135,6 +136,49 @@ pub fn write_worklet_file(
         .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
     let name = file_path.rsplit('/').next().unwrap_or(file_path);
     let path = dir.join(name);
-    std::fs::write(&path, content)
+    write_file_atomically(&path, content)
         .map_err(|error| format!("could not write {}: {error}", path.display()))
+}
+
+fn write_file_atomically(path: &Path, content: &str) -> std::io::Result<()> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let mut temp_name = path.file_name().unwrap_or_default().to_os_string();
+    temp_name.push(format!(
+        ".{}.{}.tmp",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let temp_path = path.with_file_name(temp_name);
+    let result =
+        std::fs::write(&temp_path, content).and_then(|()| std::fs::rename(&temp_path, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_worklet_file_replaces_content_without_leftover_temp_files() {
+        let package_dir =
+            std::env::temp_dir().join(format!("worklets-oxc-write-test-{}", std::process::id()));
+        let package_dir_str = package_dir.to_str().unwrap();
+
+        write_worklet_file(package_dir_str, "123.js", "first").unwrap();
+        write_worklet_file(package_dir_str, "123.js", "second").unwrap();
+
+        let dir = package_dir.join(GENERATED_WORKLETS_DIR);
+        let written = std::fs::read_to_string(dir.join("123.js")).unwrap();
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        std::fs::remove_dir_all(&package_dir).unwrap();
+
+        assert_eq!(written, "second");
+        assert_eq!(entries, vec![std::ffi::OsString::from("123.js")]);
+    }
 }

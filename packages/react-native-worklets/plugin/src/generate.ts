@@ -15,7 +15,7 @@ import {
   stringLiteral,
 } from '@babel/types';
 import assert from 'assert';
-import { writeFileSync } from 'fs';
+import { renameSync, rmSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 
 import { createImportPathLiteral } from './imports';
@@ -105,7 +105,18 @@ export function generateWorkletFile(
     ? `// __workletOrigin: ${state.file.opts.filename ?? 'unknown'}\n${withSourceMap}`
     : withSourceMap;
 
-  writeFileSync(dedicatedFilePath, output);
+  writeFileAtomically(dedicatedFilePath, output);
+}
+
+function writeFileAtomically(filePath: string, content: string) {
+  const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    writeFileSync(tempFilePath, content);
+    renameSync(tempFilePath, filePath);
+  } catch (error) {
+    rmSync(tempFilePath, { force: true });
+    throw error;
+  }
 }
 
 function resolvePresetTypescript(): string {
