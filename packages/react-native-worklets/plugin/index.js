@@ -2229,7 +2229,7 @@ var require_workletFactory = __commonJS({
       const code = state.file.code;
       const parts = [...fun.node.params, fun.node.body].map((node) => node.start == null || node.end == null ? null : code.slice(node.start, node.end));
       if (parts.some((part) => part === null)) {
-        return `${source}#${state.workletNumber}`;
+        return `${source}#${(0, generator_1.default)(fun.node, { compact: true }).code}`;
       }
       const body = parts.pop();
       const prefix = `${fun.node.async ? "async " : ""}${fun.node.generator ? "*" : ""}`;
