@@ -32,7 +32,7 @@ const workletHashSerializer = {
 };
 
 function normalizeSnapshot(code) {
-  return reprint(renumber(code));
+  return reprint(renumber(code.replace(/\n?\/\/# workletSourceMap=\S*/g, '')));
 }
 
 function renumber(code) {

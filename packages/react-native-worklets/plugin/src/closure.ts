@@ -7,7 +7,6 @@ import type {
 } from '@babel/types';
 import { cloneNode, identifier, isJSXIdentifier } from '@babel/types';
 
-import { globals } from './globals';
 import {
   canForwardModuleImport,
   canForwardRelativeImport,
@@ -44,10 +43,6 @@ export function getClosure(
         typePath.skip();
       },
       ReferencedIdentifier(idPath) {
-        if (idPath.isJSXIdentifier() && !state.opts.bundleMode) {
-          return;
-        }
-
         if (
           computedKeyPath &&
           (idPath === computedKeyPath || idPath.isDescendant(computedKeyPath))
@@ -75,16 +70,6 @@ export function getClosure(
         }
 
         if (!binding) {
-          /**
-           * The variable is unbound - it's either a mistake or implicit capture
-           * from the global scope. In this case we have to avoid capturing
-           * certain identifiers.
-           */
-          if (state.opts.strictGlobal || globals.has(name)) {
-            return;
-          }
-          capturedNames.add(name);
-          closureVariables.push(toClosureIdentifier(idPath.node));
           return;
         }
 
@@ -105,7 +90,7 @@ export function getClosure(
           scope = scope.parent;
         }
 
-        if (state.opts.bundleMode && isImport(binding)) {
+        if (isImport(binding)) {
           if (
             isImportRelative(binding) &&
             canForwardRelativeImport(

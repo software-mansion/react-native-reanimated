@@ -2,7 +2,6 @@ use napi_derive::napi;
 
 mod ast;
 mod autoworkletization;
-mod bundle_mode;
 mod class_method;
 mod closure;
 mod directives;
