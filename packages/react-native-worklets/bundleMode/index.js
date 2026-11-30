@@ -65,6 +65,15 @@ function bundleModeCustomizeFrame(/** @type {any} */ frame) {
   }
 }
 
+function metroSupportsVirtualModules() {
+  try {
+    require.resolve('metro/private/lib/resolveInlineModule');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Use in React Native Community projects. */
 const bundleModeMetroConfig = {
   serializer: {
@@ -75,6 +84,9 @@ const bundleModeMetroConfig = {
     customizeFrame: bundleModeCustomizeFrame,
   },
   resolver: {
+    ...(metroSupportsVirtualModules()
+      ? { unstable_allowVirtualModules: true }
+      : {}),
     resolveRequest: (
       /** @type {any} */ context,
       /** @type {string} */ moduleName,
@@ -107,6 +119,9 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
     }),
   };
 
+  if (metroSupportsVirtualModules()) {
+    config.resolver.unstable_allowVirtualModules = true;
+  }
   const currentResolveRequest = config?.resolver?.resolveRequest;
   config.resolver.resolveRequest = (
     /** @type {any} */ context,
