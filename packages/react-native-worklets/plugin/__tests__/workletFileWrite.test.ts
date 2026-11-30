@@ -1,9 +1,17 @@
 import { transformSync } from '@babel/core';
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from '@jest/globals';
 
 const mockWriteFileSync = jest.fn();
 const mockRenameSync = jest.fn();
 const mockRm = jest.fn();
+const mockExistsSync = jest.fn();
 
 jest.mock('fs', () => {
   const actual: object = jest.requireActual('fs');
@@ -12,6 +20,7 @@ jest.mock('fs', () => {
     writeFileSync: (...args: unknown[]) => mockWriteFileSync(...args),
     renameSync: (...args: unknown[]) => mockRenameSync(...args),
     rm: (...args: unknown[]) => mockRm(...args),
+    existsSync: (...args: unknown[]) => mockExistsSync(...args),
   };
 });
 
@@ -40,6 +49,7 @@ describe('worklet file write', () => {
     mockWriteFileSync.mockReset();
     mockRenameSync.mockReset();
     mockRm.mockReset();
+    mockExistsSync.mockReset();
   });
 
   test('writes to a temporary file and renames it over the worklet file', () => {
@@ -97,4 +107,47 @@ describe('worklet file write', () => {
 
     expect(runPlugin).toThrow('rename failed');
   });
+
+  describe.each([
+    { platform: 'win32', code: 'EPERM', targetExists: true, throws: false },
+    { platform: 'win32', code: 'EACCES', targetExists: true, throws: false },
+    { platform: 'win32', code: 'EBUSY', targetExists: true, throws: false },
+    { platform: 'win32', code: 'EPERM', targetExists: false, throws: true },
+    { platform: 'win32', code: 'ENOSPC', targetExists: true, throws: true },
+    { platform: 'darwin', code: 'EPERM', targetExists: true, throws: true },
+    { platform: 'linux', code: 'EACCES', targetExists: true, throws: true },
+  ])(
+    'rename fails with $code on $platform, target exists: $targetExists',
+    ({ platform, code, targetExists, throws }) => {
+      const originalPlatform = process.platform;
+
+      beforeEach(() => {
+        Object.defineProperty(process, 'platform', { value: platform });
+        mockExistsSync.mockReturnValue(targetExists);
+        mockRenameSync.mockImplementation(() => {
+          throw Object.assign(new Error(`rename failed: ${code}`), { code });
+        });
+      });
+
+      afterEach(() => {
+        Object.defineProperty(process, 'platform', {
+          value: originalPlatform,
+        });
+      });
+
+      test(throws ? 'rethrows the error' : 'keeps the existing file', () => {
+        if (throws) {
+          expect(runPlugin).toThrow(`rename failed: ${code}`);
+        } else {
+          expect(runPlugin).not.toThrow();
+        }
+        const [tempPath] = mockWriteFileSync.mock.calls[0] as [string];
+        expect(mockRm).toHaveBeenCalledWith(
+          tempPath,
+          { force: true },
+          expect.any(Function)
+        );
+      });
+    }
+  );
 });

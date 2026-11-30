@@ -151,10 +151,28 @@ fn write_file_atomically(path: &Path, content: &str) -> std::io::Result<()> {
     let temp_path = path.with_file_name(temp_name);
     let result =
         std::fs::write(&temp_path, content).and_then(|()| std::fs::rename(&temp_path, path));
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temp_path);
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = std::fs::remove_file(&temp_path);
+            if is_concurrent_replace_on_windows(&error, path) {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        }
     }
-    result
+}
+
+fn is_concurrent_replace_on_windows(error: &std::io::Error, path: &Path) -> bool {
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    cfg!(windows)
+        && matches!(
+            error.raw_os_error(),
+            Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
+        )
+        && path.exists()
 }
 
 #[cfg(test)]

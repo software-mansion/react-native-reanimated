@@ -15,7 +15,7 @@ import {
   stringLiteral,
 } from '@babel/types';
 import assert from 'assert';
-import { renameSync, rm, writeFileSync } from 'fs';
+import { existsSync, renameSync, rm, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 
 import { createImportPathLiteral } from './imports';
@@ -115,8 +115,19 @@ function writeFileAtomically(filePath: string, content: string) {
     renameSync(tempFilePath, filePath);
   } catch (error) {
     rm(tempFilePath, { force: true }, () => {});
-    throw error;
+    if (!isConcurrentReplaceOnWindows(error, filePath)) {
+      throw error;
+    }
   }
+}
+
+function isConcurrentReplaceOnWindows(error: unknown, filePath: string) {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return (
+    process.platform === 'win32' &&
+    (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') &&
+    existsSync(filePath)
+  );
 }
 
 function resolvePresetTypescript(): string {

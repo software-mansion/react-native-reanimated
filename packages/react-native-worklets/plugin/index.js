@@ -1627,8 +1627,14 @@ ${withSourceMap}` : withSourceMap;
       } catch (error) {
         (0, fs_1.rm)(tempFilePath, { force: true }, () => {
         });
-        throw error;
+        if (!isConcurrentReplaceOnWindows(error, filePath)) {
+          throw error;
+        }
       }
+    }
+    function isConcurrentReplaceOnWindows(error, filePath) {
+      const code = error === null || error === void 0 ? void 0 : error.code;
+      return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY") && (0, fs_1.existsSync)(filePath);
     }
     function resolvePresetTypescript() {
       try {
