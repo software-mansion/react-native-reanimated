@@ -420,6 +420,40 @@ describe('Tests of Test Framework', () => {
     expect(await component.getAnimatedStyle('width')).toBe(100);
   });
 
+  describe('Uncaught fatal errors', () => {
+    test.failing(
+      'a fatal error passed to the global error handler fails the test - ❌',
+      () => {
+        const { ErrorUtils } = globalThis as unknown as {
+          ErrorUtils: {
+            getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+          };
+        };
+        ErrorUtils.getGlobalHandler()(new Error('OH, NO!'), true);
+      }
+    );
+
+    test('a non-fatal error passed to the global error handler does not fail the test - ✅', () => {
+      const { ErrorUtils } = globalThis as unknown as {
+        ErrorUtils: {
+          getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+        };
+      };
+      ErrorUtils.getGlobalHandler()(new Error('OH, NO!'), false);
+    });
+
+    test.failing(
+      'an error thrown in a worklet on the UI Runtime fails the test - ❌',
+      async () => {
+        scheduleOnUI(() => {
+          'worklet';
+          throw new Error('OH, NO! (UI Runtime)');
+        });
+        await waitForFrames(5);
+      }
+    );
+  });
+
   describe('Test .toThrow()', () => {
     test('Warn with no error message - ✅', async () => {
       await expect(() => {

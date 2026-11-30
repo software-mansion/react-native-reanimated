@@ -356,6 +356,14 @@ export class TestRunner {
     }
   }
 
+  public recordUncaughtFatalError(message: string): boolean {
+    if (!this._currentTestCase) {
+      return false;
+    }
+    this._currentTestCase.errors.push(`[uncaught fatal] ${message}`);
+    return true;
+  }
+
   public expect(currentValue: TestValue): Matchers {
     assertTestCase(this._currentTestCase);
     return new Matchers(currentValue, this._currentTestCase);

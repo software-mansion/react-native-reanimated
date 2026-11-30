@@ -161,6 +161,9 @@ export function runWithRemoteReporter({
     errorUtils.setGlobalHandler((error, isFatal) => {
       const message = `[uncaught${isFatal ? ' fatal' : ''}] ${error?.message ?? String(error)}`;
       nativeWarn(`[remoteReporter] ${message}`, error?.stack ?? '');
+      if (isFatal) {
+        recordFatalErrorOnCurrentTest(error);
+      }
       safeSend({
         type: 'log',
         level: 'error',
@@ -313,4 +316,15 @@ export function runWithRemoteReporter({
   };
 
   return teardown;
+}
+
+function recordFatalErrorOnCurrentTest(error: Error | undefined) {
+  const { recordUncaughtFatalError } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('../RuntimeTestsApi') as {
+      recordUncaughtFatalError: (message: string) => boolean;
+    };
+  recordUncaughtFatalError(
+    error instanceof Error ? (error.stack ?? error.message) : String(error)
+  );
 }

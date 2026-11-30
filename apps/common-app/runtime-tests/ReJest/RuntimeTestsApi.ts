@@ -101,6 +101,10 @@ test.skip = testSkip;
 test.only = testOnly;
 test.failing = testFailing;
 
+export function recordUncaughtFatalError(message: string): boolean {
+  return testRunner.recordUncaughtFatalError(message);
+}
+
 export function beforeAll(job: MaybeAsync<void>) {
   testSuiteBuilder.beforeAll(job);
 }
