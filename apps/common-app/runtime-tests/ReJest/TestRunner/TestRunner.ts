@@ -279,10 +279,11 @@ export class TestRunner {
     }
     const previousHandler = errorUtils.getGlobalHandler();
     errorUtils.setGlobalHandler((error, isFatal) => {
-      const message =
-        error instanceof Error ? (error.stack ?? error.message) : String(error);
-      if (isFatal && this.recordUncaughtFatalError(message)) {
-        console.warn(`[uncaught fatal] ${message}`);
+      const message = error instanceof Error ? error.message : String(error);
+      const details =
+        error instanceof Error ? (error.stack ?? error.message) : message;
+      if (isFatal && this.recordUncaughtFatalError(message, details)) {
+        console.warn(`[uncaught fatal] ${details}`);
         return;
       }
       previousHandler(error, isFatal);
@@ -394,7 +395,7 @@ export class TestRunner {
     this._allowedFatalErrorSubstrings.push(messageSubstring);
   }
 
-  private recordUncaughtFatalError(message: string): boolean {
+  private recordUncaughtFatalError(message: string, details: string): boolean {
     if (!this._currentTestCase) {
       return false;
     }
@@ -405,7 +406,7 @@ export class TestRunner {
     ) {
       return true;
     }
-    this._currentTestCase.errors.push(`[uncaught fatal] ${message}`);
+    this._currentTestCase.errors.push(`[uncaught fatal] ${details}`);
     return true;
   }
 
