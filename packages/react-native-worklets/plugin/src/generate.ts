@@ -14,7 +14,7 @@ import {
   stringLiteral,
 } from '@babel/types';
 import assert from 'assert';
-import { writeFileSync } from 'fs';
+import { readFileSync, renameSync, rm, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 
 import { createImportPathLiteral } from './imports';
@@ -88,7 +88,46 @@ export function generateWorkletFile(
     ? `// __workletOrigin: ${state.file.opts.filename ?? 'unknown'}\n${transformedProg}`
     : transformedProg;
 
-  writeFileSync(dedicatedFilePath, output);
+  writeFileAtomically(dedicatedFilePath, output);
+}
+
+function writeFileAtomically(filePath: string, content: string) {
+  const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    writeFileSync(tempFilePath, content);
+  } catch (error) {
+    rm(tempFilePath, { force: true }, () => {});
+    throw error;
+  }
+  try {
+    renameSync(tempFilePath, filePath);
+  } catch (error) {
+    rm(tempFilePath, { force: true }, () => {});
+    if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
+      throw error;
+    }
+  }
+}
+
+function isSameFileAfterFailedReplaceOnWindows(
+  error: unknown,
+  filePath: string,
+  content: string
+) {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return (
+    process.platform === 'win32' &&
+    (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') &&
+    fileHasContent(filePath, content)
+  );
+}
+
+function fileHasContent(filePath: string, content: string) {
+  try {
+    return readFileSync(filePath, 'utf8') === content;
+  } catch {
+    return false;
+  }
 }
 
 function resolvePresetTypescript(): string {
