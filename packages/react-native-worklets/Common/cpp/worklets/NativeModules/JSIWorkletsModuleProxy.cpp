@@ -95,19 +95,14 @@ inline void scheduleOnUI(
 }
 
 std::shared_ptr<Serializable> runSerializableWorkletSync(
-    jsi::Runtime &rt,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::shared_ptr<SerializableWorklet> &serializableWorklet,
-    const jsi::Value &argumentsValue,
-    const char *argumentsError
+    const std::shared_ptr<SerializableArray> &serializableArguments
 #ifndef NDEBUG
     ,
     const std::optional<std::string> &scheduleStack
 #endif // NDEBUG
 ) {
-  const auto serializableArguments = argumentsValue.isUndefined()
-      ? nullptr
-      : extractSerializableOrThrow<SerializableArray>(rt, argumentsValue, argumentsError);
 #ifndef NDEBUG
   return serializableArguments ? workletRuntime->runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
                                      serializableWorklet, serializableArguments, scheduleStack)
@@ -133,12 +128,14 @@ inline jsi::Value runOnUISync(
   if (auto uiWorkletRuntime = weakUIWorkletRuntime.lock()) {
     auto serializableWorklet = extractSerializableOrThrow<SerializableWorklet>(
         rt, worklet, "[Worklets] Only worklets can be executed on UI runtime.");
+    const auto serializableArguments = argumentsValue.isUndefined()
+        ? nullptr
+        : extractSerializableOrThrow<SerializableArray>(
+              rt, argumentsValue, "[Worklets] Arguments passed to UI runtime must be a serializable array.");
     auto serializedResult = runSerializableWorkletSync(
-        rt,
         uiWorkletRuntime,
         serializableWorklet,
-        argumentsValue,
-        "[Worklets] Arguments passed to UI runtime must be a serializable array."
+        serializableArguments
 #ifndef NDEBUG
         ,
         scheduleStack
@@ -165,12 +162,14 @@ jsi::Value runOnRuntimeSync(
   if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
     throw jsi::JSError(rt, "[Worklets] Cannot run work on an aborted Worklet Runtime.");
   }
+  const auto serializableArguments = argumentsValue.isUndefined()
+      ? nullptr
+      : extractSerializableOrThrow<SerializableArray>(
+            rt, argumentsValue, "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
   auto serializedResult = runSerializableWorkletSync(
-      rt,
       workletRuntime,
       worklet,
-      argumentsValue,
-      "[Worklets] Arguments passed to a worklet runtime must be a serializable array."
+      serializableArguments
 #ifndef NDEBUG
       ,
       scheduleStack
@@ -762,25 +761,19 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
           throw jsi::JSError(rt, "[Worklets] Cannot run work on an aborted Worklet Runtime.");
         }
+        const auto serializableArguments = at<2>(args).isUndefined()
+            ? nullptr
+            : extractSerializableOrThrow<SerializableArray>(
+                  rt, at<2>(args), "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (at<3>(args).isString()) {
           scheduleStack = at<3>(args).asString(rt).utf8(rt);
         }
-        auto serializedResult = runSerializableWorkletSync(
-            rt,
-            workletRuntime,
-            serializableWorklet,
-            at<2>(args),
-            "[Worklets] Arguments passed to a worklet runtime must be a serializable array.",
-            scheduleStack);
+        auto serializedResult =
+            runSerializableWorkletSync(workletRuntime, serializableWorklet, serializableArguments, scheduleStack);
 #else
-        auto serializedResult = runSerializableWorkletSync(
-            rt,
-            workletRuntime,
-            serializableWorklet,
-            at<2>(args),
-            "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
+        auto serializedResult = runSerializableWorkletSync(workletRuntime, serializableWorklet, serializableArguments);
 #endif // NDEBUG
         return serializedResult->toJSValue(rt);
       });
