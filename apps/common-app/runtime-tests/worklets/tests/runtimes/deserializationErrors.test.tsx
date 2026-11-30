@@ -34,8 +34,6 @@ type ValueUnpackerGlobal = {
 describe('errors thrown while a scheduled worklet is deserialized', () => {
   const [workletRuntime] = getWorkletRuntimesFromPool(1);
   const debugTest = __DEV__ ? test : test.skip;
-  const bundleModeDebugTest =
-    __DEV__ && globalThis._WORKLETS_BUNDLE_MODE_ENABLED ? test : test.skip;
 
   const onAlive = () => {
     notify(ALIVE_NOTIFICATION);
@@ -139,7 +137,7 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
     }
   );
 
-  bundleModeDebugTest(
+  debugTest(
     'reports an import that cannot be resolved on a Worker Runtime',
     async () => {
       const unresolvableImport = Object.assign(() => undefined, {

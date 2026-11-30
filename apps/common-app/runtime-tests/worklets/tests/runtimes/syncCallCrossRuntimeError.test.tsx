@@ -27,48 +27,46 @@ type ErrorProbe = {
 describe('synchronous calls rethrow errors as objects of the calling runtime', () => {
   const [workletRuntime] = getWorkletRuntimesFromPool(1);
 
-  if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-    test('runOnRuntimeSync, the worklet cannot be unpacked on the Worker Runtime', () => {
-      const error = catchError(() =>
-        runOnRuntimeSync(
-          workletRuntime,
-          (fn: unknown) => {
-            'worklet';
-            return typeof fn;
-          },
-          createUnresolvableImport()
-        )
-      );
-
-      expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
-    });
-
-    test('runOnRuntimeSyncWithId, the worklet cannot be unpacked on the Worker Runtime', () => {
-      const error = catchError(() =>
-        runOnRuntimeSyncWithId(
-          workletRuntime.runtimeId,
-          (fn: unknown) => {
-            'worklet';
-            return typeof fn;
-          },
-          createUnresolvableImport()
-        )
-      );
-
-      expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
-    });
-
-    test('runOnUISync, the worklet cannot be unpacked on the UI Runtime', () => {
-      const error = catchError(() =>
-        runOnUISync((fn: unknown) => {
+  test('runOnRuntimeSync, the worklet cannot be unpacked on the Worker Runtime', () => {
+    const error = catchError(() =>
+      runOnRuntimeSync(
+        workletRuntime,
+        (fn: unknown) => {
           'worklet';
           return typeof fn;
-        }, createUnresolvableImport())
-      );
+        },
+        createUnresolvableImport()
+      )
+    );
 
-      expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
-    });
-  }
+    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+  });
+
+  test('runOnRuntimeSyncWithId, the worklet cannot be unpacked on the Worker Runtime', () => {
+    const error = catchError(() =>
+      runOnRuntimeSyncWithId(
+        workletRuntime.runtimeId,
+        (fn: unknown) => {
+          'worklet';
+          return typeof fn;
+        },
+        createUnresolvableImport()
+      )
+    );
+
+    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+  });
+
+  test('runOnUISync, the worklet cannot be unpacked on the UI Runtime', () => {
+    const error = catchError(() =>
+      runOnUISync((fn: unknown) => {
+        'worklet';
+        return typeof fn;
+      }, createUnresolvableImport())
+    );
+
+    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+  });
 
   if (!__DEV__) {
     test('runOnRuntimeSync, the worklet throws on the Worker Runtime', () => {
@@ -83,24 +81,22 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
     });
   }
 
-  if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-    test('runOnRuntimeSync, the error stays readable after garbage collection', async () => {
-      const error = catchError(() =>
-        runOnRuntimeSync(
-          workletRuntime,
-          (fn: unknown) => {
-            'worklet';
-            return typeof fn;
-          },
-          createUnresolvableImport()
-        )
-      );
+  test('runOnRuntimeSync, the error stays readable after garbage collection', async () => {
+    const error = catchError(() =>
+      runOnRuntimeSync(
+        workletRuntime,
+        (fn: unknown) => {
+          'worklet';
+          return typeof fn;
+        },
+        createUnresolvableImport()
+      )
+    );
 
-      await collectGarbage(workletRuntime);
+    await collectGarbage(workletRuntime);
 
-      expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
-    });
-  }
+    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+  });
 });
 
 function createUnresolvableImport() {
