@@ -3,9 +3,13 @@
 import type { WorkletFactory, WorkletFunction } from '../types';
 
 export function bundleValueUnpacker(objectToUnpack: ObjectToUnpack): unknown {
-  const workletHash = objectToUnpack.__workletHash;
-  if (workletHash !== undefined) {
-    return getWorklet(workletHash, objectToUnpack.__closure);
+  const moduleId = objectToUnpack.__moduleId;
+  if (moduleId !== undefined) {
+    return getWorklet(moduleId, objectToUnpack.__closure);
+  } else if (objectToUnpack.__workletHash !== undefined) {
+    throw new Error(
+      '[Worklets] This worklet was compiled without Metro, so it has no module to load on a Worklet Runtime. Make sure Metro transforms the source of the library that defines it.'
+    );
   } else {
     throw new Error(
       `[Worklets] Data type not recognized by value unpacker: "${globalThis._toString(
@@ -16,21 +20,21 @@ export function bundleValueUnpacker(objectToUnpack: ObjectToUnpack): unknown {
 }
 
 function getWorklet(
-  workletHash: number,
+  moduleId: number | string,
   closureVariables: unknown[] | undefined
 ): WorkletFunction {
   if (__DEV__) {
     try {
-      return getWorkletFromMetroRequire(workletHash, closureVariables);
+      return getWorkletFromMetroRequire(moduleId, closureVariables);
     } catch (e) {
       return (() => {
         throw new Error(
-          `[Worklets] Unable to resolve worklet with hash ${workletHash}. If the worklet is defined in a lazily loaded module, load the module with \`import()\` on the RN Runtime first. Try reloading the app. Original error: ${describeThrownValue(e)}`
+          `[Worklets] Unable to resolve worklet from module ${moduleId}. If the worklet is defined in a lazily loaded module, load the module with \`import()\` on the RN Runtime first. Try reloading the app. Original error: ${describeThrownValue(e)}`
         );
       }) as unknown as WorkletFunction;
     }
   } else {
-    return getWorkletFromMetroRequire(workletHash, closureVariables);
+    return getWorkletFromMetroRequire(moduleId, closureVariables);
   }
 }
 
@@ -45,10 +49,10 @@ function describeThrownValue(value: unknown): string {
 const metroRequire = globalThis.__r;
 
 function getWorkletFromMetroRequire(
-  workletHash: number,
+  moduleId: number | string,
   closureVariables: unknown[] | undefined
 ): WorkletFunction {
-  const exportedWorklet = metroRequire(workletHash).default;
+  const exportedWorklet = metroRequire(moduleId).default;
   return closureVariables === undefined
     ? (exportedWorklet as WorkletFunction)
     : (exportedWorklet as WorkletFactory)(closureVariables);
