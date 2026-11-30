@@ -1952,6 +1952,37 @@ var require_workletStringCode = __commonJS({
         path.node.body.body.unshift(closureDeclaration);
       }
     }
+    function moveParametersAfterPrelude(path, preludeLength) {
+      if (preludeLength === 0 || !(0, types_12.isProgram)(path.parent)) {
+        return;
+      }
+      const body = path.node.body;
+      (0, types_12.assertBlockStatement)(body);
+      const prelude = body.body.slice(0, preludeLength);
+      const preludeNames = new Set(prelude.flatMap((statement) => (0, types_12.isVariableDeclaration)(statement) ? statement.declarations.flatMap((declarator) => Object.keys((0, types_12.getBindingIdentifiers)(declarator.id))) : []));
+      let readsPrelude = false;
+      for (const param of path.get("params")) {
+        param.traverse({
+          Identifier(identifierPath) {
+            if (identifierPath.isReferencedIdentifier() && preludeNames.has(identifierPath.node.name)) {
+              readsPrelude = true;
+              identifierPath.stop();
+            }
+          }
+        });
+      }
+      if (!readsPrelude) {
+        return;
+      }
+      const args = path.scope.generateUidIdentifier("args");
+      const original = (0, types_12.functionExpression)(null, path.node.params, (0, types_12.blockStatement)(body.body.slice(preludeLength)), path.node.generator, path.node.async);
+      const call = (0, types_12.callExpression)((0, types_12.memberExpression)(original, (0, types_12.identifier)("apply")), [(0, types_12.thisExpression)(), args]);
+      path.node.params = [(0, types_12.restElement)(args)];
+      body.body = [
+        ...prelude,
+        (0, types_12.returnStatement)(path.node.generator ? (0, types_12.yieldExpression)(call, true) : call)
+      ];
+    }
     function prependRecursiveDeclaration(path) {
       var _a;
       if ((0, types_12.isProgram)(path.parent) && !(0, types_12.isArrowFunctionExpression)(path.node) && !(0, types_12.isObjectMethod)(path.node) && path.node.id && path.scope.parent) {
@@ -1970,8 +2001,12 @@ var require_workletStringCode = __commonJS({
       return {
         visitor: {
           "FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ObjectMethod": (path) => {
+            const bodyLength = (0, types_12.isBlockStatement)(path.node.body) ? path.node.body.body.length : 0;
             prependClosure(path, closureVariables, closureDeclaration);
             prependRecursiveDeclaration(path);
+            if ((0, types_12.isBlockStatement)(path.node.body)) {
+              moveParametersAfterPrelude(path, path.node.body.body.length - bodyLength);
+            }
           }
         }
       };

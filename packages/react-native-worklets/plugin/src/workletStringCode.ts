@@ -10,8 +10,10 @@ import type {
 import {
   arrayPattern,
   assertBlockStatement,
+  blockStatement,
   callExpression,
   functionExpression,
+  getBindingIdentifiers,
   identifier,
   isArrowFunctionExpression,
   isBlockStatement,
@@ -21,10 +23,14 @@ import {
   isIdentifier,
   isObjectMethod,
   isProgram,
+  isVariableDeclaration,
   memberExpression,
+  restElement,
+  returnStatement,
   thisExpression,
   variableDeclaration,
   variableDeclarator,
+  yieldExpression,
 } from '@babel/types';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { strict as assert } from 'assert';
@@ -215,6 +221,61 @@ function prependClosure(
   }
 }
 
+function moveParametersAfterPrelude(
+  path: NodePath<WorkletizableFunction>,
+  preludeLength: number
+) {
+  if (preludeLength === 0 || !isProgram(path.parent)) {
+    return;
+  }
+  const body = path.node.body;
+  assertBlockStatement(body);
+  const prelude = body.body.slice(0, preludeLength);
+  const preludeNames = new Set(
+    prelude.flatMap((statement) =>
+      isVariableDeclaration(statement)
+        ? statement.declarations.flatMap((declarator) =>
+            Object.keys(getBindingIdentifiers(declarator.id))
+          )
+        : []
+    )
+  );
+  let readsPrelude = false;
+  for (const param of path.get('params')) {
+    param.traverse({
+      Identifier(identifierPath) {
+        if (
+          identifierPath.isReferencedIdentifier() &&
+          preludeNames.has(identifierPath.node.name)
+        ) {
+          readsPrelude = true;
+          identifierPath.stop();
+        }
+      },
+    });
+  }
+  if (!readsPrelude) {
+    return;
+  }
+  const args = path.scope.generateUidIdentifier('args');
+  const original = functionExpression(
+    null,
+    path.node.params,
+    blockStatement(body.body.slice(preludeLength)),
+    path.node.generator,
+    path.node.async
+  );
+  const call = callExpression(memberExpression(original, identifier('apply')), [
+    thisExpression(),
+    args,
+  ]);
+  path.node.params = [restElement(args)];
+  body.body = [
+    ...prelude,
+    returnStatement(path.node.generator ? yieldExpression(call, true) : call),
+  ];
+}
+
 function prependRecursiveDeclaration(path: NodePath<WorkletizableFunction>) {
   if (
     isProgram(path.parent) &&
@@ -253,8 +314,17 @@ function getClosurePlugin(closureVariables: Array<Identifier>): PluginItem {
     visitor: {
       'FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ObjectMethod':
         (path: NodePath<WorkletizableFunction>) => {
+          const bodyLength = isBlockStatement(path.node.body)
+            ? path.node.body.body.length
+            : 0;
           prependClosure(path, closureVariables, closureDeclaration);
           prependRecursiveDeclaration(path);
+          if (isBlockStatement(path.node.body)) {
+            moveParametersAfterPrelude(
+              path,
+              path.node.body.body.length - bodyLength
+            );
+          }
         },
     },
   };
