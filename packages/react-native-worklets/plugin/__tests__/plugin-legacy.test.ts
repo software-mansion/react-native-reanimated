@@ -9,7 +9,6 @@ import { html } from 'code-tag';
 import type { PluginOptions } from 'react-native-worklets/plugin';
 import plugin from 'react-native-worklets/plugin';
 import { runInThisContext } from 'vm';
-import { runInThisContext } from 'vm';
 
 import { version as packageVersion } from '../../package.json';
 
