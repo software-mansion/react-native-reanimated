@@ -127,6 +127,9 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderLeftColor: colorAttributes,
   borderStartColor: { as: 'borderLeftColor' },
   borderBlockColor: colorAttributes,
+  borderInlineColor: colorAttributes,
+  borderInlineStartColor: colorAttributes,
+  borderInlineEndColor: colorAttributes,
   // Other
   outlineColor: colorAttributes,
   shadowColor: boxShadowBuilder,
@@ -175,6 +178,13 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderLeftWidth: 'px',
   // right
   borderRightWidth: 'px',
+  // logical
+  borderBlockWidth: 'px',
+  borderBlockStartWidth: 'px',
+  borderBlockEndWidth: 'px',
+  borderInlineWidth: 'px',
+  borderInlineStartWidth: 'px',
+  borderInlineEndWidth: 'px',
 
   // Decoration
   borderCurve: true,

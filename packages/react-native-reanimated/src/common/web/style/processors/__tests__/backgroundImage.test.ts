@@ -53,6 +53,30 @@ describe(processBackgroundImageWeb, () => {
     ).toBe('linear-gradient(to bottom, red, blue)');
   });
 
+  test('converts a conic gradient object with angle and position', () => {
+    expect(
+      processBackgroundImageWeb([
+        {
+          type: 'conic-gradient',
+          from: '45deg',
+          position: { top: '50%', left: 20 },
+          colorStops: [{ color: 'red' }, { color: 'blue', positions: ['50%'] }],
+        } as unknown as BackgroundImageLayer,
+      ])
+    ).toBe('conic-gradient(from 45deg at top 50% left 20px, red, blue 50%)');
+  });
+
+  test('converts a conic gradient object without angle and position', () => {
+    expect(
+      processBackgroundImageWeb([
+        {
+          type: 'conic-gradient',
+          colorStops: [{ color: 'red' }, { color: 'blue' }],
+        } as unknown as BackgroundImageLayer,
+      ])
+    ).toBe('conic-gradient(red, blue)');
+  });
+
   test('converts a radial gradient object with keyword size', () => {
     expect(
       processBackgroundImageWeb([

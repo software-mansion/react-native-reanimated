@@ -1,5 +1,10 @@
 'use strict';
-import type { ImageStyle, TextStyle, ViewStyle } from 'react-native';
+import type {
+  ColorValue,
+  ImageStyle,
+  TextStyle,
+  ViewStyle,
+} from 'react-native';
 
 import type { ConfigPropertyAlias, ValueProcessor } from '../types';
 
@@ -9,7 +14,7 @@ import type { ConfigPropertyAlias, ValueProcessor } from '../types';
  * cover every valid style key. Not part of the public API.
  */
 export type AllStyleProps = Omit<
-  ViewStyle & TextStyle & ImageStyle,
+  ViewStyle & TextStyle & ImageStyle & LogicalBorderStyleProps,
   | 'transformMatrix'
   | 'rotation'
   | 'scaleX'
@@ -17,6 +22,18 @@ export type AllStyleProps = Omit<
   | 'translateX'
   | 'translateY'
 >;
+
+type LogicalBorderStyleProps = {
+  borderInlineColor?: ColorValue;
+  borderInlineStartColor?: ColorValue;
+  borderInlineEndColor?: ColorValue;
+  borderBlockWidth?: number;
+  borderBlockStartWidth?: number;
+  borderBlockEndWidth?: number;
+  borderInlineWidth?: number;
+  borderInlineStartWidth?: number;
+  borderInlineEndWidth?: number;
+};
 
 type PropertyValueConfigBase<P extends object> =
   | boolean // true - included, false - excluded

@@ -16,6 +16,10 @@ type RadialGradientValue = Extract<
   BackgroundImageValue,
   { type: 'radial-gradient' }
 >;
+type ConicGradientValue = {
+  from?: string;
+  position?: RadialGradientValue['position'];
+};
 
 const processColorStops = (colorStops: BackgroundImageValue['colorStops']) =>
   colorStops
@@ -50,6 +54,14 @@ const processRadialPosition = (position: RadialGradientValue['position']) =>
     .map(([edge, offset]) => `${edge} ${maybeAddSuffix(offset, 'px')}`)
     .join(' ');
 
+const processConicPrelude = ({ from, position }: ConicGradientValue) =>
+  [
+    from !== undefined ? `from ${from}` : '',
+    position !== undefined ? `at ${processRadialPosition(position)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
 export const processBackgroundImageWeb: ValueProcessor<
   BackgroundImageStyleValue
 > = (value) => {
@@ -63,12 +75,16 @@ export const processBackgroundImageWeb: ValueProcessor<
       if (backgroundImage.type === 'linear-gradient') {
         return `linear-gradient(${backgroundImage.direction ?? 'to bottom'}, ${colorStops})`;
       }
-      const {
-        shape = 'ellipse',
-        size = 'farthest-corner',
-        position = { top: '50%', left: '50%' },
-      } = backgroundImage;
-      return `radial-gradient(${processRadialShapeAndSize(shape, size)} at ${processRadialPosition(position)}, ${colorStops})`;
+      if (backgroundImage.type === 'radial-gradient') {
+        const {
+          shape = 'ellipse',
+          size = 'farthest-corner',
+          position = { top: '50%', left: '50%' },
+        } = backgroundImage;
+        return `radial-gradient(${processRadialShapeAndSize(shape, size)} at ${processRadialPosition(position)}, ${colorStops})`;
+      }
+      const prelude = processConicPrelude(backgroundImage);
+      return `conic-gradient(${prelude ? `${prelude}, ` : ''}${colorStops})`;
     })
     .join(', ');
 };
