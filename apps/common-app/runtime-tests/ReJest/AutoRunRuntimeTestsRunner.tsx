@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 import type { ReactNode } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RuntimeTestSuite } from '../types';
@@ -45,6 +45,12 @@ export default function AutoRunRuntimeTestsRunner({
     `Connecting to ${autoRun.wsUrl}…`
   );
   const [progress, setProgress] = useState<TestProgress | null>(null);
+  const testsRef = useRef(tests);
+  const forbidReanimatedRef = useRef(forbidReanimated);
+  const warmUpRef = useRef(warmUp);
+  testsRef.current = tests;
+  forbidReanimatedRef.current = forbidReanimated;
+  warmUpRef.current = warmUp;
 
   useEffect(() => {
     if (renderLock) {
@@ -58,7 +64,7 @@ export default function AutoRunRuntimeTestsRunner({
     const teardown = runWithRemoteReporter({
       wsUrl: autoRun.wsUrl,
       library,
-      declaredSuites: declareSuites(tests),
+      declaredSuites: declareSuites(testsRef.current),
       onStatus: (message) => {
         if (!cancelled) {
           setStatus(message);
@@ -66,7 +72,7 @@ export default function AutoRunRuntimeTestsRunner({
       },
       onStart: async ({ only, full, reportSuiteFinished, requestReload }) => {
         setFullRun(!!full);
-        const selected = selectSuitesToRun(tests, only, full);
+        const selected = selectSuitesToRun(testsRef.current, only, full);
 
         const { configure, importRuntimeTestSuite, runTests } =
           require('./RuntimeTestsApi') as {
@@ -88,13 +94,17 @@ export default function AutoRunRuntimeTestsRunner({
           onReloadRequested: (resumeFromSuite, summarySoFar) =>
             requestReload(
               resumeFromSuite,
-              applyIsolationCheck(summarySoFar, !!forbidReanimated)
+              applyIsolationCheck(summarySoFar, !!forbidReanimatedRef.current)
             ),
         });
-        if (warmUp) {
-          await warmUp();
+        const currentWarmUp = warmUpRef.current;
+        if (currentWarmUp) {
+          await currentWarmUp();
         }
-        return applyIsolationCheck(await runTests(), !!forbidReanimated);
+        return applyIsolationCheck(
+          await runTests(),
+          !!forbidReanimatedRef.current
+        );
       },
     });
 
@@ -102,7 +112,7 @@ export default function AutoRunRuntimeTestsRunner({
       cancelled = true;
       teardown();
     };
-  }, [autoRun.wsUrl, tests, library, forbidReanimated, warmUp]);
+  }, [autoRun.wsUrl, library]);
 
   return (
     <View style={styles.flexOne}>
