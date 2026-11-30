@@ -2041,7 +2041,7 @@ var require_workletFactory = __commonJS({
         ...closureVariables.map((variable) => variable.name),
         ...state.opts.bundleMode ? [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name) : [],
         ...outerReferenceNames(fun),
-        ...!(0, utils_12.isRelease)(state) && !state.opts.bundleMode ? ["_e"] : []
+        ...!(0, utils_12.isRelease)(state) && !state.opts.bundleMode ? ["_e", "global"] : []
       ]);
       while (reservedNames.has(reactName)) {
         reactName = `_${reactName}`;

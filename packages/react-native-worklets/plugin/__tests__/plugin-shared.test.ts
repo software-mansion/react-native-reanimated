@@ -219,6 +219,47 @@ describe.each([
       expect(text).toMatch(/return f\(x\) \+ _f/);
     });
 
+    test('renames an object method worklet to avoid a name its parameter default reads', () => {
+      const input = html`<script>
+        const o = {
+          fetch(x = fetch) {
+            'worklet';
+            return x;
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _fetch = function\s*\(x = fetch\)/);
+    });
+
+    test('renames a worklet named global in development Legacy Eval Mode', () => {
+      const input = html`<script>
+        function global() {
+          'worklet';
+          return 1;
+        }
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(
+        bundleMode ? /const global = function/ : /const _global = function/
+      );
+    });
+
+    test('keeps the name of a recursive worklet', () => {
+      const input = html`<script>
+        function countdown(n) {
+          'worklet';
+          return n > 0 ? countdown(n - 1) : 0;
+        }
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const countdown = function/);
+      expect(text).toMatch(/countdown\(n - 1\)/);
+    });
+
     test('renames an object method worklet that shares its name with a forwarded import', () => {
       const input = html`<script>
         import { f } from 'react-native-worklets';

@@ -133,7 +133,7 @@ export function makeWorkletFactory(
         )
       : []),
     ...outerReferenceNames(fun),
-    ...(!isRelease(state) && !state.opts.bundleMode ? ['_e'] : []),
+    ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
   ]);
   while (reservedNames.has(reactName)) {
     reactName = `_${reactName}`;
