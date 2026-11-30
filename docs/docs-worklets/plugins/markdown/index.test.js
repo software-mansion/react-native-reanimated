@@ -78,7 +78,7 @@ test('API exports retain call and platform support tables', async () => {
   assert.match(markdown, /```js[\s\S]*runOnRuntimeAsync/);
 });
 
-test('single-mode call tables list one row per runtime', async () => {
+test('runtime call tables list one column per runtime', async () => {
   const markdown = await convertDoc(
     'versioned_docs/version-1.0/threading/runOnRuntimeAsync.mdx'
   );
@@ -89,7 +89,7 @@ test('single-mode call tables list one row per runtime', async () => {
   assert.doesNotMatch(markdown, /Legacy Eval Mode/);
 });
 
-test('CallTable reads quoted keys in the calls object', async () => {
+test('RuntimeCallTable reads quoted keys in the calls object', async () => {
   const { literal } = require('./index.js');
   const expression = {
     type: 'ObjectExpression',

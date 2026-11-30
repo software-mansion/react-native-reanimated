@@ -137,18 +137,18 @@ async function createConverter() {
             ]),
           ];
         }
-        if (node.name === 'CallTable') {
+        if (node.name === 'RuntimeCallTable') {
           const calls = attribute(node, 'calls');
-          if (calls) {
-            return [
-              table([
-                ['RN Runtime', 'UI Runtime', 'Worker Runtime'],
-                ['rnRuntime', 'uiRuntime', 'workerRuntime'].map((key) =>
-                  supported(calls[key])
-                ),
-              ]),
-            ];
-          }
+          return [
+            table([
+              ['RN Runtime', 'UI Runtime', 'Worker Runtime'],
+              ['rnRuntime', 'uiRuntime', 'workerRuntime'].map((key) =>
+                supported(calls[key])
+              ),
+            ]),
+          ];
+        }
+        if (node.name === 'CallTable') {
           return [
             table([
               ['Mode', 'RN Runtime', 'UI Runtime', 'Worker Runtime'],
