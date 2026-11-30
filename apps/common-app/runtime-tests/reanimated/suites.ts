@@ -132,6 +132,7 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'utilities',
     importTest: () => {
       require('./tests/utilities/relativeCoords.test');
+      require('./tests/utilities/interpolateExtrapolation.test');
     },
   },
   {
