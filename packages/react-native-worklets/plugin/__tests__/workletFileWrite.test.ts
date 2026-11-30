@@ -11,7 +11,18 @@ import {
 const mockWriteFileSync = jest.fn();
 const mockRenameSync = jest.fn();
 const mockRm = jest.fn();
-const mockExistsSync = jest.fn();
+const mockReadFileSync = jest.fn();
+
+const actualFs: typeof import('fs') = jest.requireActual('fs');
+const WORKLET_FILE = /[/\\]\.worklets[/\\]\d+\.js$/;
+
+function mockWorkletFileRead(read: () => string) {
+  mockReadFileSync.mockImplementation((...args: unknown[]) =>
+    WORKLET_FILE.test(String(args[0]))
+      ? read()
+      : (actualFs.readFileSync as (...a: unknown[]) => unknown)(...args)
+  );
+}
 
 jest.mock('fs', () => {
   const actual: object = jest.requireActual('fs');
@@ -20,7 +31,7 @@ jest.mock('fs', () => {
     writeFileSync: (...args: unknown[]) => mockWriteFileSync(...args),
     renameSync: (...args: unknown[]) => mockRenameSync(...args),
     rm: (...args: unknown[]) => mockRm(...args),
-    existsSync: (...args: unknown[]) => mockExistsSync(...args),
+    readFileSync: (...args: unknown[]) => mockReadFileSync(...args),
   };
 });
 
@@ -49,7 +60,10 @@ describe('worklet file write', () => {
     mockWriteFileSync.mockReset();
     mockRenameSync.mockReset();
     mockRm.mockReset();
-    mockExistsSync.mockReset();
+    mockReadFileSync.mockReset();
+    mockWorkletFileRead(() => {
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    });
   });
 
   test('writes to a temporary file and renames it over the worklet file', () => {
@@ -109,23 +123,32 @@ describe('worklet file write', () => {
   });
 
   describe.each([
-    { platform: 'win32', code: 'EPERM', targetExists: true, throws: false },
-    { platform: 'win32', code: 'EACCES', targetExists: true, throws: false },
-    { platform: 'win32', code: 'EBUSY', targetExists: true, throws: false },
-    { platform: 'win32', code: 'EPERM', targetExists: false, throws: true },
-    { platform: 'win32', code: 'ENOSPC', targetExists: true, throws: true },
-    { platform: 'darwin', code: 'EPERM', targetExists: true, throws: true },
-    { platform: 'linux', code: 'EACCES', targetExists: true, throws: true },
+    { platform: 'win32', code: 'EPERM', target: 'same', throws: false },
+    { platform: 'win32', code: 'EACCES', target: 'same', throws: false },
+    { platform: 'win32', code: 'EBUSY', target: 'same', throws: false },
+    { platform: 'win32', code: 'EPERM', target: 'different', throws: true },
+    { platform: 'win32', code: 'EPERM', target: 'missing', throws: true },
+    { platform: 'win32', code: 'ENOSPC', target: 'same', throws: true },
+    { platform: 'darwin', code: 'EPERM', target: 'same', throws: true },
+    { platform: 'linux', code: 'EACCES', target: 'same', throws: true },
   ])(
-    'rename fails with $code on $platform, target exists: $targetExists',
-    ({ platform, code, targetExists, throws }) => {
+    'rename fails with $code on $platform, target: $target',
+    ({ platform, code, target, throws }) => {
       const originalPlatform = process.platform;
 
       beforeEach(() => {
         Object.defineProperty(process, 'platform', { value: platform });
-        mockExistsSync.mockReturnValue(targetExists);
         mockRenameSync.mockImplementation(() => {
           throw Object.assign(new Error(`rename failed: ${code}`), { code });
+        });
+        mockWorkletFileRead(() => {
+          if (target === 'missing') {
+            throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+          }
+          if (target === 'different') {
+            return 'stale content';
+          }
+          return (mockWriteFileSync.mock.calls[0] as [string, string])[1];
         });
       });
 
@@ -154,7 +177,7 @@ describe('worklet file write', () => {
   test('rethrows a failed temporary file write on Windows even when the target exists', () => {
     const originalPlatform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'win32' });
-    mockExistsSync.mockReturnValue(true);
+    mockWorkletFileRead(() => '');
     mockWriteFileSync.mockImplementation(() => {
       throw Object.assign(new Error('write failed: EPERM'), { code: 'EPERM' });
     });

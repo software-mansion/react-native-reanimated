@@ -157,7 +157,7 @@ fn write_file_atomically(path: &Path, content: &str) -> std::io::Result<()> {
         Ok(()) => Ok(()),
         Err(error) => {
             let _ = std::fs::remove_file(&temp_path);
-            if is_concurrent_replace_on_windows(&error, path) {
+            if is_same_file_after_failed_replace_on_windows(&error, path, content) {
                 Ok(())
             } else {
                 Err(error)
@@ -166,7 +166,11 @@ fn write_file_atomically(path: &Path, content: &str) -> std::io::Result<()> {
     }
 }
 
-fn is_concurrent_replace_on_windows(error: &std::io::Error, path: &Path) -> bool {
+fn is_same_file_after_failed_replace_on_windows(
+    error: &std::io::Error,
+    path: &Path,
+    content: &str,
+) -> bool {
     const ERROR_ACCESS_DENIED: i32 = 5;
     const ERROR_SHARING_VIOLATION: i32 = 32;
     cfg!(windows)
@@ -174,7 +178,11 @@ fn is_concurrent_replace_on_windows(error: &std::io::Error, path: &Path) -> bool
             error.raw_os_error(),
             Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
         )
-        && path.exists()
+        && file_has_content(path, content)
+}
+
+fn file_has_content(path: &Path, content: &str) -> bool {
+    std::fs::read(path).is_ok_and(|bytes| bytes == content.as_bytes())
 }
 
 #[cfg(test)]
@@ -200,5 +208,23 @@ mod tests {
 
         assert_eq!(written, "second");
         assert_eq!(entries, vec![std::ffi::OsString::from("123.js")]);
+    }
+
+    #[test]
+    fn file_has_content_matches_only_identical_bytes() {
+        let dir =
+            std::env::temp_dir().join(format!("worklets-oxc-content-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("123.js");
+        std::fs::write(&path, "same").unwrap();
+
+        let same = file_has_content(&path, "same");
+        let different = file_has_content(&path, "other");
+        let missing = file_has_content(&dir.join("missing.js"), "same");
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert!(same);
+        assert!(!different);
+        assert!(!missing);
     }
 }

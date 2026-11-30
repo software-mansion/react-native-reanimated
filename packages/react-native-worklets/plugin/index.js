@@ -1633,14 +1633,21 @@ ${withSourceMap}` : withSourceMap;
       } catch (error) {
         (0, fs_1.rm)(tempFilePath, { force: true }, () => {
         });
-        if (!isConcurrentReplaceOnWindows(error, filePath)) {
+        if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
           throw error;
         }
       }
     }
-    function isConcurrentReplaceOnWindows(error, filePath) {
+    function isSameFileAfterFailedReplaceOnWindows(error, filePath, content) {
       const code = error === null || error === void 0 ? void 0 : error.code;
-      return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY") && (0, fs_1.existsSync)(filePath);
+      return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY") && fileHasContent(filePath, content);
+    }
+    function fileHasContent(filePath, content) {
+      try {
+        return (0, fs_1.readFileSync)(filePath, "utf8") === content;
+      } catch (_a) {
+        return false;
+      }
     }
     function resolvePresetTypescript() {
       try {
