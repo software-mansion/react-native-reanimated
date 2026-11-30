@@ -78,7 +78,9 @@ export function installShareableGuestUnpacker() {
       proxy.scheduleOnRuntimeWithId(
         hostId,
         serializer(worklet),
-        serializer(args) as SerializableRef<unknown[]>
+        args.length === 0
+          ? undefined
+          : (serializer(args) as SerializableRef<unknown[]>)
       );
     }) as typeof BundleScheduleOnRuntimeWithId;
 
