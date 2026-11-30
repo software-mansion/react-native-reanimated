@@ -12,6 +12,7 @@ import type {
   LayoutAnimationBatchItem,
   SensorValue,
   SettledUpdate,
+  ShadowNodeFamilyHandle,
   ShadowNodeWrapper,
   StyleProps,
 } from '../commonTypes';
@@ -190,8 +191,16 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     );
   }
 
-  markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper) {
-    this.#reanimatedModuleProxy.markNodeAsRemovable(shadowNodeWrapper);
+  createShadowNodeFamilyHandle(shadowNodeWrapper: ShadowNodeWrapper) {
+    return this.#reanimatedModuleProxy.createShadowNodeFamilyHandle(
+      shadowNodeWrapper
+    );
+  }
+
+  markNodeAsRemovable(
+    shadowNodeOrFamilyHandle: ShadowNodeWrapper | ShadowNodeFamilyHandle
+  ) {
+    this.#reanimatedModuleProxy.markNodeAsRemovable(shadowNodeOrFamilyHandle);
   }
 
   unmarkNodeAsRemovable(viewTag: number) {

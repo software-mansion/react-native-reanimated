@@ -5,6 +5,7 @@ import type {
   AnimatedStyle,
   EntryExitAnimationFunction,
   ILayoutAnimationBuilder,
+  ShadowNodeFamilyHandle,
   ShadowNodeWrapper,
   SharedValue,
   StyleProps,
@@ -27,6 +28,7 @@ export type AnimatableDOMElement = HTMLElement | SVGElement;
 export interface ViewInfo {
   viewTag: number | AnimatedComponentRef | HTMLElement | null;
   shadowNodeWrapper: ShadowNodeWrapper | null;
+  shadowNodeFamilyHandle?: ShadowNodeFamilyHandle;
   // The React Native view class name for the host component
   // (e.g. "RCTText" for Text). See getViewInfo.ts for the full naming
   // convention used in CSS.

@@ -17,7 +17,11 @@ import { getShadowNodeWrapperFromRef } from '../../fabricUtils';
 import type { DefaultStyle } from '../../hook/commonTypes';
 import { findHostInstance } from '../../platform-specific/findHostInstance';
 import { assignRef } from '../../reactUtils';
-import { markNodeAsRemovable, unmarkNodeAsRemovable } from '../native';
+import {
+  createShadowNodeFamilyHandle,
+  markNodeAsRemovable,
+  unmarkNodeAsRemovable,
+} from '../native';
 import { CSSManager } from '../platform';
 import type { CSSStyle } from '../types';
 import { filterCSSProps } from './utils';
@@ -89,11 +93,14 @@ export default class AnimatedComponent<
     const viewTag = viewInfo.viewTag ?? -1;
     const reactViewName = viewInfo.reactViewName;
     const ref = this as InternalHostInstance;
-    getShadowNodeWrapperFromRef(ref, hostInstance);
+    const shadowNodeFamilyHandle = createShadowNodeFamilyHandle(
+      getShadowNodeWrapperFromRef(ref, hostInstance)
+    );
 
     return {
       viewTag,
       reactViewName,
+      shadowNodeFamilyHandle,
       get shadowNodeWrapper() {
         return getShadowNodeWrapperFromRef(ref, hostInstance);
       },
@@ -168,10 +175,10 @@ export default class AnimatedComponent<
 
     // Let the native registries drop the previous host once it has left
     // the shadow tree, as `componentWillUnmount` does.
-    const wrapper = previousViewInfo.shadowNodeWrapper;
+    const familyHandle = previousViewInfo.shadowNodeFamilyHandle;
 
-    if (wrapper) {
-      markNodeAsRemovable(wrapper);
+    if (familyHandle) {
+      markNodeAsRemovable(familyHandle);
     }
 
     this._viewInfo = viewInfo;
@@ -240,14 +247,14 @@ export default class AnimatedComponent<
       this._CSSManager.unmountCleanup();
     }
 
-    const wrapper = this._viewInfo?.shadowNodeWrapper;
-    if (wrapper) {
+    const familyHandle = this._viewInfo?.shadowNodeFamilyHandle;
+    if (familyHandle) {
       // Mark node as removable on the native (C++) side, but only actually remove it
       // when it no longer exists in the Shadow Tree. This ensures proper cleanup of
       // animations/transitions/props while handling cases where the node might be
       // remounted (e.g., when frozen) after componentWillUnmount is called.
 
-      markNodeAsRemovable(wrapper);
+      markNodeAsRemovable(familyHandle);
     }
 
     this._willUnmount = true;

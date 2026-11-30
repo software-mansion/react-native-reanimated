@@ -48,6 +48,22 @@ static inline std::shared_ptr<const ShadowNode> shadowNodeFromValue(
 
 namespace {
 
+class ShadowNodeFamilyHandle : public jsi::NativeState {
+ public:
+  explicit ShadowNodeFamilyHandle(ShadowNodeFamily::Shared shadowNodeFamily)
+      : shadowNodeFamily(std::move(shadowNodeFamily)) {}
+
+  const ShadowNodeFamily::Shared shadowNodeFamily;
+};
+
+ShadowNodeFamily::Shared shadowNodeFamilyFromValue(jsi::Runtime &rt, const jsi::Value &shadowNodeOrFamilyHandle) {
+  auto object = shadowNodeOrFamilyHandle.asObject(rt);
+  if (object.hasNativeState<ShadowNodeFamilyHandle>(rt)) {
+    return object.getNativeState<ShadowNodeFamilyHandle>(rt)->shadowNodeFamily;
+  }
+  return shadowNodeFromValue(rt, shadowNodeOrFamilyHandle)->getFamilyShared();
+}
+
 void mergeAnimatedProps(AnimatedProps &target, AnimatedProps &&source) {
   if (source.rawProps) {
     if (target.rawProps) {
@@ -613,10 +629,17 @@ void ReanimatedModuleProxy::setViewStyle(jsi::Runtime &rt, const jsi::Value &vie
   staticPropsRegistry_->set(rt, viewTag.asNumber(), viewStyle);
 }
 
-void ReanimatedModuleProxy::markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
-  auto shadowNode = shadowNodeFromValue(rt, shadowNodeWrapper);
+jsi::Value ReanimatedModuleProxy::createShadowNodeFamilyHandle(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
+  jsi::Object handle(rt);
+  handle.setNativeState(
+      rt, std::make_shared<ShadowNodeFamilyHandle>(shadowNodeFromValue(rt, shadowNodeWrapper)->getFamilyShared()));
+  return handle;
+}
+
+void ReanimatedModuleProxy::markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeOrFamilyHandle) {
+  auto shadowNodeFamily = shadowNodeFamilyFromValue(rt, shadowNodeOrFamilyHandle);
   auto lock = updatesRegistryManager_->lock();
-  updatesRegistryManager_->markNodeAsRemovable(shadowNode);
+  updatesRegistryManager_->markNodeAsRemovable(shadowNodeFamily);
 }
 
 void ReanimatedModuleProxy::unmarkNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &viewTag) {
@@ -1679,6 +1702,18 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
   addMethod<1>(
       rt, obj, "createDetachedShadowNodeWrapper", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
         return Bridging<std::shared_ptr<const ShadowNode>>::toJs(rt, shadowNodeFromValue(rt, at<0>(args)));
+      });
+
+  addMethod<1>(
+      rt,
+      obj,
+      "createShadowNodeFamilyHandle",
+      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) -> jsi::Value {
+        auto strongThis = weakThis.lock();
+        if (!strongThis) {
+          return jsi::Value::undefined();
+        }
+        return strongThis->createShadowNodeFamilyHandle(rt, at<0>(args));
       });
 
   addMethod<1>(
