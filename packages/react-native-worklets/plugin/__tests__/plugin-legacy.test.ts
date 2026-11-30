@@ -2619,6 +2619,26 @@ describe('babel plugin', () => {
   });
 
   describe('for worklet classes', () => {
+    test('changes the hash when a method changes', () => {
+      const hashesOf = (value: number) => {
+        const { code } = runPlugin(html`<script>
+          class Clazz {
+            __workletClass = true;
+            foo() {
+              return ${String(value)};
+            }
+          }
+        </script>`);
+        assert(code);
+        return [...code.matchAll(/__workletHash\s*=\s*(\d+)/g)].map(
+          (match) => match[1]
+        );
+      };
+      const before = hashesOf(1);
+      expect(before.length).toBeGreaterThan(0);
+      expect(hashesOf(2)).not.toEqual(before);
+    });
+
     test('removes marker', () => {
       const input = html`<script>
         class Clazz {
