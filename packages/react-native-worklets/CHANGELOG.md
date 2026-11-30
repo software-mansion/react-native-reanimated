@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14.1 — 2026-11-30
+
+### 🐛 Bug fixes
+
+- Replace Bundle Mode worklet files in one step, so a Metro transform running in parallel never reads an empty or partial file. ([#11612](https://github.com/software-mansion/react-native-reanimated/pull/11612) by [@tjzel](https://github.com/tjzel))
+- Report a worklet whose module cannot be loaded on a Worklet Runtime as a JavaScript error instead of aborting the app in development builds. ([#11594](https://github.com/software-mansion/react-native-reanimated/pull/11594) by [@tjzel](https://github.com/tjzel))
+- Fix a UI thread deadlock when a UI-thread caller scheduled a UI job while jobs from other threads were queued. ([#11552](https://github.com/software-mansion/react-native-reanimated/pull/11552) by [@sergeich](https://github.com/sergeich))
+- Keep running the other `requestAnimationFrame` callbacks of a frame and their microtasks when one of them throws, report each error, and stop leaking timer callbacks that throw, on the UI Runtime and on Worker Runtimes. ([#11546](https://github.com/software-mansion/react-native-reanimated/pull/11546) by [@tjzel](https://github.com/tjzel))
+- Fix Bundle Mode stack traces so that errors in a worklet point to the file and line where it was written. ([#11456](https://github.com/software-mansion/react-native-reanimated/pull/11456) by [@tshmieldev](https://github.com/tshmieldev))
+- Fix the Legacy Eval worklet source maps so that errors in a worklet point to the line where it was written. ([#11455](https://github.com/software-mansion/react-native-reanimated/pull/11455) by [@tshmieldev](https://github.com/tshmieldev))
+- Preserve UI job order when scheduling work from the UI thread. ([#11439](https://github.com/software-mansion/react-native-reanimated/pull/11439) by [@tjzel](https://github.com/tjzel))
+
+### 💡 Others
+
+- Restricted UI queue draining to platform scheduler implementations. ([#11589](https://github.com/software-mansion/react-native-reanimated/pull/11589) by [@tjzel](https://github.com/tjzel))
+- Run timer callbacks on Worker Runtimes through the same scheduling path as scheduled worklets. ([#11542](https://github.com/software-mansion/react-native-reanimated/pull/11542) by [@tjzel](https://github.com/tjzel))
+
 ## 0.14.0 — 2026-11-19
 
 ### 🎉 New features
