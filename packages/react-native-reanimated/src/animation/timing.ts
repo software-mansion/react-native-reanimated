@@ -127,7 +127,7 @@ export const withTiming = function (
     }
 
     function setStartTime(animation: TimingAnimation, now: Timestamp): void {
-      animation.startTime = animation.continuedStartTime ?? now;
+      animation.startTime = now - animation.elapsedAtStart;
     }
 
     function onStart(
@@ -145,14 +145,13 @@ export const withTiming = function (
         // to maintain continuity of timing animations we check if we are starting
         // new timing over the old one with the same parameters. If so, we want
         // to copy animation timeline properties
-        animation.continuedStartTime = (
-          previousAnimation as TimingAnimation
-        ).startTime;
+        animation.elapsedAtStart =
+          now - (previousAnimation as TimingAnimation).startTime;
         animation.startValue = (
           previousAnimation as TimingAnimation
         ).startValue;
       } else {
-        animation.continuedStartTime = undefined;
+        animation.elapsedAtStart = 0;
         animation.startValue = value;
       }
       setStartTime(animation, now);
