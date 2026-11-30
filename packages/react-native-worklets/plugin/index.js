@@ -1685,18 +1685,19 @@ var require_hermesBytecode = __commonJS({
     var core_1 = require("@babel/core");
     var child_process_1 = require("child_process");
     function compileWorkletToHbc(funString, state) {
-      if (compilationCache.has(funString)) {
-        return compilationCache.get(funString);
-      }
-      const result = compile(funString, state);
-      compilationCache.set(funString, result);
-      return result;
-    }
-    function compile(funString, state) {
       const hermesc = resolveHbcBinary(state);
       if (!hermesc) {
         return null;
       }
+      const cacheKey = `${hermesc}\0${funString}`;
+      if (compilationCache.has(cacheKey)) {
+        return compilationCache.get(cacheKey);
+      }
+      const result = compile(funString, hermesc);
+      compilationCache.set(cacheKey, result);
+      return result;
+    }
+    function compile(funString, hermesc) {
       try {
         return runHermesc(hermesc, funString);
       } catch (error) {

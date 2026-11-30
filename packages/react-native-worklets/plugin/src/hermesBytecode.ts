@@ -7,21 +7,22 @@ export function compileWorkletToHbc(
   funString: string,
   state: WorkletsPluginPass
 ): Buffer | null {
-  if (compilationCache.has(funString)) {
-    return compilationCache.get(funString)!;
-  }
-
-  const result = compile(funString, state);
-  compilationCache.set(funString, result);
-  return result;
-}
-
-function compile(funString: string, state: WorkletsPluginPass): Buffer | null {
   const hermesc = resolveHbcBinary(state);
   if (!hermesc) {
     return null;
   }
 
+  const cacheKey = `${hermesc}\0${funString}`;
+  if (compilationCache.has(cacheKey)) {
+    return compilationCache.get(cacheKey)!;
+  }
+
+  const result = compile(funString, hermesc);
+  compilationCache.set(cacheKey, result);
+  return result;
+}
+
+function compile(funString: string, hermesc: string): Buffer | null {
   try {
     return runHermesc(hermesc, funString);
   } catch (error) {
