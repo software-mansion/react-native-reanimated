@@ -31,11 +31,12 @@ function getWorkletHash(worklet: unknown) {
 function resolveWorkletOnCurrentRuntime(workletHash: number) {
   'worklet';
   try {
-    (
+    const worklet = (
       globalThis as unknown as {
         __valueUnpacker: (objectToUnpack: object) => unknown;
       }
-    ).__valueUnpacker({ __workletHash: workletHash });
+    ).__valueUnpacker({ __workletHash: workletHash }) as () => unknown;
+    worklet();
     return 'resolved';
   } catch (error) {
     return (error as Error).message;
