@@ -509,7 +509,7 @@ function makeWorkletHashKey(
       : code.slice(node.start, node.end)
   );
   if (parts.some((part) => part === null)) {
-    return `${source}#${generate(fun.node, { compact: true }).code}`;
+    return `${source}#[${closureNames.join(',')}]${generate(fun.node, { compact: true }).code}`;
   }
   const body = parts.pop();
   const prefix = `${fun.node.async ? 'async ' : ''}${fun.node.generator ? '*' : ''}`;
