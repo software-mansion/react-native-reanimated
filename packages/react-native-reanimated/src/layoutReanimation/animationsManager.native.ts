@@ -5,11 +5,9 @@ import { runOnUISync } from 'react-native-worklets';
 
 import type { StyleLayoutAnimation } from '../animation';
 import { cancelAnimation, withStyleAnimation } from '../animation';
-import { startAnimation } from '../animation/lifecycle';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
 import type {
-  AnimationObject,
   LayoutAnimation,
   LayoutAnimationsManager,
   LayoutAnimationValues,
@@ -46,10 +44,7 @@ function startAtLateFirstFrame(
     if (start.firstFrameTimestamp - start.timestamp < MIN_BLOCKED_TIME) {
       return onFrame(self, timestamp);
     }
-    startAnimation(
-      self as unknown as AnimationObject,
-      start.firstFrameTimestamp
-    );
+    self.setStartTime(self, start.firstFrameTimestamp);
     return onFrame(self, start.firstFrameTimestamp);
   };
 }
