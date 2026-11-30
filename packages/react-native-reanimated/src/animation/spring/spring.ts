@@ -241,9 +241,10 @@ export const withSpring = ((
       animation.initialEnergy = initialEnergy;
 
       animation.previousLastTimestamp = previousAnimation?.lastTimestamp;
-      animation.previousStartTimestamp = triggeredTwice
-        ? previousAnimation?.startTimestamp
-        : undefined;
+      animation.elapsedAtStart =
+        triggeredTwice && previousAnimation?.startTimestamp
+          ? now - previousAnimation.startTimestamp
+          : 0;
       setStartTime(animation, now);
     }
 
@@ -251,7 +252,7 @@ export const withSpring = ((
       // The previous spring hands over its last frame time only once.
       animation.lastTimestamp = animation.previousLastTimestamp || now;
       animation.previousLastTimestamp = undefined;
-      animation.startTimestamp = animation.previousStartTimestamp || now;
+      animation.startTimestamp = now - animation.elapsedAtStart;
     }
 
     return {

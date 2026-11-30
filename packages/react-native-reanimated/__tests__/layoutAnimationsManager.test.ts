@@ -300,6 +300,56 @@ describe('LayoutAnimationsManager', () => {
       manager.stop(22);
     });
 
+    test('moves a retained property with a retarget in the same blocked mount', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(29, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+      }));
+      manager.start(29, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { width: 0 },
+        animations: { width: linear(50) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(100));
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(29, {
+        opacity: expect.closeTo((750 - restartTimestamp) / 1000),
+        width: expect.closeTo(((750 - restartTimestamp) / 1000) * 50),
+      });
+      manager.stop(29);
+    });
+
+    test('resumes a retained property from its progress when a retarget mount blocks', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(30, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(116);
+      frames.splice(0).forEach((frame) => frame(116));
+      getAnimationTimestamp.mockReturnValue(500);
+      frames.splice(0).forEach((frame) => frame(500));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      manager.start(30, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { width: 0 },
+        animations: { width: linear(50) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(1100);
+      frames.splice(0).forEach((frame) => frame(500));
+      frames.splice(0).forEach((frame) => frame(1150));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(30, {
+        opacity: expect.closeTo(0.4 + 50 / 1000),
+        width: expect.closeTo((50 / 1000) * 50),
+      });
+      manager.stop(30);
+    });
+
     test('keeps the values that finished at the start of a restarted animation', () => {
       getAnimationTimestamp.mockReturnValue(100);
       manager.start(27, LayoutAnimationType.LAYOUT, {}, () => ({
