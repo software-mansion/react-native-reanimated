@@ -66,6 +66,11 @@ const CPP_KINDS: Record<string, readonly Kind[]> = {
   'jsi::Function': ['function'],
   'jsi::ArrayBuffer': ['arrayBuffer'],
   'jsi::Object': OBJECT_KINDS,
+  'std::shared_ptr<Serializable>': ['object'],
+  'std::shared_ptr<SerializableArray>': ['object'],
+  'std::shared_ptr<SerializableWorklet>': ['object'],
+  'std::shared_ptr<Synchronizable>': ['object'],
+  'std::optional<std::shared_ptr<SerializableArray>>': ['object', 'undefined'],
 };
 
 type Registration = { parameters: string[] };
