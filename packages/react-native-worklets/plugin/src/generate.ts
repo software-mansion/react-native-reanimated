@@ -112,6 +112,11 @@ function writeFileAtomically(filePath: string, content: string) {
   const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
     writeFileSync(tempFilePath, content);
+  } catch (error) {
+    rm(tempFilePath, { force: true }, () => {});
+    throw error;
+  }
+  try {
     renameSync(tempFilePath, filePath);
   } catch (error) {
     rm(tempFilePath, { force: true }, () => {});

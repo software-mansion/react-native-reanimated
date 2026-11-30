@@ -149,9 +149,11 @@ fn write_file_atomically(path: &Path, content: &str) -> std::io::Result<()> {
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     let temp_path = path.with_file_name(temp_name);
-    let result =
-        std::fs::write(&temp_path, content).and_then(|()| std::fs::rename(&temp_path, path));
-    match result {
+    if let Err(error) = std::fs::write(&temp_path, content) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(error);
+    }
+    match std::fs::rename(&temp_path, path) {
         Ok(()) => Ok(()),
         Err(error) => {
             let _ = std::fs::remove_file(&temp_path);

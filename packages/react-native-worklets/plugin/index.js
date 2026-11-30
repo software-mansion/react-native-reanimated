@@ -1623,6 +1623,12 @@ ${withSourceMap}` : withSourceMap;
       const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
       try {
         (0, fs_1.writeFileSync)(tempFilePath, content);
+      } catch (error) {
+        (0, fs_1.rm)(tempFilePath, { force: true }, () => {
+        });
+        throw error;
+      }
+      try {
         (0, fs_1.renameSync)(tempFilePath, filePath);
       } catch (error) {
         (0, fs_1.rm)(tempFilePath, { force: true }, () => {

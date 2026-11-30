@@ -150,4 +150,20 @@ describe('worklet file write', () => {
       });
     }
   );
+
+  test('rethrows a failed temporary file write on Windows even when the target exists', () => {
+    const originalPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    mockExistsSync.mockReturnValue(true);
+    mockWriteFileSync.mockImplementation(() => {
+      throw Object.assign(new Error('write failed: EPERM'), { code: 'EPERM' });
+    });
+
+    try {
+      expect(runPlugin).toThrow('write failed: EPERM');
+      expect(mockRenameSync).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    }
+  });
 });
