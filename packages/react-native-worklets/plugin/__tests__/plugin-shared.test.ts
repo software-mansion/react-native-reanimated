@@ -247,6 +247,27 @@ describe.each([
       );
     });
 
+    test('keeps recursion working when a recursive worklet is renamed', () => {
+      const input = html`<script>
+        function _e(x) {
+          'worklet';
+          return x <= 0 ? 0 : _e(x - 1);
+        }
+        const g = function _e(x) {
+          'worklet';
+          return x <= 0 ? 0 : _e(x - 1);
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text.match(/_e\(x - 1\)/g)).toHaveLength(2);
+      expect(
+        text.match(
+          bundleMode ? /const _e = function/g : /const __e = function _e\(x\)/g
+        )
+      ).toHaveLength(2);
+    });
+
     test('keeps the name of a recursive worklet', () => {
       const input = html`<script>
         function countdown(n) {

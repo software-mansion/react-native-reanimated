@@ -138,6 +138,15 @@ export function makeWorkletFactory(
   while (reservedNames.has(reactName)) {
     reactName = `_${reactName}`;
   }
+  if (
+    reactName !== initialReactName &&
+    (isFunctionDeclaration(fun.node) || isFunctionExpression(fun.node)) &&
+    isIdentifier(fun.node.id) &&
+    isFunctionExpression(funExpression) &&
+    !funExpression.id
+  ) {
+    funExpression.id = identifier(fun.node.id.name);
+  }
 
   let mutatedClosureVariables;
   if (state.opts.bundleMode) {

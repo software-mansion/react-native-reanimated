@@ -2046,6 +2046,9 @@ var require_workletFactory = __commonJS({
       while (reservedNames.has(reactName)) {
         reactName = `_${reactName}`;
       }
+      if (reactName !== initialReactName && ((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id) && (0, types_12.isFunctionExpression)(funExpression) && !funExpression.id) {
+        funExpression.id = (0, types_12.identifier)(fun.node.id.name);
+      }
       let mutatedClosureVariables;
       if (state.opts.bundleMode) {
         mutatedClosureVariables = closureVariables.map((variable) => (0, types_12.cloneNode)(variable, true));
