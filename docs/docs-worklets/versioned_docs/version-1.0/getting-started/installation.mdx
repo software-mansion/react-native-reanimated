@@ -140,3 +140,11 @@ The remaining steps depend on how you build your app — pick your framework:
     </Tabs>
   </TabItem>
 </Tabs>
+
+## Step 3: Patch `metro-runtime` for Fast Refresh
+
+:::caution\[Temporary]
+
+Fast Refresh on Worklet Runtimes uses `HMRClient.addModuleUpdateListener` from `metro-runtime`. This API is proposed in [react/metro#2312](https://github.com/react/metro/pull/2312) and no Metro release has it yet. Until one does, apply the `metro-runtime` patch described in [Enable fast refresh on Worklet Runtimes](../bundleMode/setup.mdx#enable-fast-refresh-on-worklet-runtimes). Without the patch, a worklet function that Fast Refresh changes fails on Worklet Runtimes until you reload the app.
+
+:::
