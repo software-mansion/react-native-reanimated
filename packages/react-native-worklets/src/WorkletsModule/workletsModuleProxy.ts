@@ -9,37 +9,6 @@ import type { WorkletRuntime } from '../types';
 
 /** Type of `__workletsModuleProxy` injected with JSI. */
 export interface WorkletsModuleProxy {
-  loadUnpackersWithCode(
-    valueUnpackerCode: string,
-    valueUnpackerLocation: string,
-    valueUnpackerSourceMap: string,
-    synchronizableUnpackerCode: string,
-    synchronizableUnpackerLocation: string,
-    synchronizableUnpackerSourceMap: string,
-    customSerializableUnpackerCode: string,
-    customSerializableUnpackerLocation: string,
-    customSerializableUnpackerSourceMap: string,
-    shareableHostUnpackerCode: string,
-    shareableHostUnpackerLocation: string,
-    shareableHostUnpackerSourceMap: string,
-    shareableGuestUnpackerCode: string,
-    shareableGuestUnpackerLocation: string,
-    shareableGuestUnpackerSourceMap: string,
-    remoteFunctionUnpackerCode: string,
-    remoteFunctionUnpackerLocation: string,
-    remoteFunctionUnpackerSourceMap: string,
-    isDev: boolean
-  ): void;
-
-  loadUnpackersWithBytecode(
-    valueUnpackerBytecode: ArrayBuffer,
-    synchronizableUnpackerBytecode: ArrayBuffer,
-    customSerializableUnpackerBytecode: ArrayBuffer,
-    shareableHostUnpackerBytecode: ArrayBuffer,
-    shareableGuestUnpackerBytecode: ArrayBuffer,
-    remoteFunctionUnpackerBytecode: ArrayBuffer
-  ): void;
-
   createSerializableImport<TValue>(
     source: number,
     imported: string
@@ -281,19 +250,9 @@ export interface WorkletsModuleProxy {
   getUISchedulerHolder(): object;
 
   propagateModuleUpdate?(code: string, sourceUrl: string): void;
-
-  /** @deprecated Don't use unless you have to. */
-  createSerializableLEGACY<TValue>(
-    value: TValue,
-    nativeStateSource: object | undefined
-  ): SerializableRef<TValue>;
 }
 
-type InternalMethods =
-  | 'loadUnpackersWithCode'
-  | 'loadUnpackersWithBytecode'
-  | 'propagateModuleUpdate'
-  | 'createSerializableLEGACY';
+type InternalMethods = 'propagateModuleUpdate';
 
 type TurboModulePublic = {
   toggleSlowAnimationsOnUIRuntime(): boolean;

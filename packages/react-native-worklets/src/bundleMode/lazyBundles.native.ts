@@ -121,7 +121,7 @@ export function installLazyBundlePropagation() {
  * {@link installLazyBundleRegistrar}.
  */
 export function getLazyBundleRegistry(): LazyBundleRegistry | undefined {
-  if (!__DEV__ || !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+  if (!__DEV__) {
     return undefined;
   }
   if (isWorkletRuntime()) {
@@ -183,7 +183,7 @@ export function evaluateLazyBundles(lazyBundles: LazyBundle[]) {
  * chunk are propagated to all runtimes.
  */
 export function makeLazyBundleRegistrar(): LazyBundleRegistrar | undefined {
-  if (!__DEV__ || !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+  if (!__DEV__) {
     return undefined;
   }
   if (isWorkletRuntime()) {
