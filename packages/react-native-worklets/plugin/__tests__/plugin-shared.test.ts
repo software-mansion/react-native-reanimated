@@ -675,6 +675,23 @@ describe.each([
       ).toBe(6803356437101);
     });
 
+    test('gives the same hash for LF and CRLF line endings', () => {
+      expect(workletHash(worklet.replace(/\n/g, '\r\n'))).toBe(
+        workletHash(worklet)
+      );
+    });
+
+    test('separates a self-reference from a forwarded import with the same name', () => {
+      const hashes = workletHashes(
+        "import { f } from 'react-native-worklets';\nconst a = function f(x) {\n  'worklet';\n  return f(x);\n};\nconst o = {\n  f(x) {\n    'worklet';\n    return f(x);\n  },\n};\n",
+        'test.js',
+        { bundleMode: true }
+      );
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).not.toBe(hashes[1]);
+      expect(hashes[1]).toBe(9451864988108);
+    });
+
     test('includes a TypeScript this parameter in the hash', () => {
       const withThis = workletHash(
         "function foo(this: { scale: number }, x: number) {\n  'worklet';\n  return x;\n}\n",

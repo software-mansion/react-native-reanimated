@@ -13,7 +13,7 @@ use crate::factory_expression::{build_closure_array, build_factory_expression};
 use crate::imports::update_relative_requires;
 use crate::naming::make_worklet_name;
 use crate::naming::{worklet_hash, worklet_hash_key};
-use crate::types::State;
+use crate::types::{ImportInfo, State};
 use crate::worklet_file::{generate_worklet_file, write_worklet_file};
 
 pub struct WorkletInput<'a, 'b> {
@@ -89,7 +89,12 @@ pub fn make_worklet_factory<'a>(
     let hash = worklet_hash(&worklet_hash_key(
         filename,
         state.opts.hash_root.as_deref(),
-        &raw_function_text(&input, &closure.closure_variables, &state.source_text),
+        &raw_function_text(
+            &input,
+            &closure.closure_variables,
+            &closure.imports,
+            &state.source_text,
+        ),
     ));
 
     let mut factory_expr = build_factory_expression(
@@ -212,6 +217,7 @@ fn make_worklet_factory_call<'a>(
 fn raw_function_text(
     input: &WorkletInput<'_, '_>,
     closure_variables: &[String],
+    imports: &[ImportInfo],
     source_text: &str,
 ) -> String {
     let slice = |span: Span| {
@@ -228,10 +234,19 @@ fn raw_function_text(
     if let Some(rest) = &input.params.rest {
         params.push(slice(rest.span));
     }
+    let mut import_names: Vec<&str> = imports.iter().map(|import| import.local.as_str()).collect();
+    import_names.sort_unstable();
+    import_names.dedup();
+    let imports = if import_names.is_empty() {
+        String::new()
+    } else {
+        format!("{{{}}}", import_names.join(","))
+    };
     format!(
-        "{}[{}]{}{}({}){}{}",
+        "{}[{}]{}{}{}({}){}{}",
         input.self_name.unwrap_or_default(),
         closure_variables.join(","),
+        imports,
         if input.is_async { "async " } else { "" },
         if input.is_generator { "*" } else { "" },
         params.join(","),

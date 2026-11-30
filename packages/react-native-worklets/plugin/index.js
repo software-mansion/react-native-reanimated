@@ -2057,7 +2057,7 @@ var require_workletFactory = __commonJS({
       }
       let [funString, sourceMapString] = (0, workletStringCode_1.buildWorkletString)(transformed.ast, state, mutatedClosureVariables, workletName, codeObject.map);
       (0, assert_1.strict)(funString, "`funString` is undefined.");
-      const workletHash = hash(makeWorkletHashKey(fun, state, closureVariables.map((variable) => variable.name)));
+      const workletHash = hash(makeWorkletHashKey(fun, state, closureVariables.map((variable) => variable.name), [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name)));
       let lineOffset = 1;
       if (closureVariables.length > 0) {
         lineOffset -= closureVariables.length + 2;
@@ -2177,7 +2177,7 @@ var require_workletFactory = __commonJS({
     function shouldMockVersion() {
       return process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION === "1";
     }
-    function makeWorkletHashKey(fun, state, closureNames) {
+    function makeWorkletHashKey(fun, state, closureNames, importNames) {
       var _a, _b, _c;
       const filename = state.file.opts.filename;
       const root = (_b = (_a = resolveWorkletsPackageDir()) !== null && _a !== void 0 ? _a : state.file.opts.cwd) !== null && _b !== void 0 ? _b : process.cwd();
@@ -2191,7 +2191,8 @@ var require_workletFactory = __commonJS({
       const prefix = `${fun.node.async ? "async " : ""}${fun.node.generator ? "*" : ""}`;
       const isExpressionBody = !(0, types_12.isBlockStatement)(fun.node.body) || ((_c = fun.node.body.extra) === null || _c === void 0 ? void 0 : _c.workletsExpressionBody) === true;
       const arrow = isExpressionBody ? "=>" : "";
-      return `${source}:${workletSelfName(fun)}[${closureNames.join(",")}]${prefix}(${parts.join(",")})${arrow}${body}`;
+      const imports = importNames.length > 0 ? `{${[...new Set(importNames)].sort().join(",")}}` : "";
+      return `${source}:${workletSelfName(fun)}[${closureNames.join(",")}]${imports}${prefix}(${parts.join(",")})${arrow}${body}`.replace(/\r\n?/g, "\n");
     }
     function workletSelfName(fun) {
       if ((0, types_12.isObjectMethod)(fun.node) && (0, types_12.isIdentifier)(fun.node.key)) {

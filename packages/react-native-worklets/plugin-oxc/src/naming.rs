@@ -19,6 +19,8 @@ pub fn worklet_hash_key(filename: &str, hash_root: Option<&str>, raw_function: &
     });
     let source = relative_path(&root.replace('\\', "/"), filename);
     format!("{source}:{raw_function}")
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
 }
 
 fn relative_path(from: &str, to: &str) -> String {
