@@ -56,6 +56,18 @@ See [Couldn't determine the version of the native part of Worklets](#couldnt-det
 
 See [Mismatch between JavaScript part and native part of Worklets](#mismatch-between-javascript-part-and-native-part-of-worklets) and [Mismatch between JavaScript code version and Worklets Babel plugin version](#mismatch-between-javascript-code-version-and-worklets-babel-plugin-version).
 
+### Failed to get the SHA-1 for a file in react-native-worklets/.worklets
+
+**Problem:** Your Metro has no support for inline modules, so the Worklet Syntax plugin writes each worklet module into `react-native-worklets/.worklets` while Metro bundles, and Metro cannot index the new files in time.
+
+**Solution:** Apply the `metro` patch for your Metro version, or use a Metro with inline module support together with its patches. See [Let Metro see the worklet modules](../bundleMode/setup.mdx#let-metro-see-the-worklet-modules).
+
+### Unable to resolve worklet from module
+
+**Problem:** A worklet function changed and Fast Refresh updated the RN Runtime, but the Worklet Runtime did not receive the new worklet module.
+
+**Solution:** Apply the `metro-runtime` patch, see [Enable fast refresh on Worklet Runtimes](../bundleMode/setup.mdx#enable-fast-refresh-on-worklet-runtimes), or reload the app.
+
 ## Warnings
 
 ### Tried to modify key of an object which has been converted to a serializable.

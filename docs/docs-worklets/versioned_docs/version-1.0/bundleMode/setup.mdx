@@ -9,38 +9,30 @@ import ThemedImage from '@theme/ThemedImage';
 
 # Setup
 
-{/* TODO: Rewrite this page for 1.0. Bundle Mode can't be turned off in 1.0, and the Babel plugin has no `bundleMode` or `strictGlobal` options, so the plugin step and its examples are out of date. #11611 brings in the setup from the 1.0 branch. */}
-
-To use `react-native-worklets`'s Bundle Mode feature, you need to make the following changes in your repository:
+Bundle Mode is the only mode of running worklets, so every native app using `react-native-worklets` has to be configured as follows:
 
 ## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
 
-1. **Modify your Babel configuration**. [Worklet Syntax plugin](../worklets-plugin/about.mdx) needs to know that it has to prepare your code for the Bundle Mode. This is also the source of truth for your app to know if the Bundle Mode is enabled. In your `babel.config.js` file, add the following:
+1. **Add the Worklet Syntax plugin to your Babel configuration**. The [Worklet Syntax plugin](../worklets-plugin/about.mdx) extracts each worklet function into a module that Worklet Runtimes load from your bundle.
 
 <Tabs groupId="worklets-plugin" queryString>
   <TabItem value="babel" label="Babel plugin">
-    ```javascript {2-5,13}
-    /** @type {import('react-native-worklets/plugin').PluginOptions} */
-    const workletsPluginOptions = {
-      bundleMode: true,
-      strictGlobal: true, // optional, but recommended
-    }
-
+    ```javascript {7}
     module.exports = {
       presets: [
         ... // don't add it here :)
       ],
       plugins: [
         ...
-        ['react-native-worklets/plugin', workletsPluginOptions],
+        'react-native-worklets/plugin',
       ],
     };
     ```
+
+    The plugin needs no options. See [Options](../worklets-plugin/options.mdx) for what you can configure.
   </TabItem>
 
   <TabItem value="oxc" label="Oxc plugin">
-    The Oxc plugin doesn't need any options. `bundleMode` and `strictGlobal` are always on.
-
     ```javascript {7}
     module.exports = {
       presets: [
@@ -52,6 +44,8 @@ To use `react-native-worklets`'s Bundle Mode feature, you need to make the follo
       ],
     };
     ```
+
+    The Oxc plugin needs no options either. See the [Oxc plugin](../worklets-plugin/oxc.mdx) page.
   </TabItem>
 </Tabs>
 
@@ -65,7 +59,7 @@ presets: [
 
 ## Configure Metro
 
-2. **Modify your Metro configuration**. Metro needs to be configured to pre-load Bundle Mode entry points into your JavaScript bundle. In your `metro.config.js` file, apply the config required for the bundle mode. For example:
+2. **Modify your Metro configuration**. Metro needs to be configured to pre-load Bundle Mode entry points into your JavaScript bundle and to resolve the worklet modules the plugin emits. In your `metro.config.js` file, apply the config required for Bundle Mode. For example:
 
 <Tabs groupId="framework">
   <TabItem value="expo" label="Expo">
@@ -126,11 +120,19 @@ module.exports = getBundleModeMetroConfig(
 );
 ```
 
-## Enable seamless Metro bundling
+## Let Metro see the worklet modules
 
-_This step is optional but highly recommended._
+The plugin emits each worklet in one of three ways, depending on the bundler it runs under. It reads the Babel caller: Metro tells the plugin that it supports inline modules through the `supportsInlineModules` flag, and a Metro without the flag is still recognized as Metro.
 
-If you run the app after just executing the above steps, you will see an error "Failed to get the SHA-1 for ...":
+### Metro with inline modules
+
+A Metro that supports `metro:inline` specifiers and virtual modules ([react/metro#2037](https://github.com/react/metro/pull/2037)) receives each worklet module inline, as a `require("metro:inline;base64,<module>")` dependency of the file that defines the worklet, and resolves it to a virtual module beside that file. Nothing is written to disk and Metro caches each worklet module like any other file. `bundleModeMetroConfig` and `getBundleModeMetroConfig` enable `resolver.unstable_allowVirtualModules` for you when they detect such a Metro.
+
+Metro 0.88.0 and newer resolves `metro:inline` specifiers, and React Native 0.89 and newer passes the `supportsInlineModules` flag to Babel plugins. With them, no `metro` patch is needed.
+
+### Other Metro versions
+
+With an older Metro, or an older React Native whose `@react-native/metro-babel-transformer` does not pass the flag, the plugin writes each worklet module into `react-native-worklets/.worklets/<hash>.js` while it transforms your code. Metro does not index files created mid-build in time, so without a patch you will see "Failed to get the SHA-1 for ..." errors:
 
 <ThemedImage
   sources={{
@@ -140,20 +142,19 @@ dark: useBaseUrl('/img/sha-dark.png'),
   alt="Bundle Mode Metro error logs"
 />
 
-This is due to the fact that Bundle Mode isolates each worklet function in a separate module (file) on the fly and the Metro bundler doesn't index these isolated modules in time.
+Apply the `metro` patch for your Metro version from the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). **This patch does not require building React Native from source**.
 
-To fix this issue you can do one of the following:
+### Bundlers other than Metro
 
-1. Reload the app and Metro a couple of times until Metro picks up all the new modules. You will have to do it each time. Not recommended.
-1. Patch `metro` package for it to synchronously index new modules created by Bundle Mode. This is the recommended approach. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
+Under any other bundler, such as webpack, Turbopack or Babel run on its own, the plugin emits each worklet in place, as a factory function in the file that defines it. Nothing is written to disk and no module has to be resolved. Such a bundle has no Worklet Runtimes, so this output serves the web and tooling; running worklets on native requires Metro.
 
-This patch is a temporary workaround until necessary changes are merged into Metro.
+A library that precompiles its worklets this way must still let Metro transform its source, for example through the `react-native` or `source` field of its `package.json`. A worklet taken from such precompiled output has no module to load on a Worklet Runtime and fails with `[Worklets] This worklet was compiled without Metro`.
 
 ## Enable fast refresh on Worklet Runtimes
 
 _This step is optional but highly recommended._
 
-React Native's Fast Refresh (hot reload) feature doesn't apply to Worklet Runtimes out of the box. Therefore, when you change a worklet function's code you will see an error "\[Worklets] Unable to resolve worklet with hash ...".
+React Native's Fast Refresh (hot reload) feature doesn't apply to Worklet Runtimes out of the box. Therefore, when you change a worklet function's code you will see an error "\[Worklets] Unable to resolve worklet from module ...".
 
 <ThemedImage
   sources={{
@@ -163,7 +164,7 @@ dark: useBaseUrl('/img/hot-dark.png'),
   alt="Bundle Mode Fast Refresh error logs"
 />
 
-This is due to the fact that the Fast Refresh update wasn't sent to the Worklet Runtime and it doesn't know that a new worklet function with the given hash exists.
+This is due to the fact that the Fast Refresh update wasn't sent to the Worklet Runtime and it doesn't know that the module holding the new worklet function exists.
 
 To fix this issue you can do one of the following:
 
@@ -190,7 +191,7 @@ Make sure to clear your Metro bundler's cache to ensure that all the changes are
   </TabItem>
 </Tabs>
 
-And that's it! You can now happily enjoy the Bundle Mode! You can learn more about using the Bundle Mode [here](./usage.mdx).
+And that's it! You can now happily enjoy worklets! You can learn more about using Bundle Mode [here](./usage.mdx).
 
 ## Reference
 

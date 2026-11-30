@@ -9,7 +9,7 @@ sidebar_label: 'Worklet Syntax plugin'
 
 ## What is the Worklet Syntax plugin? \{#what-is-the-worklets-plugin}
 
-The Worklet Syntax plugin transforms your code so that it can run on the [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime). It looks for functions marked with a `'worklet';` directive and converts them into serializable objects. We call this process [workletization](#autoworkletization).
+The Worklet Syntax plugin transforms your code so that it can run on the [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime). It looks for functions marked with a `'worklet';` directive and extracts each of them into a module that every runtime can load from your bundle, so the same function can run on the [RN Runtime](../concepts/runtimeKinds.mdx#rn-runtime) and on Worklet Runtimes. We call this process [workletization](#autoworkletization).
 
 The Worklet Syntax plugin ships in two implementations. The Babel plugin (`react-native-worklets/plugin`) is the default. You can also use the [Oxc plugin](./oxc.mdx), a faster Rust port that supports [Bundle Mode](../bundleMode/overview.mdx) only. Everything on this page applies to both.
 
@@ -79,6 +79,19 @@ const obj = {
 };
 ```
 
+#### Class Methods
+
+```ts
+class Foo {
+  bar() {
+    'worklet';
+    console.log('Hello from ClassMethod');
+  }
+}
+```
+
+The plugin turns the method into a class property that holds the worklet. Getters, setters and constructors can't be worklets.
+
 ## Autoworkletization
 
 To reduce boilerplate code and provide a safer API, the Worklet Syntax plugin detects automatically whether a function should be workletized. Thanks to that, you don't need to add the `'worklet'` directive to your callbacks:
@@ -129,31 +142,6 @@ const handlerObject = {
 };
 
 const handler = useAnimatedScrollHandler(handlerObject);
-```
-
-### \[Experimental] Workletizing whole files
-
-You can mark a file as a workletizable file by adding the `'worklet'` directive to the top of the file.
-
-This will workletize all _top-level_ [JavaScript terms](#javascript-terms) automatically. It can come in handy for files that contain multiple worklet functions.
-
-```ts
-// file.ts
-'worklet';
-
-function foo() {
-  // Function 'foo' will be autoworkletized.
-  return { width: 100 };
-}
-
-function bar() {
-  // Function 'bar' will be autoworkletized.
-  function foobar() {
-    // Function 'foobar' won't since it's not defined in top-level scope.
-    console.log("I'm not a worklet");
-  }
-  return { width: 100 };
-}
 ```
 
 ## Limits of autoworkletization
