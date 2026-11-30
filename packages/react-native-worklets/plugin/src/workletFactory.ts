@@ -193,7 +193,7 @@ export function makeWorkletFactory(
     !!state.opts.hermesBytecode && isRelease(state) && shouldIncludeInitData;
 
   const bytecode = shouldEmitBytecode
-    ? compileWorkletToHbc(funString, workletHash, state)
+    ? compileWorkletToHbc(funString, state)
     : null;
 
   const initDataObjectExpression = objectExpression(
