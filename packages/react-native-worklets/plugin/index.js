@@ -772,7 +772,37 @@ var require_generate = __commonJS({
       })) === null || _a === void 0 ? void 0 : _a.code;
       (0, assert_1.default)(transformedProg, "[Worklets] `transformedProg` is undefined.");
       const dedicatedFilePath = (0, path_1.resolve)(filesDirPath, `${workletHash}.js`);
-      (0, fs_1.writeFileSync)(dedicatedFilePath, transformedProg);
+      writeFileAtomically(dedicatedFilePath, transformedProg);
+    }
+    function writeFileAtomically(filePath, content) {
+      const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+      try {
+        (0, fs_1.writeFileSync)(tempFilePath, content);
+      } catch (error) {
+        (0, fs_1.rm)(tempFilePath, { force: true }, () => {
+        });
+        throw error;
+      }
+      try {
+        (0, fs_1.renameSync)(tempFilePath, filePath);
+      } catch (error) {
+        (0, fs_1.rm)(tempFilePath, { force: true }, () => {
+        });
+        if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
+          throw error;
+        }
+      }
+    }
+    function isSameFileAfterFailedReplaceOnWindows(error, filePath, content) {
+      const code = error === null || error === void 0 ? void 0 : error.code;
+      return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY") && fileHasContent(filePath, content);
+    }
+    function fileHasContent(filePath, content) {
+      try {
+        return (0, fs_1.readFileSync)(filePath, "utf8") === content;
+      } catch (_a) {
+        return false;
+      }
     }
     var stripJsxDevAttributesPlugin = {
       name: "worklets-strip-jsx-dev-attributes",
