@@ -14,9 +14,12 @@ const serializableMap = createSerializableMap(new Map([['answer', 42]]));
 
 scheduleOnUI(() => {
   'worklet';
-  console.log(serializableMap.get('answer')); // 42
+  const map = serializableMap as unknown as Map<string, number>;
+  console.log(map.get('answer')); // 42
 });
 ```
+
+The worklet function receives the `Map` itself, but TypeScript still sees the `SerializableRef` type, so the example casts it.
 
 | Function | Accepts |
 | --- | --- |
@@ -35,7 +38,7 @@ scheduleOnUI(() => {
 | `createSerializableArrayBuffer` | `ArrayBuffer` |
 | `createSerializableArrayBufferView` | Typed array, for example `Uint8Array`, or `DataView` |
 | `createSerializableWorklet` | [Worklet](../tutorials/0-concurrency-model.mdx#worklet-functions) |
-| `createSerializableRemoteFunction` | Function that is not a worklet. In the [Bundle Mode](../bundleMode/overview.mdx) it can be a function from any runtime, otherwise only from the RN Runtime |
+| `createSerializableRemoteFunction` | Function that is not a worklet, from any runtime |
 | `createSerializableHostObject` | JSI host object |
 
 ## Remarks
