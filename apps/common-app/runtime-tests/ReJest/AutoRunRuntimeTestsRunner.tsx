@@ -75,6 +75,12 @@ export default function AutoRunRuntimeTestsRunner({
           setStatus(message);
         }
       },
+      onUncaughtFatalError: (message) => {
+        const { recordUncaughtFatalError } = require('./RuntimeTestsApi') as {
+          recordUncaughtFatalError: (message: string) => boolean;
+        };
+        recordUncaughtFatalError(message);
+      },
       onStart: async ({ only, full, reportSuiteFinished, requestReload }) => {
         setFullRun(!!full);
         const selected = selectSuitesToRun(testsRef.current, only, full);
