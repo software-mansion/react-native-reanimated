@@ -6,9 +6,7 @@ sidebar_position: 42 # Use alphabetical order
 import * as ApiRunOnRuntimeAsyncSnippet from './_examples/apiRunOnRuntimeAsync';
 import ApiRunOnRuntimeAsyncSource from '!!raw-loader!./_examples/apiRunOnRuntimeAsync';
 
-<Badges version="0.8.0">
-  # runOnRuntimeAsync
-</Badges>
+# runOnRuntimeAsync
 
 `runOnRuntimeAsync` lets you asynchronously run [worklet functions](../tutorials/0-concurrency-model.mdx#worklet-functions) on a [Worker Runtime](../concepts/runtimeKinds.mdx#worker-runtime).
 It returns a Promise of the worklet function's return value. The Promise is resolved asynchronously, not immediately after the callback execution.
@@ -53,16 +51,11 @@ Arguments to the function you want to execute on the [Worker Runtime](../concept
 
 ## Call table
 
-<CallTable
-  bundleMode={{
+<RuntimeCallTable
+  calls={{
 rnRuntime: true,
 uiRuntime: true,
 workerRuntime: true,
-}}
-  noBundleMode={{
-rnRuntime: true,
-uiRuntime: false,
-workerRuntime: false,
 }}
 />
 

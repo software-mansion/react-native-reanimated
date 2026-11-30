@@ -6,9 +6,7 @@ sidebar_position: 42 # Use alphabetical order
 import * as CustomSerializableSnippet from './_examples/apiRegisterCustomSerializable';
 import CustomSerializableSource from '!!raw-loader!./_examples/apiRegisterCustomSerializable';
 
-<Badges version="0.7.0">
-  # registerCustomSerializable
-</Badges>
+# registerCustomSerializable
 
 `registerCustomSerializable` lets you register your own pre-serialization and post-deserialization logic. This is necessary for objects with prototypes different than just `Object.prototype` or some other built-in prototypes like `Map` etc. The Worklets library can't handle such objects by default to convert into [Serializables](./serializable.mdx) hence you need to register them as **Custom Serializables**. This way you can tell the Worklets library how to transfer your custom data structures between different Runtimes without manually serializing and deserializing them every time.
 
@@ -163,6 +161,15 @@ Consider the following examples:
 
 ## Remarks
 
-- To use Custom Serializables which require `new` keyword for instantiation, you need to [disable Worklet Classes](../worklets-plugin/options.mdx#disableworkletclasses) option in the Worklet Syntax Babel plugin configuration.
 - Custom Serializables are global and shared between all [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime). Once you register a Custom Serializable, it will be available in all Runtimes.
 - You can use `registerCustomSerializable` only on the [RN Runtime](../concepts/runtimeKinds.mdx#rn-runtime).
+
+## Call table
+
+<RuntimeCallTable
+  calls={{
+rnRuntime: true,
+uiRuntime: false,
+workerRuntime: false,
+}}
+/>

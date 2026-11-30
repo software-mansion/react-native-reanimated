@@ -6,9 +6,7 @@ sidebar_position: 42 # Use alphabetical order
 import * as ApiRunOnRuntimeSyncSnippet from './_examples/apiRunOnRuntimeSync';
 import ApiRunOnRuntimeSyncSource from '!!raw-loader!./_examples/apiRunOnRuntimeSync';
 
-<Badges version="0.8.0">
-  # runOnRuntimeSync
-</Badges>
+# runOnRuntimeSync
 
 `runOnRuntimeSync` lets you run a [workletized](../worklets-plugin/about.mdx#autoworkletization) function synchronously on a [Worker Runtime](../concepts/runtimeKinds.mdx#worker-runtime). It's blocking - meaning that it can preempt the runtime from a thread that's currently executing it.
 
@@ -44,16 +42,11 @@ Arguments to the function you want to execute on the [Worker Runtime](../concept
 
 ## Call table
 
-<CallTable
-  bundleMode={{
+<RuntimeCallTable
+  calls={{
 rnRuntime: true,
 uiRuntime: true,
 workerRuntime: true,
-}}
-  noBundleMode={{
-rnRuntime: true,
-uiRuntime: false,
-workerRuntime: false,
 }}
 />
 

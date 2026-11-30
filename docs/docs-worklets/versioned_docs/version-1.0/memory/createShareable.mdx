@@ -6,13 +6,7 @@ sidebar_position: 42 # Use alphabetical order
 import * as ApiCreateShareableSnippet from './_examples/apiCreateShareable';
 import ApiCreateShareableSource from '!!raw-loader!./_examples/apiCreateShareable';
 
-<Badges version="0.8.0">
-  # createShareable
-</Badges>
-
-:::note
-This page describes the API to create the new [Shareable](./shareable.mdx) type, which is a different concept from the old deprecated one coming from `react-native-reanimated`, available with the [makeShareable](./makeShareable.mdx) function.
-:::
+# createShareable
 
 Creates a new [Shareable](./shareable.mdx) holding the provided initial value. Returns the created Shareable.
 
@@ -58,8 +52,6 @@ You have to explicitly declare which [Worklet Runtime](../concepts/runtimeKinds.
 ### hostRuntimeId
 
 The **runtimeId** of the [Worklet Runtime](../concepts/runtimeKinds.mdx#worklet-runtime) that will host the Shareable. To host on the UI Runtime, use the exported constant [UIRuntimeId](../threading/uiRuntimeId.mdx). To host on a Worker Runtime created with [createWorkletRuntime](../threading/createWorkletRuntime.mdx), pass its `runtimeId` property.
-
-Hosting on runtimes other than the UI Runtime is available since version 0.9.0.
 
 ### initial
 

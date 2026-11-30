@@ -6,9 +6,7 @@ sidebar_position: 42 # Use alphabetical order
 import * as ApiScheduleOnRuntimeWithIdSnippet from './_examples/apiScheduleOnRuntimeWithId';
 import ApiScheduleOnRuntimeWithIdSource from '!!raw-loader!./_examples/apiScheduleOnRuntimeWithId';
 
-<Badges version="0.8.0">
-  # scheduleOnRuntimeWithId
-</Badges>
+# scheduleOnRuntimeWithId
 
 `scheduleOnRuntimeWithId` is a variant of [scheduleOnRuntime](./scheduleOnRuntime.mdx) where you use the runtime's id instead of the runtime object. It's useful when you don't have access to the runtime object, but you know its id.
 
@@ -50,13 +48,8 @@ Arguments to the function you want to execute on the [Worklet Runtime](../concep
 
 ## Call table
 
-<CallTable
-  bundleMode={{
-rnRuntime: true,
-uiRuntime: true,
-workerRuntime: true,
-}}
-  noBundleMode={{
+<RuntimeCallTable
+  calls={{
 rnRuntime: true,
 uiRuntime: true,
 workerRuntime: true,

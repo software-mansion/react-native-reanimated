@@ -9,6 +9,8 @@ import ThemedImage from '@theme/ThemedImage';
 
 # Setup
 
+{/* TODO: Rewrite this page for 1.0. Bundle Mode can't be turned off in 1.0, and the Babel plugin has no `bundleMode` or `strictGlobal` options, so the plugin step and its examples are out of date. #11611 brings in the setup from the 1.0 branch. */}
+
 To use `react-native-worklets`'s Bundle Mode feature, you need to make the following changes in your repository:
 
 ## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
@@ -37,7 +39,7 @@ To use `react-native-worklets`'s Bundle Mode feature, you need to make the follo
   </TabItem>
 
   <TabItem value="oxc" label="Oxc plugin">
-    The Oxc plugin doesn't need any options. [`bundleMode`](../worklets-plugin/options.mdx#bundlemode) and [`strictGlobal`](../worklets-plugin/options.mdx#strictglobal) are always on.
+    The Oxc plugin doesn't need any options. `bundleMode` and `strictGlobal` are always on.
 
     ```javascript {7}
     module.exports = {
