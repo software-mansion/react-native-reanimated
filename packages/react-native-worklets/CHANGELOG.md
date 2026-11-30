@@ -10,6 +10,8 @@
 
 ### 🐛 Bug fixes
 
+- Replace Bundle Mode worklet files in one step, so a Metro transform running in parallel never reads an empty or partial file. ([#11612](https://github.com/software-mansion/react-native-reanimated/pull/11612) by [@tjzel](https://github.com/tjzel))
+
 ### 💡 Others
 
 ## 0.13.1 — 2026-10-26

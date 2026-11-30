@@ -31,6 +31,12 @@ jest.mock('fs', () => {
     writeFileSync: (filepath: string, content: string) => {
       capturedFiles.push({ path: String(filepath), content: String(content) });
     },
+    renameSync: (oldPath: string, newPath: string) => {
+      const file = capturedFiles.find((f) => f.path === String(oldPath));
+      if (file) {
+        file.path = String(newPath);
+      }
+    },
   };
 });
 
