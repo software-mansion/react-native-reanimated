@@ -68,10 +68,25 @@ test('API exports retain call and platform support tables', async () => {
   const markdown = await convertDoc('docs/threading/runOnRuntimeAsync.mdx');
   assert.match(
     markdown,
+    /Bundle Mode\s*\| Supported\s*\| Supported\s*\| Supported/
+  );
+  assert.match(
+    markdown,
+    /Legacy Eval Mode\s*\| Supported\s*\| Not supported\s*\| Not supported/
+  );
+  assert.match(markdown, /\| Supported\s*\| Not supported\s*\|/);
+  assert.match(markdown, /```js[\s\S]*runOnRuntimeAsync/);
+});
+
+test('single-mode call tables list one row per runtime', async () => {
+  const markdown = await convertDoc(
+    'versioned_docs/version-1.0/threading/runOnRuntimeAsync.mdx'
+  );
+  assert.match(
+    markdown,
     /RN Runtime\s*\| UI Runtime\s*\| Worker Runtime[\s\S]*\| Supported\s*\| Supported\s*\| Supported\s*\|/
   );
   assert.doesNotMatch(markdown, /Legacy Eval Mode/);
-  assert.match(markdown, /```js[\s\S]*runOnRuntimeAsync/);
 });
 
 test('CallTable reads quoted keys in the calls object', async () => {

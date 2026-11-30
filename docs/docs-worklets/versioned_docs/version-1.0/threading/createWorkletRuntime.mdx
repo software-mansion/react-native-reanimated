@@ -90,21 +90,15 @@ Time interval in milliseconds between polling of frame callbacks scheduled by `r
 Determines whether to enable the default event loop. Defaults to `true`. Always disabled on runtimes with `enableLocking: false`.
 When enabled, the runtime provides `setTimeout`, `setImmediate`, `setInterval`, `requestAnimationFrame`, `queueMicrotask`, `clearTimeout`, `clearInterval`, `clearImmediate`, and `cancelAnimationFrame`.
 
-<Badges version="0.13.0">
-  ##### `enableNetworking`
-</Badges>
+##### `enableNetworking`
 
 Determines whether the [networking API](../bundleMode/usage.mdx#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`.
 
-<Badges version="0.14.0">
-  ##### `abortable`
-</Badges>
+##### `abortable`
 
 Determines whether the Runtime can be stopped with [abortWorkletRuntime](./abortWorkletRuntime.mdx). With a custom queue, the Runtime's pending jobs are dropped only if the queue implements `AsyncQueue::stop`. Defaults to `false`.
 
-<Badges version="0.12.0">
-  ##### `enableLocking`
-</Badges>
+##### `enableLocking`
 
 Determines whether access to the underlying JS runtime is synchronized with a mutex around every JSI operation. If not specified, it defaults to `true`.
 Can be disabled only together with the Event Loop.

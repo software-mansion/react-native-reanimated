@@ -10,11 +10,10 @@ Feature flags allow developers to opt-in for experimental changes or opt-out fro
 
 ## Summary of available feature flags
 
-| Feature flag name                                                          |              Type               | Added in | Removed in | Default value |
-| -------------------------------------------------------------------------- | :-----------------------------: | :------: | :--------: | :-----------: |
-| [`IOS_DYNAMIC_FRAMERATE_ENABLED`](#ios_dynamic_framerate_enabled)         | [static](#static-feature-flags) |  0.6.0   |  –   |    `true`     |
-| [`FETCH_PREVIEW_ENABLED`](#fetch_preview_enabled)                         | [static](#static-feature-flags) |  0.8.0   |  0.13.0   |    `false`    |
-| [`ENABLE_CROSS_RUNTIME_STACK_TRACES`](#enable_cross_runtime_stack_traces) | [static](#static-feature-flags) |  0.9.0   |  –   |    `true`     |
+| Feature flag name | Type | Default value |
+| --- | :-: | :-: |
+| [`IOS_DYNAMIC_FRAMERATE_ENABLED`](#ios_dynamic_framerate_enabled) | [static](#static-feature-flags) | `true` |
+| [`ENABLE_CROSS_RUNTIME_STACK_TRACES`](#enable_cross_runtime_stack_traces) | [static](#static-feature-flags) | `true` |
 
 :::info
 
@@ -24,21 +23,11 @@ Feature flags available in `react-native-reanimated` are listed [on this page](h
 
 ## Description of available feature flags
 
-<Badges version="0.6.0">
 ### `IOS_DYNAMIC_FRAMERATE_ENABLED`
-</Badges>
 
 This feature flags is supposed to improve the visual perception and perceived smoothness of computationally expensive animations. When enabled, the frame rate will be automatically adjusted for current workload of the UI thread. For instance, if the device fails to run animations in 120 fps which would usually results in irregular frame drops, the mechanism will fallback to stable 60 fps. For more details, see [PR #7624](https://github.com/software-mansion/react-native-reanimated/pull/7624).
 
-<Badges version="0.8.0">
-### `FETCH_PREVIEW_ENABLED`
-</Badges>
-
-**Removed in 0.13.0.** The [networking API on Worklet Runtimes](../bundleMode/usage.mdx#running-network-requests-in-worklets) is enabled by default in [Bundle Mode](../bundleMode/overview.mdx) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](../threading/createWorkletRuntime.mdx#enablenetworking) to `createWorkletRuntime`.
-
-<Badges version="0.9.0">
 ### `ENABLE_CROSS_RUNTIME_STACK_TRACES`
-</Badges>
 
 When enabled, the JavaScript call site that schedules a worklet function (via `scheduleOnUI`, `scheduleOnRuntime` and similar) is captured and attached to the worklet function. If the worklet function then throws on the worklet runtime, the resulting error stack is stitched together with the original scheduling stack so the LogBox entry points back to the line that scheduled it, rather than ending at the worklet runtime boundary. This makes errors thrown deep inside worklet functions much easier to trace back to their origin in your app code.
 

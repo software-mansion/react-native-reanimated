@@ -11,7 +11,7 @@ sidebar_label: 'Worklet Syntax plugin'
 
 The Worklet Syntax plugin transforms your code so that it can run on the [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime). It looks for functions marked with a `'worklet';` directive and converts them into serializable objects. We call this process [workletization](#autoworkletization).
 
-The Worklet Syntax plugin ships in two implementations. The Babel plugin (`react-native-worklets/plugin`) is the default. Starting from Worklets 0.13 you can also use the [Oxc plugin](./oxc.mdx), a faster Rust port that supports [Bundle Mode](../bundleMode/overview.mdx) only. Everything on this page applies to both.
+The Worklet Syntax plugin ships in two implementations. The Babel plugin (`react-native-worklets/plugin`) is the default. You can also use the [Oxc plugin](./oxc.mdx), a faster Rust port that supports [Bundle Mode](../bundleMode/overview.mdx) only. Everything on this page applies to both.
 
 - A function that contains a `'worklet'` directive at its very top, i.e.:
 
@@ -78,39 +78,6 @@ const obj = {
   },
 };
 ```
-
-### \[Deprecated] Worklet Classes
-
-Worklet Classes are deprecated. Don't use them in new code.
-
-A Worklet Class is a class that you can instantiate on a [Worklet Runtime](../concepts/runtimeKinds.mdx#worklet-runtime). To mark a class as a Worklet Class, add the `__workletClass` property to it. The value of the property is not important, but we recommend `true`. The plugin removes this property from the class.
-
-The plugin transforms a Worklet Class with the Babel class polyfills and workletizes the result. You don't need to add the `'worklet'` directive to the methods of a Worklet Class.
-
-```ts
-class Counter {
-  __workletClass = true;
-  value = 0;
-  increment() {
-    return ++this.value;
-  }
-}
-
-scheduleOnUI(() => {
-  const counter = new Counter();
-  console.log(counter.increment()); // Logs 1
-});
-```
-
-In a [workletizable file](#experimental-workletizing-whole-files), every top-level named class is a Worklet Class. You don't need to add the `__workletClass` property there.
-
-**Pitfalls:**
-
-- Worklet Classes work only in [Legacy Eval Mode](../bundleMode/overview.mdx#legacy-eval-mode). In Bundle Mode the plugin doesn't transform them.
-- The class must be a named class declaration. The plugin doesn't transform class expressions and anonymous classes.
-- Worklet Classes don't support inheritance.
-- Worklet Classes don't support static methods and properties.
-- You can't pass class instances between Runtimes. Create the instance on the Runtime that uses it.
 
 ## Autoworkletization
 

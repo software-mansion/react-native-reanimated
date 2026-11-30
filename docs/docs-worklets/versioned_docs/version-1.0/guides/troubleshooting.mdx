@@ -28,12 +28,6 @@ sidebar_label: Troubleshooting
    - Web
 1. If you are using the Worklets library in a brownfield app, make sure to initialize the native library manually.
 
-### Unknown version of Worklet Syntax plugin \{#unknown-version-of-worklets-babel-plugin}
-
-**Problem:** This happens when JavaScript side of the Worklets library fails to get the Worklet Syntax plugin version.
-
-**Solution:** Part of your code might be transpiled with an outdated version of the Worklet Syntax plugin. See [Mismatch between JavaScript code version and Worklets Babel plugin version](#mismatch-between-javascript-code-version-and-worklets-babel-plugin-version).
-
 ### Mismatch between JavaScript code version and Worklets Babel plugin version \{#mismatch-between-javascript-code-version-and-worklets-babel-plugin-version}
 
 **Problem:** This can happen when you use code that was transpiled with an outdated version of the Worklet Syntax plugin.
@@ -56,23 +50,11 @@ If this didn't help, you probably have a dependency that contains already transf
 
 ### C++ side failed to resolve JavaScript code version
 
-See [Couldn't determine the version of the native part of Worklets](#couldnt-determine-the-version-of-the-native-part-of-worklets) and [Unknown version of Worklet Syntax plugin](#unknown-version-of-worklets-babel-plugin).
+See [Couldn't determine the version of the native part of Worklets](#couldnt-determine-the-version-of-the-native-part-of-worklets).
 
 ### Mismatch between C++ code version and JavaScript code version
 
 See [Mismatch between JavaScript part and native part of Worklets](#mismatch-between-javascript-part-and-native-part-of-worklets) and [Mismatch between JavaScript code version and Worklets Babel plugin version](#mismatch-between-javascript-code-version-and-worklets-babel-plugin-version).
-
-### TypeError: right operand of 'in' is not an object
-
-**Problem:** Worklets 0.13 and older require [inlineRequires](https://metrobundler.dev/docs/configuration/#gettransformoptions) in Bundle Mode. Expo apps disable `inlineRequires` by default. This breaks the initialization pipeline for the Worklets library.
-
-**Solution:** Upgrade to Worklets 0.14 or newer, which works without `inlineRequires`. On older versions, enable `inlineRequires` in `metro.config.js`. See [issue #9445](https://github.com/software-mansion/react-native-reanimated/issues/9445).
-
-### Cannot read property 'createSerializableString' of undefined
-
-**Problem:** Worklets 0.13 and older require [inlineRequires](https://metrobundler.dev/docs/configuration/#gettransformoptions) in Bundle Mode. Expo apps disable `inlineRequires` by default. This breaks the initialization pipeline for the Worklets library.
-
-**Solution:** Upgrade to Worklets 0.14 or newer, which works without `inlineRequires`. On older versions, enable `inlineRequires` in `metro.config.js`. See [issue #9445](https://github.com/software-mansion/react-native-reanimated/issues/9445).
 
 ## Warnings
 
@@ -197,10 +179,6 @@ In this example, `callee` cannot be called from a worklet function ran on UI Run
 ```
 
 Check [this page](../tutorials/0-concurrency-model.mdx#worklet-functions) to learn more about worklet functions.
-
-### Tried to synchronously call a non-worklet function on the UI thread
-
-See [Tried to synchronously call a Remote Function](#tried-to-synchronously-call-a-remote-function).
 
 ### Locally defined function passed to scheduleOnRN
 
