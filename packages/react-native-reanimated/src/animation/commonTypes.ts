@@ -46,12 +46,6 @@ export interface StyleLayoutAnimation extends HigherOrderAnimation {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   styleAnimations: AnimatedStyle<any>;
   onFrame: (animation: StyleLayoutAnimation, timestamp: Timestamp) => boolean;
-  onInit: (
-    nextAnimation: StyleLayoutAnimation,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    current: AnimatedStyle<any>,
-    previousAnimation: StyleLayoutAnimation
-  ) => void;
   setStartTime: (animation: StyleLayoutAnimation, timestamp: Timestamp) => void;
   onStart: (
     nextAnimation: StyleLayoutAnimation,

@@ -9,7 +9,6 @@ import type {
 } from '../commonTypes';
 import type { EasingFunctionFactory } from '../Easing';
 import { Easing } from '../Easing';
-import { initAndSetStartTime } from './lifecycle';
 import {
   assertEasingIsWorklet,
   defineAnimation,
@@ -127,9 +126,14 @@ export const withTiming = function (
       return false;
     }
 
-    function onInit(
+    function setStartTime(animation: TimingAnimation, now: Timestamp): void {
+      animation.startTime = animation.continuedStartTime ?? now;
+    }
+
+    function onStart(
       animation: TimingAnimation,
       value: number,
+      now: Timestamp,
       previousAnimation: Animation<TimingAnimation>
     ): void {
       if (
@@ -151,6 +155,7 @@ export const withTiming = function (
         animation.continuedStartTime = undefined;
         animation.startValue = value;
       }
+      setStartTime(animation, now);
       animation.current = value;
       if (typeof config.easing === 'object') {
         animation.easing = config.easing.factory();
@@ -159,16 +164,11 @@ export const withTiming = function (
       }
     }
 
-    function setStartTime(animation: TimingAnimation, now: Timestamp): void {
-      animation.startTime = animation.continuedStartTime ?? now;
-    }
-
     return {
       type: 'timing',
       onFrame: timing,
-      onInit,
       setStartTime,
-      onStart: initAndSetStartTime,
+      onStart: onStart as (animation: TimingAnimation, now: number) => boolean,
       progress: 0,
       toValue,
       startValue: 0,
