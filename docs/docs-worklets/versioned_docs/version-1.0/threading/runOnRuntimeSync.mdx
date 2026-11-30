@@ -8,7 +8,7 @@ import ApiRunOnRuntimeSyncSource from '!!raw-loader!./_examples/apiRunOnRuntimeS
 
 # runOnRuntimeSync
 
-`runOnRuntimeSync` lets you run a [workletized](../worklets-plugin/about.mdx#autoworkletization) function synchronously on a [Worker Runtime](../concepts/runtimeKinds.mdx#worker-runtime). It's blocking - meaning that it can preempt the runtime from a thread that's currently executing it.
+`runOnRuntimeSync` lets you run a [workletized](../worklets-plugin/about.mdx#autoworkletization) function synchronously on a [Worker Runtime](../concepts/runtimeKinds.mdx#worker-runtime). It blocks the calling thread until the function returns. If another thread is running a worklet function on that runtime, it waits until the runtime is free.
 
 ## Reference
 

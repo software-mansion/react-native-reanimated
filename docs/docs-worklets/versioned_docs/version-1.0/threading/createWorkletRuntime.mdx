@@ -121,7 +121,7 @@ Controls the queue used for scheduling worklet functions on this runtime. Defaul
 
 ## Remarks
 
-- Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box. Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
+- Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box, plus the timers and networking APIs enabled by [`enableEventLoop`](#enableeventloop) and [`enableNetworking`](#enablenetworking). Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
 
 - In development mode, all unhandled errors thrown in the runtime (except for those thrown in `initializer`) will be caught and thus logged to the console and displayed in a LogBox.
 

@@ -22,7 +22,7 @@ The `importForwarding` API is temporary and will be replaced with a more robust 
 
 ## Running network requests in Worklets
 
-Worklet Runtimes come with a standalone networking module. It's installed on every Worklet Runtime unless you opt out with [`enableNetworking: false`](../threading/createWorkletRuntime.mdx#enablenetworking).
+Worklet Runtimes come with a standalone networking module. It's installed on every Worklet Runtime that has the [event loop](../threading/createWorkletRuntime.mdx#enableeventloop) enabled, unless you opt out with [`enableNetworking: false`](../threading/createWorkletRuntime.mdx#enablenetworking).
 
 ```tsx
 const runtime = createWorkletRuntime({ name: 'worker' });

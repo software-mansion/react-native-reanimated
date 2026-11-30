@@ -73,7 +73,7 @@ Mode. See the dedicated page for the full overview.
 
 #### importForwarding.moduleNames
 
-Defaults to an empty array.
+Defaults to an empty array. `react-native-worklets` is always forwarded, in addition to the listed modules.
 
 Modules in this list are forwarded as imports inside worklet functions. Only
 named and default imports are forwarded; namespace imports such as
@@ -182,7 +182,7 @@ function foo() {
 
 #### importForwarding.relativePaths
 
-Defaults to an empty array.
+Defaults to an empty array. Relative imports inside `react-native-worklets` are always forwarded, in addition to the listed paths.
 
 List of paths that determine whether a module should forward its **relative**
 imports inside worklet functions. If a module's path matches any of the provided paths,
