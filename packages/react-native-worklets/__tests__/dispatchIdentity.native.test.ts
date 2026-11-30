@@ -56,6 +56,18 @@ describe('native dispatch identity', () => {
     expect(calls[1][2]).toEqual([3, 4]);
   });
 
+  test('omits empty runtime arguments', () => {
+    scheduleOnRuntime(runtime, add);
+    scheduleOnRuntimeWithId(7, add);
+
+    expect(
+      jest.mocked(WorkletsModule.scheduleOnRuntime).mock.calls[0][2]
+    ).toBeUndefined();
+    expect(
+      jest.mocked(WorkletsModule.scheduleOnRuntimeWithId).mock.calls[0][2]
+    ).toBeUndefined();
+  });
+
   test('reuses the synchronous runtime dispatcher', () => {
     runOnRuntimeSync(runtime, add, 1, 2);
     runOnRuntimeSync(runtime, add, 3, 4);

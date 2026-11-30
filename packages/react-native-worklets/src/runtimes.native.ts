@@ -32,6 +32,12 @@ import { WorkletsModule } from './WorkletsModule/NativeWorklets';
 const SHOULD_CAPTURE_SCHEDULE_STACK =
   __DEV__ && getStaticFeatureFlag('ENABLE_CROSS_RUNTIME_STACK_TRACES');
 
+function createSerializableArguments<Args extends unknown[]>(
+  args: Args
+): SerializableRef<Args> | undefined {
+  return args.length === 0 ? undefined : createSerializable(args);
+}
+
 function runSyncRuntimeJob<Args extends unknown[], ReturnValue>(
   worklet: WorkletFunction<Args, ReturnValue>,
   args: Args
@@ -228,7 +234,7 @@ export function scheduleOnRuntime<Args extends unknown[], ReturnValue>(
   WorkletsModule.scheduleOnRuntime(
     workletRuntime,
     createSerializable(worklet),
-    createSerializable(args),
+    createSerializableArguments(args),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -249,7 +255,7 @@ if (!isBundleModeEnabled()) {
     globalThis.__workletsModuleProxy.scheduleOnRuntime(
       workletRuntime,
       globalThis.__serializer(worklet),
-      globalThis.__serializer(args)
+      args.length === 0 ? undefined : globalThis.__serializer(args)
     );
   }
 
@@ -300,7 +306,7 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
   WorkletsModule.scheduleOnRuntimeWithId(
     runtimeId,
     createSerializable(worklet),
-    createSerializable(args),
+    createSerializableArguments(args),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -321,7 +327,7 @@ if (!isBundleModeEnabled()) {
     globalThis.__workletsModuleProxy.scheduleOnRuntimeWithId(
       runtimeId,
       globalThis.__serializer(worklet),
-      globalThis.__serializer(args)
+      args.length === 0 ? undefined : globalThis.__serializer(args)
     );
   }
 
