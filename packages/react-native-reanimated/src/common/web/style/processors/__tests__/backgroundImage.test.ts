@@ -66,14 +66,14 @@ describe(processBackgroundImageWeb, () => {
     ).toBe('conic-gradient(from 45deg at top 50% left 20px, red, blue 50%)');
   });
 
-  test('treats unitless conic color stop positions as degrees', () => {
+  test('turns a unitless zero conic stop into degrees and keeps other stops as given', () => {
     expect(
       processBackgroundImageWeb([
         {
           type: 'conic-gradient',
           colorStops: [
             { color: 'red', positions: ['0'] },
-            { color: 'blue', positions: [90] },
+            { color: 'blue', positions: ['90deg'] },
             { color: 'green', positions: ['50%'] },
           ],
         } as unknown as BackgroundImageLayer,

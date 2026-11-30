@@ -29,7 +29,11 @@ const processColorStops = (
     .map(({ color, positions }) => {
       const positionsString =
         positions
-          ?.map((position) => maybeAddSuffix(position, positionSuffix))
+          ?.map((position) =>
+            positionSuffix === 'deg'
+              ? processConicStopPosition(position)
+              : maybeAddSuffix(position, positionSuffix)
+          )
           .join(' ') ?? '';
       if (color == null) {
         return positionsString;
@@ -38,6 +42,9 @@ const processColorStops = (
       return [processedColor, positionsString].filter(Boolean).join(' ');
     })
     .join(', ');
+
+const processConicStopPosition = (position: unknown) =>
+  position === 0 || position === '0' ? '0deg' : String(position);
 
 const processRadialShapeAndSize = (
   shape: RadialGradientValue['shape'],
