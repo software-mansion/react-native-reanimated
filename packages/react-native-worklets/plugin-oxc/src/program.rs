@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{ImportDeclaration, ImportDeclarationSpecifier, Program, Statement};
+use oxc_ast::ast::{Function, ImportDeclaration, ImportDeclarationSpecifier, Program, Statement};
+use oxc_ast_visit::{Visit, walk};
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_parser::{ParseOptions, Parser};
 use oxc_semantic::SemanticBuilder;
 use oxc_span::{SourceType, Span};
+use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::types::{ImportInfo, ImportShape, State};
@@ -37,11 +39,14 @@ pub fn run(
 
     let is_worklet_file = file_directive::process_file_directive(&mut program, builder);
 
+    let this_param_spans = collect_this_param_spans(&program);
+
     if source_type.is_typescript() {
         strip_typescript(&mut program, &allocator, filename)?;
     }
 
     let mut state = State::new(options, source_text);
+    state.this_param_spans = this_param_spans;
 
     let flag_enabled = bundle_mode::enable_flag(&mut program, builder, filename);
 
@@ -83,6 +88,26 @@ pub fn run(
         changed: flag_enabled || is_worklet_file || !files.is_empty(),
         files,
     })
+}
+
+fn collect_this_param_spans(program: &Program<'_>) -> HashMap<u32, Span> {
+    let mut collector = ThisParamCollector::default();
+    collector.visit_program(program);
+    collector.spans
+}
+
+#[derive(Default)]
+struct ThisParamCollector {
+    spans: HashMap<u32, Span>,
+}
+
+impl<'a> Visit<'a> for ThisParamCollector {
+    fn visit_function(&mut self, func: &Function<'a>, flags: ScopeFlags) {
+        if let Some(this_param) = &func.this_param {
+            self.spans.insert(func.span.start, this_param.span);
+        }
+        walk::walk_function(self, func, flags);
+    }
 }
 
 fn source_type_of(filename: &str) -> SourceType {

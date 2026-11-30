@@ -579,6 +579,9 @@ describe.each([
     ) {
       const { code, files } = runPlugin(input, pluginOpts, {
         filename: path.join(__dirname, filename),
+        parserOpts: filename.endsWith('.ts')
+          ? { plugins: ['typescript'] }
+          : undefined,
       });
       const output = [code, ...files.map((file) => file.content)].join('\n');
       return [
@@ -670,6 +673,20 @@ describe.each([
           "const text = 'zażółć';\nconst foo = () => {\n  'worklet';\n  return text;\n};\n"
         )
       ).toBe(6803356437101);
+    });
+
+    test('includes a TypeScript this parameter in the hash', () => {
+      const withThis = workletHash(
+        "function foo(this: { scale: number }, x: number) {\n  'worklet';\n  return x;\n}\n",
+        'test.ts'
+      );
+      expect(withThis).not.toBe(
+        workletHash(
+          "function foo(x: number) {\n  'worklet';\n  return x;\n}\n",
+          'test.ts'
+        )
+      );
+      expect(withThis).toBe(3617480941307);
     });
   });
 
