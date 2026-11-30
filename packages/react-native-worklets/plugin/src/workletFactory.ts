@@ -181,7 +181,10 @@ export function makeWorkletFactory(
     makeWorkletHashKey(
       fun,
       state,
-      closureVariables.map((variable) => variable.name)
+      closureVariables.map((variable) => variable.name),
+      [...moduleBindingsToImport, ...relativeBindingsToImport].map(
+        (binding) => binding.identifier.name
+      )
     )
   );
 
@@ -494,7 +497,8 @@ function shouldMockVersion(): boolean {
 function makeWorkletHashKey(
   fun: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass,
-  closureNames: string[]
+  closureNames: string[],
+  importNames: string[]
 ): string {
   const filename = state.file.opts.filename;
   const root =
@@ -517,7 +521,11 @@ function makeWorkletHashKey(
     !isBlockStatement(fun.node.body) ||
     fun.node.body.extra?.workletsExpressionBody === true;
   const arrow = isExpressionBody ? '=>' : '';
-  return `${source}:${workletSelfName(fun)}[${closureNames.join(',')}]${prefix}(${parts.join(',')})${arrow}${body}`.replace(
+  const imports =
+    importNames.length > 0
+      ? `{${[...new Set(importNames)].sort().join(',')}}`
+      : '';
+  return `${source}:${workletSelfName(fun)}[${closureNames.join(',')}]${imports}${prefix}(${parts.join(',')})${arrow}${body}`.replace(
     /\r\n?/g,
     '\n'
   );
