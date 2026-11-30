@@ -20,6 +20,7 @@ use crate::worklet_file::{generate_worklet_file, write_worklet_file};
 
 pub struct WorkletInput<'a, 'b> {
     pub params: &'b FormalParameters<'a>,
+    pub this_param: Option<Span>,
     pub body: &'b FunctionBody<'a>,
     pub is_async: bool,
     pub is_generator: bool,
@@ -226,10 +227,10 @@ fn raw_function_text(
             .unwrap_or_default()
     };
     let mut params: Vec<&str> = input
-        .params
-        .items
-        .iter()
-        .map(|param| slice(param.span))
+        .this_param
+        .into_iter()
+        .chain(input.params.items.iter().map(|param| param.span))
+        .map(slice)
         .collect();
     if let Some(rest) = &input.params.rest {
         params.push(slice(rest.span));
