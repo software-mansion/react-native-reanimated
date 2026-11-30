@@ -1,12 +1,13 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 import type { ReactNode } from 'react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RuntimeTestSuite } from '../types';
 import type { TestConfiguration, TestProgress, TestRunSummary } from './types';
 import { setFullRun } from './utils/fullRun';
 import { applyIsolationCheck } from './utils/isolationCheck';
+import type { DeclaredSuite } from './utils/remoteProtocol';
 import { runWithRemoteReporter } from './utils/remoteReporter';
 import { RenderLock } from './utils/RenderLock';
 import { declareSuites, selectSuitesToRun } from './utils/suiteSelection';
@@ -48,9 +49,13 @@ export default function AutoRunRuntimeTestsRunner({
   const testsRef = useRef(tests);
   const forbidReanimatedRef = useRef(forbidReanimated);
   const warmUpRef = useRef(warmUp);
-  testsRef.current = tests;
-  forbidReanimatedRef.current = forbidReanimated;
-  warmUpRef.current = warmUp;
+  const declaredSuites = JSON.stringify(declareSuites(tests));
+
+  useLayoutEffect(() => {
+    testsRef.current = tests;
+    forbidReanimatedRef.current = forbidReanimated;
+    warmUpRef.current = warmUp;
+  });
 
   useEffect(() => {
     if (renderLock) {
@@ -64,7 +69,7 @@ export default function AutoRunRuntimeTestsRunner({
     const teardown = runWithRemoteReporter({
       wsUrl: autoRun.wsUrl,
       library,
-      declaredSuites: declareSuites(testsRef.current),
+      declaredSuites: JSON.parse(declaredSuites) as DeclaredSuite[],
       onStatus: (message) => {
         if (!cancelled) {
           setStatus(message);
@@ -110,7 +115,7 @@ export default function AutoRunRuntimeTestsRunner({
       cancelled = true;
       teardown();
     };
-  }, [autoRun.wsUrl, library]);
+  }, [autoRun.wsUrl, library, declaredSuites]);
 
   return (
     <View style={styles.flexOne}>
