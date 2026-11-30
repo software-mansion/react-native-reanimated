@@ -363,10 +363,10 @@ void scheduleSerializableWorklet(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     std::shared_ptr<SerializableWorklet> worklet,
     const jsi::Value &argumentsValue,
-    const jsi::Value &scheduleStackValue,
+    [[maybe_unused]] const jsi::Value &scheduleStackValue,
     const jsi::Value &resolveValue,
     const jsi::Value &rejectValue) {
-  const auto serializableArguments = argumentsValue.isUndefined()
+  auto serializableArguments = argumentsValue.isUndefined()
       ? nullptr
       : extractSerializableOrThrow<SerializableArray>(
             rt, argumentsValue, "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
@@ -389,13 +389,13 @@ void scheduleSerializableWorklet(
   }
   if (serializableArguments) {
     workletRuntime->scheduleWithStack(
-        std::move(worklet), serializableArguments, std::move(scheduleStack), std::move(dropGuard));
+        std::move(worklet), std::move(serializableArguments), std::move(scheduleStack), std::move(dropGuard));
   } else {
     workletRuntime->scheduleWithStack(std::move(worklet), std::move(scheduleStack), std::move(dropGuard));
   }
 #else
   if (serializableArguments) {
-    workletRuntime->schedule(std::move(worklet), serializableArguments, std::move(dropGuard));
+    workletRuntime->schedule(std::move(worklet), std::move(serializableArguments), std::move(dropGuard));
   } else {
     workletRuntime->schedule(std::move(worklet), std::move(dropGuard));
   }
