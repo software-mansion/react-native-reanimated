@@ -15,12 +15,13 @@ import {
   stringLiteral,
 } from '@babel/types';
 import assert from 'assert';
-import { writeFileSync } from 'fs';
+import { readFileSync, renameSync, rm, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 
 import { createImportPathLiteral } from './imports';
 import type { WorkletsPluginPass } from './types';
 import { generatedWorkletsDir } from './types';
+import { appendWorkletSourceMap } from './workletFileSourceMap';
 
 export function generateWorkletFile(
   moduleBindingsToImport: Set<Binding>,
@@ -79,7 +80,7 @@ export function generateWorkletFile(
       : [exportDefaultDeclaration(factory)]),
   ]);
 
-  const transformedProg = transformFromAstSync(newProg, undefined, {
+  const transformed = transformFromAstSync(newProg, undefined, {
     filename: state.file.opts.filename,
     presets: [resolvePresetTypescript()],
     plugins: [stripJsxDevAttributesPlugin],
@@ -87,17 +88,63 @@ export function generateWorkletFile(
     babelrc: false,
     configFile: false,
     comments: false,
-  })?.code;
+    sourceMaps: !state.opts.disableSourceMaps,
+    sourceFileName: state.file.opts.filename ?? undefined,
+  });
+  const transformedProg = transformed?.code;
 
   assert(transformedProg, '[Worklets] `transformedProg` is undefined.');
 
   const dedicatedFilePath = resolve(filesDirPath, `${workletHash}.js`);
 
-  const output = process.env.WORKLETS_WRITE_ORIGIN
-    ? `// __workletOrigin: ${state.file.opts.filename ?? 'unknown'}\n${transformedProg}`
+  const withSourceMap = transformed?.map
+    ? appendWorkletSourceMap(transformedProg, transformed.map)
     : transformedProg;
 
-  writeFileSync(dedicatedFilePath, output);
+  const output = process.env.WORKLETS_WRITE_ORIGIN
+    ? `// __workletOrigin: ${state.file.opts.filename ?? 'unknown'}\n${withSourceMap}`
+    : withSourceMap;
+
+  writeFileAtomically(dedicatedFilePath, output);
+}
+
+function writeFileAtomically(filePath: string, content: string) {
+  const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    writeFileSync(tempFilePath, content);
+  } catch (error) {
+    rm(tempFilePath, { force: true }, () => {});
+    throw error;
+  }
+  try {
+    renameSync(tempFilePath, filePath);
+  } catch (error) {
+    rm(tempFilePath, { force: true }, () => {});
+    if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
+      throw error;
+    }
+  }
+}
+
+function isSameFileAfterFailedReplaceOnWindows(
+  error: unknown,
+  filePath: string,
+  content: string
+) {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return (
+    process.platform === 'win32' &&
+    (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') &&
+    fileHasContent(filePath, content)
+  );
+}
+
+function fileHasContent(filePath: string, content: string) {
+  try {
+    return readFileSync(filePath, 'utf8') === content;
+  } catch {
+    return false;
+  }
 }
 
 function resolvePresetTypescript(): string {
