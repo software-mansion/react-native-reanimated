@@ -154,7 +154,7 @@ describe('Weak serializable cache marker', () => {
     const makeWeakSerializableRef = globalThis.__workletsModuleProxy
       .makeWeakSerializableRef as (serializable: unknown) => object;
     await expect(() => makeWeakSerializableRef(marker)).toThrow(
-      '[Worklets] makeWeakSerializableRef expects a serializable.'
+      '[Worklets] Expected a serializable.'
     );
     // Keeps the clone, and so the marker's target, alive until here.
     expect(isSerializableRef(clone)).toBe(true);
