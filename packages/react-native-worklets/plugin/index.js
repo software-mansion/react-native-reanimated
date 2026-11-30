@@ -1684,19 +1684,20 @@ var require_hermesBytecode = __commonJS({
     exports2.compileWorkletToHbc = compileWorkletToHbc;
     var core_1 = require("@babel/core");
     var child_process_1 = require("child_process");
-    function compileWorkletToHbc(funString, workletHash, state) {
-      if (compilationCache.has(workletHash)) {
-        return compilationCache.get(workletHash);
-      }
-      const result = compile(funString, state);
-      compilationCache.set(workletHash, result);
-      return result;
-    }
-    function compile(funString, state) {
+    function compileWorkletToHbc(funString, state) {
       const hermesc = resolveHbcBinary(state);
       if (!hermesc) {
         return null;
       }
+      const cacheKey = `${hermesc}\0${funString}`;
+      if (compilationCache.has(cacheKey)) {
+        return compilationCache.get(cacheKey);
+      }
+      const result = compile(funString, hermesc);
+      compilationCache.set(cacheKey, result);
+      return result;
+    }
+    function compile(funString, hermesc) {
       try {
         return runHermesc(hermesc, funString);
       } catch (error) {
@@ -2108,7 +2109,7 @@ var require_workletFactory = __commonJS({
       const initDataId = pathForStringDefinitions.parentPath.scope.generateUidIdentifier(`worklet_${workletHash}_init_data`);
       const shouldIncludeInitData = !state.opts.omitNativeOnlyData && !state.opts.bundleMode;
       const shouldEmitBytecode = !!state.opts.hermesBytecode && (0, utils_12.isRelease)(state) && shouldIncludeInitData;
-      const bytecode = shouldEmitBytecode ? (0, hermesBytecode_1.compileWorkletToHbc)(funString, workletHash, state) : null;
+      const bytecode = shouldEmitBytecode ? (0, hermesBytecode_1.compileWorkletToHbc)(funString, state) : null;
       const initDataObjectExpression = (0, types_12.objectExpression)(bytecode ? [
         (0, types_12.objectProperty)((0, types_12.identifier)("bytecode"), (0, types_12.memberExpression)((0, types_12.newExpression)((0, types_12.identifier)("Uint8Array"), [
           (0, types_12.arrayExpression)(Array.from(bytecode, (byte) => (0, types_12.numericLiteral)(byte)))
