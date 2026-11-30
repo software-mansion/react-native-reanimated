@@ -1,10 +1,5 @@
 'use strict';
 import { defineAnimation, withSpring, withTiming } from '../animation';
-import {
-  initAndSetStartTime,
-  initAnimation,
-  startAnimation,
-} from '../animation/lifecycle';
 import type { AffineMatrixFlat } from '../animation/transformationMatrix/matrixUtils';
 import {
   interpolateMatrix,
@@ -456,17 +451,20 @@ function progressDrivenAnimations(
       const driver = createDriver() as Animation<AnimationObject>;
       return {
         isHigherOrder: true,
-        onInit: (animation: Animation<AnimationObject>) => {
-          initAnimation(driver, 0, undefined);
+        onStart: (
+          animation: Animation<AnimationObject>,
+          _value: unknown,
+          timestamp: Timestamp
+        ) => {
+          driver.onStart(driver, 0, timestamp, undefined!);
           animation.current = initialStyle[key];
         },
         setStartTime: (
           _animation: Animation<AnimationObject>,
           timestamp: Timestamp
         ) => {
-          startAnimation(driver, timestamp);
+          driver.setStartTime?.(driver, timestamp);
         },
-        onStart: initAndSetStartTime,
         onFrame: (
           animation: Animation<AnimationObject>,
           timestamp: Timestamp

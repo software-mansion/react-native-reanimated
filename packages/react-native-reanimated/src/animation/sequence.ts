@@ -8,11 +8,6 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import type { NextAnimation, SequenceAnimation } from './commonTypes';
-import {
-  initAndSetStartTime,
-  initAnimation,
-  startAnimation,
-} from './lifecycle';
 import { defineAnimation, getReduceMotionForAnimation } from './util';
 
 /**
@@ -132,9 +127,10 @@ export function withSequence(
         return false;
       }
 
-      function onInit(
+      function onStart(
         animation: SequenceAnimation,
         value: AnimatableValue,
+        now: Timestamp,
         previousAnimation: SequenceAnimation
       ): void {
         // child animations inherit the setting, unless they already have it defined
@@ -153,22 +149,27 @@ export function withSequence(
         }
 
         const currentAnimation = animations[animation.animationIndex];
-        initAnimation(currentAnimation, value, previousAnimation);
+        currentAnimation.onStart(
+          currentAnimation,
+          value,
+          now,
+          previousAnimation
+        );
       }
 
       function setStartTime(
         animation: SequenceAnimation,
         now: Timestamp
       ): void {
-        startAnimation(animations[animation.animationIndex], now);
+        const currentAnimation = animations[animation.animationIndex];
+        currentAnimation.setStartTime?.(currentAnimation, now);
       }
 
       return {
         isHigherOrder: true,
         onFrame: sequence,
-        onInit,
         setStartTime,
-        onStart: initAndSetStartTime,
+        onStart,
         animationIndex: 0,
         current: animations[0].current,
         callback,
