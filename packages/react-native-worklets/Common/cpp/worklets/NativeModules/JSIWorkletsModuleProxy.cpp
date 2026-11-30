@@ -68,14 +68,14 @@ inline void scheduleOnUI(
 #ifndef NDEBUG
   std::vector<std::optional<std::string>> scheduleStacks;
   if (scheduleStacksValue.isObject()) {
-    auto stacksObject = scheduleStacksValue.asObject(rt);
+    auto stacksObject = scheduleStacksValue.getObject(rt);
     if (stacksObject.isArray(rt)) {
-      auto stacksArray = stacksObject.asArray(rt);
+      auto stacksArray = stacksObject.getArray(rt);
       scheduleStacks.resize(stacksArray.size(rt));
       for (size_t i = 0; i < scheduleStacks.size(); i++) {
         auto stackValue = stacksArray.getValueAtIndex(rt, i);
         if (stackValue.isString()) {
-          scheduleStacks[i] = stackValue.asString(rt).utf8(rt);
+          scheduleStacks[i] = stackValue.getString(rt).utf8(rt);
         }
       }
     }
@@ -126,7 +126,7 @@ jsi::Value runOnRuntimeSync(
     const std::optional<std::string> &scheduleStack
 #endif // NDEBUG
 ) {
-  auto workletRuntime = workletRuntimeObject.asHostObject<WorkletRuntime>(rt);
+  auto workletRuntime = workletRuntimeObject.getHostObject<WorkletRuntime>(rt);
   auto worklet = extractSerializableOrThrow<SerializableWorklet>(
       rt, serializableWorkletValue, "[Worklets] Only worklets can be executed on a worklet runtime.");
   if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
@@ -168,7 +168,7 @@ jsi::Value runOnRNSync(
     const std::optional<std::string> &scheduleStack
 #endif // NDEBUG
 ) {
-  const auto funObject = funValue.asObject(rt);
+  const auto funObject = funValue.getObject(rt);
   std::shared_ptr<Serializable> serializableFun;
   std::optional<jsi::HostFunctionType> hostFun;
   if (!funObject.getProperty(rt, "__remoteFunction").isUndefined()) [[likely]] {
@@ -253,7 +253,7 @@ inline std::shared_ptr<AsyncQueue> extractAsyncQueue(jsi::Runtime &rt, const jsi
   if (!value.isObject()) {
     return nullptr;
   }
-  const auto object = value.asObject(rt);
+  const auto object = value.getObject(rt);
 
   if (!object.hasNativeState(rt)) {
     return nullptr;
@@ -510,7 +510,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       [](jsi::Runtime &rt, const std::string &name, const std::string &message, const jsi::Value &stackValue) {
         std::optional<std::string> stack{};
         if (stackValue.isString()) {
-          stack = stackValue.asString(rt).utf8(rt);
+          stack = stackValue.getString(rt).utf8(rt);
         }
 
         return makeSerializableError(rt, name, message, stack);
@@ -602,7 +602,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
         std::optional<std::string> scheduleStack;
         if (scheduleStackValue.isString()) {
-          scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+          scheduleStack = scheduleStackValue.getString(rt).utf8(rt);
         }
 
         if (!fun.getProperty(rt, "__remoteFunction").isUndefined()) [[likely]] {
@@ -655,7 +655,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (scheduleStackValue.isString()) {
-          scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+          scheduleStack = scheduleStackValue.getString(rt).utf8(rt);
         }
         return runOnRNSync(jsScheduler, rt, funValue, argsValue, scheduleStack);
 #else
@@ -688,7 +688,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (scheduleStackValue.isString()) {
-          scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+          scheduleStack = scheduleStackValue.getString(rt).utf8(rt);
         }
         return runOnUISync(uiWorkletRuntime, rt, worklet, scheduleStack);
 #else
@@ -707,7 +707,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (scheduleStackValue.isString()) {
-          scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+          scheduleStack = scheduleStackValue.getString(rt).utf8(rt);
         }
         return runOnRuntimeSync(rt, workletRuntime, worklet, scheduleStack);
 #else
@@ -737,7 +737,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (scheduleStackValue.isString()) {
-          scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+          scheduleStack = scheduleStackValue.getString(rt).utf8(rt);
         }
         auto serializedResult = workletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(
             serializableWorklet, scheduleStack);
@@ -795,7 +795,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          [[maybe_unused]] const jsi::Value &scheduleStackValue,
          const jsi::Value &resolve,
          const jsi::Value &reject) {
-        const auto workletRuntime = workletRuntimeValue.asObject(rt).asHostObject<WorkletRuntime>(rt);
+        const auto workletRuntime = extractWorkletRuntime(rt, workletRuntimeValue);
         const auto worklet = extractSerializableOrThrow<SerializableWorklet>(
             rt, workletValue, "[Worklets] Function passed to `_scheduleOnRuntime` is not a serializable worklet.");
 #ifndef NDEBUG
@@ -813,7 +813,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (scheduleStackValue.isString()) {
-          scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+          scheduleStack = scheduleStackValue.getString(rt).utf8(rt);
         }
         workletRuntime->scheduleWithStack(worklet, scheduleStack, std::move(dropGuard));
 #else
@@ -854,7 +854,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (scheduleStackValue.isString()) {
-          scheduleStack = scheduleStackValue.asString(rt).utf8(rt);
+          scheduleStack = scheduleStackValue.getString(rt).utf8(rt);
         }
         workletRuntime->scheduleWithStack(worklet, scheduleStack, std::move(dropGuard));
 #else

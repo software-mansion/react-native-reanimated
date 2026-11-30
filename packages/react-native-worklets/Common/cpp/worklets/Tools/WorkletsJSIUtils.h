@@ -19,35 +19,32 @@ T get(jsi::Runtime &rt, const jsi::Value *value) = delete;
 
 template <>
 inline double get<double>(jsi::Runtime &, const jsi::Value *value) {
-  return value->asNumber();
+  return value->getNumber();
 }
 
 template <>
 inline int get<int>(jsi::Runtime &, const jsi::Value *value) {
-  return value->asNumber();
+  return value->getNumber();
 }
 
 template <>
-inline bool get<bool>(jsi::Runtime &rt, const jsi::Value *value) {
-  if (!value->isBool()) {
-    throw jsi::JSError(rt, "[Worklets] Expected a boolean.");
-  }
+inline bool get<bool>(jsi::Runtime &, const jsi::Value *value) {
   return value->getBool();
 }
 
 template <>
 inline jsi::Object get<jsi::Object>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asObject(rt);
+  return value->getObject(rt);
 }
 
 template <>
 inline jsi::String get<jsi::String>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asString(rt);
+  return value->getString(rt);
 }
 
 template <>
 inline std::string get<std::string>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asString(rt).utf8(rt);
+  return value->getString(rt).utf8(rt);
 }
 
 template <>
@@ -55,31 +52,27 @@ inline std::optional<std::string> get<std::optional<std::string>>(jsi::Runtime &
   if (value->isUndefined()) {
     return std::nullopt;
   }
-  return value->asString(rt).utf8(rt);
+  return value->getString(rt).utf8(rt);
 }
 
 template <>
 inline jsi::BigInt get<jsi::BigInt>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asBigInt(rt);
+  return value->getBigInt(rt);
 }
 
 template <>
 inline jsi::Array get<jsi::Array>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asObject(rt).asArray(rt);
+  return value->getObject(rt).getArray(rt);
 }
 
 template <>
 inline jsi::Function get<jsi::Function>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asObject(rt).asFunction(rt);
+  return value->getObject(rt).getFunction(rt);
 }
 
 template <>
 inline jsi::ArrayBuffer get<jsi::ArrayBuffer>(jsi::Runtime &rt, const jsi::Value *value) {
-  auto object = value->asObject(rt);
-  if (!object.isArrayBuffer(rt)) {
-    throw jsi::JSError(rt, "[Worklets] Expected an ArrayBuffer.");
-  }
-  return std::move(object).getArrayBuffer(rt);
+  return value->getObject(rt).getArrayBuffer(rt);
 }
 
 template <>

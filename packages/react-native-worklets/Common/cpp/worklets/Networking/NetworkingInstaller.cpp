@@ -63,7 +63,7 @@ std::optional<uint64_t> toSocketId(const jsi::Value &value) {
   if (!value.isNumber()) {
     return std::nullopt;
   }
-  const auto id = value.asNumber();
+  const auto id = value.getNumber();
   if (!std::isfinite(id) || id < 1 || id >= 18446744073709551616.0 || std::trunc(id) != id) {
     return std::nullopt;
   }
@@ -75,7 +75,7 @@ jsi::Value decodeText(
     const std::shared_ptr<Networking> &networking,
     const jsi::ArrayBuffer &arrayBuffer,
     const jsi::Value &encodingValue) {
-  const auto label = text::normalizeEncodingLabel(encodingValue.isString() ? encodingValue.asString(rt).utf8(rt) : "");
+  const auto label = text::normalizeEncodingLabel(encodingValue.isString() ? encodingValue.getString(rt).utf8(rt) : "");
   return jsi::String::createFromUtf8(
       rt, decodeWithLabel(networking, arrayBuffer.data(rt), arrayBuffer.size(rt), label));
 }
@@ -152,13 +152,13 @@ void NetworkingInstaller::install(
           return;
         }
         if (message.isString()) {
-          networking->sendWebSocketText(rt, *socketId, message.asString(rt).utf8(rt));
+          networking->sendWebSocketText(rt, *socketId, message.getString(rt).utf8(rt));
           return;
         }
         if (!message.isObject()) {
           throw jsi::JSError(rt, "[Worklets] A WebSocket message must be a string or an ArrayBuffer.");
         }
-        auto messageObject = message.asObject(rt);
+        auto messageObject = message.getObject(rt);
         if (!messageObject.isArrayBuffer(rt)) {
           throw jsi::JSError(rt, "[Worklets] A WebSocket message must be a string or an ArrayBuffer.");
         }
@@ -180,7 +180,7 @@ void NetworkingInstaller::install(
         if (!codeValue.isNumber() || !reason.isString()) {
           return;
         }
-        const auto code = codeValue.asNumber();
+        const auto code = codeValue.getNumber();
         if (!std::isfinite(code) || std::trunc(code) != code || code < 1000 || code > 4999) {
           return;
         }
@@ -196,7 +196,7 @@ void NetworkingInstaller::install(
           return;
         }
         if (const auto networking = weakNetworking.lock()) {
-          networking->closeWebSocket(rt, *socketId, static_cast<uint16_t>(code), reason.asString(rt).utf8(rt));
+          networking->closeWebSocket(rt, *socketId, static_cast<uint16_t>(code), reason.getString(rt).utf8(rt));
         }
       });
 

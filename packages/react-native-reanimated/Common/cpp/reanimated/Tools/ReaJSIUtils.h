@@ -21,40 +21,37 @@ T get(jsi::Runtime &rt, const jsi::Value *value) = delete;
 
 template <>
 inline double get<double>(jsi::Runtime &, const jsi::Value *value) {
-  return value->asNumber();
+  return value->getNumber();
 }
 
 template <>
 inline int get<int>(jsi::Runtime &, const jsi::Value *value) {
-  return value->asNumber();
+  return value->getNumber();
 }
 
 template <>
-inline bool get<bool>(jsi::Runtime &rt, const jsi::Value *value) {
-  if (!value->isBool()) {
-    throw jsi::JSError(rt, "[Reanimated] Expected a boolean.");
-  }
+inline bool get<bool>(jsi::Runtime &, const jsi::Value *value) {
   return value->getBool();
 }
 
 template <>
 inline jsi::Object get<jsi::Object>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asObject(rt);
+  return value->getObject(rt);
 }
 
 template <>
 inline std::string get<std::string>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asString(rt).utf8(rt);
+  return value->getString(rt).utf8(rt);
 }
 
 template <>
 inline jsi::Array get<jsi::Array>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asObject(rt).asArray(rt);
+  return value->getObject(rt).getArray(rt);
 }
 
 template <>
 inline jsi::Function get<jsi::Function>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asObject(rt).asFunction(rt);
+  return value->getObject(rt).getFunction(rt);
 }
 
 template <>
