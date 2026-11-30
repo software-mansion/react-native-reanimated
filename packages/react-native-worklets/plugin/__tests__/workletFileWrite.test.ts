@@ -177,7 +177,9 @@ describe('worklet file write', () => {
   test('rethrows a failed temporary file write on Windows even when the target exists', () => {
     const originalPlatform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'win32' });
-    mockWorkletFileRead(() => '');
+    mockWorkletFileRead(
+      () => (mockWriteFileSync.mock.calls[0] as [string, string])[1]
+    );
     mockWriteFileSync.mockImplementation(() => {
       throw Object.assign(new Error('write failed: EPERM'), { code: 'EPERM' });
     });
