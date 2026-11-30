@@ -11,6 +11,8 @@ import TabItem from '@theme/TabItem';
 
 Check the [compatibility table](../guides/compatibility.mdx) to find the Worklets version that supports your React Native version.
 
+Worklets 1.0 needs Metro 0.88.0 or newer and React Native 0.89 or newer, which together support [inline modules](../bundleMode/setup.mdx#use-a-metro-with-inline-modules).
+
 ## Step 1: Install the package
 
 Install `react-native-worklets` package from npm:
@@ -145,6 +147,6 @@ The remaining steps depend on how you build your app — pick your framework:
 
 :::caution\[Temporary]
 
-Fast Refresh on Worklet Runtimes uses `HMRClient.addModuleUpdateListener` from `metro-runtime`. This API is proposed in [react/metro#2312](https://github.com/react/metro/pull/2312) and no Metro release has it yet. Until one does, apply the `metro-runtime` patch described in [Enable fast refresh on Worklet Runtimes](../bundleMode/setup.mdx#enable-fast-refresh-on-worklet-runtimes). Without the patch, a worklet function that Fast Refresh changes fails on Worklet Runtimes until you reload the app.
+Fast Refresh on Worklet Runtimes uses `HMRClient.addModuleUpdateListener` from `metro-runtime`. This API is proposed in [react/metro#2312](https://github.com/react/metro/pull/2312) and no Metro release has it yet. Until one does, apply the `metro-runtime` patch for your Metro version, described in [Enable fast refresh on Worklet Runtimes](../bundleMode/setup.mdx#enable-fast-refresh-on-worklet-runtimes). Without the patch, a worklet function that Fast Refresh changes fails on Worklet Runtimes until you reload the app.
 
 :::
