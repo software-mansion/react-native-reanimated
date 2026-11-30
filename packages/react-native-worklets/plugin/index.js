@@ -1625,8 +1625,16 @@ ${withSourceMap}` : withSourceMap;
         (0, fs_1.writeFileSync)(tempFilePath, content);
         (0, fs_1.renameSync)(tempFilePath, filePath);
       } catch (error) {
-        (0, fs_1.rmSync)(tempFilePath, { force: true });
+        tryRemoveFile(tempFilePath);
         throw error;
+      }
+    }
+    function tryRemoveFile(filePath) {
+      try {
+        (0, fs_1.rmSync)(filePath, { force: true });
+        return true;
+      } catch (_a) {
+        return false;
       }
     }
     function resolvePresetTypescript() {

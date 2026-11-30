@@ -114,8 +114,17 @@ function writeFileAtomically(filePath: string, content: string) {
     writeFileSync(tempFilePath, content);
     renameSync(tempFilePath, filePath);
   } catch (error) {
-    rmSync(tempFilePath, { force: true });
+    tryRemoveFile(tempFilePath);
     throw error;
+  }
+}
+
+function tryRemoveFile(filePath: string): boolean {
+  try {
+    rmSync(filePath, { force: true });
+    return true;
+  } catch {
+    return false;
   }
 }
 

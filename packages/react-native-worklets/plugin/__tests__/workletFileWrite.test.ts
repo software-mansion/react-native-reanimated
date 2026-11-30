@@ -82,4 +82,15 @@ describe('worklet file write', () => {
     const [tempPath] = mockWriteFileSync.mock.calls[0] as [string];
     expect(mockRmSync).toHaveBeenCalledWith(tempPath, { force: true });
   });
+
+  test('rethrows the write error when the cleanup also fails', () => {
+    mockRenameSync.mockImplementation(() => {
+      throw new Error('rename failed');
+    });
+    mockRmSync.mockImplementation(() => {
+      throw new Error('cleanup failed');
+    });
+
+    expect(runPlugin).toThrow('rename failed');
+  });
 });
