@@ -2037,11 +2037,12 @@ var require_workletFactory = __commonJS({
       const funExpression = (0, types_12.isBlockStatement)(clone.body) ? (0, types_12.functionExpression)(null, clone.params, clone.body, clone.generator, clone.async) : clone;
       const { workletName, reactName: initialReactName } = makeWorkletName(fun, state);
       let reactName = initialReactName;
-      if (state.opts.bundleMode && closureVariables.length === 0) {
-        const importedNames = new Set([...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name));
-        while (importedNames.has(reactName)) {
-          reactName = `_${reactName}`;
-        }
+      const reservedNames = /* @__PURE__ */ new Set([
+        ...closureVariables.map((variable) => variable.name),
+        ...state.opts.bundleMode ? [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name) : []
+      ]);
+      while (reservedNames.has(reactName)) {
+        reactName = `_${reactName}`;
       }
       let mutatedClosureVariables;
       if (state.opts.bundleMode) {

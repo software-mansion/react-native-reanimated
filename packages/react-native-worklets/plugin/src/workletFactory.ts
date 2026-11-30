@@ -124,16 +124,16 @@ export function makeWorkletFactory(
     state
   );
   let reactName = initialReactName;
-  if (state.opts.bundleMode && closureVariables.length === 0) {
-    // The worklet binding will share module scope with forwarded imports.
-    const importedNames = new Set(
-      [...moduleBindingsToImport, ...relativeBindingsToImport].map(
-        (binding) => binding.identifier.name
-      )
-    );
-    while (importedNames.has(reactName)) {
-      reactName = `_${reactName}`;
-    }
+  const reservedNames = new Set([
+    ...closureVariables.map((variable) => variable.name),
+    ...(state.opts.bundleMode
+      ? [...moduleBindingsToImport, ...relativeBindingsToImport].map(
+          (binding) => binding.identifier.name
+        )
+      : []),
+  ]);
+  while (reservedNames.has(reactName)) {
+    reactName = `_${reactName}`;
   }
 
   let mutatedClosureVariables;

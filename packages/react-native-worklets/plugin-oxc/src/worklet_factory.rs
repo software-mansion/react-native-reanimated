@@ -70,15 +70,13 @@ pub fn make_worklet_factory<'a>(
 
     let closure = get_closure(&input, scoping, state, filename);
 
-    // Closure-free worklets share module scope with forwarded imports.
-    if closure.closure_variables.is_empty() {
-        while closure
+    while closure.closure_variables.contains(&names.react_name)
+        || closure
             .imports
             .iter()
             .any(|import| import.local == names.react_name)
-        {
-            names.react_name.insert(0, '_');
-        }
+    {
+        names.react_name.insert(0, '_');
     }
 
     let recursive_name = input.recursion_name().and_then(|name| {
@@ -88,13 +86,6 @@ pub fn make_worklet_factory<'a>(
             None
         }
     });
-
-    if state.error.is_none() && closure.closure_variables.contains(&names.react_name) {
-        state.error = Some(format!(
-            "the `{}` worklet shadows a captured binding of the same name",
-            names.react_name
-        ));
-    }
 
     let body_string = build_worklet_string(
         &names.worklet_name,

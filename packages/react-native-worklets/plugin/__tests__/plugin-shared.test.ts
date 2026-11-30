@@ -165,6 +165,38 @@ describe.each([
   });
 
   describe('closure handling', () => {
+    test('renames an object method worklet that shares its name with a captured binding', () => {
+      const input = html`<script>
+        const f = (x) => x + 1;
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x);
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _f = function\s*\(x\)/);
+      expect(text).toMatch(/_f\.__closure = \[f\]/);
+    });
+
+    test('renames an object method worklet that shares its name with a forwarded import', () => {
+      const input = html`<script>
+        import { f } from 'react-native-worklets';
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x);
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _f = function\s*\(x\)/);
+      expect(text).toMatch(/return f\(x\)/);
+    });
+
     test('does not capture default globals', () => {
       const input = html`<script>
         function f() {
