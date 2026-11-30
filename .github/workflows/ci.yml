@@ -321,7 +321,7 @@ jobs:
   docs-build:
     name: Docs build
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main') && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
     uses: $/.github/workflows/docs-build.yml
 
   example-android-build-check:
