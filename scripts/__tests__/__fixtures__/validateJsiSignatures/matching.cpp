@@ -8,6 +8,8 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
   auto obj = jsi::Object(rt);
   // jsi_utils::addMethod(rt, obj, "commentedOut", [](jsi::Runtime &) {});
   jsi_utils::addMethod(rt, obj, "noArguments", [](jsi::Runtime &) {});
+  jsi_utils::MethodRegistrar methods(rt, obj);
+  methods.addMethod("registrarArguments", [](double first, const std::string &second) {});
   jsi_utils::addMethod(
       rt,
       obj,

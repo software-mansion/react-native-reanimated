@@ -238,7 +238,7 @@ function readAddMethodCalls(
     return [
       {
         index,
-        name: /^"(\w+)"$/.exec(args[2] ?? '')?.[1],
+        name: /^"(\w+)"$/.exec(args[args.length === 2 ? 0 : 2] ?? '')?.[1],
         parameters: readParameters(args),
       },
     ];
@@ -246,7 +246,7 @@ function readAddMethodCalls(
 }
 
 function readParameters(args: string[]): string[] | undefined {
-  if (args.length !== 4 && args.length !== 5) {
+  if (args.length !== 2 && args.length !== 4 && args.length !== 5) {
     return undefined;
   }
   const parameters = lambdaParameters(args.at(-1)!);
@@ -257,7 +257,7 @@ function readParameters(args: string[]): string[] | undefined {
     parameters.length > 0 && cppType(parameters[0]) === 'jsi::Runtime'
       ? parameters.slice(1)
       : parameters;
-  if (args.length === 4) {
+  if (args.length !== 5) {
     return withoutRuntime;
   }
   return withoutRuntime.length > 0 ? withoutRuntime.slice(1) : undefined;

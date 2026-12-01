@@ -45,6 +45,7 @@ describe('validate-jsi-signatures', () => {
         '__proxy.objectArguments: argument 5 (anything) has the C++ type `Custom`, which the linter does not know. Take a type from CPP_KINDS in scripts/validate-jsi-signatures.mts, wrap one in `jsi_utils::OptionalArgument`, or add it there with the JS kinds that jsi_utils::get accepts for it.',
         '__proxy.optionalArguments: argument 1 (first) is `std::string` in C++, but TS allows undefined. Take `jsi_utils::OptionalArgument<std::string>` in C++ or change the TS type.',
         '__proxy.optionalArguments: argument 2 (second) is `jsi_utils::OptionalArgument<bool>` in C++, but TS allows number. Take `jsi_utils::OptionalArgument<double>` in C++ or change the TS type.',
+        '__proxy.registrarArguments: argument 1 (first) is `bool` in C++, but TS allows number. Take `double` in C++ or change the TS type.',
         '__proxy.scalarArguments: argument 1 (first) is `bool` in C++, but TS allows number. Take `double` in C++ or change the TS type.',
         '__proxy.scalarArguments: argument 2 (second) is `double` in C++, but TS allows string. Take `std::string` in C++ or change the TS type.',
         '__proxy.scalarArguments: argument 3 (third) is `std::string` in C++, but TS allows boolean. Take `bool` in C++ or change the TS type.',
