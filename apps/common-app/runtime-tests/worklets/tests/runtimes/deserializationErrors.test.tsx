@@ -111,21 +111,20 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
   debugTest(
     'runs the next job of a UI Runtime batch after a job fails to unpack',
     async () => {
-      runOnUISync((message: string) => {
-        'worklet';
-        const runtimeGlobal = globalThis as unknown as ValueUnpackerGlobal;
-        const originalValueUnpacker = runtimeGlobal.__valueUnpacker;
-        runtimeGlobal.__valueUnpacker = () => {
-          runtimeGlobal.__valueUnpacker = originalValueUnpacker;
-          throw new Error(message);
-        };
-      }, UNPACKER_ERROR);
-
       const onNextJob = () => {
         notify(NEXT_UI_JOB_NOTIFICATION);
       };
 
       await expect(() => {
+        runOnUISync((message: string) => {
+          'worklet';
+          const runtimeGlobal = globalThis as unknown as ValueUnpackerGlobal;
+          const originalValueUnpacker = runtimeGlobal.__valueUnpacker;
+          runtimeGlobal.__valueUnpacker = () => {
+            runtimeGlobal.__valueUnpacker = originalValueUnpacker;
+            throw new Error(message);
+          };
+        }, UNPACKER_ERROR);
         scheduleOnUI(() => {
           'worklet';
           throw new Error('the worklet must not run');
