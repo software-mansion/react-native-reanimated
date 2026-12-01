@@ -3,6 +3,8 @@ env:
   YARN_ENABLE_IMMUTABLE_INSTALLS: 0
 on:
   pull_request:
+    branches:
+      - main
     paths:
       - .github/workflows/react-native-nightly-reanimated-build-check-nightly.yml
   schedule:
