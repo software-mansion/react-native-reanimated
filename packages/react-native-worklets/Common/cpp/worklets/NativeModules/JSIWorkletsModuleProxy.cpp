@@ -460,6 +460,7 @@ RuntimeData::RuntimeId runtimeIdFromJS(const jsi::Value &value) {
 
 jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
   auto obj = jsi::Object(rt);
+  jsi_utils::MethodRegistrar methods(rt, obj);
   using jsi_utils::at;
 
   jsi_utils::addMethod<19>(
@@ -501,31 +502,28 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         });
       });
 
-  jsi_utils::addMethod(rt, obj, "createSerializableBigInt", [](jsi::Runtime &rt, const jsi::BigInt &bigInt) {
+  methods.addMethod("createSerializableBigInt", [](jsi::Runtime &rt, const jsi::BigInt &bigInt) {
     return makeSerializableBigInt(rt, bigInt);
   });
 
-  jsi_utils::addMethod(rt, obj, "createSerializableBoolean", [](jsi::Runtime &rt, bool value) {
-    return makeSerializableBoolean(rt, value);
-  });
+  methods.addMethod(
+      "createSerializableBoolean", [](jsi::Runtime &rt, bool value) { return makeSerializableBoolean(rt, value); });
 
   jsi_utils::addMethod<2>(
       rt, obj, "createSerializableImport", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
         return makeSerializableImport(rt, at<0>(args).asNumber(), at<1>(args).asString(rt));
       });
 
-  jsi_utils::addMethod(rt, obj, "createSerializableNull", [](jsi::Runtime &rt) { return makeSerializableNull(rt); });
+  methods.addMethod("createSerializableNull", [](jsi::Runtime &rt) { return makeSerializableNull(rt); });
 
-  jsi_utils::addMethod(rt, obj, "createSerializableNumber", [](jsi::Runtime &rt, double value) {
-    return makeSerializableNumber(rt, value);
-  });
+  methods.addMethod(
+      "createSerializableNumber", [](jsi::Runtime &rt, double value) { return makeSerializableNumber(rt, value); });
 
-  jsi_utils::addMethod(rt, obj, "createSerializableString", [](jsi::Runtime &rt, const jsi::String &value) {
+  methods.addMethod("createSerializableString", [](jsi::Runtime &rt, const jsi::String &value) {
     return makeSerializableString(rt, value);
   });
 
-  jsi_utils::addMethod(
-      rt, obj, "createSerializableUndefined", [](jsi::Runtime &rt) { return makeSerializableUndefined(rt); });
+  methods.addMethod("createSerializableUndefined", [](jsi::Runtime &rt) { return makeSerializableUndefined(rt); });
 
   jsi_utils::addMethod<1>(
       rt, obj, "createSerializableHostObject", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
@@ -575,12 +573,11 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         return makeSerializableObject(rt, at<0>(args).getObject(rt), at<1>(args).getBool(), at<2>(args));
       });
 
-  jsi_utils::addMethod(
-      rt, obj, "createSerializableMap", [](jsi::Runtime &rt, const jsi::Array &keys, const jsi::Array &values) {
-        return makeSerializableMap(rt, keys, values);
-      });
+  methods.addMethod("createSerializableMap", [](jsi::Runtime &rt, const jsi::Array &keys, const jsi::Array &values) {
+    return makeSerializableMap(rt, keys, values);
+  });
 
-  jsi_utils::addMethod(rt, obj, "createSerializableSet", [](jsi::Runtime &rt, const jsi::Array &values) {
+  methods.addMethod("createSerializableSet", [](jsi::Runtime &rt, const jsi::Array &values) {
     return makeSerializableSet(rt, values);
   });
 
@@ -903,9 +900,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         return jsi::Value(true);
       });
 
-  jsi_utils::addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "handlePromise",
       [](jsi::Runtime &rt,
          const jsi::Function &resolveOrRejectFunction,
@@ -931,11 +926,11 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
             /* name */ at<2>(args).asString(rt).utf8(rt));
       });
 
-  jsi_utils::addMethod(rt, obj, "getStaticFeatureFlag", [](jsi::Runtime &, const std::string &name) {
+  methods.addMethod("getStaticFeatureFlag", [](jsi::Runtime &, const std::string &name) {
     return worklets::StaticFeatureFlags::getFlag(name);
   });
 
-  jsi_utils::addMethod(rt, obj, "setDynamicFeatureFlag", [](jsi::Runtime &, const std::string &name, bool value) {
+  methods.addMethod("setDynamicFeatureFlag", [](jsi::Runtime &, const std::string &name, bool value) {
     worklets::DynamicFeatureFlags::setFlag(name, value);
   });
 
@@ -965,16 +960,13 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         }
       });
 
-  jsi_utils::addMethod(
-      rt, obj, "synchronizableGetDirty", [](jsi::Runtime &rt, const std::shared_ptr<Synchronizable> &synchronizable) {
+  methods.addMethod(
+      "synchronizableGetDirty", [](jsi::Runtime &rt, const std::shared_ptr<Synchronizable> &synchronizable) {
         return synchronizableValueToJSValue(rt, synchronizable->getDirty());
       });
 
-  jsi_utils::addMethod(
-      rt,
-      obj,
-      "synchronizableGetBlocking",
-      [](jsi::Runtime &rt, const std::shared_ptr<Synchronizable> &synchronizable) {
+  methods.addMethod(
+      "synchronizableGetBlocking", [](jsi::Runtime &rt, const std::shared_ptr<Synchronizable> &synchronizable) {
         return synchronizableValueToJSValue(rt, synchronizable->getBlocking());
       });
 
