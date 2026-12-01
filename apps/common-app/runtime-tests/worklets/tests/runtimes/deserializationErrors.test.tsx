@@ -1,8 +1,10 @@
 import {
   registerCustomSerializable,
   runOnRuntimeSync,
+  runOnUISync,
   scheduleOnRN,
   scheduleOnRuntime,
+  scheduleOnUI,
 } from 'react-native-worklets';
 
 import {
@@ -18,6 +20,7 @@ const UNPACKER_ERROR = 'error thrown while a scheduled worklet is unpacked';
 const UNKNOWN_MODULE_ID = 65000;
 const UNKNOWN_MODULE_ERROR = `Requiring unknown module "${UNKNOWN_MODULE_ID}".`;
 const ALIVE_NOTIFICATION = 'RUNTIME_ALIVE_AFTER_DESERIALIZATION_ERROR';
+const NEXT_UI_JOB_NOTIFICATION = 'NEXT_UI_JOB_RAN_AFTER_DESERIALIZATION_ERROR';
 const CUSTOM_UNPACK_ERROR = 'custom serializable unpack throws on purpose';
 
 class ThrowingUnpackCarrier {
@@ -102,6 +105,38 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
       }).toThrow(CUSTOM_UNPACK_ERROR);
 
       await expectRuntimeAlive();
+    }
+  );
+
+  debugTest(
+    'runs the next job of a UI Runtime batch after a job fails to unpack',
+    async () => {
+      runOnUISync((message: string) => {
+        'worklet';
+        const runtimeGlobal = globalThis as unknown as ValueUnpackerGlobal;
+        const originalValueUnpacker = runtimeGlobal.__valueUnpacker;
+        runtimeGlobal.__valueUnpacker = () => {
+          runtimeGlobal.__valueUnpacker = originalValueUnpacker;
+          throw new Error(message);
+        };
+      }, UNPACKER_ERROR);
+
+      const onNextJob = () => {
+        notify(NEXT_UI_JOB_NOTIFICATION);
+      };
+
+      await expect(() => {
+        scheduleOnUI(() => {
+          'worklet';
+          throw new Error('the worklet must not run');
+        });
+        scheduleOnUI(() => {
+          'worklet';
+          scheduleOnRN(onNextJob);
+        });
+      }).toThrow(UNPACKER_ERROR);
+
+      await waitForNotification(NEXT_UI_JOB_NOTIFICATION);
     }
   );
 
