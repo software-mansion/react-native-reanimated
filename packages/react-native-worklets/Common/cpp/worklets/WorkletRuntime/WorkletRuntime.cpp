@@ -11,6 +11,7 @@
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 #include <worklets/WorkletRuntime/WorkletRuntimeDecorator.h>
 
+#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -357,7 +358,23 @@ void WorkletRuntime::scheduleImpl(ScheduledJob job) const {
         if (strongThis->isAborted()) [[unlikely]] {
           return;
         }
+#ifndef NDEBUG
+        try {
+          job(*strongThis);
+        } catch (jsi::JSError &error) {
+          JSLogger::handleJSError(
+              strongThis->jsScheduler_, strongThis->getJSIRuntime(), strongThis->name_, error, std::nullopt);
+        } catch (std::exception &error) {
+          JSLogger::reportFatalErrorOnJS(
+              strongThis->jsScheduler_,
+              JSErrorData{
+                  .message = error.what(),
+                  .stack = JSLogger::joinStacks(error.what(), "", strongThis->name_, std::nullopt),
+                  .name = "WorkletsError"});
+        }
+#else
         job(*strongThis);
+#endif // NDEBUG
       },
       abortToken());
 }
