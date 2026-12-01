@@ -26,7 +26,7 @@ class NativeWorklets implements IWorkletsModule {
     globalThis._WORKLETS_VERSION_JS = jsVersion;
     const onRNRuntime = isRNRuntime();
     if (globalThis.__workletsModuleProxy === undefined && onRNRuntime) {
-      WorkletsTurboModule?.installTurboModule();
+      WorkletsTurboModule?.installTurboModule(true);
       WorkletsTurboModule?.start();
     }
     if (globalThis.__workletsModuleProxy === undefined) {
