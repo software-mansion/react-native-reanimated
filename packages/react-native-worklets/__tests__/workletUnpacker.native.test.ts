@@ -1,10 +1,10 @@
 import { describe, expect, jest, test } from '@jest/globals';
 
-import { bundleValueUnpacker } from '../src/memory/bundleUnpacker.native';
+import { workletValueUnpacker } from '../src/memory/workletUnpacker.native';
 
-describe('bundleValueUnpacker', () => {
+describe('workletValueUnpacker', () => {
   test('explains a worklet compiled without Metro', () => {
-    expect(() => bundleValueUnpacker({ __workletHash: 1 } as never)).toThrow(
+    expect(() => workletValueUnpacker({ __workletHash: 1 } as never)).toThrow(
       'compiled without Metro'
     );
   });
@@ -36,9 +36,9 @@ describe('bundleValueUnpacker', () => {
     };
     try {
       jest.isolateModules(() => {
-        const { bundleValueUnpacker: unpack } =
-          require('../src/memory/bundleUnpacker.native') as {
-            bundleValueUnpacker: typeof bundleValueUnpacker;
+        const { workletValueUnpacker: unpack } =
+          require('../src/memory/workletUnpacker.native') as {
+            workletValueUnpacker: typeof workletValueUnpacker;
           };
         expect(unpack({ __moduleId: 1 } as never)).toBe(worklet);
         const unresolved = unpack({ __moduleId: 2 } as never) as () => void;
