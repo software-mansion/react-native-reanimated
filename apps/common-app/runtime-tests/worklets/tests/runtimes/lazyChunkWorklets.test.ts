@@ -61,7 +61,7 @@ const DESTRUCTION_TIMEOUT_MS = 5000;
 const createdRuntimeIds: number[] = [];
 const COLLECTION_RETRY_DELAY_MS = 20;
 
-type QueuelessConfig = 'queue: null' | 'useDefaultQueue: false';
+type QueuelessConfig = 'queue: null';
 
 const queuelessVariants: Record<
   QueuelessConfig,
@@ -79,15 +79,6 @@ const queuelessVariants: Record<
         await import('../../../../../fabric-example/runtime-tests/lazyQueuelessWorkletModuleNullQueue')
       ).describeNullQueueRuntime,
     expectedLabel: 'null-queue',
-  },
-  'useDefaultQueue: false': {
-    createRuntime: (name) =>
-      trackRuntime(createWorkletRuntime({ name, useDefaultQueue: false })),
-    loadWorklet: async () =>
-      (
-        await import('../../../../../fabric-example/runtime-tests/lazyQueuelessWorkletModuleNoDefaultQueue')
-      ).describeNoDefaultQueueRuntime,
-    expectedLabel: 'no-default-queue',
   },
 };
 

@@ -2,11 +2,11 @@ import React, { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import type { AutoRunRootProps } from '../AutoRunRuntimeTestsApp';
 import AutoRunRuntimeTestsApp from '../AutoRunRuntimeTestsApp';
@@ -37,7 +37,7 @@ function WarmUpView() {
     const timeoutId = setTimeout(finishWarmUp, WARM_UP_TIMEOUT_MS);
     width.value = withTiming(100, { duration: 100 }, () => {
       'worklet';
-      runOnJS(finishWarmUp)();
+      scheduleOnRN(finishWarmUp);
     });
     return () => clearTimeout(timeoutId);
   }, [width]);

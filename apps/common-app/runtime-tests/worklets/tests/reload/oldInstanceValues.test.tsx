@@ -5,7 +5,7 @@ import {
   createWorkletRuntime,
   runOnRuntimeSync,
   runOnUISync,
-  serializableMappingCache,
+  setSerializableMapping,
 } from 'react-native-worklets';
 
 import {
@@ -47,7 +47,7 @@ describe('Values from an old React Native instance after a reload', () => {
       await reloadAndResume(SUITE_NAME);
     }
     expect(stashed.length).toBe(3);
-    stashed.forEach((ref) => serializableMappingCache.set(ref));
+    stashed.forEach((ref) => setSerializableMapping(ref, ref));
     const [worklet, rnRemoteFunction, workerRemoteFunction] =
       stashed as unknown as [() => Payload, () => number, () => number];
     oldValues = { worklet, rnRemoteFunction, workerRemoteFunction };

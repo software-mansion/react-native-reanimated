@@ -32,23 +32,6 @@ describe('runtime without a queue', () => {
     expect(availableMethods.length).toBe(0);
   });
 
-  test('does not provide the Event Loop with the deprecated useDefaultQueue option', () => {
-    // Arrange
-    const runtime = createWorkletRuntime({
-      name: 'test',
-      useDefaultQueue: false,
-    });
-
-    // Act
-    const hasSetTimeout = runOnRuntimeSync(runtime, () => {
-      'worklet';
-      return typeof globalThis.setTimeout === 'function';
-    });
-
-    // Assert
-    expect(hasSetTimeout).toBe(false);
-  });
-
   test('survives scheduling timers', async () => {
     // Arrange
     const runtime = createWorkletRuntime({ name: 'test', queue: null });

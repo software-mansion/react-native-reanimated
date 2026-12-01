@@ -7,6 +7,7 @@ import type {
 import {
   createSynchronizable,
   createWorkletRuntime,
+  isWorkletRuntime,
   scheduleOnRN,
   scheduleOnRuntime,
   scheduleOnUI,
@@ -79,7 +80,7 @@ export default function SynchronizablePerformanceExample() {
     durationMS: number
   ) {
     'worklet';
-    if (!globalThis._WORKLET) {
+    if (!isWorkletRuntime()) {
       setResult(variant, 'RN', value, durationMS);
       decrementRuntimes();
       return;

@@ -12,7 +12,6 @@ import { WorkletsModule } from '../src/WorkletsModule/NativeWorklets';
 
 jest.mock('../src/memory/serializable', () => ({
   createSerializable: (value: unknown) => value,
-  makeShareableCloneOnUIRecursive: (value: unknown) => value,
 }));
 
 jest.mock('../src/debug/bundleMode', () => ({

@@ -5,7 +5,7 @@ import Animated, {
   FadeOut,
   LayoutAnimationConfig,
 } from 'react-native-reanimated';
-import { runOnUI } from 'react-native-worklets';
+import { scheduleOnUI } from 'react-native-worklets';
 
 // Repro for https://github.com/software-mansion/react-native-reanimated/issues/7493
 //
@@ -43,13 +43,13 @@ export default function InterruptedExitingExample() {
       setTimeout(() => {
         // Stall the UI thread. Everything below happens on the JS thread
         // before the UI thread gets to run again.
-        runOnUI(() => {
+        scheduleOnUI(() => {
           'worklet';
           const start = performance.now();
           while (performance.now() - start < 600) {
             // burn
           }
-        })();
+        });
         // Unmount the item — its exiting animation start gets scheduled
         // behind the busy-wait above. The screen is unmounted from an effect
         // below, so it lands in a separate, later commit.

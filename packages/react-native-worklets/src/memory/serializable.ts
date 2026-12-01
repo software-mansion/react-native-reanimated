@@ -124,19 +124,15 @@ export function createSerializableRemoteFunction<
   return createSerializable(value);
 }
 
-export function makeShareableCloneOnUIRecursive<TValue>(
-  value: TValue
-): FlatSerializableRef<TValue> {
-  return value as FlatSerializableRef<TValue>;
-}
-
-export function makeShareable<TValue>(value: TValue): TValue {
-  return value;
-}
-
 export function registerCustomSerializable<
   TValue extends object,
   TPacked extends object,
 >(_registrationData: RegistrationData<TValue, TPacked>) {
   // noop
+}
+
+export function createFlatSerializable<TValue>(
+  value: TValue
+): FlatSerializableRef<TValue> {
+  return value as FlatSerializableRef<TValue>;
 }

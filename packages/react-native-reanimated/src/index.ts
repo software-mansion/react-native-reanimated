@@ -306,12 +306,4 @@ export {
   startScreenTransition,
 } from './screenTransition';
 export type { WorkletRuntime } from './workletFunctions';
-export {
-  createWorkletRuntime,
-  executeOnUIRuntimeSync,
-  isWorkletFunction,
-  makeShareableCloneRecursive,
-  runOnJS,
-  runOnRuntime,
-  runOnUI,
-} from './workletFunctions';
+export { createWorkletRuntime, isWorkletFunction } from './workletFunctions';

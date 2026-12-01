@@ -10,14 +10,6 @@ export function scheduleOnUI<Args extends unknown[], ReturnValue>(
   enqueueUI(worklet, args);
 }
 
-export function runOnUI<Args extends unknown[], ReturnValue>(
-  worklet: (...args: Args) => ReturnValue
-): (...args: Args) => void {
-  return (...args) => {
-    scheduleOnUI(worklet, ...args);
-  };
-}
-
 export function runOnUISync<Args extends unknown[], ReturnValue>(
   worklet: (...args: Args) => ReturnValue,
   ...args: Args
@@ -25,22 +17,6 @@ export function runOnUISync<Args extends unknown[], ReturnValue>(
 
 export function runOnUISync(): never {
   throw new Error('[Worklets] `runOnUISync` is not supported on web.');
-}
-
-export function executeOnUIRuntimeSync<Args extends unknown[], ReturnValue>(
-  worklet: (...args: Args) => ReturnValue
-): (...args: Args) => ReturnValue;
-
-export function executeOnUIRuntimeSync(): never {
-  throw new Error(
-    '[Worklets] `executeOnUIRuntimeSync` is not supported on web.'
-  );
-}
-
-export function runOnJS<Args extends unknown[], ReturnValue>(
-  fun: (...args: Args) => ReturnValue
-): (...args: Args) => void {
-  return (...args) => scheduleOnRN(fun, ...args);
 }
 
 export function scheduleOnRN<Args extends unknown[], ReturnValue>(

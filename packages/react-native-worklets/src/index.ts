@@ -8,17 +8,6 @@ init();
 export { isBundleModeEnabled } from './debug/bundleMode';
 export { toggleSlowAnimationsOnUIRuntime } from './debug/slowAnimations';
 export {
-  callMicrotasks,
-  isShareableRef,
-  makeShareable,
-  type MakeShareableClone,
-  makeShareableCloneOnUIRecursive,
-  makeShareableCloneRecursive,
-  serializableMappingCache,
-  shareableMappingCache,
-  type ShareableRef,
-} from './deprecated';
-export {
   getDynamicFeatureFlag,
   getStaticFeatureFlag,
   setDynamicFeatureFlag,
@@ -86,7 +75,6 @@ export {
   createWorkletRuntime,
   getUIRuntimeHolder,
   getUISchedulerHolder,
-  runOnRuntime,
   runOnRuntimeAsync,
   runOnRuntimeAsyncWithId,
   runOnRuntimeSync,
@@ -96,11 +84,8 @@ export {
   UIRuntimeId,
 } from './runtimes';
 export {
-  executeOnUIRuntimeSync,
   getCurrentThreadId,
-  runOnJS,
   runOnRNSync,
-  runOnUI,
   runOnUIAsync,
   runOnUISync,
   scheduleOnRN,

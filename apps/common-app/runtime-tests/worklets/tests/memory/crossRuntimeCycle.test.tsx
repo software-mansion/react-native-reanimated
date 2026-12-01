@@ -3,7 +3,6 @@ import {
   isSerializableRef,
   runOnRuntimeAsyncWithId,
   scheduleOnRN,
-  serializableMappingCache,
   UIRuntimeId,
 } from 'react-native-worklets';
 
@@ -146,6 +145,10 @@ describe('Weak serializable cache marker', () => {
     const value = { callback: () => 1 };
     const clone = createSerializable(value);
     // The clone holds a JS function, so the cache stores a non-owning marker.
+    const { serializableMappingCache } =
+      require('react-native-worklets/src/memory/serializableMappingCache') as {
+        serializableMappingCache: { get(key: object): unknown };
+      };
     const marker = serializableMappingCache.get(value);
     expect(typeof marker).toBe('object');
     expect(marker === clone).toBe(false);
