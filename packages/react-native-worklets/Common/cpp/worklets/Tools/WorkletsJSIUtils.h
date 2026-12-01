@@ -286,20 +286,6 @@ void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func
   addTypedMethod(rt, obj, name, std::forward<TFun>(func), &std::remove_cvref_t<TFun>::operator());
 }
 
-class MethodRegistrar {
- public:
-  MethodRegistrar(jsi::Runtime &rt, jsi::Object &obj) : rt_(rt), obj_(obj) {}
-
-  template <typename TFun>
-  void addMethod(const char *name, TFun &&func) {
-    jsi_utils::addMethod(rt_, obj_, name, std::forward<TFun>(func));
-  }
-
- private:
-  jsi::Runtime &rt_;
-  jsi::Object &obj_;
-};
-
 template <size_t TIndex, size_t TLength>
   requires(TIndex < TLength)
 constexpr const jsi::Value &at(const jsi::Value (&args)[TLength]) noexcept {
@@ -361,5 +347,24 @@ void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func
             }
           }));
 }
+
+class MethodRegistrar {
+ public:
+  MethodRegistrar(jsi::Runtime &rt, jsi::Object &obj) : rt_(rt), obj_(obj) {}
+
+  template <typename TFun>
+  void addMethod(const char *name, TFun &&func) {
+    jsi_utils::addMethod(rt_, obj_, name, std::forward<TFun>(func));
+  }
+
+  template <size_t TLength, typename TFun>
+  void addMethod(const char *name, TFun &&func) {
+    jsi_utils::addMethod<TLength>(rt_, obj_, name, std::forward<TFun>(func));
+  }
+
+ private:
+  jsi::Runtime &rt_;
+  jsi::Object &obj_;
+};
 
 } // namespace worklets::jsi_utils
