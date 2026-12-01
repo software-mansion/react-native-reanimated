@@ -310,7 +310,7 @@ jobs:
       - name: Fetch app logs from the remote simulator
         if: (failure() || cancelled()) && steps.sim.outputs.udid != ''
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 3
         working-directory: ${{ env.WORKING_DIRECTORY }}
         env:
           UDID: ${{ steps.sim.outputs.udid }}
