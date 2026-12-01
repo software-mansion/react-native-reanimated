@@ -106,6 +106,9 @@ WorkletRuntime::WorkletRuntime(
       (enableLocking || !enableEventLoop) &&
       "[Worklets] The Event Loop cannot be enabled on a Worklet Runtime with "
       "locking disabled.");
+  react_native_assert(
+      (queue_ || !enableEventLoop) &&
+      "[Worklets] The Event Loop cannot be enabled on a Worklet Runtime without a queue.");
 }
 
 WorkletRuntime::~WorkletRuntime() {
@@ -154,7 +157,7 @@ void WorkletRuntime::init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWork
   const auto nativeLoggingHook =
       bundleModeEnabled ? runtimeBindings->nativeLoggingHook : RuntimeBindings::NativeLoggingHook{};
 
-  if (enableEventLoop_) {
+  if (enableEventLoop_ && queue_) {
     eventLoop_ = std::make_shared<EventLoop>(name_, weak_from_this());
     eventLoop_->run();
   }
