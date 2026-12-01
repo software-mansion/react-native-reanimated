@@ -77,10 +77,6 @@ const CombinedTest: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/Combined').default as React.FC
   );
-const ComposedHandlerDifferentEventsExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerDifferentEventsExample').default
-  );
 const ComposedHandlerInternalMergingExample: React.FC = () =>
   React.createElement(
     require('./ComposedHandlerInternalMergingExample').default
@@ -605,11 +601,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Performance monitor',
     section: REGRESSIONS,
     screen: PerformanceMonitorExample,
-  },
-  ComposedHandlerDifferentEventsExample: {
-    icon: '📣',
-    title: 'Composed handler different events',
-    screen: ComposedHandlerDifferentEventsExample,
   },
   ComposedHandlerInternalMergingExample: {
     icon: '🪢',
