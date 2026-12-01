@@ -43,7 +43,6 @@ void RNRuntimeWorkletDecorator::decorate(
       RuntimeData::runtimeNameBindingName,
       jsi::String::createFromUtf8(rnRuntime, RuntimeData::rnRuntimeName));
 
-  rnRuntime.global().setProperty(rnRuntime, "_WORKLET", false);
 
   rnRuntime.global().setProperty(rnRuntime, "__workletsModuleProxy", std::move(jsiWorkletsModuleProxy));
 

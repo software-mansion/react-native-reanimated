@@ -3,7 +3,7 @@
 import { getStaticFeatureFlag } from './featureFlags/featureFlags';
 import {
   createSerializable,
-  makeShareableCloneOnUIRecursive,
+  createFlatSerializable,
 } from './memory/serializable';
 import type { RemoteFunction, SerializableRef } from './memory/types';
 import { RuntimeKind } from './runtimeKind';
@@ -52,7 +52,7 @@ function runSyncUIJob<Args extends unknown[], ReturnValue>(
   args: Args
 ): SerializableRef<ReturnValue> {
   'worklet';
-  return makeShareableCloneOnUIRecursive(
+  return createFlatSerializable(
     worklet(...args)
   ) as SerializableRef<ReturnValue>;
 }
@@ -101,42 +101,6 @@ export function scheduleOnUI<Args extends unknown[], ReturnValue>(
 }
 
 /**
- * Lets you asynchronously run
- * [workletized](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/glossary#to-workletize)
- * functions on the [UI
- * thread](https://docs.swmansion.com/react-native-worklets/docs/threading/runOnUI/).
- *
- * This method does not schedule the work immediately but instead waits for
- * other worklets to be scheduled within the same JS loop. It uses
- * queueMicrotask to schedule all the worklets at once making sure they will run
- * within the same frame boundaries on the UI thread.
- *
- * @param fun - A reference to a function you want to execute on the [UI
- *   thread](https://docs.swmansion.com/react-native-worklets/docs/threading/runOnUI/)
- *   from the [JavaScript
- *   thread](https://docs.swmansion.com/react-native-worklets/docs/threading/runOnUI/).
- * @returns A function that accepts arguments for the function passed as the
- *   first argument.
- * @see https://docs.swmansion.com/react-native-worklets/docs/threading/runOnUI @deprecated Use `scheduleOnUI` instead.
- */
-// @ts-expect-error This overload is correct since it's what user sees in their code
-// before it's transformed by Worklets Babel plugin.
-export function runOnUI<Args extends unknown[], ReturnValue>(
-  worklet: (...args: Args) => ReturnValue
-): (...args: Args) => void;
-
-export function runOnUI<Args extends unknown[], ReturnValue>(
-  worklet: WorkletFunction<Args, ReturnValue>
-): (...args: Args) => void {
-  if (__DEV__ && !isWorkletFunction(worklet)) {
-    throw new Error('[Worklets] `runOnUI` can only be used with worklets.');
-  }
-  return (...args: Args) => {
-    scheduleOnUI(worklet, ...args);
-  };
-}
-
-/**
  * Lets you run a function synchronously on the [UI
  * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#ui-runtime)
  * from the [RN
@@ -172,20 +136,6 @@ export function runOnUISync<Args extends unknown[], ReturnValue>(
     createSerializable([worklet, args]),
     SHOULD_CAPTURE_SCHEDULE_STACK ? (new Error().stack ?? '') : undefined
   );
-}
-
-// @ts-expect-error This overload is correct since it's what user sees in their code
-// before it's transformed by Worklets Babel plugin.
-export function executeOnUIRuntimeSync<Args extends unknown[], ReturnValue>(
-  worklet: (...args: Args) => ReturnValue
-): (...args: Args) => ReturnValue;
-
-export function executeOnUIRuntimeSync<Args extends unknown[], ReturnValue>(
-  worklet: WorkletFunction<Args, ReturnValue>
-): (...args: Args) => ReturnValue {
-  return (...args) => {
-    return runOnUISync(worklet, ...args);
-  };
 }
 
 function runWorkletOnJS<Args extends unknown[], ReturnValue>(
@@ -285,33 +235,6 @@ export function runOnRNSync<Args extends unknown[], ReturnValue>(
       : undefined) as SerializableRef<Args>,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
-}
-
-/**
- * Lets you asynchronously run
- * non-[workletized](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/glossary#to-workletize)
- * functions that couldn't otherwise run on the [UI
- * thread](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/glossary#ui-thread).
- * This applies to most external libraries as they don't have their functions
- * marked with "worklet"; directive.
- *
- * @param fun - A reference to a function you want to execute on the JavaScript
- *   thread from the UI thread.
- * @returns A function that accepts arguments for the function passed as the
- *   first argument.
- * @see https://docs.swmansion.com/react-native-worklets/docs/threading/runOnJS
- */
-/** @deprecated Use `scheduleOnRN` instead. */
-export function runOnJS<Args extends unknown[], ReturnValue>(
-  fun:
-    | ((...args: Args) => ReturnValue)
-    | RemoteFunction
-    | WorkletFunction<Args, ReturnValue>
-): (...args: Args) => void {
-  'worklet';
-  return (...args: Args) => {
-    scheduleOnRN(fun, ...args);
-  };
 }
 
 /**

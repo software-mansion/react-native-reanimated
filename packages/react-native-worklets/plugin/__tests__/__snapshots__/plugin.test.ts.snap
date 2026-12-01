@@ -1502,8 +1502,8 @@ const __workletModuleId = module.id;
 const recursiveWorklet = function () {
   "use no memo";
 
-  if (!globalThis._WORKLET) {
-    runOnUI(recursiveWorklet)();
+  if (globalThis.__RUNTIME_KIND === 1) {
+    scheduleOnUI(recursiveWorklet);
   }
 };
 recursiveWorklet.__workletHash = 1;
@@ -1875,8 +1875,8 @@ null2.__moduleId = __workletModuleId;
 export default null2;"
 `;
 
-exports[`babel plugin for worklet nesting transpiles nested worklets embedded in runOnJS in runOnUI 1`] = `
-"runOnUI(require("inline-module-2").default)();
+exports[`babel plugin for worklet nesting transpiles nested worklets embedded in scheduleOnRN in scheduleOnUI 1`] = `
+"scheduleOnUI(require("inline-module-2").default);
 
 /* inline module 1 */
 "worklet-module";
@@ -1900,7 +1900,7 @@ const null2 = function () {
   "use no memo";
 
   console.log("Hello from UI thread");
-  runOnJS(require("inline-module-1").default)();
+  scheduleOnRN(require("inline-module-1").default);
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
@@ -1908,8 +1908,8 @@ null2.__moduleId = __workletModuleId;
 export default null2;"
 `;
 
-exports[`babel plugin for worklet nesting transpiles nested worklets embedded in runOnUI in runOnJS in runOnUI 1`] = `
-"runOnUI(require("inline-module-3").default)();
+exports[`babel plugin for worklet nesting transpiles nested worklets embedded in scheduleOnUI in scheduleOnRN in scheduleOnUI 1`] = `
+"scheduleOnUI(require("inline-module-3").default);
 
 /* inline module 1 */
 "worklet-module";
@@ -1933,7 +1933,7 @@ const null2 = function () {
   "use no memo";
 
   console.log("Hello from JS thread");
-  runOnUI(require("inline-module-1").default)();
+  scheduleOnUI(require("inline-module-1").default);
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
@@ -1948,7 +1948,7 @@ const null3 = function () {
   "use no memo";
 
   console.log("Hello from UI thread");
-  runOnJS(require("inline-module-2").default)();
+  scheduleOnRN(require("inline-module-2").default);
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";
@@ -2004,7 +2004,7 @@ export default null3;"
 `;
 
 exports[`babel plugin for worklet nesting transpiles worklets with functions defined on UI thread to run them on JS 1`] = `
-"runOnUI(require("inline-module-3").default)();
+"scheduleOnUI(require("inline-module-3").default);
 
 /* inline module 1 */
 "worklet-module";
@@ -2044,7 +2044,7 @@ const null3 = function () {
   const a = require("inline-module-1").default;
   const b = require("inline-module-2").default;
   const func = Math.random() < 0.5 ? a : b;
-  runOnJS(func)();
+  scheduleOnRN(func);
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";

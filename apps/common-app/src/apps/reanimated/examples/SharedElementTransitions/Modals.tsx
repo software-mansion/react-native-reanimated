@@ -5,12 +5,12 @@ import { Pressable, StyleSheet } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   getDynamicFeatureFlag,
-  runOnJS,
   setDynamicFeatureFlag,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import photo from './assets/image.jpg';
 import { withSharedTransitionBoundary } from './withSharedTransitionBoundary';
@@ -123,7 +123,7 @@ function Screen2Content({
     },
     onDeactivate: (_) => {
       if (Math.abs(translation.x.value) + Math.abs(translation.y.value) > 150) {
-        runOnJS(goNext)();
+        scheduleOnRN(goNext);
       }
       translation.x.value = withSpring(0);
       translation.y.value = withSpring(0);

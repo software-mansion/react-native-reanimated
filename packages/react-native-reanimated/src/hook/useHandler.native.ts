@@ -1,11 +1,12 @@
 'use strict';
 import { useEffect, useRef } from 'react';
 import type { WorkletFunction } from 'react-native-worklets';
-import { isWorkletFunction, makeShareable } from 'react-native-worklets';
+import { isWorkletFunction } from 'react-native-worklets';
 
 import type { UnknownRecord } from '../common';
 import { logger } from '../common';
 import type { DependencyList } from './commonTypes';
+import { makePersistentUIObject } from './persistentUIObject';
 import type { GeneralHandlers, UseHandlerContext } from './useHandlerCommon';
 import {
   areWorkletHandlersEqual,
@@ -67,7 +68,7 @@ export function useHandler<Event extends object, Context extends UnknownRecord>(
   return {
     get context() {
       if (state.context === undefined) {
-        state.context = makeShareable({} as Context);
+        state.context = makePersistentUIObject({} as Context);
       }
       return state.context;
     },

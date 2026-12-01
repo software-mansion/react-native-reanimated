@@ -1378,15 +1378,15 @@ describe('babel plugin', () => {
       expect(code).toMatchSnapshot();
     });
 
-    test('transpiles nested worklets embedded in runOnJS in runOnUI', () => {
+    test('transpiles nested worklets embedded in scheduleOnRN in scheduleOnUI', () => {
       const input = html`<script>
-        runOnUI(() => {
+        scheduleOnUI(() => {
           console.log('Hello from UI thread');
-          runOnJS(() => {
+          scheduleOnRN(() => {
             'worklet';
             console.log('Hello from JS thread');
-          })();
-        })();
+          });
+        });
       </script>`;
       const { code, files } = runPlugin(input, {});
 
@@ -1394,18 +1394,18 @@ describe('babel plugin', () => {
       expect(code).toMatchSnapshot();
     });
 
-    test('transpiles nested worklets embedded in runOnUI in runOnJS in runOnUI', () => {
+    test('transpiles nested worklets embedded in scheduleOnUI in scheduleOnRN in scheduleOnUI', () => {
       const input = html`<script>
-        runOnUI(() => {
+        scheduleOnUI(() => {
           console.log('Hello from UI thread');
-          runOnJS(() => {
+          scheduleOnRN(() => {
             'worklet';
             console.log('Hello from JS thread');
-            runOnUI(() => {
+            scheduleOnUI(() => {
               console.log('Hello from UI thread again');
-            })();
-          })();
-        })();
+            });
+          });
+        });
       </script>`;
       const { code, files } = runPlugin(input, {});
 
@@ -1415,7 +1415,7 @@ describe('babel plugin', () => {
 
     test('transpiles worklets with functions defined on UI thread to run them on JS', () => {
       const input = html`<script>
-        runOnUI(() => {
+        scheduleOnUI(() => {
           const a = () => {
             'worklet';
             console.log('Good morning from JS thread!');
@@ -1425,8 +1425,8 @@ describe('babel plugin', () => {
             console.log('Good afternoon from JS thread');
           };
           const func = Math.random() < 0.5 ? a : b;
-          runOnJS(func)();
-        })();
+          scheduleOnRN(func);
+        });
       </script>`;
       const { code, files } = runPlugin(input, {});
 
@@ -1665,8 +1665,8 @@ describe('babel plugin', () => {
     test('workletizes recursion', () => {
       const input = html`<script>
         function recursiveWorklet() {
-          if (!globalThis._WORKLET) {
-            runOnUI(recursiveWorklet)();
+          if (globalThis.__RUNTIME_KIND === 1) {
+            scheduleOnUI(recursiveWorklet);
           }
         }
       </script>`;

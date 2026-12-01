@@ -6,8 +6,8 @@ import {
   runOnRuntimeAsync,
   runOnRuntimeAsyncWithId,
   runOnRuntimeSync,
-  runOnUI,
   scheduleOnRN,
+  scheduleOnUI,
   scheduleOnRuntime,
   UIRuntimeId,
 } from 'react-native-worklets';
@@ -252,11 +252,11 @@ describe('abortWorkletRuntime', () => {
     const runtimeId = runtime.runtimeId;
 
     // Act
-    runOnUI(() => {
+    scheduleOnUI(() => {
       'worklet';
       abortWorkletRuntime(runtimeId);
       scheduleOnRN(onAborted);
-    })();
+    });
     await waitForNotification(ABORTED_NOTIFICATION);
 
     // Assert
@@ -443,7 +443,7 @@ describe('abortWorkletRuntime', () => {
     // Act
     try {
       await waitForNotification(STARTED_NOTIFICATION);
-      runOnUI(() => {
+      scheduleOnUI(() => {
         'worklet';
         const events: string[] = [];
         const record = (event: string) => {
@@ -459,7 +459,7 @@ describe('abortWorkletRuntime', () => {
         queueMicrotask(() => record('m1'));
         abortWorkletRuntime(runtime.runtimeId);
         record('after abort');
-      })();
+      });
       await waitForNotification(ORDER_NOTIFICATION);
     } finally {
       release.setBlocking(true);

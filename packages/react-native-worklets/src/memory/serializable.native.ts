@@ -980,24 +980,6 @@ function freezeObjectInDev<TValue extends object>(value: TValue) {
   Object.preventExtensions(value);
 }
 
-/** @deprecated This function is no longer supported. */
-export const makeShareableCloneOnUIRecursive =
-  createSerializable as unknown as <TValue>(
-    value: TValue
-  ) => FlatSerializableRef<TValue>;
-
-/**
- * This function creates a value on UI with persistent state - changes to it on
- * the UI thread will be seen by all worklets. Use it when you want to create a
- * value that is read and written only on the UI thread.
- *
- * @deprecated This function is no longer supported.
- */
-export function makeShareable<TValue extends object>(value: TValue): TValue {
-  if (serializableMappingCache.get(value)) {
-    return value;
-  }
-  const handle = createSerializable(value, true);
-  serializableMappingCache.set(value, handle);
-  return value;
-}
+export const createFlatSerializable = createSerializable as unknown as <TValue>(
+  value: TValue
+) => FlatSerializableRef<TValue>;

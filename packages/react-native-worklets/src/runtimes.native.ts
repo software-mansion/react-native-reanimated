@@ -16,7 +16,7 @@ import {
 } from './initializers/initializers';
 import {
   createSerializable,
-  makeShareableCloneOnUIRecursive,
+  createFlatSerializable,
 } from './memory/serializable';
 import type { SerializableRef } from './memory/types';
 import { setupRunLoop } from './runLoop/workletRuntime';
@@ -43,7 +43,7 @@ function runSyncRuntimeJob<Args extends unknown[], ReturnValue>(
   args: Args
 ): SerializableRef<ReturnValue> {
   'worklet';
-  return makeShareableCloneOnUIRecursive(
+  return createFlatSerializable(
     worklet(...args)
   ) as SerializableRef<ReturnValue>;
 }
@@ -87,80 +87,41 @@ export function createWorkletRuntime(
   config?: WorkletRuntimeConfig
 ): WorkletRuntime;
 
-/**
- * @deprecated Please use the new config object signature instead:
- *   `createWorkletRuntime({ name, initializer })`
- *
- *   Lets you create a new JS runtime which can be used to run worklets possibly
- *   on different threads than JS or UI thread.
- * @param name - A name used to identify the runtime which will appear in
- *   devices list in Chrome DevTools.
- * @param initializer - An optional worklet that will be run synchronously on
- *   the same thread immediately after the runtime is created.
- * @returns WorkletRuntime which is a
- *   `jsi::HostObject<worklets::WorkletRuntime>` - {@link WorkletRuntime}
- * @see https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime/
- */
 export function createWorkletRuntime(
-  name?: string,
-  initializer?: () => void
-): WorkletRuntime;
-
-export function createWorkletRuntime(
-  nameOrConfig?: string | WorkletRuntimeConfigInternal,
-  initializer?: WorkletFunction<[], void>
+  config?: WorkletRuntimeConfigInternal
 ): WorkletRuntime {
   const runtimeBoundCapturableConsole = __DEV__
     ? getMemorySafeCapturableConsole()
     : null;
 
-  let name: string;
-  let initializerFn: (() => void) | undefined;
-  let queue: 'default' | object | null = 'default';
-  let animationQueuePollingRate: number;
-  let enableEventLoop = true;
-  let enableLocking = true;
-  let enableNetworking = true;
-  let abortable = false;
-  if (typeof nameOrConfig === 'string') {
-    name = nameOrConfig;
-    initializerFn = initializer;
-  } else {
-    // TODO: Make anonymous name globally unique.
-    name = nameOrConfig?.name ?? 'anonymous';
-    initializerFn = nameOrConfig?.initializer;
-    if (nameOrConfig?.queue !== undefined) {
-      queue = nameOrConfig.queue;
-    } else if (nameOrConfig?.useDefaultQueue === false) {
-      queue = nameOrConfig.customQueue ?? null;
-    }
-    animationQueuePollingRate = Math.round(
-      nameOrConfig?.animationQueuePollingRate ?? 16
+  // TODO: Make anonymous name globally unique.
+  const name = config?.name ?? 'anonymous';
+  const initializerFn = config?.initializer;
+  const queue = config?.queue !== undefined ? config.queue : 'default';
+  const animationQueuePollingRate = Math.round(
+    config?.animationQueuePollingRate ?? 16
+  );
+  const enableLocking = config?.enableLocking ?? true;
+  if (__DEV__ && !enableLocking && config?.enableEventLoop) {
+    throw new Error(
+      '[Worklets] The Event Loop cannot be enabled on a runtime with locking disabled.'
     );
-    enableLocking = nameOrConfig?.enableLocking ?? true;
-    if (__DEV__ && !enableLocking && nameOrConfig?.enableEventLoop) {
-      throw new Error(
-        '[Worklets] The Event Loop cannot be enabled on a runtime with locking disabled.'
-      );
-    }
-    if (__DEV__ && queue === null && nameOrConfig?.enableEventLoop) {
-      throw new Error(
-        '[Worklets] The Event Loop cannot be enabled on a runtime without a queue.'
-      );
-    }
-    enableEventLoop =
-      enableLocking && queue !== null
-        ? (nameOrConfig?.enableEventLoop ?? true)
-        : false;
-    /**
-     * The networking API depends on the Event Loop - `whatwg-fetch` resolves
-     * its responses through `setTimeout`. Without it, requests would hang
-     * instead of failing visibly.
-     */
-    enableNetworking =
-      (nameOrConfig?.enableNetworking ?? true) && enableEventLoop;
-    abortable = nameOrConfig?.abortable ?? false;
   }
+  if (__DEV__ && queue === null && config?.enableEventLoop) {
+    throw new Error(
+      '[Worklets] The Event Loop cannot be enabled on a runtime without a queue.'
+    );
+  }
+  const enableEventLoop =
+    enableLocking && queue !== null ? (config?.enableEventLoop ?? true) : false;
+  /**
+   * The networking API depends on the Event Loop - `whatwg-fetch` resolves its
+   * responses through `setTimeout`. Without it, requests would hang instead of
+   * failing visibly.
+   */
+  const enableNetworking =
+    (config?.enableNetworking ?? true) && enableEventLoop;
+  const abortable = config?.abortable ?? false;
 
   const useDefaultQueue = queue === 'default';
   const customQueue =
@@ -320,31 +281,6 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
     undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
-}
-
-/**
- * @deprecated Use `scheduleOnRuntime` instead.
- *
- *   Schedule a worklet to execute on the background queue.
- */
-// @ts-expect-error This overload is correct since it's what user sees in their code
-// before it's transformed by Worklets Babel plugin.
-export function runOnRuntime<Args extends unknown[], ReturnValue>(
-  workletRuntime: WorkletRuntime,
-  worklet: (...args: Args) => ReturnValue
-): WorkletFunction<Args, ReturnValue>;
-
-export function runOnRuntime<Args extends unknown[], ReturnValue>(
-  workletRuntime: WorkletRuntime,
-  worklet: WorkletFunction<Args, ReturnValue>
-): (...args: Args) => void {
-  'worklet';
-  if (__DEV__ && !isWorkletFunction(worklet)) {
-    throw new Error(
-      '[Worklets] The function passed to `runOnRuntime` is not a worklet.'
-    );
-  }
-  return (...args) => scheduleOnRuntime(workletRuntime, worklet, ...args);
 }
 
 type WorkletRuntimeConfigInternal = WorkletRuntimeConfig & {

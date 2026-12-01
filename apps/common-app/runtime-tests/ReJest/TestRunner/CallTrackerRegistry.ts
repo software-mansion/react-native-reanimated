@@ -1,4 +1,4 @@
-import { createSynchronizable } from 'react-native-worklets';
+import { createSynchronizable, isWorkletRuntime } from 'react-native-worklets';
 
 import type { TrackerCallCount } from '../types';
 import { runOnUIBlocking } from '../utils/runOnUIBlocking';
@@ -17,7 +17,7 @@ function callTrackerJS(name: string) {
 export class CallTrackerRegistry {
   public callTracker(name: string) {
     'worklet';
-    if (_WORKLET) {
+    if (isWorkletRuntime()) {
       callCallTrackerRegistryUI.setBlocking((prev) => {
         return { ...prev, [name]: (prev[name] ?? 0) + 1 };
       });

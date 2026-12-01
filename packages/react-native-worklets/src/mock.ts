@@ -12,7 +12,6 @@ const ID = <TValue>(value: TValue) => value;
 const IMMEDIATE_CALLBACK_INVOCATION = <TCallback>(callback: () => TCallback) =>
   callback();
 
-globalThis._WORKLET = false;
 globalThis.__RUNTIME_KIND = RuntimeKind.ReactNative;
 globalThis._log = console.log;
 globalThis._getAnimationTimestamp = () => performance.now();
@@ -26,7 +25,6 @@ globalThis.requestAnimationFrame = mockedRequestAnimationFrame;
 
 const WorkletAPI = {
   abortWorkletRuntime: NOOP,
-  callMicrotasks: NOOP,
   createSerializable: ID,
   createSerializableArray: ID,
   createSerializableArrayBuffer: ID,
@@ -90,7 +88,6 @@ const WorkletAPI = {
     return synchronizable;
   },
   createWorkletRuntime: NOOP_FACTORY,
-  executeOnUIRuntimeSync: ID,
   getCurrentThreadId: () => '0',
   getDynamicFeatureFlag: () => false,
   getRuntimeKind: () => RuntimeKind.ReactNative,
@@ -106,29 +103,14 @@ const WorkletAPI = {
     typeof value === 'object' &&
     value !== null &&
     !!(value as Record<string, unknown>).__shareableRef,
-  isShareableRef: () => true,
   isSynchronizable: () => false,
   isUIRuntime: () => false, // maybe it should be true?
   isWorkerRuntime: () => false,
   isWorkletFunction: isWorkletFunction,
   isWorkletRuntime: () => false,
-  makeShareable: ID,
-  makeShareableCloneOnUIRecursive: ID,
-  makeShareableCloneRecursive: ID,
   registerCustomSerializable: NOOP,
   removeSerializableMapping: NOOP,
-  runOnJS<Args extends unknown[], ReturnValue>(
-    fun: (...args: Args) => ReturnValue
-  ): (...args: Args) => void {
-    return (...args) =>
-      queueMicrotask(
-        args.length
-          ? () => (fun as (...args: Args) => ReturnValue)(...args)
-          : (fun as () => ReturnValue)
-      );
-  },
   runOnRNSync: IMMEDIATE_CALLBACK_INVOCATION,
-  runOnRuntime: ID,
   runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
     _workletRuntime: unknown,
     worklet: (...args: Args) => ReturnValue,
@@ -157,24 +139,6 @@ const WorkletAPI = {
   ): ReturnValue {
     return worklet(...args);
   },
-  runOnUI<Args extends unknown[], ReturnValue>(
-    worklet: (...args: Args) => ReturnValue
-  ): (...args: Args) => void {
-    return (...args) => {
-      // Mocking time in Jest is tricky as both requestAnimationFrame and queueMicrotask
-      // callbacks run on the same queue and can be interleaved. There is no way
-      // to flush particular queue in Jest and the only control over mocked timers
-      // is by using jest.advanceTimersByTime() method which advances all types
-      // of timers including immediate and animation callbacks. Ideally we'd like
-      // to have some way here to schedule work along with React updates, but
-      // that's not possible, and hence in Jest environment instead of using scheduling
-      // mechanism we just schedule the work ommiting the queue. This is ok for the
-      // uses that we currently have but may not be ok for future tests that we write.
-      mockedRequestAnimationFrame(() => {
-        worklet(...args);
-      });
-    };
-  },
   runOnUIAsync<Args extends unknown[], ReturnValue>(
     worklet: (...args: Args) => ReturnValue,
     ...args: Args
@@ -192,7 +156,11 @@ const WorkletAPI = {
     fun: (...args: Args) => ReturnValue,
     ...args: Args
   ): void {
-    WorkletAPI.runOnJS(fun)(...args);
+    queueMicrotask(
+      args.length
+        ? () => (fun as (...args: Args) => ReturnValue)(...args)
+        : (fun as () => ReturnValue)
+    );
   },
   scheduleOnRuntime: IMMEDIATE_CALLBACK_INVOCATION,
   scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
@@ -206,12 +174,21 @@ const WorkletAPI = {
     worklet: (...args: Args) => ReturnValue,
     ...args: Args
   ): void {
-    WorkletAPI.runOnUI(worklet)(...args);
+    // Mocking time in Jest is tricky as both requestAnimationFrame and queueMicrotask
+    // callbacks run on the same queue and can be interleaved. There is no way
+    // to flush particular queue in Jest and the only control over mocked timers
+    // is by using jest.advanceTimersByTime() method which advances all types
+    // of timers including immediate and animation callbacks. Ideally we'd like
+    // to have some way here to schedule work along with React updates, but
+    // that's not possible, and hence in Jest environment instead of using scheduling
+    // mechanism we just schedule the work ommiting the queue. This is ok for the
+    // uses that we currently have but may not be ok for future tests that we write.
+    mockedRequestAnimationFrame(() => {
+      worklet(...args);
+    });
   },
-  serializableMappingCache: new Map(),
   setDynamicFeatureFlag: NOOP,
   setSerializableMapping: NOOP,
-  shareableMappingCache: new Map(),
   toggleSlowAnimationsOnUIRuntime: () => false,
   UIRuntimeId: RuntimeKind.UI,
   WorkletsModule: {},

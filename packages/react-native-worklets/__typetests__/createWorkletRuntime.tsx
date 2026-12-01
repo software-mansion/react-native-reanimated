@@ -36,22 +36,6 @@ export function createWorkletRuntimeTypeTests() {
     queue: null,
   });
 
-  // Correct usage - config object with useDefaultQueue = true.
-  createWorkletRuntime({
-    useDefaultQueue: true,
-  });
-
-  // Correct usage - config object with useDefaultQueue = false.
-  createWorkletRuntime({
-    useDefaultQueue: false,
-  });
-
-  // Correct usage - config object with useDefaultQueue = false and customQueue.
-  createWorkletRuntime({
-    useDefaultQueue: false,
-    customQueue: {},
-  });
-
   // Correct usage - config object with enableLocking = true.
   createWorkletRuntime({
     enableLocking: true,
@@ -72,13 +56,6 @@ export function createWorkletRuntimeTypeTests() {
   createWorkletRuntime({
     enableLocking: false,
     queue: {},
-  });
-
-  // Correct usage - config object with enableLocking = false, useDefaultQueue = false and customQueue.
-  createWorkletRuntime({
-    enableLocking: false,
-    useDefaultQueue: false,
-    customQueue: {},
   });
 
   // Correct usage - config object with enableEventLoop = true.
@@ -109,52 +86,44 @@ export function createWorkletRuntimeTypeTests() {
     enableLocking: false,
   });
 
-  // Correct usage - deprecated positional parameters
-  createWorkletRuntime('test', initializer);
-
-  // @ts-expect-error - Wrong name type in config object
   createWorkletRuntime({
+    // @ts-expect-error - Wrong name type in config object
     name: 123,
   });
 
-  // @ts-expect-error - Not existing parameter
   createWorkletRuntime({
     name: 'test',
+    // @ts-expect-error - Not existing parameter
     test: 'test',
     initializer,
   });
 
-  // @ts-expect-error - Unknown queue sentinel string
+  // @ts-expect-error - Positional parameters were removed
+  createWorkletRuntime('test', initializer);
+
   createWorkletRuntime({
+    // @ts-expect-error - Unknown queue sentinel string
     queue: 'custom',
   });
 
-  // @ts-expect-error - Using both useDefaultQueue and customQueue
   createWorkletRuntime({
-    useDefaultQueue: true,
-    customQueue: {},
-  });
-
-  // @ts-expect-error - Mixing new `queue` with deprecated `useDefaultQueue`/`customQueue`
-  createWorkletRuntime({
-    queue: 'default',
+    // @ts-expect-error - `useDefaultQueue` was removed in favor of `queue`
     useDefaultQueue: false,
-    customQueue: {},
   });
 
-  // @ts-expect-error - Wrong enableLocking type in config object
   createWorkletRuntime({
+    // @ts-expect-error - Wrong enableLocking type in config object
     enableLocking: 'false',
   });
 
-  // @ts-expect-error - Wrong enableEventLoop type in config object
   createWorkletRuntime({
+    // @ts-expect-error - Wrong enableEventLoop type in config object
     enableEventLoop: 'false',
   });
 
-  // @ts-expect-error - The event loop cannot be enabled when locking is disabled
   createWorkletRuntime({
     enableEventLoop: true,
+    // @ts-expect-error - The event loop cannot be enabled when locking is disabled
     enableLocking: false,
   });
 }

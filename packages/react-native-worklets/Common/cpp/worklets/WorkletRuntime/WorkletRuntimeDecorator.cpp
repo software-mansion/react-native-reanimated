@@ -83,7 +83,6 @@ void WorkletRuntimeDecorator::decorate(
 
   rt.global().setProperty(rt, RuntimeData::runtimeKindBindingName, static_cast<int>(runtimeKind));
 
-  rt.global().setProperty(rt, "_WORKLET", true);
 
   rt.global().setProperty(rt, RuntimeData::runtimeNameBindingName, jsi::String::createFromAscii(rt, name));
 

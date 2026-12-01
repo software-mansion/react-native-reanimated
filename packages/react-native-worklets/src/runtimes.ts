@@ -14,22 +14,8 @@ export function createWorkletRuntime(
   config?: WorkletRuntimeConfig
 ): WorkletRuntime;
 
-export function createWorkletRuntime(
-  name?: string,
-  initializer?: () => void
-): WorkletRuntime;
-
 export function createWorkletRuntime(): never {
   throw new Error('[Worklets] `createWorkletRuntime` is not supported on web.');
-}
-
-export function runOnRuntime<Args extends unknown[], ReturnValue>(
-  workletRuntime: WorkletRuntime,
-  worklet: (...args: Args) => ReturnValue
-): WorkletFunction<Args, ReturnValue>;
-
-export function runOnRuntime(): never {
-  throw new Error('[Worklets] `runOnRuntime` is not supported on web.');
 }
 
 export function scheduleOnRuntime<Args extends unknown[], ReturnValue>(
