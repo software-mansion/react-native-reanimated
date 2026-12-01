@@ -18,5 +18,4 @@
 #include <worklets/SharedItems/Serializable/SerializableScalar.h>
 #include <worklets/SharedItems/Serializable/SerializableSet.h>
 #include <worklets/SharedItems/Serializable/SerializableString.h>
-#include <worklets/SharedItems/Serializable/SerializableTurboModuleLike.h>
 #include <worklets/SharedItems/Serializable/SerializableWorklet.h>

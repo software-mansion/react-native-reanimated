@@ -499,27 +499,6 @@ describe('Test createSerializableOnUI', () => {
   //   expect('magicKey' in shareableBoolean).toBe(true);
   // });
 
-  // test('createSerializableTurboModuleLike', async () => {
-  //   // Arrange & Act
-  //   const { obj, reanimatedModuleKeys } = runOnUISync(() => {
-  //     // @ts-expect-error This global host object isn't exposed in the types.
-  //     const proto = globalThis.__reanimatedModuleProxy;
-  //     const _reanimatedModuleKeys = Object.keys(proto);
-  //     const _obj = {
-  //       a: 1,
-  //       b: 'test',
-  //     };
-  //     Object.setPrototypeOf(_obj, proto);
-  //     return { obj: _obj, reanimatedModuleKeys: _reanimatedModuleKeys };
-  //   })();
-
-  //   // Assert
-  //   expect(obj.a).toBe(1);
-  //   expect(obj.b).toBe('test');
-  //   expect(reanimatedModuleKeys.every(key => key in Object.getPrototypeOf(obj))).toBe(true);
-  //   expect('magicKey' in Object.getPrototypeOf(obj)).toBe(true);
-  // });
-
   test('createSerializableOnUIInaccessibleObject', async () => {
     await expect(() => {
       const clazz = runOnUISync(() => {

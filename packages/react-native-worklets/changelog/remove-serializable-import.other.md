@@ -1,1 +1,1 @@
-Remove the unused `SerializableImport` type and the dead `HandleType`, `ImportType` and `SymbolType` entries of `Serializable::ValueType` in the C++ API; worklets now import their dependencies directly.
+Remove the unused `SerializableImport` and `SerializableTurboModuleLike` types and the dead `HandleType`, `ImportType`, `SymbolType` and `TurboModuleLikeType` entries of `Serializable::ValueType` in the C++ API; a JS object with a TurboModule as its prototype is now copied like a plain object.

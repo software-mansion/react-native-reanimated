@@ -54,16 +54,6 @@ function isPlainJSObject(object: object): object is Record<string, unknown> {
 }
 
 /**
- * RN has introduced a new representation of TurboModules as a JS object whose
- * prototype is the host object. More details:
- * https://github.com/facebook/react-native/blob/main/packages/react-native/ReactCommon/react/nativemodule/core/ReactCommon/TurboModuleBinding.cpp#L182
- */
-function isTurboModuleLike(object: object): object is Record<string, unknown> {
-  const proto = Object.getPrototypeOf(object);
-  return proto !== null && isHostObject(proto);
-}
-
-/**
  * How many times `createSerializable` has returned a clone that holds a JS
  * function: a remote function, new or cached, or a cache hit whose entry is
  * tagged as one (`remoteFunctionBearingFlag` or a
@@ -256,9 +246,6 @@ export function createSerializable<TValue>(
         value as () => unknown
       ) as SerializableRef<TValue>;
     }
-  }
-  if (isTurboModuleLike(value)) {
-    return cloneTurboModuleLike(value, shouldPersistRemote, depth);
   }
   if (isHostObject(value)) {
     return cloneHostObject(value);
@@ -794,25 +781,6 @@ function cloneWorkletProperty(
         createSerializable(property, shouldPersistRemote, depth + 1)
       )
     : createSerializable(property, shouldPersistRemote, depth + 1);
-}
-
-/**
- * TurboModuleLike objects are JS objects that have a TurboModule as their
- * prototype.
- */
-function cloneTurboModuleLike<TValue extends object>(
-  value: TValue,
-  shouldPersistRemote: boolean,
-  depth: number
-): SerializableRef<TValue> {
-  const proto = Object.getPrototypeOf(value);
-  const seen = functionsSeen;
-  const clonedProps = cloneObjectProperties(value, shouldPersistRemote, depth);
-  const clone = WorkletsModule.createSerializableTurboModuleLike(
-    clonedProps,
-    proto
-  ) as SerializableRef<TValue>;
-  return markIfRemoteFunctionBearing(clone, functionsSeen !== seen);
 }
 
 function clonePlainJSObject<TValue extends object>(

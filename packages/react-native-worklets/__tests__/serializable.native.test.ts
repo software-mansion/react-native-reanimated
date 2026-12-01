@@ -27,7 +27,6 @@ jest.mock('react-native-worklets/WorkletsModule/NativeWorklets', () => {
       createSerializableRegExp: mockSerializable,
       createSerializableSet: mockSerializable,
       createSerializableString: mockSerializable,
-      createSerializableTurboModuleLike: mockSerializable,
       createSerializableUndefined: mockSerializable,
       createSerializableWorklet: mockSerializable,
       setDynamicFeatureFlag: () => {},
