@@ -35,10 +35,10 @@ declare global {
    */
   var __RUNTIME_NAME: string;
 
-  var _toString: (value: unknown) => string;
+  var __toString: (value: unknown) => string;
   var __workletsModuleProxy: WorkletsModuleProxy;
   /** The URL of the bundle. Only in Bundle Mode on Worklet Runtimes. */
-  var _WORKLETS_SOURCE_URL: string | undefined;
+  var __WORKLETS_SOURCE_URL: string | undefined;
   /** Prefix of the Metro runtime globals, defined by the Metro prelude. */
   var __METRO_GLOBAL_PREFIX__: string | undefined;
   /** Only in Debug builds on Worklet Runtimes. */
@@ -58,8 +58,8 @@ declare global {
   var __workletsEvaluateLazyBundle:
     | ((bundlePathAndQuery: string, body: string) => void)
     | undefined;
-  var _WORKLETS_VERSION_CPP: string | undefined;
-  var _WORKLETS_VERSION_JS: string | undefined;
+  var __WORKLETS_VERSION_CPP: string | undefined;
+  var __WORKLETS_VERSION_JS: string | undefined;
   var __serializer: typeof createSerializable;
   /** Available on runtimes with the Hermes microtask queue enabled. */
   var __drainMicrotasks: () => void;
@@ -82,16 +82,16 @@ declare global {
   var __customSerializableUnpacker: CustomSerializableUnpacker;
   var __remoteFunctionUnpacker: RemoteFunctionUnpacker;
   var __frameTimestamp: number | undefined;
-  var _log: (value: unknown) => void;
-  var _startProfiling: (meanHzFreq?: number) => void;
-  var _stopProfiling: () => string;
-  var _beginSection: (name: string) => void;
-  var _endSection: () => void;
-  var _getAnimationTimestamp: () => number;
-  var _getTimerTimestamp: () => number;
-  var _scheduleTimeoutCallback: (delay: number, handlerId: number) => void;
+  var __log: (value: unknown) => void;
+  var __startProfiling: (meanHzFreq?: number) => void;
+  var __stopProfiling: () => string;
+  var __beginSection: (name: string) => void;
+  var __endSection: () => void;
+  var __getAnimationTimestamp: () => number;
+  var __getTimerTimestamp: () => number;
+  var __scheduleTimeoutCallback: (delay: number, handlerId: number) => void;
   var __runTimeoutCallback: (handlerId: number) => void;
-  var _taskQueue: Queue;
+  var __taskQueue: Queue;
   /** Only in Debug builds. */
   var __hasNativeState: (value: object) => boolean;
   /** Only in Debug builds. */

@@ -17,7 +17,7 @@ void RNRuntimeDecorator::decorate(
   uintptr_t *workletRuntimeData =
       reinterpret_cast<uintptr_t *>(workletRuntimeValue.getObject(rnRuntime).getArrayBuffer(rnRuntime).data(rnRuntime));
   workletRuntimeData[0] = reinterpret_cast<uintptr_t>(&uiRuntime);
-  rnRuntime.global().setProperty(rnRuntime, "_WORKLET_RUNTIME", workletRuntimeValue);
+  rnRuntime.global().setProperty(rnRuntime, "__WORKLET_RUNTIME", workletRuntimeValue);
 
 #ifndef NDEBUG
   checkJSVersion(rnRuntime);

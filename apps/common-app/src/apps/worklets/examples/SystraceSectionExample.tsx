@@ -3,17 +3,17 @@ import { Button, StyleSheet, Text, View } from 'react-native';
 import { scheduleOnUI } from 'react-native-worklets';
 
 declare global {
-  var _beginSection: (name: string) => void;
-  var _endSection: () => void;
+  var __beginSection: (name: string) => void;
+  var __endSection: () => void;
 }
 
 function handlePress() {
   scheduleOnUI(() => {
-    globalThis._beginSection('SystraceSectionExample');
+    globalThis.__beginSection('SystraceSectionExample');
     const start = performance.now();
     // eslint-disable-next-line no-empty
     while (performance.now() - start < 1000) {}
-    globalThis._endSection();
+    globalThis.__endSection();
   });
 }
 

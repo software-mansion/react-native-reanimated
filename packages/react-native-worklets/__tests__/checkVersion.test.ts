@@ -4,11 +4,11 @@ import { logger } from '../src/debug/logger';
 
 describe('checkCppVersion', () => {
   beforeEach(() => {
-    globalThis._WORKLETS_VERSION_CPP = packageVersion;
+    globalThis.__WORKLETS_VERSION_CPP = packageVersion;
   });
 
   afterEach(() => {
-    delete globalThis._WORKLETS_VERSION_CPP;
+    delete globalThis.__WORKLETS_VERSION_CPP;
   });
 
   test('checks version successfully', () => {
@@ -20,7 +20,7 @@ describe('checkCppVersion', () => {
 
   test('throws error when version is undefined', () => {
     jest.spyOn(logger, 'warn').mockImplementation();
-    delete globalThis._WORKLETS_VERSION_CPP;
+    delete globalThis.__WORKLETS_VERSION_CPP;
     checkCppVersion();
     expect(logger.warn).toHaveBeenCalled();
     jest.clearAllMocks();
@@ -50,5 +50,5 @@ describe('matchVersion', () => {
 });
 
 declare global {
-  var _WORKLETS_VERSION_CPP: string | undefined;
+  var __WORKLETS_VERSION_CPP: string | undefined;
 }

@@ -10,11 +10,11 @@ export function setupSetTimeout() {
     delay: number = 0,
     ...args: unknown[]
   ) => {
-    const start = globalThis._getTimerTimestamp();
+    const start = globalThis.__getTimerTimestamp();
     let timeoutHandle = 0;
 
     const rafCallback = () => {
-      const now = globalThis._getTimerTimestamp();
+      const now = globalThis.__getTimerTimestamp();
       if (now - start >= delay) {
         timeoutHandleToRafHandle.delete(timeoutHandle);
         callback(...args);

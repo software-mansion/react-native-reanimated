@@ -217,7 +217,7 @@ export function styleUpdater(
     const value = newValues[key];
     if (isAnimated(value)) {
       frameTimestamp =
-        global.__frameTimestamp || global._getAnimationTimestamp();
+        global.__frameTimestamp || global.__getAnimationTimestamp();
       prepareAnimation(frameTimestamp, value, animations[key], oldValues[key]);
       animations[key] = value;
       hasAnimations = true;

@@ -84,7 +84,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   let layoutAnimationStartTimestamp: number | undefined;
   const getLayoutAnimationStartTimestamp = () => {
     if (layoutAnimationStartTimestamp === undefined) {
-      layoutAnimationStartTimestamp = global._getAnimationTimestamp();
+      layoutAnimationStartTimestamp = global.__getAnimationTimestamp();
       globalThis.requestAnimationFrameFinalizer(() => {
         layoutAnimationStartTimestamp = undefined;
       });

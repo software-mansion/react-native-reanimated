@@ -11,7 +11,7 @@ export function setupTaskQueue() {
   const queue: Queue = {
     timeoutCallbacks: new Map(),
   };
-  globalThis._taskQueue = queue;
+  globalThis.__taskQueue = queue;
 
   globalThis.__runTimeoutCallback = function (handlerId: number) {
     const task = queue.timeoutCallbacks.get(handlerId);
@@ -22,7 +22,7 @@ export function setupTaskQueue() {
 
 export function pushTask(callback: Callback, handlerId: number, delay: number) {
   'worklet';
-  const queue = globalThis._taskQueue;
+  const queue = globalThis.__taskQueue;
   queue.timeoutCallbacks.set(handlerId, callback);
-  globalThis._scheduleTimeoutCallback(delay, handlerId);
+  globalThis.__scheduleTimeoutCallback(delay, handlerId);
 }

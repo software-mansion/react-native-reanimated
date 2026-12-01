@@ -20,7 +20,7 @@ initializeLayoutAnimationsManager();
 const manager = globalThis.LayoutAnimationsManager;
 const originalGlobals = {
   frameTimestamp: globalThis.__frameTimestamp,
-  getAnimationTimestamp: globalThis._getAnimationTimestamp,
+  getAnimationTimestamp: globalThis.__getAnimationTimestamp,
   maybeFlushUIUpdatesQueue: globalThis._maybeFlushUIUpdatesQueue,
   notifyAboutEnd: globalThis._notifyAboutEnd,
   notifyAboutProgress: globalThis._notifyAboutProgress,
@@ -78,7 +78,7 @@ describe('LayoutAnimationsManager', () => {
     frameFinalizers = [];
     getAnimationTimestamp = jest.fn();
     globalThis.__frameTimestamp = undefined;
-    globalThis._getAnimationTimestamp = getAnimationTimestamp;
+    globalThis.__getAnimationTimestamp = getAnimationTimestamp;
     globalThis.requestAnimationFrameFinalizer = (callback) => {
       frameFinalizers.push(callback);
     };
@@ -90,7 +90,7 @@ describe('LayoutAnimationsManager', () => {
   afterEach(() => {
     frameFinalizers.splice(0).forEach((finalizer) => finalizer());
     globalThis.__frameTimestamp = originalGlobals.frameTimestamp;
-    globalThis._getAnimationTimestamp = originalGlobals.getAnimationTimestamp;
+    globalThis.__getAnimationTimestamp = originalGlobals.getAnimationTimestamp;
     globalThis.requestAnimationFrameFinalizer =
       originalGlobals.requestAnimationFrameFinalizer;
     globalThis._notifyAboutProgress = originalGlobals.notifyAboutProgress;

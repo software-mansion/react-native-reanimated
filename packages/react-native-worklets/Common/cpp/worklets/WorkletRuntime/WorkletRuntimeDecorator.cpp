@@ -104,8 +104,9 @@ void WorkletRuntimeDecorator::decorate(
           rt, jsi::PropNameID::forAscii(rt, "evalWithSourceUrl"), 1, evalWithSourceUrl));
 #endif // NDEBUG
 
-  jsi_utils::installJsiFunction(
-      rt, "_log", [](jsi::Runtime &rt, const jsi::Value &value) { PlatformLogger::log(stringifyJSIValue(rt, value)); });
+  jsi_utils::installJsiFunction(rt, "__log", [](jsi::Runtime &rt, const jsi::Value &value) {
+    PlatformLogger::log(stringifyJSIValue(rt, value));
+  });
 
   if (nativeLoggingHook) {
     rt.global().setProperty(
@@ -115,11 +116,11 @@ void WorkletRuntimeDecorator::decorate(
             rt, jsi::PropNameID::forAscii(rt, "nativeLoggingHook"), 2, nativeLoggingHook));
   }
 
-  jsi_utils::installJsiFunction(rt, "_toString", [](jsi::Runtime &rt, const jsi::Value &value) {
+  jsi_utils::installJsiFunction(rt, "__toString", [](jsi::Runtime &rt, const jsi::Value &value) {
     return jsi::String::createFromUtf8(rt, stringifyJSIValue(rt, value));
   });
 
-  jsi_utils::installJsiFunction(rt, "_beginSection", [](jsi::Runtime &rt, const jsi::Value &nameValue) {
+  jsi_utils::installJsiFunction(rt, "__beginSection", [](jsi::Runtime &rt, const jsi::Value &nameValue) {
 #ifdef ANDROID
     ATrace_beginSection(nameValue.asString(rt).utf8(rt).c_str());
 #elif defined(__APPLE__) && OS_LOG_TARGET_HAS_10_15_FEATURES
@@ -133,7 +134,7 @@ void WorkletRuntimeDecorator::decorate(
     return jsi::Value::undefined();
   });
 
-  jsi_utils::installJsiFunction(rt, "_endSection", [](jsi::Runtime &rt) {
+  jsi_utils::installJsiFunction(rt, "__endSection", [](jsi::Runtime &rt) {
 #ifdef ANDROID
     ATrace_endSection();
 #elif defined(__APPLE__) && OS_LOG_TARGET_HAS_10_15_FEATURES
@@ -160,21 +161,21 @@ void WorkletRuntimeDecorator::decorate(
   rt.global().setProperty(rt, "performance", performance);
 
   jsi_utils::installJsiFunction(
-      rt, "_getTimerTimestamp", [](jsi::Runtime &rt) { return jsi::Value(getTimerTimestamp()); });
+      rt, "__getTimerTimestamp", [](jsi::Runtime &rt) { return jsi::Value(getTimerTimestamp()); });
 
   rt.global().setProperty(
       rt,
-      "_startProfiling",
+      "__startProfiling",
       jsi::Function::createFromHostFunction(
           rt,
-          jsi::PropNameID::forAscii(rt, "_startProfiling"),
+          jsi::PropNameID::forAscii(rt, "__startProfiling"),
           1,
           [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
             const double meanHzFreq = (count > 0 && !args[0].isUndefined()) ? args[0].asNumber() : 100.0;
             startProfiling(rt, meanHzFreq);
             return jsi::Value::undefined();
           }));
-  jsi_utils::installJsiFunction(rt, "_stopProfiling", [](jsi::Runtime &rt) {
+  jsi_utils::installJsiFunction(rt, "__stopProfiling", [](jsi::Runtime &rt) {
     std::string path = stopProfiling(rt);
     return jsi::String::createFromUtf8(rt, path);
   });
@@ -185,7 +186,7 @@ void WorkletRuntimeDecorator::decorate(
 
   jsi_utils::installJsiFunction(
       rt,
-      "_scheduleTimeoutCallback",
+      "__scheduleTimeoutCallback",
       [weakEventLoop = std::weak_ptr<EventLoop>(eventLoop)](
           jsi::Runtime &rt, const jsi::Value &delayJs, const jsi::Value &handlerIdJs) -> jsi::Value {
         const auto delay = delayJs.asNumber();

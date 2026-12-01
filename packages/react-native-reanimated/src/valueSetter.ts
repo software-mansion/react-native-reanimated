@@ -46,7 +46,7 @@ export function valueSetter<Value>(
       animation.onStart(animation, mutable.value, timestamp, previousAnimation);
     };
     const currentTimestamp =
-      global.__frameTimestamp || global._getAnimationTimestamp();
+      global.__frameTimestamp || global.__getAnimationTimestamp();
     initializeAnimation(currentTimestamp);
 
     const step = (timestamp: number) => {

@@ -1,0 +1,1 @@
+Rename the globals that Worklets installs to start with two underscores, for example `_WORKLET_RUNTIME` to `__WORKLET_RUNTIME`, `_log` to `__log` and `_getAnimationTimestamp` to `__getAnimationTimestamp`.

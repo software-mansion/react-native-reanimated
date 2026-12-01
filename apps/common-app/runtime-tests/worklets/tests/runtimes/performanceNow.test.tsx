@@ -41,7 +41,7 @@ describe('UI Runtime timer clock', () => {
     const rnBefore = Math.floor(readRNClock());
     const timerNow = runOnUISync(() => {
       'worklet';
-      return globalThis._getTimerTimestamp();
+      return globalThis.__getTimerTimestamp();
     });
     const rnAfter = Math.floor(readRNClock()) + 1;
 
@@ -50,5 +50,5 @@ describe('UI Runtime timer clock', () => {
 });
 
 declare global {
-  var _getTimerTimestamp: () => number;
+  var __getTimerTimestamp: () => number;
 }

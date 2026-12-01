@@ -78,14 +78,14 @@ export class AnimationUpdatesRecorder {
         return;
       }
 
-      global.originalGetAnimationTimestamp = global._getAnimationTimestamp;
+      global.originalGetAnimationTimestamp = global.__getAnimationTimestamp;
 
       Object.defineProperty(global, '__frameTimestamp', {
         configurable: true,
         get: () => global.mockedAnimationTimestamp,
         set: () => {},
       });
-      global._getAnimationTimestamp = () => {
+      global.__getAnimationTimestamp = () => {
         if (global.mockedAnimationTimestamp === undefined) {
           throw new Error("Animation timestamp wasn't initialized");
         }
@@ -96,7 +96,7 @@ export class AnimationUpdatesRecorder {
       global.originalRequestAnimationFrame = originalRequestAnimationFrame;
       global.requestAnimationFrame = (callback: FrameRequestCallback) => {
         originalRequestAnimationFrame(() => {
-          callback(global._getAnimationTimestamp());
+          callback(global.__getAnimationTimestamp());
         });
         return 0;
       };
@@ -133,7 +133,7 @@ export class AnimationUpdatesRecorder {
     await runOnUIBlocking(() => {
       'worklet';
       if (global.originalGetAnimationTimestamp) {
-        global._getAnimationTimestamp = global.originalGetAnimationTimestamp;
+        global.__getAnimationTimestamp = global.originalGetAnimationTimestamp;
         global.originalGetAnimationTimestamp = undefined;
       }
       if (global.originalRequestAnimationFrame) {
