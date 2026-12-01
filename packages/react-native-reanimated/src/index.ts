@@ -104,7 +104,6 @@ export { SharedTransitionBoundary } from './component/SharedTransitionBoundary';
 export { configureReanimatedLogger } from './ConfigHelper';
 export {
   enableLayoutAnimations,
-  getViewProp,
   isConfigured,
   isReanimated3,
   makeMutable,
@@ -173,7 +172,13 @@ export {
   setUpTests,
   withReanimatedTimer,
 } from './jestUtils';
-export type { ReanimatedKeyframe } from './layoutReanimation';
+export type {
+  CustomSharedTransitionAnimation,
+  FadeContentConfig,
+  ProgressSharedTransitionAnimation,
+  ReanimatedKeyframe,
+  SharedTransitionAnimationsValues,
+} from './layoutReanimation';
 export {
   BaseAnimationBuilder,
   // Bounce
@@ -244,6 +249,7 @@ export {
   RotateOutUpRight,
   SequencedTransition,
   SharedTransition,
+  SharedTransitionType,
   SlideInDown,
   SlideInLeft,
   // Slide

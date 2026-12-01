@@ -5,24 +5,24 @@ import type { WorkletsPluginPass } from './types';
 
 export function compileWorkletToHbc(
   funString: string,
-  workletHash: number,
   state: WorkletsPluginPass
 ): Buffer | null {
-  if (compilationCache.has(workletHash)) {
-    return compilationCache.get(workletHash)!;
-  }
-
-  const result = compile(funString, state);
-  compilationCache.set(workletHash, result);
-  return result;
-}
-
-function compile(funString: string, state: WorkletsPluginPass): Buffer | null {
   const hermesc = resolveHbcBinary(state);
   if (!hermesc) {
     return null;
   }
 
+  const cacheKey = `${hermesc}\0${funString}`;
+  if (compilationCache.has(cacheKey)) {
+    return compilationCache.get(cacheKey)!;
+  }
+
+  const result = compile(funString, hermesc);
+  compilationCache.set(cacheKey, result);
+  return result;
+}
+
+function compile(funString: string, hermesc: string): Buffer | null {
   try {
     return runHermesc(hermesc, funString);
   } catch (error) {
@@ -42,7 +42,7 @@ function compile(funString: string, state: WorkletsPluginPass): Buffer | null {
 
 const MAX_BYTECODE_BYTES = 256 * 1024 * 1024;
 
-const compilationCache = new Map<number, Buffer | null>();
+const compilationCache = new Map<string, Buffer | null>();
 const warnedMessages = new Set<string>();
 
 function warnOnce(message: string) {

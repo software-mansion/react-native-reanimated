@@ -1,7 +1,6 @@
 import type { Component, ReactElement, RefObject } from 'react';
 import { useRef } from 'react';
 import { findNodeHandle } from 'react-native';
-import { getViewProp } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ValueGetter } from '../matchers/EventualMatchers';
@@ -19,6 +18,7 @@ import type {
   TestValue,
 } from '../types';
 import { TestDecorator } from '../types';
+import { getViewProp } from '../utils/getViewProp';
 import { RenderLock } from '../utils/RenderLock';
 import { sleep } from '../utils/waitFor';
 import { waitForFrames } from '../utils/waitForFrames';
@@ -41,6 +41,7 @@ const FRAME_INTERVAL_MS = 16;
 
 export class TestRunner {
   private _currentTestCase: TestCase | null = null;
+  private _allowedFatalErrorSubstrings: string[] = [];
   private _renderHook: (component: ReactElement<Component> | null) => void =
     () => {};
   private _renderLock: RenderLock = new RenderLock();
@@ -54,7 +55,9 @@ export class TestRunner {
   private _workletRuntimePool = new WorkletRuntimePool();
   private _progressHook: ((progress: TestProgress) => void) | null = null;
   private _suiteFinishedHook: ((suiteName: string) => void) | null = null;
+  private _reloadHook: TestConfiguration['onReloadRequested'] | null = null;
   private _progressIndex: number = 0;
+  private _runtimeTestSuitesWithCompletedCases = new Set<string>();
   private _progressTotal: number = 0;
   private _testSuiteBuilder = new TestSuiteBuilder();
 
@@ -90,7 +93,26 @@ export class TestRunner {
     this._renderHook = config.render;
     this._progressHook = config.onProgress ?? null;
     this._suiteFinishedHook = config.onSuiteFinished ?? null;
+    this._reloadHook = config.onReloadRequested ?? null;
     return this._renderLock;
+  }
+
+  public reloadAndResume(resumeFromSuite: string): Promise<never> {
+    if (this._runtimeTestSuitesWithCompletedCases.has(resumeFromSuite)) {
+      throw new Error(
+        `[ReJest] Cannot reload and resume from suite '${resumeFromSuite}': test case(s) of this suite already finished. The resumed run would run them again and report them twice. Call reloadAndResume before any test case of the suite finishes.`
+      );
+    }
+    if (!this._reloadHook) {
+      throw new Error(
+        '[ReJest] Reloading the app during a test needs the runtime-tests server.'
+      );
+    }
+    this._reloadHook(
+      resumeFromSuite,
+      this._testSummary.getSummaryBeforeRuntimeTestSuite(resumeFromSuite)
+    );
+    return new Promise(() => {});
   }
 
   public createTestValue<T = DefaultValue>(
@@ -231,14 +253,46 @@ export class TestRunner {
             : sum + suite.testCases.filter((testCase) => !testCase.skip).length,
         0
       );
-    for (const testSuite of this._testSuiteBuilder.getTestSuites()) {
-      await this.runTestSuite(testSuite);
+    const restoreGlobalErrorHandler = this.installUncaughtFatalErrorRecorder();
+    try {
+      for (const testSuite of this._testSuiteBuilder.getTestSuites()) {
+        await this.runTestSuite(testSuite);
+      }
+    } finally {
+      restoreGlobalErrorHandler();
     }
     this._testSummary.printSummary();
     return this._testSummary.getSummary();
   }
 
+  private installUncaughtFatalErrorRecorder() {
+    const { ErrorUtils: errorUtils } = globalThis as unknown as {
+      ErrorUtils?: {
+        getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+        setGlobalHandler: (
+          handler: (error: Error, isFatal?: boolean) => void
+        ) => void;
+      };
+    };
+    if (!errorUtils) {
+      return () => {};
+    }
+    const previousHandler = errorUtils.getGlobalHandler();
+    errorUtils.setGlobalHandler((error, isFatal) => {
+      const message = error instanceof Error ? error.message : String(error);
+      const details =
+        error instanceof Error ? (error.stack ?? error.message) : message;
+      if (isFatal && this.recordUncaughtFatalError(message, details)) {
+        console.warn(`[uncaught fatal] ${details}`);
+        return;
+      }
+      previousHandler(error, isFatal);
+    });
+    return () => errorUtils.setGlobalHandler(previousHandler);
+  }
+
   private async runTestSuite(testSuite: TestSuite) {
+    this._testSummary.enterTestSuite(testSuite);
     this._testSummary.countSkippedTestSuiteTests(testSuite);
 
     if (testSuite.skip) {
@@ -268,6 +322,7 @@ export class TestRunner {
     this._callTrackerRegistry.resetRegistry();
     this._notificationRegistry.resetRegistry();
     this._currentTestCase = testCase;
+    this._allowedFatalErrorSubstrings = [];
     this._progressIndex += 1;
     this._progressHook?.({
       current: this._progressIndex,
@@ -280,6 +335,7 @@ export class TestRunner {
         await testSuite.beforeEach();
       }
       await testCase.run();
+      await waitForFrames(1, DRAIN_MAX_WAIT_TIME_MS);
     } catch (error) {
       const message =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -327,6 +383,31 @@ export class TestRunner {
     }
 
     this._testSummary.showTestCaseSummary(testCase, testSuite.nestingLevel);
+    if (testSuite.runtimeTestSuiteName !== undefined) {
+      this._runtimeTestSuitesWithCompletedCases.add(
+        testSuite.runtimeTestSuiteName
+      );
+    }
+  }
+
+  public allowUncaughtFatalErrors(messageSubstring: string) {
+    assertTestCase(this._currentTestCase);
+    this._allowedFatalErrorSubstrings.push(messageSubstring);
+  }
+
+  private recordUncaughtFatalError(message: string, details: string): boolean {
+    if (!this._currentTestCase) {
+      return false;
+    }
+    if (
+      this._allowedFatalErrorSubstrings.some((substring) =>
+        message.includes(substring)
+      )
+    ) {
+      return true;
+    }
+    this._currentTestCase.errors.push(`[uncaught fatal] ${details}`);
+    return true;
   }
 
   public expect(currentValue: TestValue): Matchers {

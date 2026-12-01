@@ -3,6 +3,16 @@ import { isBundleModeEnabled } from 'react-native-worklets';
 import type { RuntimeTestSuite } from '../types';
 
 export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
+  // First, because a Worker Runtime of the new instance only reaches the id of
+  // an old one by creating every runtime the suites before it created.
+  {
+    testSuiteName: 'reload',
+    importTest: () => {
+      require('./tests/reload/oldInstanceValues.test');
+    },
+    needsRuntimeTestsServer: true,
+    disabled: !__DEV__,
+  },
   {
     testSuiteName: 'memory',
     importTest: () => {
@@ -12,10 +22,16 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/memory/isSerializableRef.test');
       require('./tests/memory/serializableMapping.test');
       require('./tests/memory/retainingSerializable.test');
+      require('./tests/memory/crossRuntimeCycle.test');
+      require('./tests/memory/retainingSerializableConcurrency.test');
       require('./tests/memory/synchronizable.test');
       require('./tests/memory/customSerializable.test');
       require('./tests/memory/hybridObjectSupport.test');
       require('./tests/memory/shareable.test');
+      require('./tests/memory/runtimeAddressReuse.test');
+      require('./tests/memory/shareableHostReuse.test');
+      require('./tests/memory/destroyedRuntimeCleanup.test');
+      require('./tests/memory/staleRemoteFunction.test');
     },
   },
   {
@@ -24,6 +40,8 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       __DEV__ && require('./tests/runtimes/errorTraces.test');
       __DEV__ && require('./tests/runtimes/loggingFromWorkletRuntime.test');
       require('./tests/runtimes/createWorkletRuntime.test');
+      require('./tests/runtimes/runtimeWithoutQueue.test');
+      require('./tests/runtimes/abortWorkletRuntime.test');
       require('./tests/runtimes/getCurrentThreadId.test');
       require('./tests/runtimes/scheduleOnRN.test');
       require('./tests/runtimes/runOnUISync.test');
@@ -37,7 +55,12 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/runtimes/runOnRuntimeSyncWithId.test');
       require('./tests/runtimes/scheduleOnRuntimeWithId.test');
       require('./tests/runtimes/microtaskDrains.test');
+      require('./tests/runtimes/reentrantModuleLoad.test');
+      require('./tests/runtimes/microtaskErrors.test');
+      require('./tests/runtimes/deserializationErrors.test');
       require('./tests/runtimes/weakRef.test');
+      require('./tests/runtimes/performanceNow.test');
+      require('./tests/runtimes/syncCallCrossRuntimeError.test');
     },
   },
   {
@@ -45,6 +68,7 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
     importTest: () => {
       require('./tests/runtimes/reactNativeImportShim.test');
       require('./tests/runtimes/lazyImport.test');
+      require('./tests/runtimes/lazyChunkWorklets.test');
     },
     // The shims these tests assert on are only active in __DEV__, so the suite
     // stays out of Release builds until Bundle Mode supports them there.
@@ -56,6 +80,7 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/networking/api.test');
       require('./tests/networking/xhr.test');
       require('./tests/networking/fetch.test');
+      require('./tests/networking/websocket.test');
     },
     disabled: !isBundleModeEnabled(),
   },
@@ -65,6 +90,7 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/runLoop/requestAnimationFrame.test');
       require('./tests/runLoop/cancelAnimationFrame.test');
       require('./tests/runLoop/setTimeout.test');
+      require('./tests/runLoop/timerErrors.test');
       require('./tests/runLoop/clearTimeout.test');
       require('./tests/runLoop/setImmediate.test');
       require('./tests/runLoop/clearImmediate.test');
@@ -73,6 +99,9 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/runLoop/queueMicrotask.test');
       require('./tests/runLoop/executionOrder.test');
       require('./tests/runLoop/finalizers.test');
+      require('./tests/runLoop/headlessTask.test');
+      require('./tests/runLoop/idleRuntime.test');
+      require('./tests/runLoop/idleFrames.test');
     },
   },
   {
