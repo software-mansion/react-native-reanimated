@@ -11,6 +11,13 @@ namespace worklets {
 
 namespace {
 
+/**
+ * Pushes a placeholder for a custom serializable that failed to load on this
+ * runtime, so that its registry keeps the same type IDs as every other
+ * runtime. Without it, the next registration would hit the type ID assert in
+ * Debug and use the wrong serializer in Release. The placeholder never
+ * matches a value, and its `pack` and `unpack` throw the saved reason.
+ */
 void pushUnavailableCustomSerializable(
     jsi::Runtime &rt,
     const jsi::Array &registry,
