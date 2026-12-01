@@ -116,13 +116,17 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
 
       const appliedOnUI = runOnUISync(() => {
         'worklet';
-        return (globalThis as Record<string, unknown>)
-          .__failingModuleUpdateApplied;
+        return (
+          (globalThis as Record<string, unknown>)
+            .__failingModuleUpdateApplied === true
+        );
       });
       const appliedOnPoolRuntime = runOnRuntimeSync(workletRuntime, () => {
         'worklet';
-        return (globalThis as Record<string, unknown>)
-          .__failingModuleUpdateApplied;
+        return (
+          (globalThis as Record<string, unknown>)
+            .__failingModuleUpdateApplied === true
+        );
       });
       expect(appliedOnUI).toBe(true);
       expect(appliedOnPoolRuntime).toBe(true);
