@@ -34,6 +34,12 @@ const JSI_OBJECTS: JsiObject[] = [
     globals: 'packages/react-native-worklets/src/privateGlobals.d.ts',
     tsConfig: 'packages/react-native-worklets/tsconfig.native.json',
   },
+  {
+    cpp: 'packages/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp',
+    global: '__reanimatedModuleProxy',
+    globals: 'packages/react-native-reanimated/src/privateGlobals.d.ts',
+    tsConfig: 'packages/react-native-reanimated/tsconfig.native.json',
+  },
 ];
 
 const SCRIPT = path.relative(REPOSITORY_ROOT, import.meta.filename);
