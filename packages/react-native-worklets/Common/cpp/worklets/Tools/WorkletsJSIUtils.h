@@ -2,6 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <worklets/Compat/ReactNativeDebug.h>
+#include <concepts>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -13,30 +14,42 @@ namespace worklets::jsi_utils {
 
 // `get` functions take a pointer to `jsi::Value` and
 // call an appropriate method to cast to the native type
-template <typename T>
-inline T get(jsi::Runtime &rt, const jsi::Value *value);
+template <typename TNative>
+TNative get(jsi::Runtime &rt, const jsi::Value *value) = delete;
 
 template <>
 inline double get<double>(jsi::Runtime &, const jsi::Value *value) {
-  return value->asNumber();
+  return value->getNumber();
 }
 
 template <>
 inline int get<int>(jsi::Runtime &, const jsi::Value *value) {
-  return value->asNumber();
+  return value->getNumber();
 }
 
 template <>
 inline bool get<bool>(jsi::Runtime &, const jsi::Value *value) {
-  if (!value->isBool()) {
-    throw jsi::JSINativeException("[Worklets] Expected a boolean.");
-  }
   return value->getBool();
 }
 
 template <>
 inline jsi::Object get<jsi::Object>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->asObject(rt);
+  return value->getObject(rt);
+}
+
+template <>
+inline jsi::String get<jsi::String>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getString(rt);
+}
+
+template <>
+inline std::string get<std::string>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getString(rt).utf8(rt);
+}
+
+template <>
+inline jsi::BigInt get<jsi::BigInt>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getBigInt(rt);
 }
 
 template <>
@@ -165,6 +178,88 @@ void installJsiFunction(jsi::Runtime &rt, std::string_view name, Fun function) {
 }
 
 jsi::Array convertStringToArray(jsi::Runtime &rt, const std::string &value, const unsigned int expectedSize);
+
+template <typename TNative>
+concept ConvertibleFromJsiValue = requires(jsi::Runtime &rt, const jsi::Value *value) {
+  { get<TNative>(rt, value) } -> std::same_as<TNative>;
+};
+
+template <typename TArgument>
+struct ArgumentReader;
+
+template <ConvertibleFromJsiValue TArgument>
+struct ArgumentReader<TArgument> {
+  static TArgument read(jsi::Runtime &rt, const jsi::Value &value) {
+    return get<TArgument>(rt, &value);
+  }
+};
+
+template <typename TArgument>
+concept ReadableArgument = requires(jsi::Runtime &rt, const jsi::Value &value) {
+  { ArgumentReader<TArgument>::read(rt, value) } -> std::same_as<TArgument>;
+};
+
+template <typename TParameter>
+using StoredParameter =
+    std::conditional_t<std::is_same_v<TParameter, const jsi::Value &>, TParameter, std::remove_cvref_t<TParameter>>;
+
+inline const jsi::Value &argumentOrUndefined(const jsi::Value *args, size_t count, size_t index) {
+  static const jsi::Value undefined;
+  return index < count ? args[index] : undefined;
+}
+
+template <typename... TParameters>
+  requires(ReadableArgument<StoredParameter<TParameters>> && ...)
+std::tuple<StoredParameter<TParameters>...> readArguments(jsi::Runtime &rt, const jsi::Value *args, size_t count) {
+  size_t index = 0;
+  return std::tuple<StoredParameter<TParameters>...>{
+      ArgumentReader<StoredParameter<TParameters>>::read(rt, argumentOrUndefined(args, count, index++))...};
+}
+
+template <typename TResult, typename TFun, typename TArguments>
+jsi::Value callWithArguments(jsi::Runtime &rt, const TFun &func, TArguments &&arguments) {
+  const auto call = [&](auto &&...values) -> TResult {
+    return func(rt, std::forward<decltype(values)>(values)...);
+  };
+  if constexpr (std::is_void_v<TResult>) {
+    std::apply(call, std::forward<TArguments>(arguments));
+    return jsi::Value::undefined();
+  } else {
+    return jsi::Value(std::apply(call, std::forward<TArguments>(arguments)));
+  }
+}
+
+inline void
+setHostFunction(jsi::Runtime &rt, jsi::Object &obj, const char *name, unsigned int length, jsi::HostFunctionType body) {
+  obj.setProperty(
+      rt,
+      name,
+      jsi::Function::createFromHostFunction(rt, jsi::PropNameID::forAscii(rt, name), length, std::move(body)));
+}
+
+template <typename TFun, typename TClass, typename TResult, typename... TParameters>
+  requires(ReadableArgument<StoredParameter<TParameters>> && ...)
+void addTypedMethod(
+    jsi::Runtime &rt,
+    jsi::Object &obj,
+    const char *name,
+    TFun &&func,
+    TResult (TClass::*)(jsi::Runtime &, TParameters...) const) {
+  setHostFunction(
+      rt,
+      obj,
+      name,
+      sizeof...(TParameters),
+      [func = std::forward<TFun>(func)](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+        auto arguments = readArguments<TParameters...>(rt, args, count);
+        return callWithArguments<TResult>(rt, func, std::move(arguments));
+      });
+}
+
+template <typename TFun>
+void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func) {
+  addTypedMethod(rt, obj, name, std::forward<TFun>(func), &std::remove_cvref_t<TFun>::operator());
+}
 
 template <size_t TIndex, size_t TLength>
   requires(TIndex < TLength)
