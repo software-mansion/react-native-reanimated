@@ -17,6 +17,8 @@ A `jsi::JSError` belongs to the runtime that created it. Its `value()` is a `jsi
 
 - Hermes's host function trampoline (`HFContext::func` in `API/hermes/hermes.cpp` of facebook/hermes) rethrows a `jsi::JSError` that leaves a `jsi::HostFunction` into the calling runtime with `error.value()`, and turns any other `std::exception` into `Error("Exception in HostFunction: " + what())` on the calling runtime.
 
+React Native issue with a minimal reproducer (no Worklets): [react/react-native#60439](https://github.com/react/react-native/issues/60439). Fix for the `RuntimeScheduler` part: [react/react-native#60440](https://github.com/react/react-native/pull/60440). The host function boundary stays a Hermes behavior, so the rules below still apply after that fix.
+
 Any native code that runs inside a RuntimeScheduler task, a TurboModule call or a `jsi::HostFunction` on the RN Runtime can let an exception reach these handlers.
 
 ## Rules
