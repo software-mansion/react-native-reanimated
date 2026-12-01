@@ -94,6 +94,24 @@ inline void scheduleOnUI(
 #endif // NDEBUG
 }
 
+template <typename TCall>
+  requires std::is_invocable_r_v<std::shared_ptr<Serializable>, TCall>
+std::shared_ptr<Serializable>
+invokeWithErrorRedirect(jsi::Runtime &callerRuntime, const WorkletRuntime &workletRuntime, TCall &&call) {
+  if (&callerRuntime == &workletRuntime.getJSIRuntime()) {
+    return std::forward<TCall>(call)();
+  }
+  try {
+    return std::forward<TCall>(call)();
+  } catch (const jsi::JSError &error) {
+    jsi::Value callerErrorValue(callerRuntime, jsi::JSError(callerRuntime, error.getMessage()).value());
+    if (callerErrorValue.isObject()) {
+      callerErrorValue.asObject(callerRuntime).setProperty(callerRuntime, "stack", error.getStack());
+    }
+    throw jsi::JSError(callerRuntime, std::move(callerErrorValue));
+  }
+}
+
 std::shared_ptr<Serializable> runSerializableWorkletSync(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::shared_ptr<SerializableWorklet> &serializableWorklet,
@@ -132,15 +150,17 @@ inline jsi::Value runOnUISync(
         ? nullptr
         : extractSerializableOrThrow<SerializableArray>(
               rt, argumentsValue, "[Worklets] Arguments passed to UI runtime must be a serializable array.");
-    auto serializedResult = runSerializableWorkletSync(
-        uiWorkletRuntime,
-        serializableWorklet,
-        serializableArguments
+    auto serializedResult = invokeWithErrorRedirect(rt, *uiWorkletRuntime, [&]() {
+      return runSerializableWorkletSync(
+          uiWorkletRuntime,
+          serializableWorklet,
+          serializableArguments
 #ifndef NDEBUG
-        ,
-        scheduleStack
+          ,
+          scheduleStack
 #endif // NDEBUG
-    );
+      );
+    });
     return serializedResult->toJSValue(rt);
   }
   return jsi::Value::undefined();
@@ -166,15 +186,17 @@ jsi::Value runOnRuntimeSync(
       ? nullptr
       : extractSerializableOrThrow<SerializableArray>(
             rt, argumentsValue, "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
-  auto serializedResult = runSerializableWorkletSync(
-      workletRuntime,
-      worklet,
-      serializableArguments
+  auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
+    return runSerializableWorkletSync(
+        workletRuntime,
+        worklet,
+        serializableArguments
 #ifndef NDEBUG
-      ,
-      scheduleStack
+        ,
+        scheduleStack
 #endif // NDEBUG
-  );
+    );
+  });
   return serializedResult->toJSValue(rt);
 }
 
@@ -774,11 +796,14 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         if (at<3>(args).isString()) {
           scheduleStack = at<3>(args).asString(rt).utf8(rt);
         }
-        auto serializedResult =
-            runSerializableWorkletSync(workletRuntime, serializableWorklet, serializableArguments, scheduleStack);
-#else
-        auto serializedResult = runSerializableWorkletSync(workletRuntime, serializableWorklet, serializableArguments);
 #endif // NDEBUG
+        auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
+#ifndef NDEBUG
+          return runSerializableWorkletSync(workletRuntime, serializableWorklet, serializableArguments, scheduleStack);
+#else
+          return runSerializableWorkletSync(workletRuntime, serializableWorklet, serializableArguments);
+#endif // NDEBUG
+        });
         return serializedResult->toJSValue(rt);
       });
 
