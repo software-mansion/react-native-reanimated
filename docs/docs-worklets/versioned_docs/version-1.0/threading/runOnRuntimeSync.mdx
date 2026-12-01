@@ -1,0 +1,55 @@
+---
+title: runOnRuntimeSync
+sidebar_position: 42 # Use alphabetical order
+---
+
+import * as ApiRunOnRuntimeSyncSnippet from './_examples/apiRunOnRuntimeSync';
+import ApiRunOnRuntimeSyncSource from '!!raw-loader!./_examples/apiRunOnRuntimeSync';
+
+# runOnRuntimeSync
+
+`runOnRuntimeSync` lets you run a [workletized](../worklets-plugin/about.mdx#autoworkletization) function synchronously on a [Worker Runtime](../concepts/runtimeKinds.mdx#worker-runtime). It blocks the calling thread until the function returns. If another thread is running a worklet function on that runtime, it waits until the runtime is free.
+
+## Reference
+
+<ThreadingSimulation module={ApiRunOnRuntimeSyncSnippet} source={ApiRunOnRuntimeSyncSource}/>
+
+<details>
+  <summary>Type definitions</summary>
+
+  ```typescript
+  function runOnRuntimeSync<Args extends unknown[], ReturnValue>(
+    workletRuntime: WorkletRuntime,
+    worklet: (...args: Args) => ReturnValue,
+    ...args: Args
+  ): ReturnValue;
+  ```
+</details>
+
+## Arguments
+
+### workletRuntime
+
+The worklet runtime to run the worklet function on.
+
+### worklet
+
+A reference to a function you want to execute on the [Worker Runtime](../concepts/runtimeKinds.mdx#worker-runtime).
+
+### args
+
+Arguments to the function you want to execute on the [Worker Runtime](../concepts/runtimeKinds.mdx#worker-runtime).
+
+## Call table
+
+<RuntimeCallTable
+  calls={{
+rnRuntime: true,
+uiRuntime: true,
+workerRuntime: true,
+}}
+/>
+
+## Platform compatibility
+
+<PlatformTable native={true} web={false}/>

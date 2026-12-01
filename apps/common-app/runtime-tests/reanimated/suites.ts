@@ -115,6 +115,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/css/animationCancellation.test');
       require('./tests/css/backgroundImage.test');
       require('./tests/css/detachedHostRebinding.test');
+      require('./tests/css/logicalBorders.test');
       require('./tests/css/platformColor.test');
       require('./tests/css/shadowNodeWrapperRetention.test');
       require('./tests/css/transformNone.test');
@@ -134,6 +135,7 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'utilities',
     importTest: () => {
       require('./tests/utilities/relativeCoords.test');
+      require('./tests/utilities/interpolateExtrapolation.test');
     },
   },
   {
