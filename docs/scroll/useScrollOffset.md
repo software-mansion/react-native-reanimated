@@ -47,6 +47,8 @@ An [animated ref](https://docs.swmansion.com/react-native-reanimated/docs/core/u
 
 An optional shared value to be updated with the scroll offset. If not provided a new shared value, created internally, will be updated and returned.
 
+This argument is ignored after the initial render.
+
 ### Returns
 
 `useScrollOffset` returns a [shared value](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#shared-value) which holds the current offset of the scrollable component.
