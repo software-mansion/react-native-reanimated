@@ -14,10 +14,7 @@ import {
   setupConsoleForwarding,
   setupSerializer,
 } from './initializers/initializers';
-import {
-  createSerializable,
-  createFlatSerializable,
-} from './memory/serializable';
+import { createSerializable } from './memory/serializable';
 import type { SerializableRef } from './memory/types';
 import { setupRunLoop } from './runLoop/workletRuntime';
 import { RuntimeKind } from './runtimeKind';
@@ -43,9 +40,7 @@ function runSyncRuntimeJob<Args extends unknown[], ReturnValue>(
   args: Args
 ): SerializableRef<ReturnValue> {
   'worklet';
-  return createFlatSerializable(
-    worklet(...args)
-  ) as SerializableRef<ReturnValue>;
+  return createSerializable(worklet(...args));
 }
 
 function runAsyncRuntimeJob<Args extends unknown[], ReturnValue>(
@@ -73,6 +68,8 @@ function runAsyncRuntimeJob<Args extends unknown[], ReturnValue>(
  */
 export const UIRuntimeId = RuntimeKind.UI as 2;
 
+let anonymousRuntimeCount = 0;
+
 /**
  * Lets you create a new JS runtime which can be used to run worklets possibly
  * on different threads than JS or UI thread.
@@ -82,20 +79,14 @@ export const UIRuntimeId = RuntimeKind.UI as 2;
  *   `jsi::HostObject<worklets::WorkletRuntime>` - {@link WorkletRuntime}
  * @see https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime/
  */
-// @ts-expect-error Public API overload.
 export function createWorkletRuntime(
   config?: WorkletRuntimeConfig
-): WorkletRuntime;
-
-export function createWorkletRuntime(
-  config?: WorkletRuntimeConfigInternal
 ): WorkletRuntime {
   const runtimeBoundCapturableConsole = __DEV__
     ? getMemorySafeCapturableConsole()
     : null;
 
-  // TODO: Make anonymous name globally unique.
-  const name = config?.name ?? 'anonymous';
+  const name = config?.name ?? `anonymous-${++anonymousRuntimeCount}`;
   const initializerFn = config?.initializer;
   const queue = config?.queue !== undefined ? config.queue : 'default';
   const animationQueuePollingRate = Math.round(
@@ -122,10 +113,6 @@ export function createWorkletRuntime(
   const enableNetworking =
     (config?.enableNetworking ?? true) && enableEventLoop;
   const abortable = config?.abortable ?? false;
-
-  const useDefaultQueue = queue === 'default';
-  const customQueue =
-    typeof queue === 'object' && queue !== null ? queue : undefined;
 
   if (initializerFn && !isWorkletFunction(initializerFn)) {
     throw new Error(
@@ -154,8 +141,7 @@ export function createWorkletRuntime(
       }
       eagerInitializerFn?.();
     }),
-    useDefaultQueue,
-    customQueue,
+    queue,
     enableEventLoop,
     enableLocking,
     enableNetworking,
@@ -282,10 +268,6 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
-
-type WorkletRuntimeConfigInternal = WorkletRuntimeConfig & {
-  initializer?: WorkletFunction<[], void>;
-};
 
 /**
  * Lets you run a function synchronously on a [Worker

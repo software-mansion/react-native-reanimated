@@ -539,17 +539,16 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           jsi::Runtime &rt,
           const std::string &name,
           const std::shared_ptr<SerializableWorklet> &initializer,
-          bool useDefaultQueue,
-          const jsi_utils::OptionalArgument<std::shared_ptr<AsyncQueue>> &customQueue,
+          const jsi::Value &queue,
           bool enableEventLoop,
           bool enableLocking,
           bool enableNetworking,
           bool abortable) {
         std::shared_ptr<AsyncQueue> asyncQueue;
-        if (useDefaultQueue) {
+        if (queue.isString()) {
           asyncQueue = std::make_shared<AsyncQueueImpl>(name + "_queue");
-        } else if (customQueue.hasValue()) {
-          asyncQueue = customQueue.value(rt);
+        } else if (queue.isObject()) {
+          asyncQueue = jsi_utils::ArgumentReader<std::shared_ptr<AsyncQueue>>::read(rt, queue);
         }
 
         if (enableEventLoop && !asyncQueue) {
