@@ -81,6 +81,9 @@ export function findClosingBracket(
 
 function skipStringOrComment(text: string, start: number): number | undefined {
   const char = text[start];
+  if (char === "'" && isDigitSeparator(text, start)) {
+    return undefined;
+  }
   if (char === '"' || char === "'") {
     return skipString(text, start);
   }
@@ -93,6 +96,14 @@ function skipStringOrComment(text: string, start: number): number | undefined {
     return end === -1 ? text.length : end + 1;
   }
   return undefined;
+}
+
+function isDigitSeparator(text: string, quote: number): boolean {
+  let tokenStart = quote;
+  while (tokenStart > 0 && /[\w']/.test(text[tokenStart - 1])) {
+    tokenStart--;
+  }
+  return /[0-9]/.test(text[tokenStart]) && /[0-9a-fA-F]/.test(text[quote + 1] ?? '');
 }
 
 function skipString(text: string, start: number): number {

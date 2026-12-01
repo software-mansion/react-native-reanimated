@@ -6,6 +6,7 @@ using namespace facebook;
 
 jsi::Object makeProxy(jsi::Runtime &rt) {
   auto obj = jsi::Object(rt);
+  constexpr auto separated = 1'000;
   // jsi_utils::addMethod(rt, obj, "commentedOut", [](jsi::Runtime &) {});
   jsi_utils::addMethod(rt, obj, "noArguments", [](jsi::Runtime &) {});
   jsi_utils::MethodRegistrar methods(rt, obj);
@@ -43,7 +44,9 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
       rt,
       obj,
       "objectArguments",
-      [](jsi::Runtime &, const jsi::Array &, jsi::Function, const jsi::ArrayBuffer &, jsi::Object, double) {});
+      [](jsi::Runtime &, const jsi::Array &, jsi::Function, const jsi::ArrayBuffer &, jsi::Object, const jsi::Value &) {});
+  jsi_utils::addMethod(rt, obj, "emptyObjectArgument", [](jsi::Runtime &, const jsi::Value &value) {});
+  jsi_utils::addMethod(rt, obj, "unknownArgument", [](jsi::Runtime &, const jsi::Value &value) {});
   return obj;
 }
 

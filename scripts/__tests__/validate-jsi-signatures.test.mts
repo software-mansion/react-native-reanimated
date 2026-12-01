@@ -37,6 +37,7 @@ describe('validate-jsi-signatures', () => {
       [
         '__proxy.defaultArguments: argument 1 (first) is `jsi_utils::DefaultArgument<double, 0>` in C++, but TS allows string. Take `jsi_utils::OptionalArgument<std::string>` in C++ or change the TS type.',
         '__proxy.defaultArguments: argument 2 (second) is `jsi::Array` in C++, but TS allows undefined. Take `jsi_utils::OptionalArgument<jsi::Array>` in C++ or change the TS type.',
+        '__proxy.emptyObjectArgument: argument 1 (value) is `jsi::Object` in C++, but TS allows number | boolean | string | bigint. Take `jsi::Value` in C++ or change the TS type.',
         '__proxy.moduleArguments: takes 2 arguments in mismatched.cpp but 1 in globals.d.ts. Make both take the same arguments.',
         '__proxy.noArguments: globals.d.ts declares it, but mismatched.cpp does not register it. Register it in mismatched.cpp or remove the declaration.',
         '__proxy.objectArguments: argument 1 (array) is `jsi::Function` in C++, but TS allows array. Take `jsi::Array` in C++ or change the TS type.',
@@ -53,6 +54,7 @@ describe('validate-jsi-signatures', () => {
         '__proxy.twoArguments: takes 1 or 2 arguments in mismatched.cpp but 2 in globals.d.ts. Make both take the same arguments.',
         '__proxy.typedArguments: takes 1 argument in mismatched.cpp but 2 in globals.d.ts. Make both take the same arguments.',
         '__proxy.undeclared: mismatched.cpp registers it, but globals.d.ts does not declare it. Declare it in globals.d.ts or remove the registration.',
+        '__proxy.unknownArgument: argument 1 (value) is `double` in C++, but TS allows any value. Take `jsi::Value` in C++ or narrow the TS type.',
       ]
     );
   });
@@ -82,6 +84,7 @@ describe('validate-jsi-signatures', () => {
         'void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func);',
       'comment.cpp':
         '// addMethod(rt, obj, "commented", [](jsi::Runtime &) {});',
+      'computed.cpp': 'addMethod(rt, obj, kMethodName, [](jsi::Runtime &) {});',
     };
     assert.deepEqual(
       reportFilesMissingFromJsiObjects(
@@ -92,6 +95,7 @@ describe('validate-jsi-signatures', () => {
       [
         'unlisted.cpp: registers methods with addMethod, but JSI_OBJECTS does not list it. Add it to JSI_OBJECTS in scripts/validate-jsi-signatures.mts.',
         'pointer.cpp: registers methods with addMethod, but JSI_OBJECTS does not list it. Add it to JSI_OBJECTS in scripts/validate-jsi-signatures.mts.',
+        'computed.cpp: registers methods with addMethod, but JSI_OBJECTS does not list it. Add it to JSI_OBJECTS in scripts/validate-jsi-signatures.mts.',
       ]
     );
   });

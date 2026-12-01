@@ -172,7 +172,7 @@ export function reportFilesMissingFromJsiObjects(
         return false;
       }
       return readAddMethodCalls(read(file)).some(
-        ({ name }) => name !== undefined
+        ({ name, parameters }) => name !== undefined || parameters !== undefined
       );
     })
     .map(
@@ -363,6 +363,9 @@ function tsKinds(checker: ts.TypeChecker, type: ts.Type): Kind[] | undefined {
   if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) {
     return undefined;
   }
+  if (isEmptyObjectType(checker, type)) {
+    return [...OBJECT_KINDS, 'number', 'boolean', 'string', 'bigint'];
+  }
   if (type.isUnion()) {
     const kinds = type.types.map((member) => tsKinds(checker, member));
     return kinds.every(Boolean)
@@ -413,6 +416,17 @@ function tsKinds(checker: ts.TypeChecker, type: ts.Type): Kind[] | undefined {
   return type.flags & (ts.TypeFlags.Object | ts.TypeFlags.NonPrimitive)
     ? ['object']
     : undefined;
+}
+
+function isEmptyObjectType(checker: ts.TypeChecker, type: ts.Type): boolean {
+  return (
+    (type.flags & ts.TypeFlags.Object) !== 0 &&
+    type.getProperties().length === 0 &&
+    type.getCallSignatures().length === 0 &&
+    type.getConstructSignatures().length === 0 &&
+    checker.getIndexInfosOfType(type).length === 0 &&
+    checker.typeToString(type) === '{}'
+  );
 }
 
 function findVariable(
@@ -500,6 +514,9 @@ function typeProblem(
 ): string | undefined {
   if (type === 'jsi::Value') {
     return undefined;
+  }
+  if (kinds === undefined) {
+    return `(${name}) is \`${type}\` in C++, but TS allows any value. Take \`jsi::Value\` in C++ or narrow the TS type.`;
   }
   const accepted = cppKinds(type);
   if (!accepted) {

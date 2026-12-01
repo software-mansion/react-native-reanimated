@@ -1,5 +1,7 @@
 interface FixtureProxy {
   noArguments(): void;
+  emptyObjectArgument(value: {}): void;
+  unknownArgument(value: unknown): void;
   optionalArguments(first?: string, second?: number): void;
   defaultArguments(first?: string, second?: number[]): void;
   registrarArguments(first: number, second: string): void;
