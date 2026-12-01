@@ -1,0 +1,31 @@
+---
+name: worklet-runtime-js-errors
+description: Rules for errors that cross between Worklet Runtimes and the React Native Runtime in native code. Use when writing or reviewing C++ in react-native-worklets or react-native-reanimated that catches, throws or rethrows `jsi::JSError`, reports errors with `JSLogger`, or runs worklets from native code (schedule, runSync, event handlers, frame callbacks).
+---
+
+# Errors that cross Worklet Runtimes
+
+A `jsi::JSError` belongs to the runtime that created it. Its `value()` is a `jsi::Value` of that runtime. React Native handles uncaught `jsi::JSError`s on the RN Runtime and calls `value()` on them as if they came from the RN Runtime. A `jsi::JSError` from a Worklet Runtime that reaches this code makes React Native read a value of another runtime, which ends in a crash, typically a null pointer dereference inside Hermes.
+
+## Where React Native catches errors
+
+- `RuntimeScheduler_Modern::executeTask` catches `jsi::JSError` and passes it to `handleTaskError` (`node_modules/react-native/ReactCommon/react/renderer/runtimescheduler/RuntimeScheduler_Modern.cpp`, the `catch (jsi::JSError& error)` blocks).
+- `handleJSError` calls `ErrorUtils.reportFatalError(error.value())` on the RN Runtime (`node_modules/react-native/ReactCommon/jserrorhandler/ErrorUtils.cpp`).
+- `JsErrorHandler::handleErrorWithCppPipeline` calls `wrapInErrorIfNecessary(runtime, error.value())` (`node_modules/react-native/ReactCommon/jserrorhandler/JsErrorHandler.cpp`).
+
+Any native code that runs inside a RuntimeScheduler task, a TurboModule call or a `jsi::HostFunction` on the RN Runtime can let an exception reach these handlers.
+
+## Rules
+
+1. Never let a `jsi::JSError` of a Worklet Runtime leave the code that runs on that runtime. Catch it where the worklet runs.
+1. Report errors that have no JS caller with `JSLogger`. Use `JSLogger::handleJSError` for a `jsi::JSError` and `JSLogger::reportFatalErrorOnJS` for any other exception (`packages/react-native-worklets/Common/cpp/worklets/Tools/JSLogger.h`). Both build a new error on the RN Runtime.
+1. When a caller on another runtime waits for the result, for example `runOnUISync` or `runOnRuntimeSync`, rethrow the error as a new `jsi::JSError` of the caller's runtime. Use `invokeWithErrorRedirect` (`packages/react-native-worklets/Common/cpp/worklets/NativeModules/JSIWorkletsModuleProxy.cpp`), which copies the message and the stack into an error of the caller's runtime.
+1. Do not throw a `jsi::JSError` from a scheduled job, a queue task, an event handler or any other callback that has no JS caller. Nothing catches it on the right runtime. Throw `std::runtime_error` from native helpers instead, and catch and report it at the job boundary.
+1. In Debug builds, a scheduled job must catch both `jsi::JSError` and `std::exception` at its boundary and report them with `JSLogger`, and one failed job must not drop the remaining jobs of a batch (pull request #11684 adds this to `WorkletRuntime::scheduleImpl` and `scheduleWithStack`).
+
+## Review checklist
+
+- Every `throw jsi::JSError(rt, ...)` uses the runtime of the caller that will catch it.
+- Every `catch (jsi::JSError &)` on a Worklet Runtime either reports through `JSLogger` or rethrows as an error of the caller's runtime.
+- No `std::function` that runs on a Worklet Runtime lets a `jsi::JSError` escape to `RuntimeScheduler`, `CallInvoker` or a platform queue.
+- A runtime test covers the error path: since ReJest fails a test on an uncaught fatal error, use `allowUncaughtFatalErrors(messageSubstring)` or `expect(...).toThrow(...)` for the expected report.
