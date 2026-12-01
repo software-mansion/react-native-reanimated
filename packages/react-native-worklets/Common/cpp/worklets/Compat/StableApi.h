@@ -1,10 +1,5 @@
 #pragma once
 
-#define WORKLETS_STABLE_API_VERSION \
-  ([] { \
-    static_assert(false, "WORKLETS_STABLE_API_VERSION is deprecated. Define WORKLETS_STABLE_API_TARGET instead."); \
-  }())
-
 #include <cstdint>
 #include <functional>
 #include <memory>
