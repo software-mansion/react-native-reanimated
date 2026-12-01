@@ -308,7 +308,7 @@ jobs:
           --library reanimated --configuration "$CONFIGURATION" ${{ inputs.full && '--full true' || '' }}
 
       - name: Fetch app logs from the remote simulator
-        if: failure() && steps.sim.outputs.udid != ''
+        if: (failure() || cancelled()) && steps.sim.outputs.udid != ''
         continue-on-error: true
         timeout-minutes: 10
         working-directory: ${{ env.WORKING_DIRECTORY }}
@@ -323,7 +323,7 @@ jobs:
             --archive crash-reports/ios-remote-logs-on-failure.tar.gz
 
       - name: Upload crash reports
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ios-remote-crash-reports-${{ env.CONFIGURATION }}-${{ matrix.bundleMode && 'bundle-mode' || 'legacy-eval' }}
