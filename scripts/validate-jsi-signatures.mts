@@ -515,12 +515,12 @@ function typeProblem(
   if (type === 'jsi::Value') {
     return undefined;
   }
-  if (kinds === undefined) {
-    return `(${name}) is \`${type}\` in C++, but TS allows any value. Take \`jsi::Value\` in C++ or narrow the TS type.`;
-  }
   const accepted = cppKinds(type);
   if (!accepted) {
     return `(${name}) has the C++ type \`${type}\`, which the linter does not know. Take a type from CPP_KINDS in ${SCRIPT}, wrap one in \`jsi_utils::OptionalArgument\`, or add it there with the JS kinds that jsi_utils::get accepts for it.`;
+  }
+  if (kinds === undefined) {
+    return `(${name}) is \`${type}\` in C++, but TS allows any value. Take \`jsi::Value\` in C++ or narrow the TS type.`;
   }
   const rejected = kinds?.filter((kind) => !accepted.includes(kind)) ?? [];
   if (rejected.length === 0) {
