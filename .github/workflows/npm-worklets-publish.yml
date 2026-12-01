@@ -58,7 +58,7 @@ jobs:
       matrix:
         include:
           - name: darwin
-            os: macos-26
+            os: namespace-profile-ios
           - name: linux-arm64
             os: ubuntu-22.04-arm
           - name: win32
