@@ -53,6 +53,8 @@ An [animated ref](../core/useAnimatedRef.mdx#returns) connected to the scrollabl
 
 An optional shared value to be updated with the scroll offset. If not provided a new shared value, created internally, will be updated and returned.
 
+The hook reads `providedOffset` only on the first render, like the initial value of `useRef`. To track a different shared value, remount the component, for example with a new `key`.
+
 ### Returns
 
 `useScrollOffset` returns a [shared value](../fundamentals/glossary.mdx#shared-value) which holds the current offset of the scrollable component.
