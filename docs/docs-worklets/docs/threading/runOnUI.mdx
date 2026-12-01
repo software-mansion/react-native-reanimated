@@ -73,6 +73,6 @@ import RunOnUISrc from '!!raw-loader!@site/src/examples/RunOnUI';
 
 - The callback passed as the argument is automatically [workletized](../worklets-plugin/about.mdx#autoworkletization) and ready to be run on the [UI thread](../tutorials/0-concurrency-model.mdx#the-react-native-model).
 
-- Without [Bundle Mode](../bundleMode/overview.mdx), don't call `runOnUI` on the UI Runtime, as this results in an error. See the [call table of `scheduleOnUI`](./scheduleOnUI.mdx#call-table).
+- Make sure not to execute `runOnUI` on the UI thread as this will result in an error.
 
 - In browsers there's no separate UI thread available. Because of that, on the Web, `runOnUI` behaves similarly to `requestAnimationFrame`. It creates a function that, when called, will be scheduled to run with given arguments on next animation frame.

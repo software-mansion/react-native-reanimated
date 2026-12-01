@@ -65,9 +65,9 @@ Don't forget to call the function returned from `runOnRuntime`.
 
 ## Remarks
 
-- It's a common mistake to execute function inside of `runOnRuntime` like this: ~~`runOnRuntime(workletRuntime, myWorklet(10))()`~~. Here, the correct usage would be `runOnRuntime(workletRuntime, myWorklet)(10)`.
+- It's a common mistake to execute function inside of `runOnRuntime` like this: ~~`runOnRuntime(myWorklet(10))()`~~. Here, the correct usage would be `runOnRuntime(myWorklet)(10)`.
 
-- A function defined inline as the argument is [workletized](../worklets-plugin/about.mdx#autoworkletization) automatically. A function defined elsewhere and passed by reference needs the `'worklet';` directive.
+- The callback passed as the argument will not be [workletized](../worklets-plugin/about.mdx#autoworkletization) automatically. You need to add `'worklet';` directive manually to allow the function to be run on the [UI thread](../tutorials/0-concurrency-model.mdx#the-react-native-model).
 
 - You may call `runOnRuntime` on any runtime, including the RN runtime, UI runtime and other worklet runtimes.
 

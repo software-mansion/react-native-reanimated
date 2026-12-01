@@ -23,7 +23,6 @@ import {
 // The function `() => { console.log('Hello world!'); }` is converted into a Shareable reference,
 // that can be passed to native C++ code via custom function `global.customWorkletScheduler()`.
 const shareable = makeShareableCloneRecursive(() => {
-  'worklet';
   // The string `"Hello world!"` is converted into a Shareable reference,
   // that can be passed from native C++ code to the JS runtime.
   return makeShareableCloneOnUIRecursive('Hello world!');
@@ -38,11 +37,15 @@ console.log(result); // "Hello world!"
   <summary>Type definitions</summary>
 
   ```typescript
-  // In case of objects with depth or arrays of objects or arrays of arrays etc.
-  // we add this utility type that makes it a `SerializableRef` of the outermost type.
-  type FlatSerializableRef<T> =
-    T extends SerializableRef<infer U> ? SerializableRef<U> : SerializableRef<T>;
+  export type ShareableRef<T = unknown> = {
+    __hostObjectShareableJSRef: T;
+  };
 
-  function makeShareableCloneOnUIRecursive<T>(value: T): FlatSerializableRef<T>;
+  // In case of objects with depth or arrays of objects or arrays of arrays etc.
+  // we add this utility type that makes it a `SharaebleRef` of the outermost type.
+  export type FlatShareableRef<T> =
+    T extends ShareableRef<infer U> ? ShareableRef<U> : ShareableRef<T>;
+
+  function makeShareableCloneOnUIRecursive<T>(value: T): FlatShareableRef<T>;
   ```
 </details>

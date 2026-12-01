@@ -21,7 +21,7 @@ scheduleOnUI(() => {
 });
 ```
 
-The worklet function receives the `Map` itself, but TypeScript still sees the `SerializableRef` type, so the example casts it.
+The worklet function receives the `Map` itself, but TypeScript still sees the `SerializableRef` type, so the example type asserts it.
 
 | Function | Accepts |
 | --- | --- |

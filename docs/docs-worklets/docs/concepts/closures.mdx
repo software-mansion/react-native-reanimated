@@ -109,18 +109,18 @@ The behavior is slightly different for object (non-primitive) references:
 
 ## Closure behavior across different JavaScript Runtimes
 
-When a worklet function is executed in a different JavaScript runtime than the Runtime of its origin (a [Worklet Runtime](./runtimeKinds.mdx#worklet-runtime)), the closure behavior is different again. **The closure in the worklet function becomes a copy of the variables from the surrounding scope.** Worklets makes the copy when it sends the worklet function to another runtime, or reuses a copy it made earlier for the same value. Later calls can reuse that copy while it's alive, so don't rely on changes to it persisting between calls. This is a necessity due to the fact that different runtimes cannot share references to the same objects, they cannot share memory directly. Changes that the worklet function makes to its copy of a plain value don't reach the original. To share state between runtimes, use one of the [shared memory types](./sharing-memory.mdx).
+When a worklet function is executed in a different JavaScript runtime than the Runtime of its origin (a [Worklet Runtime](./runtimeKinds.mdx#worklet-runtime)), the closure behavior is different again. **The closure in the worklet function becomes an exact copy of the variables from the surrounding scope at the moment of its invocation.** This is a necessity due to the fact that different runtimes cannot share references to the same objects, they cannot share memory directly.
 
 ```tsx
 let obj = { value: 0 };
 
-function increment() {
+function logValue() {
   'worklet';
-  obj.value += 1;
+  console.log(obj.value);
 }
 
-runOnUISync(increment);
-console.log(obj.value); // Prints 0
+obj.value = 1;
+runOnUISync(logValue); // Prints 0
 ```
 
 ## Global scoping
