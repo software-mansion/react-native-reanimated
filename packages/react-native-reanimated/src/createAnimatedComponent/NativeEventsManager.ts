@@ -61,13 +61,15 @@ export class NativeEventsManager implements INativeEventsManager {
     }
 
     executeForEachEventHandler(prevProps, (key, prevHandler) => {
-      if (!holdsHandler(this.#registeredProps[key], prevHandler)) {
+      if (
+        shouldUnregisterPreviousHandler(this.#registeredProps[key], prevHandler)
+      ) {
         prevHandler.unregisterFromEvents(this.#eventViewTag, key);
       }
     });
 
     executeForEachEventHandler(this.#registeredProps, (key, handler) => {
-      if (!holdsHandler(prevProps[key], handler)) {
+      if (shouldRegisterCurrentHandler(prevProps[key], handler)) {
         handler.registerForEvents(this.#eventViewTag, key);
       }
     });
@@ -132,11 +134,24 @@ function executeForEachEventHandler(
   }
 }
 
-function holdsHandler(
-  prop: unknown,
-  handler: WorkletEventHandlerHolder['workletEventHandler']
+function shouldUnregisterPreviousHandler(
+  currentProp: unknown,
+  previousHandler: WorkletEventHandlerHolder['workletEventHandler']
 ) {
-  return isWorkletEventHandler(prop) && prop.workletEventHandler === handler;
+  return (
+    !isWorkletEventHandler(currentProp) ||
+    currentProp.workletEventHandler !== previousHandler
+  );
+}
+
+function shouldRegisterCurrentHandler(
+  previousProp: unknown,
+  currentHandler: WorkletEventHandlerHolder['workletEventHandler']
+) {
+  return (
+    !isWorkletEventHandler(previousProp) ||
+    previousProp.workletEventHandler !== currentHandler
+  );
 }
 
 function isWorkletEventHandler(
