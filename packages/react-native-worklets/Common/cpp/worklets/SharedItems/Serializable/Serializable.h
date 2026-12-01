@@ -3,6 +3,7 @@
 #include <jsi/jsi.h>
 #include <worklets/Compat/StableApi.h>
 #include <worklets/Tools/RNRuntimeStatus.h>
+#include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/RuntimeIdentity.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 
@@ -162,4 +163,27 @@ std::shared_ptr<TSerializable> extractSerializableOrThrow(
   return res;
 }
 
+template <typename TSerializable>
+concept SerializableType = std::derived_from<TSerializable, Serializable>;
+
 } // namespace worklets
+
+namespace worklets::jsi_utils {
+
+template <SerializableType TSerializable>
+  requires(!NativeStateType<TSerializable>)
+struct ArgumentReader<std::shared_ptr<TSerializable>> {
+  static std::shared_ptr<TSerializable> read(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value) {
+    return extractSerializableOrThrow<TSerializable>(rt, value);
+  }
+};
+
+template <SerializableType TSerializable>
+  requires NativeStateType<TSerializable>
+struct ArgumentReader<std::shared_ptr<TSerializable>> {
+  static std::shared_ptr<TSerializable> read(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value) {
+    return extractSerializableOrThrow<TSerializable>(rt, value);
+  }
+};
+
+} // namespace worklets::jsi_utils
