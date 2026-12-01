@@ -135,6 +135,9 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
       const failingRuntime = createWorkletRuntime({
         name: FAILING_UPDATE_RUNTIME,
       });
+      const laterRuntime = createWorkletRuntime({
+        name: `runtime created after the failing one ${RUN_ID}`,
+      });
 
       expect(() => {
         propagateModuleUpdate(
@@ -160,8 +163,16 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
             .__failingModuleUpdateApplied === true
         );
       });
+      const appliedOnLaterRuntime = runOnRuntimeSync(laterRuntime, () => {
+        'worklet';
+        return (
+          (globalThis as Record<string, unknown>)
+            .__failingModuleUpdateApplied === true
+        );
+      });
       expect(appliedOnUI).toBe(true);
       expect(appliedOnPoolRuntime).toBe(true);
+      expect(appliedOnLaterRuntime).toBe(true);
       expect(failingRuntime.name).toBe(FAILING_UPDATE_RUNTIME);
     }
   );
