@@ -7,6 +7,8 @@
 
 #include <memory>
 #include <mutex>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace worklets {
@@ -33,7 +35,13 @@ Shareable::Shareable(
       decorateHost_(decorateHost),
       decorateGuest_(decorateGuest) {
   if (initSynchronously) {
-    hostRuntime->runSync([this](jsi::Runtime &rt) { initHostValue(rt); });
+    try {
+      hostRuntime->runSync([this](jsi::Runtime &rt) { initHostValue(rt); });
+    } catch (const jsi::JSError &error) {
+      throw std::runtime_error(
+          "[Worklets] Failed to initialize the Shareable on the " + hostRuntime->getRuntimeName() +
+          " Runtime. Reason: " + error.getMessage());
+    }
   }
 }
 

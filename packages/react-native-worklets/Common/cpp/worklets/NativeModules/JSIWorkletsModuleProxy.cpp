@@ -360,14 +360,22 @@ inline void registerCustomSerializable(
     const int typeId) {
   const SerializationData data{.determine = determine, .pack = pack, .unpack = unpack, .typeId = typeId};
   // Prevent registering new worklet runtimes while we are updating existing ones to prevent inconsistencies.
+  std::string failures;
   runtimeManager->withRuntimeReadyPaused([&] {
     memoryManager->registerCustomSerializable(data);
     for (const auto &runtime : runtimeManager->getAllRuntimes()) {
       if (runtime->isLockingEnabled()) {
-        memoryManager->loadCustomSerializable(runtime, data);
+        try {
+          memoryManager->loadCustomSerializable(runtime, data);
+        } catch (const std::runtime_error &error) {
+          failures += std::string("\n") + error.what();
+        }
       }
     }
   });
+  if (!failures.empty()) {
+    throw std::runtime_error("[Worklets] Failed to register the custom serializable." + failures);
+  }
 }
 
 std::shared_ptr<void> makePromiseDropGuard(
