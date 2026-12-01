@@ -14,13 +14,6 @@ export type SerializableRef<TValue = unknown> = {
   __nativeStateSerializableJSRef: TValue;
 };
 
-// In case of objects with depth or arrays of objects or arrays of arrays etc.
-// we add this utility type that makes it a `SharaebleRef` of the outermost type.
-export type FlatSerializableRef<TValue> =
-  TValue extends SerializableRef<infer TRecursive>
-    ? SerializableRef<TRecursive>
-    : SerializableRef<TValue>;
-
 export type SynchronizableRef<TValue = unknown> = {
   __synchronizableRef: true;
   __nativeStateSynchronizableJSRef: TValue;

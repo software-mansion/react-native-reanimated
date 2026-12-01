@@ -1,1 +1,1 @@
-Remove the re-exports of `runOnUI`, `runOnJS`, `runOnRuntime`, `executeOnUIRuntimeSync` and `makeShareableCloneRecursive`; import `scheduleOnUI`, `scheduleOnRN`, `scheduleOnRuntime`, `runOnUISync` and `createSerializable` from `react-native-worklets` instead.
+Remove the re-exports of `react-native-worklets` APIs (`runOnUI`, `runOnJS`, `runOnRuntime`, `executeOnUIRuntimeSync`, `makeShareableCloneRecursive`, `createWorkletRuntime`, `isWorkletFunction` and the `WorkletRuntime` type); import them, or their replacements, from `react-native-worklets` instead.

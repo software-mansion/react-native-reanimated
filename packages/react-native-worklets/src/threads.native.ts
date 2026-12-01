@@ -1,10 +1,7 @@
 'use strict';
 
 import { getStaticFeatureFlag } from './featureFlags/featureFlags';
-import {
-  createSerializable,
-  createFlatSerializable,
-} from './memory/serializable';
+import { createSerializable } from './memory/serializable';
 import type { RemoteFunction, SerializableRef } from './memory/types';
 import { RuntimeKind } from './runtimeKind';
 import type { WorkletFunction } from './types';
@@ -52,9 +49,7 @@ function runSyncUIJob<Args extends unknown[], ReturnValue>(
   args: Args
 ): SerializableRef<ReturnValue> {
   'worklet';
-  return createFlatSerializable(
-    worklet(...args)
-  ) as SerializableRef<ReturnValue>;
+  return createSerializable(worklet(...args));
 }
 
 /**

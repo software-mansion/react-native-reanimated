@@ -264,8 +264,7 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   createWorkletRuntime(
     name: string,
     initializer: SerializableRef<() => void>,
-    useDefaultQueue: boolean,
-    customQueue: object | undefined,
+    queue: 'default' | object | null,
     enableEventLoop: boolean,
     enableLocking: boolean,
     enableNetworking: boolean,
@@ -274,8 +273,7 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     return this.#workletsModuleProxy.createWorkletRuntime(
       name,
       initializer,
-      useDefaultQueue,
-      customQueue,
+      queue,
       enableEventLoop,
       enableLocking,
       enableNetworking,

@@ -1,10 +1,6 @@
 'use strict';
 
-import type {
-  FlatSerializableRef,
-  RegistrationData,
-  SerializableRef,
-} from './types';
+import type { RegistrationData, SerializableRef } from './types';
 
 export function isSerializableRef<TValue = unknown>(
   _value: unknown
@@ -129,10 +125,4 @@ export function registerCustomSerializable<
   TPacked extends object,
 >(_registrationData: RegistrationData<TValue, TPacked>) {
   // noop
-}
-
-export function createFlatSerializable<TValue>(
-  value: TValue
-): FlatSerializableRef<TValue> {
-  return value as FlatSerializableRef<TValue>;
 }

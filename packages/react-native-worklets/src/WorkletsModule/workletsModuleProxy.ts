@@ -139,8 +139,7 @@ export interface WorkletsModuleProxy {
   createWorkletRuntime(
     name: string,
     initializer: SerializableRef<() => void>,
-    useDefaultQueue: boolean,
-    customQueue: object | undefined,
+    queue: 'default' | object | null,
     enableEventLoop: boolean,
     enableLocking: boolean,
     enableNetworking: boolean,

@@ -16,7 +16,6 @@ import {
   serializableMappingFlag,
 } from './serializableMappingCache';
 import type {
-  FlatSerializableRef,
   RegistrationData,
   RemoteFunction,
   SerializableRef,
@@ -978,7 +977,3 @@ function freezeObjectInDev<TValue extends object>(value: TValue) {
   });
   Object.preventExtensions(value);
 }
-
-export const createFlatSerializable = createSerializable as unknown as <TValue>(
-  value: TValue
-) => FlatSerializableRef<TValue>;

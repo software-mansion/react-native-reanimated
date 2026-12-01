@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { WorkletFunction } from 'react-native-worklets';
 
 import type { UnknownRecord } from '../common';
-import { isWorkletFunction } from '../workletFunctions';
+import { isWorkletFunction } from '../common/web/isWorkletFunction';
 import type { DependencyList } from './commonTypes';
 import type { GeneralHandlers, UseHandlerContext } from './useHandlerCommon';
 import {

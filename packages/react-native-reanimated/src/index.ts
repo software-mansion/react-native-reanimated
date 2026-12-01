@@ -305,5 +305,3 @@ export {
   ScreenTransition,
   startScreenTransition,
 } from './screenTransition';
-export type { WorkletRuntime } from './workletFunctions';
-export { createWorkletRuntime, isWorkletFunction } from './workletFunctions';
