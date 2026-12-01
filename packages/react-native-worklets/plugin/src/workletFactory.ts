@@ -72,6 +72,7 @@ export function makeWorkletFactory(
         clone.async
       )
     : clone;
+  funExpression.loc = fun.node.loc;
 
   const { workletName, reactName: initialReactName } = makeWorkletName(
     fun,
@@ -191,6 +192,7 @@ export function makeWorkletFactory(
       : [],
     blockStatement(statements)
   );
+  factory.loc = fun.node.loc;
 
   const factoryCallArgs = factoryParams.map((param) => cloneNode(param, true));
 

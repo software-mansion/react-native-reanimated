@@ -1,0 +1,77 @@
+import type { BabelFile } from '@babel/core';
+import { traverse } from '@babel/core';
+import type { SourceLocation } from '@babel/types';
+import {
+  GREATEST_LOWER_BOUND,
+  LEAST_UPPER_BOUND,
+  originalPositionFor,
+  TraceMap,
+} from '@jridgewell/trace-mapping';
+
+const SOURCE_MAP_COMMENT_PREFIX = '# workletSourceMap=';
+const restoredFiles = new WeakSet<BabelFile>();
+
+export function appendWorkletSourceMap(code: string, map: object): string {
+  const encoded = Buffer.from(JSON.stringify(map)).toString('base64');
+  return `${code}\n//${SOURCE_MAP_COMMENT_PREFIX}${encoded}\n`;
+}
+
+export function restoreWorkletFileLocations(file: BabelFile) {
+  if (restoredFiles.has(file)) {
+    return;
+  }
+  restoredFiles.add(file);
+
+  const comments = file.ast.comments ?? [];
+  const sourceMapComment = comments.find((comment) =>
+    comment.value.startsWith(SOURCE_MAP_COMMENT_PREFIX)
+  );
+  if (!sourceMapComment) {
+    return;
+  }
+
+  const map = new TraceMap(
+    Buffer.from(
+      sourceMapComment.value.slice(SOURCE_MAP_COMMENT_PREFIX.length),
+      'base64'
+    ).toString('utf8')
+  );
+
+  const toOriginal = (position: SourceLocation['start']) => {
+    const needle = { line: position.line, column: position.column };
+    const lower = originalPositionFor(map, {
+      ...needle,
+      bias: GREATEST_LOWER_BOUND,
+    });
+    const original =
+      lower.line !== null
+        ? lower
+        : originalPositionFor(map, { ...needle, bias: LEAST_UPPER_BOUND });
+    if (original.line === null) {
+      return null;
+    }
+    return {
+      position: { line: original.line, column: original.column, index: 0 },
+      source: original.source,
+    };
+  };
+
+  let lastStart: ReturnType<typeof toOriginal> = null;
+  traverse.cheap(file.ast, (node) => {
+    const { loc } = node;
+    if (!loc || node.type === 'File' || node.type === 'Program') {
+      return;
+    }
+    const start = toOriginal(loc.start) ?? lastStart;
+    if (!start) {
+      return;
+    }
+    lastStart = start;
+    node.loc = {
+      ...loc,
+      filename: start.source ?? loc.filename,
+      start: start.position,
+      end: toOriginal(loc.end)?.position ?? start.position,
+    };
+  });
+}

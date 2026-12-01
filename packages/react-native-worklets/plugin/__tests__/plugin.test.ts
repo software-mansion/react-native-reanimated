@@ -15,6 +15,7 @@ import {
   generatedModules,
   INLINE_MODULE_PREFIX,
   redactGeneratedModules,
+  stripWorkletSourceMaps,
 } from '../jest/inlineModules';
 import { countOccurrences } from '../jest/pluginTestUtils';
 
@@ -64,7 +65,7 @@ function transformWithPlugin(
     plugins: [...(transformOpts.plugins || []), [plugin, pluginOpts]],
   });
   assert(transformed);
-  return transformed.code ?? '';
+  return stripWorkletSourceMaps(transformed.code ?? '');
 }
 
 function runPlugin(

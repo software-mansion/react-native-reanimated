@@ -19,11 +19,25 @@ const workletsLibEntryPath = path.posix.join(
   'index.js'
 );
 
+const inlineModuleFrameRegex =
+  /^(?:virtual:)?(.+?)(?:\.inline-[0-9a-f]{16})+(\.[^./\\]+)$/;
+
+function bundleModeCustomizeFrame(/** @type {any} */ frame) {
+  if (!frame.file || !inlineModuleFrameRegex.test(frame.file)) {
+    return undefined;
+  }
+  return { file: frame.file.replace(inlineModuleFrameRegex, '$1$2') };
+}
+
 /** @deprecated Use `getBundleModeMetroConfig` instead. */
 const bundleModeMetroConfig = {
   serializer: {
     createModuleIdFactory: bundleModeCreateModuleIdFactory,
     polyfillModuleNames: [prepareBundleModePolyfillPath],
+  },
+  symbolicator: {
+    customizeStack: async (/** @type {any[]} */ stack) =>
+      stack.map((frame) => ({ ...frame, ...bundleModeCustomizeFrame(frame) })),
   },
   resolver: {
     unstable_allowVirtualModules: true,
@@ -39,6 +53,18 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
     prepareBundleModePolyfillPath,
   ];
   config.resolver.unstable_allowVirtualModules = true;
+
+  const currentSymbolicator = config.symbolicator;
+  config.symbolicator = {
+    ...config.symbolicator,
+    customizeFrame: async (/** @type {any} */ frame) => {
+      const bundleModeFrame = { ...frame, ...bundleModeCustomizeFrame(frame) };
+      return {
+        ...bundleModeFrame,
+        ...(await currentSymbolicator?.customizeFrame?.(bundleModeFrame)),
+      };
+    },
+  };
 
   return config;
 }

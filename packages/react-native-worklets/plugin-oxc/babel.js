@@ -8,9 +8,18 @@ const oxc = require('./index.js');
 // it needs to be merged with this plugin's one
 // to preserve correct mappings
 const remapping = require('@jridgewell/remapping');
+const {
+  GREATEST_LOWER_BOUND,
+  LEAST_UPPER_BOUND,
+  originalPositionFor,
+  TraceMap,
+} = require('@jridgewell/trace-mapping');
 
 const PARSE_ERROR_CODE = 'WORKLETS_ERR_PARSE';
 const FLOW_ERROR_CODE = 'WORKLETS_ERR_FLOW';
+const WORKLET_MODULE_DIRECTIVE = 'worklet-module';
+const SOURCE_MAP_COMMENT_PREFIX = '# workletSourceMap=';
+const restoredFiles = new WeakSet();
 
 let cachedWorkletsPkgDir;
 let cachedSyntaxJsx;
@@ -24,6 +33,33 @@ function workletsPluginOxcBabelShim(babelApi) {
   const workletModules = babelApi.caller(workletModulesMode);
   return {
     name: 'worklets-oxc-plugin',
+    pre(file) {
+      if (
+        !restoredFiles.has(file) &&
+        file.ast.program.directives.some(
+          (directive) => directive.value.value === WORKLET_MODULE_DIRECTIVE
+        ) &&
+        !oxc.isRelease(file.opts.envName)
+      ) {
+        restoredFiles.add(file);
+        const comment = (file.ast.comments ?? []).find((candidate) =>
+          candidate.value.startsWith(SOURCE_MAP_COMMENT_PREFIX)
+        );
+        if (comment) {
+          restoreLocations(
+            babelApi,
+            file.ast,
+            new TraceMap(
+              Buffer.from(
+                comment.value.slice(SOURCE_MAP_COMMENT_PREFIX.length),
+                'base64'
+              ).toString('utf8')
+            ),
+            0
+          );
+        }
+      }
+    },
     visitor: {
       Program: {
         enter(programPath, state) {
@@ -185,6 +221,55 @@ function resolveHashRoot(state) {
     }
   }
   return cachedWorkletsPkgDir ?? state.file.opts.cwd ?? process.cwd();
+}
+
+/**
+ * @param {typeof import('@babel/core')} babelApi
+ * @param {import('@babel/types').File} ast
+ * @param {TraceMap} map
+ * @param {number} lineOffset
+ */
+function restoreLocations(babelApi, ast, map, lineOffset) {
+  const toOriginal = (position) => {
+    const needle = {
+      line: position.line - lineOffset,
+      column: position.column,
+    };
+    const lower = originalPositionFor(map, {
+      ...needle,
+      bias: GREATEST_LOWER_BOUND,
+    });
+    const original =
+      lower.line !== null
+        ? lower
+        : originalPositionFor(map, { ...needle, bias: LEAST_UPPER_BOUND });
+    if (original.line === null) {
+      return null;
+    }
+    return {
+      position: { line: original.line, column: original.column, index: 0 },
+      source: original.source,
+    };
+  };
+
+  let lastStart = null;
+  babelApi.traverse.cheap(ast, (node) => {
+    const { loc } = node;
+    if (!loc || node.type === 'File' || node.type === 'Program') {
+      return;
+    }
+    const start = toOriginal(loc.start) ?? lastStart;
+    if (!start) {
+      return;
+    }
+    lastStart = start;
+    node.loc = {
+      ...loc,
+      filename: start.source ?? loc.filename,
+      start: start.position,
+      end: toOriginal(loc.end)?.position ?? start.position,
+    };
+  });
 }
 
 /**
