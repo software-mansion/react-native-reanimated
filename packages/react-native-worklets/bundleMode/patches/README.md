@@ -4,7 +4,7 @@ To use Bundle Mode in `react-native-worklets` you need to apply several patches.
 
 ## What to patch
 
-- `metro` - allows for seamless bundling in Bundle Mode.
+- `metro` - allows for seamless bundling in Bundle Mode. The Metro 0.88.0 patch also supports serving full development bundles as Hermes bytecode to reduce development memory usage; see the [Bundle Mode setup guide](../../../../docs/docs-worklets/docs/bundleMode/setup.mdx#reduce-development-memory-usage).
 - `metro-runtime` - enables Fast Refresh support in Bundle Mode.
 
 ## Patching instructions

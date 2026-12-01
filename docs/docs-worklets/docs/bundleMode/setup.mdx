@@ -174,61 +174,118 @@ This patch is a temporary workaround until necessary changes are merged into Met
 
 _This step is optional and experimental._
 
-In Bundle Mode, every Worklet Runtime loads the application bundle. During development, Metro normally sends that bundle as JavaScript source. Large source bundles can temporarily consume substantial memory while Hermes loads and compiles them.
+In Bundle Mode, every Worklet Runtime loads the application bundle. During development, Metro normally sends that bundle as JavaScript source. Large source bundles can lead to high steady-state memory use in development.
 
 [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds an experimental option that compiles the initial development bundle to Hermes bytecode before Metro sends it to the app. Fast Refresh updates stay as JavaScript source, and Metro retains source maps for error symbolication.
 
-Until that change is available in a Metro release, add its `metro` and `metro-config` changes to version-specific package patches in your project. Follow the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches), and use the pull request as the source for the patch. Keep this patch separate from the required Bundle Mode patches so that you can remove it after upgrading to a Metro version that includes the option.
+Until that change is available in a Metro release, apply a version-specific patch to the `metro` package in your project. Worklets provides prepared patches for Metro 0.88.0:
+
+- [Yarn Modern patch](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/yarn/metro/metro-npm-0.88.0-4800af9fce.patch)
+- [npm, Yarn Classic, and Bun patch](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro/metro%2B0.88.0.patch)
+
+These patches include both the required Bundle Mode change and the bytecode change. Do not apply a second Bundle Mode patch for `metro`. Follow the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches) and continue to apply the separate `metro-runtime` patch for Fast Refresh.
+
+Published Metro packages contain compiled JavaScript, so the source diff from Metro pull request #2316 cannot be applied to them directly. For a different Metro version, port the change to the compiled files in the installed `metro` package and maintain it as a version-specific patch, or wait for a Metro release that includes the option.
 
 Then resolve the Hermes compiler bundled with React Native and pass its absolute path to Metro:
 
-```javascript title="metro.config.js"
-const path = require('node:path');
-const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
-const {
-  getBundleModeMetroConfig,
-} = require('react-native-worklets/bundleMode');
+<Tabs groupId="framework">
+  <TabItem value="expo" label="Expo">
+    ```javascript title="metro.config.js"
+    const path = require('node:path');
+    const { getDefaultConfig } = require('expo/metro-config');
+    const {
+      getBundleModeMetroConfig,
+    } = require('react-native-worklets/bundleMode');
 
-const reactNativeRoot = path.dirname(
-  require.resolve('react-native/package.json')
-);
-const hermesCompilerRoot = path.join(
-  path.dirname(
-    require.resolve('hermes-compiler/package.json', {
-      paths: [reactNativeRoot],
-    })
-  ),
-  'hermesc'
-);
-const hermesCompilerDirectory =
-  process.platform === 'darwin'
-    ? 'osx-bin'
-    : process.platform === 'win32'
-      ? 'win64-bin'
-      : 'linux64-bin';
-const hermesCompilerName =
-  process.platform === 'win32' ? 'hermesc.exe' : 'hermesc';
+    let config = getDefaultConfig(__dirname);
 
-const config = {
-  serializer: {
-    unstable_hermesCompilerPath: path.join(
-      hermesCompilerRoot,
-      hermesCompilerDirectory,
-      hermesCompilerName
-    ),
-  },
-};
+    config.serializer.unstable_hermesCompilerPath = getHermesCompilerPath();
+    config = getBundleModeMetroConfig(config);
 
-module.exports = getBundleModeMetroConfig(
-  mergeConfig(getDefaultConfig(__dirname), config)
-);
-```
+    module.exports = config;
 
-The option affects only full development bundles. Production bundles, partial bundles, and Fast Refresh updates continue to use their existing paths. Restart Metro with a cleared cache after applying or removing the patch.
+    function getHermesCompilerPath() {
+      const reactNativeRoot = path.dirname(
+        require.resolve('react-native/package.json')
+      );
+      const hermesCompilerRoot = path.join(
+        path.dirname(
+          require.resolve('hermes-compiler/package.json', {
+            paths: [reactNativeRoot],
+          })
+        ),
+        'hermesc'
+      );
+      const directory =
+        process.platform === 'darwin'
+          ? 'osx-bin'
+          : process.platform === 'win32'
+            ? 'win64-bin'
+            : 'linux64-bin';
+      const executable =
+        process.platform === 'win32' ? 'hermesc.exe' : 'hermesc';
+
+      return path.join(hermesCompilerRoot, directory, executable);
+    }
+    ```
+  </TabItem>
+
+  <TabItem value="react-native-community" label="React Native Community">
+    ```javascript title="metro.config.js"
+    const path = require('node:path');
+    const {
+      getDefaultConfig,
+      mergeConfig,
+    } = require('@react-native/metro-config');
+    const {
+      getBundleModeMetroConfig,
+    } = require('react-native-worklets/bundleMode');
+
+    const config = {
+      serializer: {
+        unstable_hermesCompilerPath: getHermesCompilerPath(),
+      },
+    };
+
+    module.exports = getBundleModeMetroConfig(
+      mergeConfig(getDefaultConfig(__dirname), config)
+    );
+
+    function getHermesCompilerPath() {
+      const reactNativeRoot = path.dirname(
+        require.resolve('react-native/package.json')
+      );
+      const hermesCompilerRoot = path.join(
+        path.dirname(
+          require.resolve('hermes-compiler/package.json', {
+            paths: [reactNativeRoot],
+          })
+        ),
+        'hermesc'
+      );
+      const directory =
+        process.platform === 'darwin'
+          ? 'osx-bin'
+          : process.platform === 'win32'
+            ? 'win64-bin'
+            : 'linux64-bin';
+      const executable =
+        process.platform === 'win32' ? 'hermesc.exe' : 'hermesc';
+
+      return path.join(hermesCompilerRoot, directory, executable);
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+The option affects only full development bundles. Production bundles, partial bundles, and Fast Refresh updates continue to use their existing paths. Restart Metro with a cleared cache after applying or removing the patch, and rebuild the native app after changing the React Native version so that the Hermes compiler matches the runtime embedded in the app.
 
 :::caution
 
-This setup depends on an unmerged Metro pull request and may need to be adapted to your Metro version. Do not ship the package patch without reviewing the resulting dependency diff.
+This setup depends on an unmerged Metro pull request and may need to be adapted to your Metro version. The compiler lookup requires React Native to depend on a `hermes-compiler` package with this layout. Its bundled Linux executable targets x86-64 hosts; this example does not support Linux ARM64 hosts.
+
+Fast Refresh and error symbolication were verified with the Metro change during the experiment. The prepared Metro 0.88.0 patch was verified to apply and compile a smoke-test bundle, but it was not re-run on a device. React Native DevTools source display and breakpoints with an initial bytecode bundle have not been tested.
 
 :::
 
