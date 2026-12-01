@@ -6,7 +6,7 @@ sidebar_position: 5
   # Lazy chunks
 </Badges>
 
-Metro can split a bundle into lazy chunks. The RN Runtime loads a lazy chunk when it calls `import()` or renders a `React.lazy` component. When the RN Runtime loads a lazy chunk, Worklets also evaluates it on the UI Runtime and on Worker Runtimes. The `import()` promise resolves only after that. You can then run the worklets from the chunk on these runtimes.
+[Metro](https://metrobundler.dev/docs/module-api/#import-dynamic-import) can split a bundle into lazy chunks. The RN Runtime loads a lazy chunk when it calls [`import()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import) or renders a [`React.lazy`](https://react.dev/reference/react/lazy) component. When the RN Runtime loads a lazy chunk, Worklets also evaluates it on the UI Runtime and on Worker Runtimes. The `import()` promise resolves only after that. You can then run the worklets from the chunk on these runtimes.
 
 ```tsx
 // processData.ts
