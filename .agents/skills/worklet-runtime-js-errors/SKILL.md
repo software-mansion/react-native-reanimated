@@ -25,7 +25,7 @@ Any native code that runs inside a RuntimeScheduler task, a TurboModule call or 
 
 ## Job boundaries on `main`
 
-`WorkletRuntime::schedule` (`packages/react-native-worklets/Common/cpp/worklets/WorkletRuntime/WorkletRuntime.cpp`) catches only `jsi::JSError`, and only in Debug builds, and reports it with `JSLogger::handleJSError`. `WorkletRuntime::scheduleImpl` and the batched `scheduleWithStack` have no catch, and Release builds catch nothing at the job boundary. A `std::runtime_error` from a scheduled job is therefore not reported. Pull request #11684 adds a Debug-build catch of `jsi::JSError` and `std::exception` to `scheduleImpl` and isolates the jobs of a batch. That catch is Debug-only, so Release builds still have no boundary after it lands. A job whose exception must not escape in Release, for example one that runs inside a platform callback, has to catch and report it itself.
+In Debug builds, `WorkletRuntime::scheduleImpl` (`packages/react-native-worklets/Common/cpp/worklets/WorkletRuntime/WorkletRuntime.cpp`) catches `jsi::JSError` and `std::exception` at the boundary of every scheduled job and reports them with `JSLogger` (#11684). A batch of UI jobs runs as one scheduled job, so one failed job still drops the rest of its batch until #11696 isolates each job. Release builds catch nothing at the job boundary. A job whose exception must not escape in Release, for example one that runs inside a platform callback, has to catch and report it itself.
 
 ## Review checklist
 
