@@ -155,7 +155,8 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          * Runtime without locking doesn't receive HMR updates
          * and new Custom Serializable registrations. In Bundle Mode, it also
          * doesn't receive the lazy chunks that the RN Runtime loads after the
-         * runtime was created.
+         * runtime was created. All of these updates run code on the runtime
+         * from another thread, which is not safe without the mutex.
          *
          * Disable only when you can guarantee thread safety of all access to the runtime.
          */
@@ -176,7 +177,8 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          * Runtime without locking doesn't receive HMR updates
          * and new Custom Serializable registrations. In Bundle Mode, it also
          * doesn't receive the lazy chunks that the RN Runtime loads after the
-         * runtime was created.
+         * runtime was created. All of these updates run code on the runtime
+         * from another thread, which is not safe without the mutex.
          *
          * Disable only when you can guarantee thread safety of all access to the runtime.
          */
@@ -194,7 +196,8 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          * - `null`: do not attach any queue to the runtime. The Event Loop is
          *   disabled on such a runtime. In Bundle Mode, such a runtime doesn't
          *   receive the lazy chunks that the RN Runtime loads after the runtime
-         *   was created.
+         *   was created, because they can only be delivered as a job on the
+         *   runtime's queue.
          */
         queue?: 'default' | object | null;
         useDefaultQueue?: never;
