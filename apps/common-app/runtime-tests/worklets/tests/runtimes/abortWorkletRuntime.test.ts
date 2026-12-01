@@ -40,6 +40,12 @@ const onStarted = () => {
   notify(STARTED_NOTIFICATION);
 };
 
+const FINISHED_NOTIFICATION = 'FINISHED_NOTIFICATION';
+
+const onFinished = () => {
+  notify(FINISHED_NOTIFICATION);
+};
+
 describe('abortWorkletRuntime', () => {
   test('lets the running job finish and drops the jobs that are still pending', async () => {
     // Arrange
@@ -57,6 +63,7 @@ describe('abortWorkletRuntime', () => {
         // Wait until the test releases the job.
       }
       finished.setBlocking(true);
+      scheduleOnRN(onFinished);
     });
     scheduleOnRuntime(runtime, () => {
       'worklet';
@@ -69,6 +76,7 @@ describe('abortWorkletRuntime', () => {
     } finally {
       release.setBlocking(true);
     }
+    await waitForNotification(FINISHED_NOTIFICATION);
     await wait(200);
 
     // Assert
@@ -96,6 +104,7 @@ describe('abortWorkletRuntime', () => {
         rescheduledRan.setBlocking(true);
       });
       finished.setBlocking(true);
+      scheduleOnRN(onFinished);
     });
 
     // Act
@@ -105,6 +114,7 @@ describe('abortWorkletRuntime', () => {
     } finally {
       release.setBlocking(true);
     }
+    await waitForNotification(FINISHED_NOTIFICATION);
     await wait(200);
 
     // Assert
@@ -163,6 +173,7 @@ describe('abortWorkletRuntime', () => {
             return 42;
           })
         );
+        scheduleOnRN(onFinished);
       });
 
       // Act
@@ -172,7 +183,7 @@ describe('abortWorkletRuntime', () => {
       } finally {
         release.setBlocking(true);
       }
-      await wait(200);
+      await waitForNotification(FINISHED_NOTIFICATION);
 
       // Assert
       expect(syncResult.getBlocking()).toBe(42);
