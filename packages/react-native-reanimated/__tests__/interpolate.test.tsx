@@ -237,4 +237,74 @@ describe('Test `interpolate` function', () => {
       );
     });
   });
+
+  // A different mode on each side (#1255, #1549). Left is the side of the first
+  // element of the range, also when the range decreases.
+  describe('Extrapolation set separately for each side', () => {
+    test.each([
+      { output: [0, -75], expected: [0, -150] },
+      { output: [0, -150], expected: [0, -300] },
+      { output: [0, 75], expected: [0, 150] },
+    ])(
+      'clamps on the left and extends on the right with input [0, -75] and output $output',
+      ({ output, expected }) => {
+        const [left, right] = expected;
+        const config = {
+          extrapolateLeft: Extrapolation.CLAMP,
+          extrapolateRight: Extrapolation.EXTEND,
+        };
+
+        expect(interpolate(50, [0, -75], output, config)).toBe(left);
+        expect(interpolate(-150, [0, -75], output, config)).toBe(right);
+      }
+    );
+
+    test.each([
+      {
+        config: {
+          extrapolateLeft: Extrapolation.IDENTITY,
+          extrapolateRight: Extrapolation.CLAMP,
+        },
+        expected: [-50, 200],
+      },
+      {
+        config: {
+          extrapolateLeft: Extrapolation.CLAMP,
+          extrapolateRight: Extrapolation.IDENTITY,
+        },
+        expected: [0, 150],
+      },
+      // The side that is not set extends.
+      { config: { extrapolateLeft: Extrapolation.CLAMP }, expected: [0, 300] },
+      {
+        config: { extrapolateRight: Extrapolation.CLAMP },
+        expected: [-100, 200],
+      },
+      { config: {}, expected: [-100, 300] },
+    ])(
+      'maps -50 and 150 from [0, 100] to [0, 200] with $config',
+      ({ config, expected }) => {
+        const [left, right] = expected;
+
+        expect(interpolate(-50, [0, 100], [0, 200], config)).toBe(left);
+        expect(interpolate(150, [0, 100], [0, 200], config)).toBe(right);
+      }
+    );
+
+    test.each([
+      { type: 'wrong' },
+      { type: { extrapolateLeft: 'wrong' } },
+      { type: { extrapolateRight: 'wrong' } },
+      {
+        type: {
+          extrapolateLeft: Extrapolation.CLAMP,
+          extrapolateRight: 'wrong',
+        },
+      },
+    ])('throws for an unsupported mode in $type', ({ type }) => {
+      expect(() =>
+        interpolate(50, [0, 100], [0, 200], type as Extrapolation)
+      ).toThrow('[Reanimated] Unsupported value for "interpolate"');
+    });
+  });
 });
