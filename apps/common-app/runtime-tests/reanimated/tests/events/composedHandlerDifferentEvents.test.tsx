@@ -30,15 +30,11 @@ import {
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
 
-// useComposedEventHandler composing scroll, drag and momentum handlers on one
-// Animated.FlatList: each event gives one log line from its matching callback,
-// and Reanimated logs nothing. Drag events and, on iOS, momentum begin need a
-// real touch, so they are passed to the composed worklet directly: the test
-// checks they are subscribed, but their native delivery stays manual.
+// Drag events need a real touch, so the second test calls the composed worklet
+// directly. Their native delivery is not covered.
 
 const LOG = 'COMPOSED_DIFFERENT_EVENTS_LOG';
 const SCROLL_LINE = 'scroll handler: onScroll';
-/** Every event the three composed handlers subscribe to, in screen order. */
 const EVENT_NAMES = [
   'onScroll',
   'onScrollBeginDrag',
@@ -49,20 +45,12 @@ const EVENT_NAMES = [
 const ITEM_SIZE = 100;
 const ITEMS = [...Array(20).keys()];
 const SCROLL_STEP = 300;
-/** Readiness nudges scroll by 1 px per attempt, far below SCROLL_STEP. */
 const READY_ATTEMPTS = 10;
 const FRAMES_PER_READY_ATTEMPT = 5;
-/** Reads, 16 ms apart, without a new log line before the log is final. */
 const STABLE_LOG_READS = 10;
-/** Frames for a log raised on the UI runtime to reach onLog on JS. */
 const LOG_HOP_FRAMES = 3;
 
-/**
- * Momentum events of one animated scrollTo: iOS emits only the end
- * (`_handleFinishedScrolling` in RCTScrollViewComponentView.mm), Android emits
- * both from `startFlingAnimator` (ReactScrollView.kt). Android needs
- * `sendMomentumEvents`, which VirtualizedList always turns on.
- */
+// An animated scrollTo emits only momentum end on iOS, begin and end on Android.
 const MOMENTUM_LINES =
   Platform.OS === 'ios'
     ? ['momentum handler: onMomentumScrollEnd']
@@ -73,11 +61,9 @@ const MOMENTUM_LINES =
 
 type ComposedWorklet = (event: ReanimatedEvent<object>) => void;
 
-/** Written during render, read by the test. Reset in beforeEach. */
 let listRef: AnimatedRef<Animated.FlatList<number>> | null = null;
 let composedWorklet: ComposedWorklet | null = null;
 let composedEventNames: string[] = [];
-/** Reanimated warnings and errors logged during the current test. */
 const capturedLogs: string[] = [];
 
 function Scenario() {
@@ -124,7 +110,7 @@ function Scenario() {
     onDragHandler,
     onMomentumHandler,
   ]);
-  // Reads the internal fields that WorkletEventHandler registers natively.
+  // Internal fields of WorkletEventHandler.
   ({ worklet: composedWorklet, eventNames: composedEventNames } = (
     composedHandler as unknown as {
       workletEventHandler: { worklet: ComposedWorklet; eventNames: string[] };
@@ -166,10 +152,7 @@ async function waitUntilLogSettles() {
   });
 }
 
-/**
- * A scroll command sent before the native list mounts is dropped. Nudges the
- * list until the scroll handler logs an event.
- */
+// scrollTo is dropped until the native list mounts, so nudge it until it scrolls.
 async function renderReadyList() {
   await render(<Scenario />);
   for (let attempt = 1; attempt <= READY_ATTEMPTS; attempt++) {
@@ -196,7 +179,6 @@ describe('useComposedEventHandler with handlers for different events', () => {
   });
 
   afterEach(() => {
-    // Back to the default config, without the onLog callback.
     configureReanimatedLogger({});
   });
 
@@ -215,8 +197,7 @@ describe('useComposedEventHandler with handlers for different events', () => {
     await waitUntilLogSettles();
 
     const lines = (await readLog()).slice(start);
-    // The number of onScroll events varies with frames; test 2 checks that
-    // each event gives exactly one line.
+    // The onScroll count depends on frames.
     const scrollLines = lines.filter((line) => line === SCROLL_LINE);
     expect(scrollLines.length).toBeWithinRange(1, Number.MAX_SAFE_INTEGER);
     expect(lines.filter((line) => line !== SCROLL_LINE)).toBe(
@@ -256,7 +237,7 @@ describe('useComposedEventHandler with handlers for different events', () => {
       ],
       ComparisonMode.ARRAY
     );
-    // onLog reaches the test through scheduleOnRN (ConfigHelper.native.ts).
+    // onLog is called through scheduleOnRN.
     await waitForFrames(LOG_HOP_FRAMES);
     expect(capturedLogs.join('\n')).toBe('');
   });
