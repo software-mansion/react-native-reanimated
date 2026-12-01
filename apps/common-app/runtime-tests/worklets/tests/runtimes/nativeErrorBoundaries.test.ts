@@ -20,6 +20,7 @@ const MODULE_UPDATE_ERROR = 'module update throws on purpose';
 const RUN_ID = Date.now();
 const FAILING_UPDATE_RUNTIME = `runtime that fails a module update ${RUN_ID}`;
 const FAILING_NEW_RUNTIME = `new runtime that fails a module update ${RUN_ID}`;
+const UPDATE_MARKER = `__failingModuleUpdateApplied${RUN_ID}`;
 
 type ValueUnpackerGlobal = {
   __valueUnpacker: (...args: unknown[]) => unknown;
@@ -141,34 +142,22 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
 
       expect(() => {
         propagateModuleUpdate(
-          moduleUpdateThrowingOn(
-            [FAILING_UPDATE_RUNTIME],
-            '__failingModuleUpdateApplied'
-          ),
+          moduleUpdateThrowingOn([FAILING_UPDATE_RUNTIME], UPDATE_MARKER),
           'native-error-boundaries-update.js'
         );
       }).toThrowSynchronously(MODULE_UPDATE_ERROR);
 
       const appliedOnUI = runOnUISync(() => {
         'worklet';
-        return (
-          (globalThis as Record<string, unknown>)
-            .__failingModuleUpdateApplied === true
-        );
+        return (globalThis as Record<string, unknown>)[UPDATE_MARKER] === true;
       });
       const appliedOnPoolRuntime = runOnRuntimeSync(workletRuntime, () => {
         'worklet';
-        return (
-          (globalThis as Record<string, unknown>)
-            .__failingModuleUpdateApplied === true
-        );
+        return (globalThis as Record<string, unknown>)[UPDATE_MARKER] === true;
       });
       const appliedOnLaterRuntime = runOnRuntimeSync(laterRuntime, () => {
         'worklet';
-        return (
-          (globalThis as Record<string, unknown>)
-            .__failingModuleUpdateApplied === true
-        );
+        return (globalThis as Record<string, unknown>)[UPDATE_MARKER] === true;
       });
       expect(appliedOnUI).toBe(true);
       expect(appliedOnPoolRuntime).toBe(true);
