@@ -15,6 +15,7 @@ use crate::factory_expression::{
 use crate::naming::make_worklet_name;
 use crate::naming::{worklet_hash, worklet_hash_key};
 use crate::types::{ImportInfo, MODULE_SCOPE_RESERVED_NAMES, State};
+use crate::version::is_release;
 use crate::worklet_file::generate_worklet_module_specifier;
 
 pub struct WorkletInput<'a, 'b> {
@@ -136,6 +137,11 @@ pub fn make_worklet_factory<'a>(
         &closure.imports,
         &closure.closure_variables,
         &names.react_name,
+        (!is_release(state.opts.env_name.as_deref())).then_some((
+            filename,
+            state.source_text,
+            Span::new(input.params.span.start, input.body.span.end),
+        )),
     );
 
     let factory_call = make_worklet_factory_call(builder, &specifier, &bound_closure);

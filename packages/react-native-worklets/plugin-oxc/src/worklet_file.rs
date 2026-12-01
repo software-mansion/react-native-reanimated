@@ -2,7 +2,8 @@ use oxc_allocator::TakeIn;
 use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
 use oxc_ast::ast::{Expression, Statement, VariableDeclarationKind};
-use oxc_span::SPAN;
+use oxc_sourcemap::{SourceMap, Token};
+use oxc_span::{SPAN, Span};
 
 use crate::ast::identifier_binding_pattern;
 use crate::factory_expression::build_member_assign;
@@ -11,6 +12,7 @@ pub const WORKLET_MODULE_DIRECTIVE: &str = "worklet-module";
 
 pub const INLINE_MODULE_SPECIFIER_PREFIX: &str = "metro:inline;base64,";
 const WORKLET_MODULE_ID_BINDING: &str = "__workletModuleId";
+const SOURCE_MAP_COMMENT_PREFIX: &str = "//# workletSourceMap=";
 
 pub fn generate_worklet_module_specifier<'a>(
     builder: AstBuilder<'a>,
@@ -18,8 +20,16 @@ pub fn generate_worklet_module_specifier<'a>(
     imports: &[crate::types::ImportInfo],
     closure_variables: &[String],
     react_name: &str,
+    source_map: Option<(&str, &'a str, Span)>,
 ) -> (String, String) {
-    let code = build_worklet_module(builder, factory, imports, closure_variables, react_name);
+    let code = build_worklet_module(
+        builder,
+        factory,
+        imports,
+        closure_variables,
+        react_name,
+        source_map,
+    );
     let specifier = format!(
         "{INLINE_MODULE_SPECIFIER_PREFIX}{}",
         base64_encode(code.as_bytes())
@@ -33,6 +43,7 @@ fn build_worklet_module<'a>(
     imports: &[crate::types::ImportInfo],
     closure_variables: &[String],
     react_name: &str,
+    source_map: Option<(&str, &'a str, Span)>,
 ) -> String {
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
@@ -78,8 +89,9 @@ fn build_worklet_module<'a>(
         "__moduleId",
         builder.expression_identifier(SPAN, binding_atom),
     );
+    let mut has_closure = false;
     if let Expression::FunctionExpression(function) = &mut factory {
-        let has_closure = !function.params.items.is_empty();
+        has_closure = !function.params.items.is_empty();
         let statements = &mut function.body.as_mut().unwrap().statements;
         if !has_closure {
             let Some(Statement::ReturnStatement(mut returned)) = statements.pop() else {
@@ -107,16 +119,28 @@ fn build_worklet_module<'a>(
     let program = builder.program(
         SPAN,
         oxc_span::SourceType::mjs(),
-        "",
+        source_map.map_or("", |(_, source_text, _)| source_text),
         builder.vec(),
         None,
         builder.vec1(directive),
         body,
     );
-    oxc_codegen::Codegen::new()
-        .with_options(oxc_codegen::CodegenOptions::default())
-        .build(&program)
-        .code
+    let printed = oxc_codegen::Codegen::new()
+        .with_options(oxc_codegen::CodegenOptions {
+            source_map_path: source_map.map(|(filename, _, _)| std::path::PathBuf::from(filename)),
+            ..oxc_codegen::CodegenOptions::default()
+        })
+        .build(&program);
+    let mut code = printed.code;
+    if let Some(mut map) = printed.map {
+        if let (true, Some((_, source_text, worklet_span))) = (has_closure, source_map) {
+            map = with_factory_mappings(&map, &code, source_text, worklet_span);
+        }
+        map.set_source_contents(vec![None]);
+        let encoded = base64_encode(map.to_json_string().as_bytes());
+        code.push_str(&format!("\n{SOURCE_MAP_COMMENT_PREFIX}{encoded}\n"));
+    }
+    code
 }
 
 fn build_import_declaration<'a>(
@@ -160,6 +184,62 @@ fn build_import_declaration<'a>(
         ImportOrExportKind::Value,
     );
     Statement::ImportDeclaration(decl)
+}
+
+fn with_factory_mappings(
+    map: &SourceMap,
+    code: &str,
+    source_text: &str,
+    worklet_span: Span,
+) -> SourceMap {
+    let lines: Vec<&str> = code.lines().collect();
+    let Some(start_line) = lines
+        .iter()
+        .position(|line| line.starts_with("export default"))
+    else {
+        return map.clone();
+    };
+    let end_line = lines.len() - 1;
+    let (src_start_line, src_start_col) = line_and_column(source_text, worklet_span.start);
+    let (src_end_line, src_end_col) = line_and_column(source_text, worklet_span.end);
+    let mut tokens: Vec<Token> = map.get_tokens().collect();
+    tokens.push(Token::new(
+        start_line as u32,
+        0,
+        src_start_line,
+        src_start_col,
+        Some(0),
+        None,
+    ));
+    tokens.push(Token::new(
+        end_line as u32,
+        0,
+        src_end_line,
+        src_end_col,
+        Some(0),
+        None,
+    ));
+    tokens.sort_by_key(|token| (token.get_dst_line(), token.get_dst_col()));
+    SourceMap::new(
+        map.get_file().cloned(),
+        map.get_names().cloned().collect(),
+        map.get_source_root().map(str::to_string),
+        map.get_sources().cloned().collect(),
+        map.get_source_contents()
+            .map(|content| content.cloned())
+            .collect(),
+        tokens.into_boxed_slice(),
+        None,
+    )
+}
+
+fn line_and_column(text: &str, offset: u32) -> (u32, u32) {
+    let prefix = &text[..offset as usize];
+    let line_start = prefix.rfind('\n').map_or(0, |index| index + 1);
+    (
+        prefix.matches('\n').count() as u32,
+        prefix[line_start..].encode_utf16().count() as u32,
+    )
 }
 
 const BASE64_ALPHABET: &[u8; 64] =

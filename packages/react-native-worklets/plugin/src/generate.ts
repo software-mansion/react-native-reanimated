@@ -33,6 +33,8 @@ import {
   workletModuleDirective,
   workletModuleIdBinding,
 } from './types';
+import { isRelease } from './utils';
+import { appendWorkletSourceMap } from './workletFileSourceMap';
 
 export function generateWorkletModuleSpecifier(
   moduleBindingsToImport: Set<Binding>,
@@ -130,6 +132,7 @@ function generateWorkletModule(
     [directive(directiveLiteral(workletModuleDirective))]
   );
 
+  const withSourceMap = !isRelease(state);
   const transformed = transformFromAstSync(newProg, undefined, {
     filename: state.file.opts.filename,
     presets: [resolvePresetTypescript()],
@@ -138,12 +141,16 @@ function generateWorkletModule(
     babelrc: false,
     configFile: false,
     comments: false,
+    sourceMaps: withSourceMap,
+    sourceFileName: state.file.opts.filename ?? undefined,
   });
   const transformedProg = transformed?.code;
 
   assert(transformedProg, '[Worklets] `transformedProg` is undefined.');
 
-  return transformedProg;
+  return withSourceMap && transformed?.map
+    ? appendWorkletSourceMap(transformedProg, transformed.map)
+    : transformedProg;
 }
 
 function resolvePresetTypescript(): string {

@@ -29,8 +29,29 @@ function redactGeneratedModules(code) {
   });
 }
 
+/**
+ * @param {string} code
+ * @returns {string}
+ */
+function stripWorkletSourceMaps(code) {
+  return code
+    .replace(/\n\/\/# workletSourceMap=[A-Za-z0-9+/=]+\n$/, '')
+    .replace(
+      INLINE_MODULE_PATTERN,
+      (_, payload) =>
+        INLINE_MODULE_PREFIX +
+        Buffer.from(
+          stripWorkletSourceMaps(
+            Buffer.from(payload, 'base64').toString('utf8')
+          ),
+          'utf8'
+        ).toString('base64')
+    );
+}
+
 module.exports = {
   INLINE_MODULE_PREFIX,
   generatedModules,
   redactGeneratedModules,
+  stripWorkletSourceMaps,
 };
