@@ -272,3 +272,40 @@ describe('lazy chunks and an aborted Worker Runtime', () => {
     expect(result.value).toBe(`lazy:aborted-runtime-chunk:${RuntimeKind.UI}`);
   });
 });
+
+describe('lazy chunks on a Worker Runtime created inside a worklet', () => {
+  afterEach(collectGarbage);
+
+  test('receives the chunks loaded before and after it was created', async () => {
+    const outerRuntime = createWorkletRuntime({
+      name: 'outer runtime for a nested runtime',
+    });
+    runOnRuntimeSync(outerRuntime, () => {
+      'worklet';
+      (globalThis as Record<string, unknown>).__nestedLazyRuntime =
+        createWorkletRuntime({ name: 'nested runtime created in a worklet' });
+    });
+
+    const { describeNestedRuntimeChunk } =
+      await import('../../../../../fabric-example/runtime-tests/lazyNestedRuntimeWorkletModule');
+    const { describeRuntime } = await importLazyWorkletModule();
+
+    const result = runOnRuntimeSync(outerRuntime, () => {
+      'worklet';
+      const nestedRuntime = (globalThis as Record<string, unknown>)
+        .__nestedLazyRuntime as WorkletRuntime;
+      return runOnRuntimeSync(nestedRuntime, () => {
+        'worklet';
+        try {
+          return `${describeRuntime('before')}|${describeNestedRuntimeChunk('after')}`;
+        } catch (error) {
+          return (error as Error).message;
+        }
+      });
+    });
+
+    expect(result).toBe(
+      `before:${RuntimeKind.Worker}|after:nested-runtime-chunk:${RuntimeKind.Worker}`
+    );
+  });
+});

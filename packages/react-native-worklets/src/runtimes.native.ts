@@ -2,6 +2,7 @@
 
 import {
   evaluateLazyBundles,
+  getLazyBundleRegistry,
   getLoadedLazyBundles,
   installLazyBundleRegistrar,
   makeLazyBundleRegistrar,
@@ -177,6 +178,7 @@ export function createWorkletRuntime(
   }
 
   const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
   const lazyBundles = getLoadedLazyBundles();
   const deferInitializer = lazyBundles.length > 0 && !!initializerFn;
   const eagerInitializerFn = deferInitializer ? undefined : initializerFn;
@@ -190,7 +192,7 @@ export function createWorkletRuntime(
         setupConsole(runtimeBoundCapturableConsole!);
       } else if (__DEV__) {
         setupConsoleForwarding(runtimeBoundCapturableConsole!);
-        installLazyBundleRegistrar(lazyBundleRegistrar);
+        installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
         evaluateLazyBundles(lazyBundles);
       }
       if (enableEventLoop) {
@@ -220,7 +222,13 @@ export function createWorkletRuntime(
   }
 
   if (queue !== null && enableLocking) {
-    registerWorkerRuntimeForLazyBundles(workletRuntime.runtimeId);
+    const missedLazyBundles = registerWorkerRuntimeForLazyBundles(
+      workletRuntime.runtimeId,
+      lazyBundles
+    );
+    if (missedLazyBundles.length > 0) {
+      scheduleOnRuntime(workletRuntime, evaluateLazyBundles, missedLazyBundles);
+    }
   }
 
   return workletRuntime;

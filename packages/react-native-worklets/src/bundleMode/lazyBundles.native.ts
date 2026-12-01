@@ -1,7 +1,8 @@
 'use strict';
 
 import { createSerializable } from '../memory/serializable';
-import type { SerializableRef } from '../memory/types';
+import { createSynchronizable } from '../memory/synchronizable';
+import type { SerializableRef, Synchronizable } from '../memory/types';
 import { isWorkletRuntime, RuntimeKind } from '../runtimeKind';
 import { scheduleOnRN } from '../threads';
 import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
@@ -9,6 +10,17 @@ import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
 export type LazyBundleRegistrar = (requestUrl: string) => void;
 
 export type LazyBundle = [bundlePathAndQuery: string, body: string];
+
+/**
+ * State shared by every runtime: the lazy chunks that the RN Runtime has
+ * loaded, and the Worker Runtimes that evaluate later chunks. A Worker Runtime
+ * created on any runtime, also inside a worklet, reads and updates the same
+ * state.
+ */
+export type LazyBundleRegistry = {
+  bundles: Synchronizable<LazyBundle[]>;
+  workerRuntimeIds: Synchronizable<number[]>;
+};
 
 type LazyBundleLoader = (bundlePathAndQuery: string) => Promise<void>;
 
@@ -32,11 +44,9 @@ const evaluatedUrls = new Set<string>();
 
 const chunkRootIds = new Set<number>();
 
-const lazyBundleBodiesByPath = new Map<string, string>();
-
 const propagationsByPath = new Map<string, Promise<void>>();
 
-const workerRuntimeIds = new Set<number>();
+let lazyBundleRegistryOnRN: LazyBundleRegistry | undefined;
 
 let definedModuleIds: number[] | null = null;
 
@@ -106,13 +116,48 @@ export function installLazyBundlePropagation() {
 }
 
 /**
- * Adds a Worker Runtime to the runtimes that evaluate the lazy chunks loaded by
- * the RN Runtime.
+ * Returns the registry shared by all runtimes. The RN Runtime creates it; a
+ * Worklet Runtime gets it from the runtime that created it, see
+ * {@link installLazyBundleRegistrar}.
  */
-export function registerWorkerRuntimeForLazyBundles(runtimeId: number) {
-  if (__DEV__ && globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-    workerRuntimeIds.add(runtimeId);
+export function getLazyBundleRegistry(): LazyBundleRegistry | undefined {
+  if (!__DEV__ || !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    return undefined;
   }
+  if (isWorkletRuntime()) {
+    return globalThis.__workletsLazyBundleRegistry;
+  }
+  lazyBundleRegistryOnRN ??= {
+    bundles: createSynchronizable<LazyBundle[]>([]),
+    workerRuntimeIds: createSynchronizable<number[]>([]),
+  };
+  return lazyBundleRegistryOnRN;
+}
+
+/**
+ * Adds a Worker Runtime to the runtimes that evaluate the lazy chunks loaded by
+ * the RN Runtime, and returns the chunks that were loaded after
+ * `evaluatedBundles` was read. The runtime must evaluate them itself: the RN
+ * Runtime may have read the runtime ids before this registration.
+ */
+export function registerWorkerRuntimeForLazyBundles(
+  runtimeId: number,
+  evaluatedBundles: LazyBundle[]
+): LazyBundle[] {
+  const registry = getLazyBundleRegistry();
+  if (!registry) {
+    return [];
+  }
+  registry.workerRuntimeIds.setBlocking((runtimeIds) => [
+    ...runtimeIds,
+    runtimeId,
+  ]);
+  const evaluatedPaths = new Set(
+    evaluatedBundles.map(([bundlePathAndQuery]) => bundlePathAndQuery)
+  );
+  return registry.bundles
+    .getBlocking()
+    .filter(([bundlePathAndQuery]) => !evaluatedPaths.has(bundlePathAndQuery));
 }
 
 /**
@@ -120,10 +165,7 @@ export function registerWorkerRuntimeForLazyBundles(runtimeId: number) {
  * Worker Runtime can evaluate them before its initializer runs.
  */
 export function getLoadedLazyBundles(): LazyBundle[] {
-  if (!__DEV__ || !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-    return [];
-  }
-  return Array.from(lazyBundleBodiesByPath.entries());
+  return getLazyBundleRegistry()?.bundles.getBlocking() ?? [];
 }
 
 /** Evaluates lazy chunks on the current Worklet Runtime. */
@@ -144,16 +186,26 @@ export function makeLazyBundleRegistrar(): LazyBundleRegistrar | undefined {
   if (!__DEV__ || !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     return undefined;
   }
+  if (isWorkletRuntime()) {
+    return globalThis.__workletsLazyBundleRegistrar;
+  }
   return registerLazyBundleOnRN;
 }
 
-/** Stores the registrar received from the RN Runtime on a Worklet Runtime. */
+/**
+ * Stores, on a Worklet Runtime, the registrar and the registry that it received
+ * from the runtime that created it.
+ */
 export function installLazyBundleRegistrar(
-  registrar: LazyBundleRegistrar | undefined
+  registrar: LazyBundleRegistrar | undefined,
+  registry: LazyBundleRegistry | undefined
 ) {
   'worklet';
   if (registrar) {
     globalThis.__workletsLazyBundleRegistrar = registrar;
+  }
+  if (registry) {
+    globalThis.__workletsLazyBundleRegistry = registry;
   }
 }
 
@@ -232,7 +284,10 @@ function propagateLazyBundles(
       fetchLazyBundleOnRN(bundlePathAndQuery),
     ])
       .then(([, body]) => {
-        lazyBundleBodiesByPath.set(bundlePathAndQuery, body);
+        getLazyBundleRegistry()?.bundles.setBlocking((bundles) => [
+          ...bundles.filter(([path]) => path !== bundlePathAndQuery),
+          [bundlePathAndQuery, body],
+        ]);
         return evaluateOnWorkletRuntimes(bundlePathAndQuery, body);
       })
       .catch((error: unknown) => {
@@ -281,6 +336,8 @@ async function evaluateOnWorkletRuntimes(
   bundlePathAndQuery: string,
   body: string
 ) {
+  const workerRuntimeIds =
+    getLazyBundleRegistry()?.workerRuntimeIds.getBlocking() ?? [];
   const runtimeIds = [RuntimeKind.UI as number, ...workerRuntimeIds];
   await Promise.all(
     runtimeIds.map((runtimeId) =>
@@ -307,7 +364,9 @@ function evaluateOnWorkletRuntime(
       }
     };
     const onDropped = () => {
-      workerRuntimeIds.delete(runtimeId);
+      getLazyBundleRegistry()?.workerRuntimeIds.setBlocking((runtimeIds) =>
+        runtimeIds.filter((id) => id !== runtimeId)
+      );
       resolve();
     };
     try {

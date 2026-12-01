@@ -1,6 +1,7 @@
 'use strict';
 
 import {
+  getLazyBundleRegistry,
   installLazyBundleLoader,
   installLazyBundlePropagation,
   installLazyBundleRegistrar,
@@ -208,6 +209,7 @@ function installRNBindingsOnUIRuntime() {
       : getMemorySafeCapturableConsole();
 
   const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
 
   runOnUISync(() => {
     'worklet';
@@ -215,7 +217,7 @@ function installRNBindingsOnUIRuntime() {
       setupConsole(runtimeBoundCapturableConsole!);
     } else if (__DEV__) {
       setupConsoleForwarding(runtimeBoundCapturableConsole!);
-      installLazyBundleRegistrar(lazyBundleRegistrar);
+      installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
     }
 
     setupQueueMicrotask();
