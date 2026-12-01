@@ -101,6 +101,18 @@ function startAnimation() {
   position!.y.value = withTiming(TARGET_Y, { duration: DURATION_MS });
 }
 
+/**
+ * Renders the parent and waits until its native view is mounted. On Android,
+ * the mounted view is not readable yet when `render` resolves.
+ */
+async function renderParent() {
+  await render(<Parent />);
+  await expectEventually(
+    async () =>
+      (await getTestComponent(PARENT_REF).getMountedViewProps()) !== null
+  ).toBe(true);
+}
+
 async function readParent() {
   const props = await getTestComponent(PARENT_REF).getMountedViewProps();
   if (props === null) {
@@ -133,7 +145,7 @@ describe('React render of only a child of an animated view', () => {
     // The mount already writes the initial left and top to the registry
     // (ViewDescriptorsSet.add forces a style update).
     const mountTime = Date.now();
-    await render(<Parent />);
+    await renderParent();
     const start = await readParent();
     expect(start.width).toBe(PARENT_SIZE_SMALL, ComparisonMode.PIXEL);
 
@@ -171,7 +183,7 @@ describe('React render of only a child of an animated view', () => {
   settledTest(
     'keeps the final left and top of the parent after the animation settled',
     async () => {
-      await render(<Parent />);
+      await renderParent();
       const start = await readParent();
       expect(start.width).toBe(PARENT_SIZE_SMALL, ComparisonMode.PIXEL);
 
