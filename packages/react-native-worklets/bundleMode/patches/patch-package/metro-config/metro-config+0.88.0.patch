@@ -50,11 +50,10 @@ diff --git a/node_modules/metro-config/src/defaults/validConfig.js.flow b/node_m
 index 602ffef55a..00e4725ee9 100644
 --- a/node_modules/metro-config/src/defaults/validConfig.js.flow
 +++ b/node_modules/metro-config/src/defaults/validConfig.js.flow
-@@ -38,6 +38,7 @@ export default async function validConfig(): Promise<InputConfigT> {
+@@ -38,5 +38,6 @@ export default async function validConfig(): Promise<InputConfigT> {
        customSerializer: function customSerializer() {
          throw new Error('Not implemented');
        },
 +      unstable_hermesCompilerPath: '/path/to/hermesc',
      },
    };
- 
