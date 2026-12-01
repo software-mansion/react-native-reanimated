@@ -3,7 +3,7 @@
 import { jsVersion } from '../debug/jsVersion';
 import { logger } from '../debug/logger';
 import { getRuntimeKind, RuntimeKind } from '../runtimeKind';
-import type { WorkletFunction, WorkletImport } from '../types';
+import type { WorkletFunction } from '../types';
 import { isWorkletFunction } from '../workletFunction';
 import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
 import { isSynchronizable } from './isSynchronizable';
@@ -246,11 +246,6 @@ export function createSerializable<TValue>(
     return cloneArray(value, shouldPersistRemote, depth);
   }
   if (isFunction) {
-    if ((value as unknown as WorkletImport).__bundleData) {
-      return cloneImport(
-        value as unknown as WorkletImport
-      ) as SerializableRef<TValue>;
-    }
     if ((value as unknown as RemoteFunction).__remoteFunction) {
       // Remote functions are already serialized.
       functionsSeen++;
@@ -320,14 +315,6 @@ export function createSerializable<TValue>(
 
   return cloneUndefined() as SerializableRef<TValue>;
 }
-
-// TODO: Do it programmatically.
-createSerializable.__bundleData = {
-  imported: 'createSerializable',
-  get source() {
-    return require.resolveWeak('react-native-worklets');
-  },
-};
 
 export function createSerializableArray<TValue extends unknown[]>(
   value: TValue
@@ -962,18 +949,6 @@ function cloneSynchronizable<TValue>(
 ): SerializableRef<TValue> {
   serializableMappingEntries.set(value, serializableMappingFlag);
   return value;
-}
-
-function cloneImport<TValue extends WorkletImport>(
-  value: TValue
-): SerializableRef<TValue> {
-  const { source, imported } = value.__bundleData;
-  const clone = WorkletsModule.createSerializableImport(source, imported);
-
-  serializableMappingEntries.set(value, clone);
-  serializableMappingEntries.set(clone, serializableMappingFlag);
-
-  return clone as SerializableRef<TValue>;
 }
 
 function cloneCustom<TValue extends object, TPacked = unknown>(

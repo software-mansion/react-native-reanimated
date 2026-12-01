@@ -9,7 +9,6 @@
 #include <worklets/SharedItems/Serializable/SerializableError.h>
 #include <worklets/SharedItems/Serializable/SerializableHostFunction.h>
 #include <worklets/SharedItems/Serializable/SerializableHostObject.h>
-#include <worklets/SharedItems/Serializable/SerializableImport.h>
 #include <worklets/SharedItems/Serializable/SerializableMap.h>
 #include <worklets/SharedItems/Serializable/SerializableObject.h>
 #include <worklets/SharedItems/Serializable/SerializableRegExp.h>
@@ -96,7 +95,7 @@ std::shared_ptr<Serializable> extractSerializable(
     case Serializable::ValueType::TurboModuleLikeType:
       return extractSerializableOrThrow<SerializableTurboModuleLike>(rt, value, errorMessage);
     case Serializable::ValueType::ImportType:
-      return extractSerializableOrThrow<SerializableImport>(rt, value, errorMessage);
+      throw std::runtime_error("[Worklets] Not implemented.");
     case Serializable::ValueType::SynchronizableType:
       return extractSerializableOrThrow<Synchronizable>(rt, value, errorMessage);
     case Serializable::ValueType::CustomType:

@@ -48,13 +48,6 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
       this.#workletsModuleProxy.createSerializableBoolean(false);
   }
 
-  createSerializableImport<TValue>(
-    from: number,
-    to: string
-  ): SerializableRef<TValue> {
-    return this.#workletsModuleProxy.createSerializableImport(from, to);
-  }
-
   createSerializableString(str: string) {
     return this.#workletsModuleProxy.createSerializableString(str);
   }

@@ -7,7 +7,7 @@ import {
 } from './memory/serializable';
 import type { RemoteFunction, SerializableRef } from './memory/types';
 import { RuntimeKind } from './runtimeKind';
-import type { WorkletFunction, WorkletImport } from './types';
+import type { WorkletFunction } from './types';
 import { isWorkletFunction } from './workletFunction';
 import { WorkletsModule } from './WorkletsModule/NativeWorklets';
 
@@ -82,11 +82,7 @@ export function scheduleOnUI<Args extends unknown[], ReturnValue>(
   worklet: WorkletFunction<Args, ReturnValue>,
   ...args: Args
 ): void {
-  if (
-    __DEV__ &&
-    !isWorkletFunction(worklet) &&
-    !(worklet as unknown as WorkletImport).__bundleData
-  ) {
+  if (__DEV__ && !isWorkletFunction(worklet)) {
     throw new Error(
       '[Worklets] `scheduleOnUI` can only be used with worklets.'
     );
@@ -132,11 +128,7 @@ export function runOnUI<Args extends unknown[], ReturnValue>(
 export function runOnUI<Args extends unknown[], ReturnValue>(
   worklet: WorkletFunction<Args, ReturnValue>
 ): (...args: Args) => void {
-  if (
-    __DEV__ &&
-    !isWorkletFunction(worklet) &&
-    !(worklet as unknown as WorkletImport).__bundleData
-  ) {
+  if (__DEV__ && !isWorkletFunction(worklet)) {
     throw new Error('[Worklets] `runOnUI` can only be used with worklets.');
   }
   return (...args: Args) => {

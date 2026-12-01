@@ -9,11 +9,6 @@ import type { WorkletRuntime } from '../types';
 
 /** Type of `__workletsModuleProxy` injected with JSI. */
 export interface WorkletsModuleProxy {
-  createSerializableImport<TValue>(
-    source: number,
-    imported: string
-  ): SerializableRef<TValue>;
-
   createSerializableString(str: string): SerializableRef<string>;
 
   createSerializableNumber(num: number): SerializableRef<number>;
