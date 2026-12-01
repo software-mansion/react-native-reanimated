@@ -103,7 +103,9 @@ function isDigitSeparator(text: string, quote: number): boolean {
   while (tokenStart > 0 && /[\w']/.test(text[tokenStart - 1])) {
     tokenStart--;
   }
-  return /[0-9]/.test(text[tokenStart]) && /[0-9a-fA-F]/.test(text[quote + 1] ?? '');
+  return (
+    /[0-9]/.test(text[tokenStart]) && /[0-9a-fA-F]/.test(text[quote + 1] ?? '')
+  );
 }
 
 function skipString(text: string, start: number): number {
