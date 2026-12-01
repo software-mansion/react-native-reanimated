@@ -1,0 +1,149 @@
+import {
+  createShareable,
+  createWorkletRuntime,
+  registerCustomSerializable,
+  runOnRuntimeSync,
+  runOnUISync,
+} from 'react-native-worklets';
+
+import {
+  describe,
+  expect,
+  getWorkletRuntimesFromPool,
+  test,
+} from '../../../ReJest/RuntimeTestsApi';
+
+const HOST_DECORATOR_ERROR = 'host decorator throws on purpose';
+const UNPACKER_ERROR = 'value unpacker throws while a serializer is loaded';
+const MODULE_UPDATE_ERROR = 'module update throws on purpose';
+const FAILING_UPDATE_RUNTIME = 'runtime that fails a module update';
+const FAILING_NEW_RUNTIME = 'new runtime that fails a module update';
+
+type ValueUnpackerGlobal = {
+  __valueUnpacker: (...args: unknown[]) => unknown;
+};
+
+type ModuleUpdateProxy = {
+  propagateModuleUpdate: (code: string, sourceUrl: string) => void;
+};
+
+class UnloadableCarrier {
+  constructor(public payload: number) {}
+}
+
+function propagateModuleUpdate(code: string, sourceUrl: string) {
+  (
+    globalThis.__workletsModuleProxy as unknown as ModuleUpdateProxy
+  ).propagateModuleUpdate(code, sourceUrl);
+}
+
+function moduleUpdateThrowingOn(runtimeNames: string[], marker: string) {
+  return `globalThis.${marker} = true;
+if (${JSON.stringify(runtimeNames)}.includes(globalThis.__RUNTIME_NAME)) {
+  throw new Error(${JSON.stringify(MODULE_UPDATE_ERROR)});
+}`;
+}
+
+describe('native errors of Worklet Runtimes reach the caller', () => {
+  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  const debugTest = __DEV__ ? test : test.skip;
+
+  test('throws when a synchronous host decorator throws', async () => {
+    await expect(() => {
+      createShareable(workletRuntime.runtimeId, 0, {
+        initSynchronously: true,
+        hostDecorator: () => {
+          'worklet';
+          throw new Error(HOST_DECORATOR_ERROR);
+        },
+      });
+    }).toThrow(HOST_DECORATOR_ERROR);
+  });
+
+  test('throws when a custom serializable cannot be loaded on an existing runtime', async () => {
+    const brokenRuntime = createWorkletRuntime({
+      name: 'runtime that cannot load a custom serializable',
+    });
+    runOnRuntimeSync(
+      brokenRuntime,
+      (message: string) => {
+        'worklet';
+        const runtimeGlobal = globalThis as unknown as ValueUnpackerGlobal;
+        const originalValueUnpacker = runtimeGlobal.__valueUnpacker;
+        runtimeGlobal.__valueUnpacker = () => {
+          runtimeGlobal.__valueUnpacker = originalValueUnpacker;
+          throw new Error(message);
+        };
+      },
+      UNPACKER_ERROR
+    );
+
+    await expect(() => {
+      registerCustomSerializable({
+        name: 'serializable that cannot be loaded',
+        determine: (value: object): value is UnloadableCarrier => {
+          'worklet';
+          return value instanceof UnloadableCarrier;
+        },
+        pack: (value: UnloadableCarrier) => {
+          'worklet';
+          return { payload: value.payload };
+        },
+        unpack: (value: { payload: number }) => {
+          'worklet';
+          return value as UnloadableCarrier;
+        },
+      });
+    }).toThrow(UNPACKER_ERROR);
+  });
+
+  debugTest(
+    'applies a module update on the other runtimes when one runtime throws',
+    async () => {
+      const failingRuntime = createWorkletRuntime({
+        name: FAILING_UPDATE_RUNTIME,
+      });
+
+      await expect(() => {
+        propagateModuleUpdate(
+          moduleUpdateThrowingOn(
+            [FAILING_UPDATE_RUNTIME],
+            '__failingModuleUpdateApplied'
+          ),
+          'native-error-boundaries-update.js'
+        );
+      }).toThrow(MODULE_UPDATE_ERROR);
+
+      const appliedOnUI = runOnUISync(() => {
+        'worklet';
+        return (globalThis as Record<string, unknown>)
+          .__failingModuleUpdateApplied;
+      });
+      const appliedOnPoolRuntime = runOnRuntimeSync(workletRuntime, () => {
+        'worklet';
+        return (globalThis as Record<string, unknown>)
+          .__failingModuleUpdateApplied;
+      });
+      expect(appliedOnUI).toBe(true);
+      expect(appliedOnPoolRuntime).toBe(true);
+      expect(failingRuntime.name).toBe(FAILING_UPDATE_RUNTIME);
+    }
+  );
+
+  debugTest(
+    'throws when a new runtime fails to apply a saved module update',
+    async () => {
+      propagateModuleUpdate(
+        moduleUpdateThrowingOn(
+          [FAILING_NEW_RUNTIME],
+          '__savedModuleUpdateApplied'
+        ),
+        'native-error-boundaries-saved-update.js'
+      );
+
+      await expect(() => {
+        createWorkletRuntime({ name: FAILING_NEW_RUNTIME });
+      }).toThrow(MODULE_UPDATE_ERROR);
+    }
+  );
+});

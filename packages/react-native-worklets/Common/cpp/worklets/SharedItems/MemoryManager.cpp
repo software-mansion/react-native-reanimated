@@ -4,6 +4,9 @@
 #include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 
+#include <stdexcept>
+#include <string>
+
 namespace worklets {
 void MemoryManager::loadAllCustomSerializables(const std::shared_ptr<WorkletRuntime> &runtime) {
   std::lock_guard lock(customSerializationDataMutex_);
@@ -20,11 +23,17 @@ void MemoryManager::loadCustomSerializable(
     const std::shared_ptr<WorkletRuntime> &runtime,
     const SerializationData &data) {
   std::lock_guard lock(customSerializationDataMutex_);
-  runtime->runSync([this, data](jsi::Runtime &rt) -> jsi::Value {
-    const auto registry = getCustomSerializationRegistry(rt);
-    loadCustomSerializable(rt, registry, data);
-    return jsi::Value::undefined();
-  });
+  try {
+    runtime->runSync([this, data](jsi::Runtime &rt) -> jsi::Value {
+      const auto registry = getCustomSerializationRegistry(rt);
+      loadCustomSerializable(rt, registry, data);
+      return jsi::Value::undefined();
+    });
+  } catch (const jsi::JSError &error) {
+    throw std::runtime_error(
+        "[Worklets] Failed to load the custom serializable on the " + runtime->getRuntimeName() +
+        " Runtime. Reason: " + error.getMessage());
+  }
 }
 
 void MemoryManager::loadCustomSerializable(
