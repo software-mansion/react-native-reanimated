@@ -434,28 +434,7 @@ module.exports = config;
 
 React Native Community
 
-```javascript {6,12-16}
-const {
-  getDefaultConfig,
-  mergeConfig,
-} = require('@react-native/metro-config');
-
-const { bundleModeMetroConfig } = require('react-native-worklets/bundleMode');
-
-const config = {
-  // Your Metro config
-};
-
-module.exports = mergeConfig(
-  getDefaultConfig(__dirname),
-  bundleModeMetroConfig,
-  config
-);
-```
-
-`bundleModeMetroConfig` sets `serializer.polyfillModuleNames`. `mergeConfig` replaces this array, it does not concatenate it. If your Metro config sets `serializer.polyfillModuleNames` too, use `getBundleModeMetroConfig`, which appends to your list:
-
-```javascript
+```javascript {6,12-14}
 const {
   getDefaultConfig,
   mergeConfig,
