@@ -174,9 +174,11 @@ This patch is a temporary workaround until necessary changes are merged into Met
 
 _This step is optional and experimental._
 
-Every Worklet Runtime loads the application bundle. [Metro pull request #2316](https://github.com/react/metro/pull/2316) can reduce development memory usage by sending the initial native bundle as Hermes bytecode instead of JavaScript source.
+Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
 
-Apply the prepared Metro 0.88.0 development-bytecode patches using the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). Then add the Hermes compiler bundled with React Native to the framework-specific Metro config from the previous section:
+To work around this, you can send the development bundle as bytecode instead of source code. [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds this feature.
+
+Until the feature is released, you can patch Metro locally. Apply the prepared Metro 0.88.0 development-bytecode patches using the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). Then add the Hermes compiler bundled with React Native to the framework-specific Metro config from the previous section:
 
 ```javascript title="metro.config.js"
 const path = require('node:path');
@@ -199,13 +201,11 @@ function getHermesCompilerPath() {
 
 Restart Metro with a cleared cache. Rebuild the native app after changing React Native so that its Hermes runtime matches the compiler.
 
-:::caution
-
 This option is experimental and supports Android and iOS Hermes builds. The bundled Linux compiler requires an x86-64 host.
 
-React Native DevTools can connect to the app, but it cannot display or source-debug the initial bytecode bundle. Breakpoints and stepping in that bundle are unavailable. Fast Refresh, console evaluation, and error symbolication still work.
+React Native DevTools can connect to the app, but it **cannot display or source-debug the initial bytecode bundle. Breakpoints and stepping in that bundle are unavailable.**
 
-:::
+Fast Refresh, console evaluation, and error symbolication still work.
 
 ## Final steps
 
