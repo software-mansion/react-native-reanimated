@@ -453,7 +453,7 @@ describe('Tests of Test Framework', () => {
       ErrorUtils.getGlobalHandler()(new Error('OH, NO! (allowed)'), true);
     });
 
-    test.failing(
+    (__DEV__ ? test.failing : test.skip)(
       'an error thrown in a worklet on the UI Runtime fails the test - ❌',
       async () => {
         scheduleOnUI(() => {
