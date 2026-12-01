@@ -110,7 +110,7 @@ class Serializable {
     HostFunctionType,
     ArrayBufferType,
     TurboModuleLikeType,
-    ImportType,
+    ImportType, /* removed */
     SynchronizableType,
     CustomType,
     SymbolType, /* unused */

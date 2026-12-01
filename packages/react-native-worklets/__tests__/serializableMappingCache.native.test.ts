@@ -34,7 +34,6 @@ const LEAF_FACTORIES = [
   'createSerializableBoolean',
   'createSerializableError',
   'createSerializableHostObject',
-  'createSerializableImport',
   'createSerializableNull',
   'createSerializableNumber',
   'createSerializableRegExp',
