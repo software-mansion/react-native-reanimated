@@ -37,6 +37,16 @@ class LoadableCarrier {
   constructor(public payload: number) {}
 }
 
+function expectThrownSynchronously(operation: () => void, expected: string) {
+  let message = 'the operation did not throw';
+  try {
+    operation();
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message.includes(expected) ? expected : message).toBe(expected);
+}
+
 function propagateModuleUpdate(code: string, sourceUrl: string) {
   (
     globalThis.__workletsModuleProxy as unknown as ModuleUpdateProxy
@@ -54,8 +64,8 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
   const [workletRuntime] = getWorkletRuntimesFromPool(1);
   const debugTest = __DEV__ ? test : test.skip;
 
-  test('throws when a synchronous host decorator throws', async () => {
-    await expect(() => {
+  test('throws when a synchronous host decorator throws', () => {
+    expectThrownSynchronously(() => {
       createShareable(workletRuntime.runtimeId, 0, {
         initSynchronously: true,
         hostDecorator: () => {
@@ -63,10 +73,10 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
           throw new Error(HOST_DECORATOR_ERROR);
         },
       });
-    }).toThrow(HOST_DECORATOR_ERROR);
+    }, HOST_DECORATOR_ERROR);
   });
 
-  test('keeps the type IDs of a runtime that cannot load a custom serializable', async () => {
+  test('keeps the type IDs of a runtime that cannot load a custom serializable', () => {
     const brokenRuntime = createWorkletRuntime({
       name: `runtime that cannot load a custom serializable ${RUN_ID}`,
       abortable: true,
@@ -85,7 +95,7 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
       UNPACKER_ERROR
     );
 
-    await expect(() => {
+    expectThrownSynchronously(() => {
       registerCustomSerializable({
         name: `serializable that cannot be loaded ${RUN_ID}`,
         determine: (value: object): value is UnloadableCarrier => {
@@ -101,7 +111,7 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
           return value as UnloadableCarrier;
         },
       });
-    }).toThrow(UNPACKER_ERROR);
+    }, UNPACKER_ERROR);
 
     registerCustomSerializable({
       name: `serializable registered after a failed one ${RUN_ID}`,
@@ -131,12 +141,12 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
 
   debugTest(
     'applies a module update on the other runtimes when one runtime throws',
-    async () => {
+    () => {
       const failingRuntime = createWorkletRuntime({
         name: FAILING_UPDATE_RUNTIME,
       });
 
-      await expect(() => {
+      expectThrownSynchronously(() => {
         propagateModuleUpdate(
           moduleUpdateThrowingOn(
             [FAILING_UPDATE_RUNTIME],
@@ -144,7 +154,7 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
           ),
           'native-error-boundaries-update.js'
         );
-      }).toThrow(MODULE_UPDATE_ERROR);
+      }, MODULE_UPDATE_ERROR);
 
       const appliedOnUI = runOnUISync(() => {
         'worklet';
@@ -168,7 +178,7 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
 
   debugTest(
     'throws when a new runtime fails to apply a saved module update',
-    async () => {
+    () => {
       propagateModuleUpdate(
         moduleUpdateThrowingOn(
           [FAILING_NEW_RUNTIME],
@@ -177,9 +187,9 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
         'native-error-boundaries-saved-update.js'
       );
 
-      await expect(() => {
+      expectThrownSynchronously(() => {
         createWorkletRuntime({ name: FAILING_NEW_RUNTIME });
-      }).toThrow(MODULE_UPDATE_ERROR);
+      }, MODULE_UPDATE_ERROR);
     }
   );
 });
