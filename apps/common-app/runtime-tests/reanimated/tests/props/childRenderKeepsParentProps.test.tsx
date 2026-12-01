@@ -130,11 +130,13 @@ describe('React render of only a child of an animated view', () => {
 
   test('keeps the animated left and top of the parent in the middle of an animation', async () => {
     await mockAnimationTimer({ autoAdvance: false });
+    // The mount already writes the initial left and top to the registry
+    // (ViewDescriptorsSet.add forces a style update).
+    const mountTime = Date.now();
     await render(<Parent />);
     const start = await readParent();
     expect(start.width).toBe(PARENT_SIZE_SMALL, ComparisonMode.PIXEL);
 
-    const writeTime = Date.now();
     startAnimation();
     await advanceAnimationTimer(HALF_DURATION_MS);
     const middle = await readParent();
@@ -155,12 +157,13 @@ describe('React render of only a child of an animated view', () => {
       expect(afterRender.x).toBe(middle.x, ComparisonMode.PIXEL);
       expect(afterRender.y).toBe(middle.y, ComparisonMode.PIXEL);
     }
-    // After the threshold, the settled sync gives React the position, and the
-    // renders above no longer depend on ReanimatedCommitHook.
-    const elapsed = Date.now() - writeTime;
+    // Once a write is older than the threshold, the settled sync can give
+    // React the position, and the renders above no longer depend on
+    // ReanimatedCommitHook.
+    const elapsed = Date.now() - mountTime;
     if (elapsed >= SETTLE_THRESHOLD_MS) {
       throw new Error(
-        `The child renders took ${elapsed} ms, so the parent may have settled before them.`
+        `The mount and the child renders took ${elapsed} ms, so the parent may have settled before them.`
       );
     }
   });
