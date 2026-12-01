@@ -58,11 +58,11 @@ export class WorkletEventHandler<
     this.setupWebListeners();
   }
 
-  registerForEvents(_viewTag: number, _fallbackEventName?: string): void {
+  registerForEvents(_viewTag: number, _propName?: string): void {
     // noop
   }
 
-  unregisterFromEvents(_viewTag: number, _fallbackEventName?: string): void {
+  unregisterFromEvents(_viewTag: number, _propName?: string): void {
     // noop
   }
 }

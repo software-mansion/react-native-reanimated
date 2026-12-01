@@ -2,14 +2,14 @@
 import { registerEventHandler, unregisterEventHandler } from './core';
 import type { IWorkletEventHandler, ReanimatedEvent } from './hook/commonTypes';
 
-type RegistrationIdsByFallback = Map<string | undefined, number[]>;
+type RegistrationIdsByProp = Map<string | undefined, number[]>;
 
 export class WorkletEventHandler<
   Event extends object,
 > implements IWorkletEventHandler<Event> {
   eventNames: string[];
   worklet: (event: ReanimatedEvent<Event>) => void;
-  #registrationsByViewTag: Map<number, RegistrationIdsByFallback>;
+  #registrationsByViewTag: Map<number, RegistrationIdsByProp>;
   constructor(
     worklet: (event: ReanimatedEvent<Event>) => void,
     eventNames: string[]
@@ -26,43 +26,35 @@ export class WorkletEventHandler<
     this.worklet = newWorklet;
     this.eventNames = newEvents;
 
-    for (const [viewTag, idsByFallback] of this.#registrationsByViewTag) {
-      for (const [fallbackEventName, ids] of idsByFallback) {
+    for (const [viewTag, idsByProp] of this.#registrationsByViewTag) {
+      for (const [propName, ids] of idsByProp) {
         ids.forEach((id) => unregisterEventHandler(id));
-        idsByFallback.set(
-          fallbackEventName,
-          this.#register(viewTag, fallbackEventName)
-        );
+        idsByProp.set(propName, this.#register(viewTag, propName));
       }
     }
   }
 
-  registerForEvents(viewTag: number, fallbackEventName?: string): void {
-    const idsByFallback: RegistrationIdsByFallback =
+  registerForEvents(viewTag: number, propName?: string): void {
+    const idsByProp: RegistrationIdsByProp =
       this.#registrationsByViewTag.get(viewTag) ?? new Map();
-    idsByFallback.set(
-      fallbackEventName,
-      this.#register(viewTag, fallbackEventName)
-    );
-    this.#registrationsByViewTag.set(viewTag, idsByFallback);
+    idsByProp.set(propName, this.#register(viewTag, propName));
+    this.#registrationsByViewTag.set(viewTag, idsByProp);
   }
 
-  unregisterFromEvents(viewTag: number, fallbackEventName?: string): void {
-    const idsByFallback = this.#registrationsByViewTag.get(viewTag);
-    idsByFallback?.get(fallbackEventName)?.forEach((id) => {
+  unregisterFromEvents(viewTag: number, propName?: string): void {
+    const idsByProp = this.#registrationsByViewTag.get(viewTag);
+    idsByProp?.get(propName)?.forEach((id) => {
       unregisterEventHandler(id);
     });
-    idsByFallback?.delete(fallbackEventName);
-    if (idsByFallback?.size === 0) {
+    idsByProp?.delete(propName);
+    if (idsByProp?.size === 0) {
       this.#registrationsByViewTag.delete(viewTag);
     }
   }
 
-  #register(viewTag: number, fallbackEventName?: string): number[] {
+  #register(viewTag: number, propName?: string): number[] {
     const eventNames =
-      this.eventNames.length > 0 || !fallbackEventName
-        ? this.eventNames
-        : [fallbackEventName];
+      this.eventNames.length > 0 || !propName ? this.eventNames : [propName];
     return eventNames.map((eventName) =>
       registerEventHandler(this.worklet, eventName, viewTag)
     );
