@@ -35,10 +35,10 @@ describe('validate-jsi-signatures', () => {
     assert.deepEqual(
       compareRegistrationsWithTsTypes([proxy('mismatched.cpp')], FIXTURES_DIR),
       [
-        '__proxy.moduleArguments: takes 2 arguments in mismatched.cpp but 1 in globals.d.ts. Make both take the same arguments.',
-        '__proxy.noArguments: globals.d.ts declares it, but mismatched.cpp does not register it. Register it in mismatched.cpp or remove the declaration.',
         '__proxy.defaultArguments: argument 1 (first) is `jsi_utils::DefaultArgument<double, 0>` in C++, but TS allows string. Take `jsi_utils::OptionalArgument<std::string>` in C++ or change the TS type.',
         '__proxy.defaultArguments: argument 2 (second) is `jsi::Array` in C++, but TS allows undefined. Take `jsi_utils::OptionalArgument<jsi::Array>` in C++ or change the TS type.',
+        '__proxy.moduleArguments: takes 2 arguments in mismatched.cpp but 1 in globals.d.ts. Make both take the same arguments.',
+        '__proxy.noArguments: globals.d.ts declares it, but mismatched.cpp does not register it. Register it in mismatched.cpp or remove the declaration.',
         '__proxy.objectArguments: argument 1 (array) is `jsi::Function` in C++, but TS allows array. Take `jsi::Array` in C++ or change the TS type.',
         '__proxy.objectArguments: argument 2 (callback) is `jsi::Array` in C++, but TS allows function. Take `jsi::Function` in C++ or change the TS type.',
         '__proxy.objectArguments: argument 4 (value) is `jsi::ArrayBuffer` in C++, but TS allows object. Take `jsi::Object` in C++ or change the TS type.',
