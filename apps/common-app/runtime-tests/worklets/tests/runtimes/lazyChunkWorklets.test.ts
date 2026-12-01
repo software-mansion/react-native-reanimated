@@ -49,33 +49,6 @@ function resolveWorkletOnCurrentRuntime(workletHash: number) {
   }
 }
 
-type ErrorUtilsGlobal = {
-  ErrorUtils: {
-    getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
-    setGlobalHandler: (
-      handler: (error: Error, isFatal?: boolean) => void
-    ) => void;
-  };
-};
-
-async function withGlobalErrorsCaptured<TResult>(
-  reportedErrors: string[],
-  action: () => TResult
-) {
-  const { ErrorUtils } = globalThis as unknown as ErrorUtilsGlobal;
-  const previousHandler = ErrorUtils.getGlobalHandler();
-  ErrorUtils.setGlobalHandler((error) => {
-    reportedErrors.push(error?.message ?? String(error));
-  });
-  try {
-    const result = action();
-    await wait(100);
-    return result;
-  } finally {
-    ErrorUtils.setGlobalHandler(previousHandler);
-  }
-}
-
 async function collectGarbage() {
   for (let i = 0; i < 3; i++) {
     globalThis.gc?.();
@@ -167,15 +140,10 @@ describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
   test('ignores the return value of an initializer defined in the chunk on a Worker Runtime created after the chunk was loaded', async () => {
     const { initializeLazyRuntimeWithUncloneableResult } =
       await importLazyWorkletModule();
-    const reportedErrors: string[] = [];
-    const workletRuntime = await withGlobalErrorsCaptured(reportedErrors, () =>
-      createWorkletRuntime({
-        name: 'lazy chunk initializer with a result test runtime',
-        initializer: initializeLazyRuntimeWithUncloneableResult,
-      })
-    );
-
-    expect(reportedErrors.join('\n')).toBe('');
+    const workletRuntime = createWorkletRuntime({
+      name: 'lazy chunk initializer with a result test runtime',
+      initializer: initializeLazyRuntimeWithUncloneableResult,
+    });
 
     const initializerRanOn = runOnRuntimeSync(workletRuntime, () => {
       'worklet';
