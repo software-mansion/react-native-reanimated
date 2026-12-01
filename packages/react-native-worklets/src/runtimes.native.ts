@@ -1,8 +1,12 @@
 'use strict';
 
 import {
+  evaluateLazyBundles,
+  getLazyBundleRegistry,
+  getLoadedLazyBundles,
   installLazyBundleRegistrar,
   makeLazyBundleRegistrar,
+  registerWorkerRuntimeForLazyBundles,
 } from './bundleMode/lazyBundles';
 import { isBundleModeEnabled } from './debug/bundleMode';
 import { getStaticFeatureFlag } from './featureFlags/featureFlags';
@@ -174,8 +178,12 @@ export function createWorkletRuntime(
   }
 
   const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
+  const lazyBundles = getLoadedLazyBundles();
+  const deferInitializer = lazyBundles.length > 0 && !!initializerFn;
+  const eagerInitializerFn = deferInitializer ? undefined : initializerFn;
 
-  return WorkletsModule.createWorkletRuntime(
+  const workletRuntime = WorkletsModule.createWorkletRuntime(
     name,
     createSerializable(() => {
       'worklet';
@@ -184,12 +192,13 @@ export function createWorkletRuntime(
         setupConsole(runtimeBoundCapturableConsole!);
       } else if (__DEV__) {
         setupConsoleForwarding(runtimeBoundCapturableConsole!);
-        installLazyBundleRegistrar(lazyBundleRegistrar);
+        installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
+        evaluateLazyBundles(lazyBundles);
       }
       if (enableEventLoop) {
         setupRunLoop(animationQueuePollingRate);
       }
-      initializerFn?.();
+      eagerInitializerFn?.();
     }),
     useDefaultQueue,
     customQueue,
@@ -198,6 +207,31 @@ export function createWorkletRuntime(
     enableNetworking,
     abortable
   );
+
+  /**
+   * The initializer can be defined in a lazy chunk. Its closure is unpacked
+   * before the runtime runs the initializer worklet above, so it must be sent
+   * only after the runtime has evaluated the lazy chunks.
+   */
+  if (deferInitializer) {
+    const deferredInitializerFn = initializerFn!;
+    runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      deferredInitializerFn();
+    });
+  }
+
+  if (queue !== null && enableLocking) {
+    const missedLazyBundles = registerWorkerRuntimeForLazyBundles(
+      workletRuntime.runtimeId,
+      lazyBundles
+    );
+    if (missedLazyBundles.length > 0) {
+      scheduleOnRuntime(workletRuntime, evaluateLazyBundles, missedLazyBundles);
+    }
+  }
+
+  return workletRuntime;
 }
 
 /**

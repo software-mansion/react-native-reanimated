@@ -1,9 +1,28 @@
 'use strict';
 
-import { isWorkletRuntime } from '../runtimeKind';
+import { createSerializable } from '../memory/serializable';
+import { createSynchronizable } from '../memory/synchronizable';
+import type { SerializableRef, Synchronizable } from '../memory/types';
+import { isWorkletRuntime, RuntimeKind } from '../runtimeKind';
 import { scheduleOnRN } from '../threads';
+import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
 
 export type LazyBundleRegistrar = (requestUrl: string) => void;
+
+export type LazyBundle = [bundlePathAndQuery: string, body: string];
+
+/**
+ * State shared by every runtime: the lazy chunks that the RN Runtime has
+ * loaded, and the Worker Runtimes that evaluate later chunks. A Worker Runtime
+ * created on any runtime, also inside a worklet, reads and updates the same
+ * state.
+ */
+export type LazyBundleRegistry = {
+  bundles: Synchronizable<LazyBundle[]>;
+  workerRuntimeIds: Synchronizable<number[]>;
+};
+
+type LazyBundleLoader = (bundlePathAndQuery: string) => Promise<void>;
 
 type MetroModule = {
   verboseName?: string;
@@ -21,7 +40,13 @@ const FALLBACK_DEV_SERVER_URL = 'http://localhost:8081/';
 
 const loadPromisesByUrl = new Map<string, Promise<void>>();
 
+const evaluatedUrls = new Set<string>();
+
 const chunkRootIds = new Set<number>();
+
+const propagationsByPath = new Map<string, Promise<void>>();
+
+let lazyBundleRegistryOnRN: LazyBundleRegistry | undefined;
 
 let definedModuleIds: number[] | null = null;
 
@@ -47,6 +72,7 @@ export function installLazyBundleLoader() {
     return;
   }
   global[loaderName] = loadBundleFromServer;
+  globalThis.__workletsEvaluateLazyBundle = evaluateLazyBundle;
 
   const defineName = `${prefix}__d`;
   const define = global[defineName] as MetroDefine;
@@ -64,6 +90,93 @@ export function installLazyBundleLoader() {
 }
 
 /**
+ * Wraps Metro's `__loadBundleAsync` on the RN Runtime, so a lazy chunk that the
+ * RN Runtime loads is also evaluated on the UI Runtime and on every Worker
+ * Runtime with a queue and locking before the `import()` promise resolves.
+ * Worklets defined in the chunk can then be resolved on these runtimes. The
+ * chunk is also kept for Worker Runtimes created later, see
+ * {@link getLoadedLazyBundles}.
+ *
+ * Use only in dev builds in Bundle Mode.
+ */
+export function installLazyBundlePropagation() {
+  const global = globalThis as unknown as Record<string, unknown>;
+  const loaderName = `${globalThis.__METRO_GLOBAL_PREFIX__ ?? ''}__loadBundleAsync`;
+  let loader = propagateLazyBundles(
+    global[loaderName] as LazyBundleLoader | undefined
+  );
+  Object.defineProperty(global, loaderName, {
+    configurable: true,
+    enumerable: true,
+    get: () => loader,
+    set: (newLoader: LazyBundleLoader | undefined) => {
+      loader = propagateLazyBundles(newLoader);
+    },
+  });
+}
+
+/**
+ * Returns the registry shared by all runtimes. The RN Runtime creates it; a
+ * Worklet Runtime gets it from the runtime that created it, see
+ * {@link installLazyBundleRegistrar}.
+ */
+export function getLazyBundleRegistry(): LazyBundleRegistry | undefined {
+  if (!__DEV__ || !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    return undefined;
+  }
+  if (isWorkletRuntime()) {
+    return globalThis.__workletsLazyBundleRegistry;
+  }
+  lazyBundleRegistryOnRN ??= {
+    bundles: createSynchronizable<LazyBundle[]>([]),
+    workerRuntimeIds: createSynchronizable<number[]>([]),
+  };
+  return lazyBundleRegistryOnRN;
+}
+
+/**
+ * Adds a Worker Runtime to the runtimes that evaluate the lazy chunks loaded by
+ * the RN Runtime, and returns the chunks that were loaded after
+ * `evaluatedBundles` was read. The runtime must evaluate them itself: the RN
+ * Runtime may have read the runtime ids before this registration.
+ */
+export function registerWorkerRuntimeForLazyBundles(
+  runtimeId: number,
+  evaluatedBundles: LazyBundle[]
+): LazyBundle[] {
+  const registry = getLazyBundleRegistry();
+  if (!registry) {
+    return [];
+  }
+  registry.workerRuntimeIds.setBlocking((runtimeIds) => [
+    ...runtimeIds,
+    runtimeId,
+  ]);
+  const evaluatedPaths = new Set(
+    evaluatedBundles.map(([bundlePathAndQuery]) => bundlePathAndQuery)
+  );
+  return registry.bundles
+    .getBlocking()
+    .filter(([bundlePathAndQuery]) => !evaluatedPaths.has(bundlePathAndQuery));
+}
+
+/**
+ * Returns the lazy chunks that the RN Runtime has loaded so far, so a new
+ * Worker Runtime can evaluate them before its initializer runs.
+ */
+export function getLoadedLazyBundles(): LazyBundle[] {
+  return getLazyBundleRegistry()?.bundles.getBlocking() ?? [];
+}
+
+/** Evaluates lazy chunks on the current Worklet Runtime. */
+export function evaluateLazyBundles(lazyBundles: LazyBundle[]) {
+  'worklet';
+  for (const [bundlePathAndQuery, body] of lazyBundles) {
+    globalThis.__workletsEvaluateLazyBundle!(bundlePathAndQuery, body);
+  }
+}
+
+/**
  * Creates, on the RN Runtime, the function that a Worklet Runtime calls through
  * `scheduleOnRN` after it has loaded a lazy chunk. The function registers the
  * chunk with the HMR client of the RN Runtime, so edits to the modules of that
@@ -73,16 +186,26 @@ export function makeLazyBundleRegistrar(): LazyBundleRegistrar | undefined {
   if (!__DEV__ || !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     return undefined;
   }
+  if (isWorkletRuntime()) {
+    return globalThis.__workletsLazyBundleRegistrar;
+  }
   return registerLazyBundleOnRN;
 }
 
-/** Stores the registrar received from the RN Runtime on a Worklet Runtime. */
+/**
+ * Stores, on a Worklet Runtime, the registrar and the registry that it received
+ * from the runtime that created it.
+ */
 export function installLazyBundleRegistrar(
-  registrar: LazyBundleRegistrar | undefined
+  registrar: LazyBundleRegistrar | undefined,
+  registry: LazyBundleRegistry | undefined
 ) {
   'worklet';
   if (registrar) {
     globalThis.__workletsLazyBundleRegistrar = registrar;
+  }
+  if (registry) {
+    globalThis.__workletsLazyBundleRegistry = registry;
   }
 }
 
@@ -111,9 +234,10 @@ function loadBundleFromServer(bundlePathAndQuery: string): Promise<void> {
           `[Worklets] Could not load the bundle "${requestUrl}" on the ${globalThis.__RUNTIME_NAME} Runtime: ${message}`
         );
       }
-      registerLazyBundle(requestUrl);
-      const moduleIds = evaluateBundle(body, requestUrl);
-      markChunkRoot(moduleIds, bundlePathAndQuery);
+      if (!evaluatedUrls.has(requestUrl)) {
+        registerLazyBundle(requestUrl);
+        evaluateChunk(body, requestUrl, bundlePathAndQuery);
+      }
       return undefined;
     })
     .catch((error: unknown) => {
@@ -123,6 +247,164 @@ function loadBundleFromServer(bundlePathAndQuery: string): Promise<void> {
 
   loadPromisesByUrl.set(requestUrl, load);
   return load;
+}
+
+function evaluateLazyBundle(bundlePathAndQuery: string, body: string) {
+  const requestUrl = buildUrlForBundle(bundlePathAndQuery);
+  if (evaluatedUrls.has(requestUrl)) {
+    return;
+  }
+  evaluateChunk(body, requestUrl, bundlePathAndQuery);
+  loadPromisesByUrl.set(requestUrl, Promise.resolve());
+}
+
+function evaluateChunk(
+  body: string,
+  requestUrl: string,
+  bundlePathAndQuery: string
+) {
+  const moduleIds = evaluateBundle(body, requestUrl);
+  evaluatedUrls.add(requestUrl);
+  markChunkRoot(moduleIds, bundlePathAndQuery);
+}
+
+function propagateLazyBundles(
+  loader: LazyBundleLoader | undefined
+): LazyBundleLoader | undefined {
+  if (!loader) {
+    return loader;
+  }
+  return (bundlePathAndQuery: string) => {
+    const pendingPropagation = propagationsByPath.get(bundlePathAndQuery);
+    if (pendingPropagation) {
+      return pendingPropagation;
+    }
+    const propagation = Promise.all([
+      loader(bundlePathAndQuery),
+      fetchLazyBundleOnRN(bundlePathAndQuery),
+    ])
+      .then(([, body]) => {
+        getLazyBundleRegistry()?.bundles.setBlocking((bundles) => [
+          ...bundles.filter(([path]) => path !== bundlePathAndQuery),
+          [bundlePathAndQuery, body],
+        ]);
+        return evaluateOnWorkletRuntimes(bundlePathAndQuery, body);
+      })
+      .catch((error: unknown) => {
+        propagationsByPath.delete(bundlePathAndQuery);
+        throw error;
+      });
+    propagationsByPath.set(bundlePathAndQuery, propagation);
+    return propagation;
+  };
+}
+
+async function fetchLazyBundleOnRN(bundlePathAndQuery: string) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const getDevServer =
+    require('react-native/Libraries/Core/Devtools/getDevServer') as {
+      default: () => { url: string };
+    };
+  const serverUrl = getDevServer.default().url;
+  const requestUrl =
+    serverUrl.replace(/\/+$/, '') +
+    '/' +
+    bundlePathAndQuery.replace(/^\/+/, '');
+  const response = await fetch(requestUrl);
+  const body = await response.text();
+  if (
+    !response.ok ||
+    response.headers.get('Content-Type')?.includes('application/json')
+  ) {
+    throw new Error(
+      `[Worklets] Could not load the bundle "${requestUrl}" on the RN Runtime: ${getMetroErrorMessage(body, response.status)}`
+    );
+  }
+  return body;
+}
+
+function getMetroErrorMessage(body: string, status: number) {
+  try {
+    const { message } = JSON.parse(body) as { message?: string };
+    return message ?? `HTTP ${status}`;
+  } catch {
+    return `HTTP ${status}`;
+  }
+}
+
+async function evaluateOnWorkletRuntimes(
+  bundlePathAndQuery: string,
+  body: string
+) {
+  const workerRuntimeIds =
+    getLazyBundleRegistry()?.workerRuntimeIds.getBlocking() ?? [];
+  const runtimeIds = [RuntimeKind.UI as number, ...workerRuntimeIds];
+  await Promise.all(
+    runtimeIds.map((runtimeId) =>
+      evaluateOnWorkletRuntime(runtimeId, bundlePathAndQuery, body)
+    )
+  );
+}
+
+function evaluateOnWorkletRuntime(
+  runtimeId: number,
+  bundlePathAndQuery: string,
+  body: string
+) {
+  return new Promise<void>((resolve, reject) => {
+    const onEvaluated = (errorMessage?: string) => {
+      if (errorMessage === undefined) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `[Worklets] Could not evaluate the bundle "${bundlePathAndQuery}" ${errorMessage}`
+          )
+        );
+      }
+    };
+    const onDropped = () => {
+      getLazyBundleRegistry()?.workerRuntimeIds.setBlocking((runtimeIds) =>
+        runtimeIds.filter((id) => id !== runtimeId)
+      );
+      resolve();
+    };
+    try {
+      WorkletsModule.scheduleOnRuntimeWithId(
+        runtimeId,
+        createSerializable(() => {
+          'worklet';
+          evaluateLazyBundleJob(bundlePathAndQuery, body, onEvaluated);
+        }),
+        undefined,
+        undefined,
+        createSerializable(onEvaluated),
+        createSerializable(onDropped)
+      );
+    } catch {
+      onDropped();
+    }
+  });
+}
+
+function evaluateLazyBundleJob(
+  bundlePathAndQuery: string,
+  body: string,
+  onEvaluated: (errorMessage?: string) => void
+) {
+  'worklet';
+  let errorMessage: string | undefined;
+  try {
+    globalThis.__workletsEvaluateLazyBundle!(bundlePathAndQuery, body);
+  } catch (error) {
+    errorMessage = `on the ${globalThis.__RUNTIME_NAME} Runtime: ${(error as Error)?.message ?? String(error)}`;
+  }
+  globalThis.__workletsModuleProxy.handlePromise<string | undefined>(
+    onEvaluated as (
+      value: string | undefined | PromiseLike<string | undefined>
+    ) => void,
+    globalThis.__serializer(errorMessage) as SerializableRef<string | undefined>
+  );
 }
 
 function buildUrlForBundle(bundlePathAndQuery: string) {
