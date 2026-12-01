@@ -189,8 +189,15 @@ const {
   getBundleModeMetroConfig,
 } = require('react-native-worklets/bundleMode');
 
+const reactNativeRoot = path.dirname(
+  require.resolve('react-native/package.json')
+);
 const hermesCompilerRoot = path.join(
-  path.dirname(require.resolve('hermes-compiler/package.json')),
+  path.dirname(
+    require.resolve('hermes-compiler/package.json', {
+      paths: [reactNativeRoot],
+    })
+  ),
   'hermesc'
 );
 const hermesCompilerDirectory =
