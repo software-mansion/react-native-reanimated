@@ -250,10 +250,17 @@ function readParameters(args: string[]): string[] | undefined {
     return undefined;
   }
   const parameters = lambdaParameters(args.at(-1)!);
-  const native = args.length === 5 ? 2 : 1;
-  return parameters && parameters.length >= native
-    ? parameters.slice(native)
-    : undefined;
+  if (!parameters) {
+    return undefined;
+  }
+  const withoutRuntime =
+    parameters.length > 0 && cppType(parameters[0]) === 'jsi::Runtime'
+      ? parameters.slice(1)
+      : parameters;
+  if (args.length === 4) {
+    return withoutRuntime;
+  }
+  return withoutRuntime.length > 0 ? withoutRuntime.slice(1) : undefined;
 }
 
 function cppType(parameter: string): string {
