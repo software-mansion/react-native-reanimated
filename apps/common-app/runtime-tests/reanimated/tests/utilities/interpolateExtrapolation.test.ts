@@ -1,5 +1,9 @@
 import { Extrapolation, interpolate } from 'react-native-reanimated';
-import { getRuntimeKind, runOnUISync } from 'react-native-worklets';
+import {
+  getRuntimeKind,
+  runOnUISync,
+  RuntimeKind,
+} from 'react-native-worklets';
 
 import { describe, expect, test } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
@@ -15,7 +19,6 @@ const CONFIG = {
   extrapolateRight: Extrapolation.EXTEND,
 };
 const ERROR_PREFIX = '[Reanimated] Unsupported value for "interpolate"';
-const UI_RUNTIME_KIND = 2;
 
 describe('interpolate with extrapolation on the UI runtime', () => {
   test.each([
@@ -32,7 +35,7 @@ describe('interpolate with extrapolation on the UI runtime', () => {
         return [getRuntimeKind(), interpolate(value, INPUT, output, CONFIG)];
       });
 
-      expect(runtimeKind).toBe(UI_RUNTIME_KIND, ComparisonMode.NUMBER);
+      expect(runtimeKind).toBe(RuntimeKind.UI, ComparisonMode.NUMBER);
       expect(result).toBe(expected, ComparisonMode.NUMBER);
     }
   );
