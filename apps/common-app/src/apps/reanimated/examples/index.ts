@@ -101,8 +101,6 @@ const DetachAnimatedStylesExample: React.FC = () =>
   React.createElement(
     require('./DetachAnimatedStylesExample').default as React.FC
   );
-const DispatchCommandExample: React.FC = () =>
-  React.createElement(require('./DispatchCommandExample').default as React.FC);
 const DurationZeroExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/DurationZero').default as React.FC
@@ -536,11 +534,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     section: REGRESSIONS,
     screen: StickyHeaderExample,
     disabledPlatforms: [REAPlatform.WEB],
-  },
-  DispatchCommandExample: {
-    icon: '🫡',
-    title: 'Dispatch command',
-    screen: DispatchCommandExample,
   },
   WidthExample: {
     icon: '🌲',
