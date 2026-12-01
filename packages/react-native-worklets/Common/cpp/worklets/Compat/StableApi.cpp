@@ -16,7 +16,6 @@
 #include <worklets/SharedItems/Serializable/SerializableScalar.h>
 #include <worklets/SharedItems/Serializable/SerializableSet.h>
 #include <worklets/SharedItems/Serializable/SerializableString.h>
-#include <worklets/SharedItems/Serializable/SerializableTurboModuleLike.h>
 #include <worklets/SharedItems/Serializable/SerializableWorklet.h>
 #include <worklets/SharedItems/Shareable.h>
 #include <worklets/SharedItems/Synchronizable.h>
@@ -90,8 +89,6 @@ std::shared_ptr<Serializable> extractSerializable(
       return extractSerializableOrThrow<SerializableHostFunction>(rt, value, errorMessage);
     case Serializable::ValueType::ArrayBufferType:
       return extractSerializableOrThrow<SerializableArrayBuffer>(rt, value, errorMessage);
-    case Serializable::ValueType::TurboModuleLikeType:
-      return extractSerializableOrThrow<SerializableTurboModuleLike>(rt, value, errorMessage);
     case Serializable::ValueType::SynchronizableType:
       return extractSerializableOrThrow<Synchronizable>(rt, value, errorMessage);
     case Serializable::ValueType::CustomType:

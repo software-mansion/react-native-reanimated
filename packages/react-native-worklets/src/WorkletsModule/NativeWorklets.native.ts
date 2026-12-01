@@ -72,16 +72,6 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     return this.#serializableNull;
   }
 
-  createSerializableTurboModuleLike<
-    TProps extends object,
-    TProto extends object,
-  >(props: TProps, proto: TProto): SerializableRef<TProps> {
-    return this.#workletsModuleProxy.createSerializableTurboModuleLike(
-      props,
-      proto
-    );
-  }
-
   createSerializableObject<T extends object>(
     obj: T,
     shouldRetainRemote: boolean,

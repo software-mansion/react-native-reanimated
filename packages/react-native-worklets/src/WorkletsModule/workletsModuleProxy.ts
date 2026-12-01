@@ -21,14 +21,6 @@ export interface WorkletsModuleProxy {
 
   createSerializableNull(): SerializableRef<null>;
 
-  createSerializableTurboModuleLike<
-    TProps extends object,
-    TProto extends object,
-  >(
-    props: TProps,
-    proto: TProto
-  ): SerializableRef<TProps>;
-
   createSerializableObject<T extends object>(
     obj: T,
     shouldRetainRemote: boolean,

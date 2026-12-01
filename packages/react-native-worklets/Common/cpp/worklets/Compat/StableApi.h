@@ -108,7 +108,6 @@ class Serializable {
     HostObjectType,
     HostFunctionType,
     ArrayBufferType,
-    TurboModuleLikeType,
     SynchronizableType,
     CustomType,
     ShareableType,

@@ -2,7 +2,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { TurboModuleRegistry } from 'react-native';
 import {
   createSerializable,
   scheduleOnRN,
@@ -619,25 +618,6 @@ describe('Test createSerializable', () => {
         expect(result).toBe(true);
       });
 
-      test('createSerializableTurboModuleLike', async () => {
-        const clipboard = TurboModuleRegistry.getEnforcing('Clipboard');
-
-        scheduleOnTarget(() => {
-          'worklet';
-          const checks = [
-            Object.getOwnPropertyNames(clipboard).includes('magicKey') ===
-              false,
-            'magicKey' in Object.getPrototypeOf(clipboard) === true,
-            Object.keys(clipboard).every(
-              (key) => key in Object.getPrototypeOf(clipboard)
-            ),
-          ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
-        });
-        await waitForNotification(PASS_NOTIFICATION);
-        expect(result).toBe(true);
-      });
-
       test('createSerializableArrayBuffer', async () => {
         const arrayBuffer = new ArrayBuffer(3);
         const uint8Array = new Uint8Array(arrayBuffer);
@@ -759,17 +739,6 @@ if (__DEV__) {
       await expect(() => {
         obj.prop = 2;
       }).toThrow(FREEZE_WARNING);
-    });
-
-    test('does not warn when modifying converted host object', async () => {
-      const obj = TurboModuleRegistry.get('Clipboard');
-      if (!obj) {
-        return;
-      }
-      createSerializable(obj);
-      await expect(() => {
-        (obj as any).prop = 2;
-      }).not.toThrow();
     });
 
     test('warns when modifying converted plain object', async () => {
