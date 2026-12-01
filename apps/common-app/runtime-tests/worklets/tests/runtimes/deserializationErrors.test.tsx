@@ -1,4 +1,5 @@
 import {
+  registerCustomSerializable,
   runOnRuntimeSync,
   scheduleOnRN,
   scheduleOnRuntime,
@@ -17,6 +18,11 @@ const UNPACKER_ERROR = 'error thrown while a scheduled worklet is unpacked';
 const UNKNOWN_MODULE_ID = 65000;
 const UNKNOWN_MODULE_ERROR = `Requiring unknown module "${UNKNOWN_MODULE_ID}".`;
 const ALIVE_NOTIFICATION = 'RUNTIME_ALIVE_AFTER_DESERIALIZATION_ERROR';
+const CUSTOM_UNPACK_ERROR = 'custom serializable unpack throws on purpose';
+
+class ThrowingUnpackCarrier {
+  constructor(public payload: number) {}
+}
 
 type ValueUnpackerGlobal = {
   __valueUnpacker: (...args: unknown[]) => unknown;
@@ -63,6 +69,37 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
           throw new Error('the worklet must not run');
         });
       }).toThrow(UNPACKER_ERROR);
+
+      await expectRuntimeAlive();
+    }
+  );
+
+  debugTest(
+    'reports a custom serializable whose unpack throws on a Worker Runtime',
+    async () => {
+      registerCustomSerializable({
+        name: 'throwing unpack carrier',
+        determine: (value: object): value is ThrowingUnpackCarrier => {
+          'worklet';
+          return value instanceof ThrowingUnpackCarrier;
+        },
+        pack: (value: ThrowingUnpackCarrier) => {
+          'worklet';
+          return { payload: value.payload };
+        },
+        unpack: (): ThrowingUnpackCarrier => {
+          'worklet';
+          throw new Error(CUSTOM_UNPACK_ERROR);
+        },
+      });
+      const carrier = new ThrowingUnpackCarrier(1);
+
+      await expect(() => {
+        scheduleOnRuntime(workletRuntime, () => {
+          'worklet';
+          throw new Error(`the worklet must not run: ${carrier.payload}`);
+        });
+      }).toThrow(CUSTOM_UNPACK_ERROR);
 
       await expectRuntimeAlive();
     }
