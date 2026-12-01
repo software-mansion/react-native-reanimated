@@ -130,8 +130,8 @@ const config = {
               noIndex: true,
             },
             '1.0': {
-              label: '1.0',
-              banner: 'unreleased',
+              label: '1.0 (beta)',
+              banner: 'none',
               noIndex: true,
             },
             0.14: { label: '0.14', banner: 'none' },
