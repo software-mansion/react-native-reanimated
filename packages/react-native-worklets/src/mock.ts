@@ -13,8 +13,8 @@ const IMMEDIATE_CALLBACK_INVOCATION = <TCallback>(callback: () => TCallback) =>
   callback();
 
 globalThis.__RUNTIME_KIND = RuntimeKind.ReactNative;
-globalThis._log = console.log;
-globalThis._getAnimationTimestamp = () => performance.now();
+globalThis.__log = console.log;
+globalThis.__getAnimationTimestamp = () => performance.now();
 // requestAnimationFrame react-native jest's setup is incorrect as it polyfills
 // the method directly using setTimeout, therefore the callback doesn't get the
 // expected timestamp as the only argument.

@@ -14,8 +14,8 @@ export function initializeReanimatedModule(
 }
 
 function initializeWebGlobals() {
-  if (globalThis._getAnimationTimestamp === undefined) {
-    globalThis._getAnimationTimestamp = () => performance.now();
+  if (globalThis.__getAnimationTimestamp === undefined) {
+    globalThis.__getAnimationTimestamp = () => performance.now();
   }
   if (IS_JEST || !globalThis.requestAnimationFrame) {
     globalThis.requestAnimationFrame = ((

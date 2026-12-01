@@ -9,7 +9,7 @@ declare global {
    * This ArrayBuffer contains the memory address of `jsi::Runtime` which is the
    * Reanimated UI runtime.
    */
-  var _WORKLET_RUNTIME: ArrayBuffer;
+  var __WORKLET_RUNTIME: ArrayBuffer;
 
   /**
    * This global variable is used to determine the kind of the current runtime.

@@ -63,10 +63,10 @@ void RNRuntimeWorkletDecorator::decorate(
 
   rnRuntime.global().setProperty(
       rnRuntime,
-      "_startProfiling",
+      "__startProfiling",
       jsi::Function::createFromHostFunction(
           rnRuntime,
-          jsi::PropNameID::forAscii(rnRuntime, "_startProfiling"),
+          jsi::PropNameID::forAscii(rnRuntime, "__startProfiling"),
           1,
           [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
             const double meanHzFreq = (count > 0 && !args[0].isUndefined()) ? args[0].asNumber() : 100.0;
@@ -74,7 +74,7 @@ void RNRuntimeWorkletDecorator::decorate(
             return jsi::Value::undefined();
           }));
 
-  jsi_utils::installJsiFunction(rnRuntime, "_stopProfiling", [](jsi::Runtime &rt) {
+  jsi_utils::installJsiFunction(rnRuntime, "__stopProfiling", [](jsi::Runtime &rt) {
     std::string path = stopProfiling(rt);
     return jsi::String::createFromUtf8(rt, path);
   });

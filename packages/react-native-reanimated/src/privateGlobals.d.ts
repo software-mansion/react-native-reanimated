@@ -23,11 +23,11 @@ declare global {
   var _REANIMATED_VERSION_CPP: string | undefined;
   var _REANIMATED_VERSION_JS: string | undefined;
   var __reanimatedModuleProxy: ReanimatedModuleProxy | undefined;
-  var _log: (value: unknown) => void;
-  var _startProfiling: (meanHzFreq?: number) => void;
-  var _stopProfiling: () => string;
-  var _beginSection: (name: string) => void;
-  var _endSection: () => void;
+  var __log: (value: unknown) => void;
+  var __startProfiling: (meanHzFreq?: number) => void;
+  var __stopProfiling: () => string;
+  var __beginSection: (name: string) => void;
+  var __endSection: () => void;
   var _notifyAboutProgress: (
     tag: number,
     value: Record<string, unknown>
@@ -73,7 +73,7 @@ declare global {
    * @deprecated Internals of `react-native-worklets`, abstain from using in the
    *   future.
    */
-  var _getAnimationTimestamp: () => number;
+  var __getAnimationTimestamp: () => number;
   /**
    * @deprecated Internals of `react-native-worklets`, abstain from using in the
    *   future.

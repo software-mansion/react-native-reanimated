@@ -12,7 +12,7 @@ export function workletValueUnpacker(objectToUnpack: ObjectToUnpack): unknown {
     );
   } else {
     throw new Error(
-      `[Worklets] Data type not recognized by value unpacker: "${globalThis._toString(
+      `[Worklets] Data type not recognized by value unpacker: "${globalThis.__toString(
         objectToUnpack
       )}".`
     );

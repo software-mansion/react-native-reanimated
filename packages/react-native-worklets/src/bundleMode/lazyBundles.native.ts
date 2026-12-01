@@ -408,7 +408,7 @@ function evaluateLazyBundleJob(
 
 function buildUrlForBundle(bundlePathAndQuery: string) {
   const serverUrl =
-    globalThis._WORKLETS_SOURCE_URL?.match(/^https?:\/\/.*?\//)?.[0] ??
+    globalThis.__WORKLETS_SOURCE_URL?.match(/^https?:\/\/.*?\//)?.[0] ??
     FALLBACK_DEV_SERVER_URL;
   return (
     serverUrl.replace(/\/+$/, '') + '/' + bundlePathAndQuery.replace(/^\/+/, '')

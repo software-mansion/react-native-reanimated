@@ -98,7 +98,7 @@ export const withTiming = function (
 
       if (runtime < 0) {
         // `startTime` comes from `global.__frameTimestamp ||
-        // global._getAnimationTimestamp()` (see `valueSetter`). An animation
+        // global.__getAnimationTimestamp()` (see `valueSetter`). An animation
         // started outside a frame flush - from a gesture callback, for
         // instance - takes the second branch and reads the clock at that
         // instant, while the frame that first progresses it passes its vsync

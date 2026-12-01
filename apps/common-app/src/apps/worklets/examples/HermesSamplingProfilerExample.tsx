@@ -3,8 +3,8 @@ import { Button, StyleSheet, View } from 'react-native';
 import { scheduleOnUI } from 'react-native-worklets';
 
 declare global {
-  var _startProfiling: (meanHzFreq?: number) => void;
-  var _stopProfiling: () => string;
+  var __startProfiling: (meanHzFreq?: number) => void;
+  var __stopProfiling: () => string;
 }
 
 const RN_RUNTIME_MEAN_HZ_FREQ = 100;
@@ -17,13 +17,13 @@ export default function HermesSamplingProfilerExample() {
   const handleStartRNProfiling = () => {
     if (isProfilingRN) return;
     setIsProfilingRN(true);
-    globalThis._startProfiling(RN_RUNTIME_MEAN_HZ_FREQ);
+    globalThis.__startProfiling(RN_RUNTIME_MEAN_HZ_FREQ);
   };
 
   const handleStopRNProfiling = () => {
     if (!isProfilingRN) return;
     setIsProfilingRN(false);
-    const path = globalThis._stopProfiling();
+    const path = globalThis.__stopProfiling();
     console.log(path);
   };
 
@@ -31,7 +31,7 @@ export default function HermesSamplingProfilerExample() {
     if (isProfilingUI) return;
     setIsProfilingUI(true);
     scheduleOnUI(() => {
-      globalThis._startProfiling(UI_RUNTIME_MEAN_HZ_FREQ);
+      globalThis.__startProfiling(UI_RUNTIME_MEAN_HZ_FREQ);
     });
   };
 
@@ -39,7 +39,7 @@ export default function HermesSamplingProfilerExample() {
     if (!isProfilingUI) return;
     setIsProfilingUI(false);
     scheduleOnUI(() => {
-      const path = globalThis._stopProfiling();
+      const path = globalThis.__stopProfiling();
       console.log(path);
     });
   };

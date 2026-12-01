@@ -4,7 +4,7 @@ import { jsVersion } from './jsVersion';
 import { logger } from './logger';
 
 export function checkCppVersion() {
-  const cppVersion = global._WORKLETS_VERSION_CPP;
+  const cppVersion = global.__WORKLETS_VERSION_CPP;
   if (cppVersion === undefined) {
     logger.warn(
       `Couldn't determine the version of the native part of Worklets.

@@ -128,9 +128,9 @@ describe('errors thrown by timer callbacks', () => {
         'worklet';
         return (
           globalThis as unknown as {
-            _taskQueue: { timeoutCallbacks: Map<number, unknown> };
+            __taskQueue: { timeoutCallbacks: Map<number, unknown> };
           }
-        )._taskQueue.timeoutCallbacks.size;
+        ).__taskQueue.timeoutCallbacks.size;
       });
 
       expect(pendingCallbacks).toBe(0);

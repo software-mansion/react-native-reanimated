@@ -19,7 +19,7 @@ void UIRuntimeDecorator::decorate(
   jsi_utils::installJsiFunction(uiRuntime, "_updateProps", updateProps);
   jsi_utils::installJsiFunction(uiRuntime, "_dispatchCommand", dispatchCommand);
   jsi_utils::installJsiFunction(uiRuntime, "_measure", measure);
-  jsi_utils::installJsiFunction(uiRuntime, "_getAnimationTimestamp", getAnimationTimestamp);
+  jsi_utils::installJsiFunction(uiRuntime, "__getAnimationTimestamp", getAnimationTimestamp);
   jsi_utils::installJsiFunction(uiRuntime, "_notifyAboutProgress", progressLayoutAnimation);
   jsi_utils::installJsiFunction(uiRuntime, "_notifyAboutEnd", endLayoutAnimation);
   jsi_utils::installJsiFunction(uiRuntime, "_setGestureState", setGestureState);

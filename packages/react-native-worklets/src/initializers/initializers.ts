@@ -6,8 +6,8 @@ import { RuntimeKind } from '../runtimeKind';
 
 export function init() {
   globalThis.__RUNTIME_KIND = RuntimeKind.ReactNative;
-  globalThis._log = console.log;
-  globalThis._getAnimationTimestamp = () => performance.now();
+  globalThis.__log = console.log;
+  globalThis.__getAnimationTimestamp = () => performance.now();
   if (IS_JEST) {
     /**
      * RequestAnimationFrame react-native jest's setup is incorrect as it

@@ -23,7 +23,7 @@ class NativeWorklets implements IWorkletsModule {
   #serializableFalse: SerializableRef<boolean>;
 
   constructor() {
-    globalThis._WORKLETS_VERSION_JS = jsVersion;
+    globalThis.__WORKLETS_VERSION_JS = jsVersion;
     const onRNRuntime = isRNRuntime();
     if (globalThis.__workletsModuleProxy === undefined && onRNRuntime) {
       WorkletsTurboModule?.installTurboModule();
