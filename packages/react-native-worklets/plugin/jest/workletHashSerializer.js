@@ -6,7 +6,7 @@ const generate = require('@babel/generator').default;
 const HASH_NUMBER = String.raw`0x[0-9a-fA-F]+|\d+e\+?\d+|\d+`;
 
 const HASH = new RegExp(
-  String.raw`metro:inline;base64,|__workletHash\s*=\s*(${HASH_NUMBER})|_worklet_(\d+)_init_data`
+  String.raw`metro:inline;base64,|__workletHash\s*=\s*(${HASH_NUMBER})`
 );
 
 let idByHash = new Map();
@@ -35,10 +35,7 @@ const INLINE_MODULE = /(["'])metro:inline;base64,([A-Za-z0-9+/=]+)\1/g;
 
 function normalizeSnapshot(code) {
   const modules = [];
-  const normalized = normalizeWithInlineModules(
-    code.replace(/\n?\/\/# workletSourceMap=\S*/g, ''),
-    modules
-  );
+  const normalized = normalizeWithInlineModules(code, modules);
   return modules.reduce(
     (output, module, index) =>
       `${output}\n\n/* inline module ${index + 1} */\n${module}`,
@@ -63,15 +60,15 @@ function normalizeWithInlineModules(code, modules) {
 }
 
 function renumber(code) {
-  return code.replace(new RegExp(HASH, 'g'), (match, field, initData) => {
-    if (field === undefined && initData === undefined) {
+  return code.replace(new RegExp(HASH, 'g'), (match, field) => {
+    if (field === undefined) {
       return match;
     }
-    const hash = canonicalize(field ?? initData);
+    const hash = canonicalize(field);
     if (!idByHash.has(hash)) {
       idByHash.set(hash, idByHash.size + 1);
     }
-    return match.replace(field ?? initData, idByHash.get(hash));
+    return match.replace(field, idByHash.get(hash));
   });
 }
 

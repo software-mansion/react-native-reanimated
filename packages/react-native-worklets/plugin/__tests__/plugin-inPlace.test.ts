@@ -3,19 +3,12 @@ import { transformSync } from '@babel/core';
 import { beforeEach, describe, expect, test } from '@jest/globals';
 import { strict as assert } from 'assert';
 import { html } from 'code-tag';
-import * as fs from 'fs';
 import * as path from 'path';
 
 import type { PluginOptions } from '../index';
 import plugin from '../index';
 
 const MOCK_LOCATION = 'test.js';
-const WORKLETS_DIR = path.join(
-  path.dirname(require.resolve('react-native-worklets/package.json')),
-  '.worklets'
-);
-const FILE_REQUIRE_PATTERN =
-  /require\("react-native-worklets\/\.worklets\/(\d+)\.js"\)\.default/g;
 
 function runPlugin(
   input: string,
@@ -48,7 +41,6 @@ describe('babel plugin without a Metro caller', () => {
       }
     </script>`);
     expect(code).not.toContain('require(');
-    expect(code).not.toContain('.worklets');
     expect(code).not.toContain('metro:inline');
     expect(code).toMatch(/const foo = function foo_\w+Factory\(\) \{/);
     expect(code).toContain('__workletHash');
@@ -103,7 +95,7 @@ describe('babel plugin without a Metro caller', () => {
     expect(code).toContain('return foo_testJs1Factory()');
   });
 
-  test('writes worklet files for a Metro caller without inline module support', () => {
+  test('emits the worklet factory in place for a Metro caller without inline module support', () => {
     const code = runPlugin(
       html`<script>
         function foo(x) {
@@ -113,17 +105,8 @@ describe('babel plugin without a Metro caller', () => {
       </script>`,
       { caller: { name: 'metro', bundler: 'metro' } }
     );
-    const hashes = Array.from(
-      code.matchAll(FILE_REQUIRE_PATTERN),
-      ([, h]) => h
-    );
-    expect(hashes).toHaveLength(1);
-    const file = path.join(WORKLETS_DIR, `${hashes[0]}.js`);
-    expect(fs.existsSync(file)).toBe(true);
-    expect(fs.readFileSync(file, 'utf8')).toMatch(
-      /\/\/# workletSourceMap=\S+\s*$/
-    );
-    fs.rmSync(file);
+    expect(code).not.toContain('require(');
+    expect(code).toMatch(/function foo_\w+Factory\(/);
   });
 
   test('emits inline modules when the caller supports them', () => {
@@ -137,7 +120,6 @@ describe('babel plugin without a Metro caller', () => {
       { caller: { name: 'test', supportsInlineModules: true } }
     );
     expect(code).toContain('require("metro:inline;base64,');
-    expect(code).not.toContain('.worklets');
   });
 
   describe('worklet hash', () => {

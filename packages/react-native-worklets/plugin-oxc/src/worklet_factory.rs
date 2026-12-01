@@ -12,11 +12,10 @@ use crate::closure::get_closure;
 use crate::factory_expression::{
     build_closure_array, build_factory_expression, function_references_name,
 };
-use crate::imports::update_relative_requires;
 use crate::naming::make_worklet_name;
 use crate::naming::{worklet_hash, worklet_hash_key};
 use crate::types::{ImportInfo, MODULE_SCOPE_RESERVED_NAMES, State};
-use crate::worklet_file::{RebaseTarget, generate_worklet_file, generate_worklet_module_specifier};
+use crate::worklet_file::generate_worklet_module_specifier;
 
 pub struct WorkletInput<'a, 'b> {
     pub params: &'b FormalParameters<'a>,
@@ -109,7 +108,7 @@ pub fn make_worklet_factory<'a>(
     ));
     state.changed = true;
 
-    let mut factory_expr = build_factory_expression(
+    let factory_expr = build_factory_expression(
         builder,
         allocator,
         &names,
@@ -131,49 +130,13 @@ pub fn make_worklet_factory<'a>(
         };
     }
 
-    let (specifier, module_content) = if state.opts.inline_modules == Some(true) {
-        generate_worklet_module_specifier(
-            builder,
-            factory_expr,
-            &closure.imports,
-            &closure.closure_variables,
-            &names.react_name,
-            state.source_text,
-        )
-    } else {
-        if let Expression::FunctionExpression(func) = &mut factory_expr
-            && let Some(body) = func.body.as_mut()
-        {
-            update_relative_requires(
-                body,
-                filename,
-                state.opts.worklets_package_dir.as_deref(),
-                builder,
-            );
-        }
-        match generate_worklet_file(
-            builder,
-            factory_expr,
-            &closure.imports,
-            &closure.closure_variables,
-            &names.react_name,
-            hash,
-            RebaseTarget {
-                filename,
-                worklets_package_dir: state.opts.worklets_package_dir.as_deref(),
-                emit_source_map: !state.opts.disable_source_maps.unwrap_or(false),
-            },
-            state.source_text,
-        ) {
-            Ok(generated) => generated,
-            Err(message) => {
-                if state.error.is_none() {
-                    state.error = Some(message);
-                }
-                (String::new(), String::new())
-            }
-        }
-    };
+    let (specifier, module_content) = generate_worklet_module_specifier(
+        builder,
+        factory_expr,
+        &closure.imports,
+        &closure.closure_variables,
+        &names.react_name,
+    );
 
     let factory_call = make_worklet_factory_call(builder, &specifier, &bound_closure);
     state.emitted_files.push((specifier, module_content));

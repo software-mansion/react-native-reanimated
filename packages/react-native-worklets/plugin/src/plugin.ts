@@ -10,8 +10,6 @@ import { handleWorkletDirective } from './directives';
 import { initializeState } from './globals';
 import type { WorkletModulesMode, WorkletsPluginPass } from './types';
 import { WorkletizableFunction } from './types';
-import { isRelease } from './utils';
-import { restoreWorkletFileLocations } from './workletFileSourceMap';
 import { processIfWithWorkletDirective } from './workletSubstitution';
 
 module.exports = function WorkletsBabelPlugin(api: ConfigAPI): PluginItem {
@@ -19,12 +17,7 @@ module.exports = function WorkletsBabelPlugin(api: ConfigAPI): PluginItem {
     const info = caller as
       | { name?: string; bundler?: string; supportsInlineModules?: boolean }
       | undefined;
-    if (info?.supportsInlineModules === true) {
-      return 'inline';
-    }
-    return info?.bundler === 'metro' || info?.name === 'metro'
-      ? 'file'
-      : 'in-place';
+    return info?.supportsInlineModules === true ? 'inline' : 'in-place';
   });
 
   function runWithTaggedExceptions(state: WorkletsPluginPass, fun: () => void) {
@@ -47,9 +40,6 @@ module.exports = function WorkletsBabelPlugin(api: ConfigAPI): PluginItem {
     pre(this: WorkletsPluginPass) {
       runWithTaggedExceptions(this, () => {
         initializeState(this, workletModules);
-        if (this.skipFile && !isRelease(this)) {
-          restoreWorkletFileLocations(this.file);
-        }
         /**
          * We run the micro-plugin in the `pre` step of the whole pipeline to
          * add all 'worklet' directives before React Compiler kicks in.

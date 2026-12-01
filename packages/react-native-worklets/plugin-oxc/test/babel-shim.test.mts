@@ -64,9 +64,10 @@ test(
       assert.ok(metroResult && metroResult.code);
       assert.match(
         metroResult.code,
-        /require\(["']react-native-worklets\/\.worklets\/\d+\.js["']\)\.default/,
+        /const foo = function foo_\w+Factory\(\) \{/,
         `got:\n${metroResult?.code}`
       );
+      assert.doesNotMatch(metroResult.code, /require\(/);
     } finally {
       delete require_.cache[require_.resolve('../babel.js')];
     }

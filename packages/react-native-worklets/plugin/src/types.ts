@@ -17,7 +17,7 @@ import {
 
 import type { PluginOptions } from './options';
 
-export type WorkletModulesMode = 'inline' | 'file' | 'in-place';
+export type WorkletModulesMode = 'inline' | 'in-place';
 
 export interface WorkletsPluginPass {
   file: BabelFile;
@@ -77,8 +77,6 @@ export function isWorkletizableObjectNode(
 ): node is WorkletizableObject {
   return isObjectExpression(node);
 }
-
-export const generatedWorkletsDir = '.worklets';
 
 export const workletModuleDirective = 'worklet-module';
 

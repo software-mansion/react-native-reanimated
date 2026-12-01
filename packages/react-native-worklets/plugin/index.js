@@ -74,7 +74,7 @@ var require_types = __commonJS({
   "lib/types.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.moduleScopeReservedNames = exports2.workletModuleIdBinding = exports2.inlineModuleSpecifierPrefix = exports2.workletModuleDirective = exports2.generatedWorkletsDir = exports2.WorkletizableObject = exports2.WorkletizableFunction = void 0;
+    exports2.moduleScopeReservedNames = exports2.workletModuleIdBinding = exports2.inlineModuleSpecifierPrefix = exports2.workletModuleDirective = exports2.WorkletizableObject = exports2.WorkletizableFunction = void 0;
     exports2.isWorkletizableFunctionPath = isWorkletizableFunctionPath;
     exports2.isWorkletizableFunctionNode = isWorkletizableFunctionNode;
     exports2.isWorkletizableObjectPath = isWorkletizableObjectPath;
@@ -94,7 +94,6 @@ var require_types = __commonJS({
     function isWorkletizableObjectNode(node) {
       return (0, types_12.isObjectExpression)(node);
     }
-    exports2.generatedWorkletsDir = ".worklets";
     exports2.workletModuleDirective = "worklet-module";
     exports2.inlineModuleSpecifierPrefix = "metro:inline;base64,";
     exports2.workletModuleIdBinding = "__workletModuleId";
@@ -636,33 +635,13 @@ var require_imports = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.COMMON_FOLDER_NAMES = void 0;
-    exports2.updateRelativeRequires = updateRelativeRequires;
     exports2.isImport = isImport;
     exports2.isImportRelative = isImportRelative;
     exports2.canForwardModuleImport = canForwardModuleImport;
     exports2.canForwardRelativeImport = canForwardRelativeImport;
-    exports2.createImportPathLiteral = createImportPathLiteral;
     exports2.warnAboutDangerousRelativePaths = warnAboutDangerousRelativePaths;
     exports2.isDangerousRelativePath = isDangerousRelativePath;
-    var core_1 = require("@babel/core");
-    var types_12 = require("@babel/types");
     var path_1 = require("path");
-    var types_2 = require_types();
-    function updateRelativeRequires(node, state) {
-      (0, core_1.traverse)(node, {
-        noScope: true,
-        CallExpression(nodePath) {
-          const specifier = nodePath.get("arguments")[0];
-          if (!(specifier === null || specifier === void 0 ? void 0 : specifier.isStringLiteral()) || !specifier.node.value.startsWith(".")) {
-            return;
-          }
-          const callee = nodePath.get("callee");
-          if (callee.isImport() || callee.isIdentifier({ name: "require" })) {
-            specifier.replaceWith(createImportPathLiteral(specifier.node.value, state));
-          }
-        }
-      });
-    }
     function isImport(binding) {
       return binding.kind === "module" && binding.constant && (binding.path.isImportSpecifier() || binding.path.isImportDefaultSpecifier()) && binding.path.parentPath.isImportDeclaration();
     }
@@ -688,12 +667,6 @@ var require_imports = __commonJS({
         }
       }
       return false;
-    }
-    function createImportPathLiteral(originalPath, state) {
-      const generatedWorkletsDirPath = (0, path_1.resolve)((0, path_1.dirname)(require.resolve("react-native-worklets/package.json")), types_2.generatedWorkletsDir);
-      const resolved = (0, path_1.resolve)((0, path_1.dirname)(state.file.opts.filename), originalPath);
-      const relativePath = (0, path_1.relative)(generatedWorkletsDirPath, resolved);
-      return (0, types_12.stringLiteral)(path_1.sep === "/" ? relativePath : relativePath.split(path_1.sep).join("/"));
     }
     exports2.COMMON_FOLDER_NAMES = /* @__PURE__ */ new Set([
       "app",
@@ -816,72 +789,6 @@ var require_utils = __commonJS({
   }
 });
 
-// lib/workletFileSourceMap.js
-var require_workletFileSourceMap = __commonJS({
-  "lib/workletFileSourceMap.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.appendWorkletSourceMap = appendWorkletSourceMap;
-    exports2.restoreWorkletFileLocations = restoreWorkletFileLocations;
-    var core_1 = require("@babel/core");
-    var trace_mapping_1 = require("@jridgewell/trace-mapping");
-    var SOURCE_MAP_COMMENT_PREFIX = "# workletSourceMap=";
-    var ORIGIN_COMMENT_PREFIX = " __workletOrigin:";
-    var restoredFiles = /* @__PURE__ */ new WeakSet();
-    function appendWorkletSourceMap(code, map) {
-      const encoded = Buffer.from(JSON.stringify(map)).toString("base64");
-      return `${code}
-//${SOURCE_MAP_COMMENT_PREFIX}${encoded}
-`;
-    }
-    function restoreWorkletFileLocations(file) {
-      var _a, _b, _c;
-      if (restoredFiles.has(file)) {
-        return;
-      }
-      restoredFiles.add(file);
-      const comments = (_a = file.ast.comments) !== null && _a !== void 0 ? _a : [];
-      const sourceMapComment = comments.find((comment) => comment.value.startsWith(SOURCE_MAP_COMMENT_PREFIX));
-      if (!sourceMapComment) {
-        return;
-      }
-      const map = new trace_mapping_1.TraceMap(Buffer.from(sourceMapComment.value.slice(SOURCE_MAP_COMMENT_PREFIX.length), "base64").toString("utf8"));
-      const lineOffset = ((_b = comments[0]) === null || _b === void 0 ? void 0 : _b.value.startsWith(ORIGIN_COMMENT_PREFIX)) && ((_c = comments[0].loc) === null || _c === void 0 ? void 0 : _c.start.line) === 1 ? 1 : 0;
-      const toOriginal = (position) => {
-        const needle = {
-          line: position.line - lineOffset,
-          column: position.column
-        };
-        const lower = (0, trace_mapping_1.originalPositionFor)(map, Object.assign(Object.assign({}, needle), { bias: trace_mapping_1.GREATEST_LOWER_BOUND }));
-        const original = lower.line !== null ? lower : (0, trace_mapping_1.originalPositionFor)(map, Object.assign(Object.assign({}, needle), { bias: trace_mapping_1.LEAST_UPPER_BOUND }));
-        if (original.line === null) {
-          return null;
-        }
-        return {
-          position: { line: original.line, column: original.column, index: 0 },
-          source: original.source
-        };
-      };
-      let lastStart = null;
-      (0, core_1.traverse)(file.ast, {
-        enter(path) {
-          var _a2, _b2, _c2, _d;
-          const { loc } = path.node;
-          if (!loc || path.isProgram()) {
-            return;
-          }
-          const start = (_a2 = toOriginal(loc.start)) !== null && _a2 !== void 0 ? _a2 : lastStart;
-          if (!start) {
-            return;
-          }
-          lastStart = start;
-          path.node.loc = Object.assign(Object.assign({}, loc), { filename: (_b2 = start.source) !== null && _b2 !== void 0 ? _b2 : loc.filename, start: start.position, end: (_d = (_c2 = toOriginal(loc.end)) === null || _c2 === void 0 ? void 0 : _c2.position) !== null && _d !== void 0 ? _d : start.position });
-        }
-      });
-    }
-  }
-});
-
 // lib/closure.js
 var require_closure = __commonJS({
   "lib/closure.js"(exports2) {
@@ -970,32 +877,17 @@ var require_generate = __commonJS({
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.generateWorkletModuleSpecifier = generateWorkletModuleSpecifier;
-    exports2.generateWorkletFile = generateWorkletFile;
     var core_1 = require("@babel/core");
     var types_12 = require("@babel/types");
     var assert_1 = __importDefault(require("assert"));
-    var fs_1 = require("fs");
     var path_1 = require("path");
-    var imports_1 = require_imports();
     var types_2 = require_types();
-    var workletFileSourceMap_12 = require_workletFileSourceMap();
     function generateWorkletModuleSpecifier(moduleBindingsToImport, relativeBindingsToImport, factory, state) {
-      const { code } = generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state, false);
+      const code = generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state);
       return types_2.inlineModuleSpecifierPrefix + Buffer.from(code, "utf8").toString("base64");
     }
-    function generateWorkletFile(moduleBindingsToImport, relativeBindingsToImport, factory, workletHash, state) {
-      const { code, map } = generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state, true);
-      const filesDirPath = (0, path_1.resolve)((0, path_1.dirname)(require.resolve("react-native-worklets/package.json")), types_2.generatedWorkletsDir);
-      const dedicatedFilePath = (0, path_1.resolve)(filesDirPath, `${workletHash}.js`);
-      writeFileAtomically(dedicatedFilePath, map ? (0, workletFileSourceMap_12.appendWorkletSourceMap)(code, map) : code);
-      return `react-native-worklets/${types_2.generatedWorkletsDir}/${workletHash}.js`;
-    }
-    function generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state, isWorkletFile) {
-      var _a, _b;
-      const imports = [...moduleBindingsToImport, ...relativeBindingsToImport].filter((binding) => (binding.path.isImportSpecifier() || binding.path.isImportDefaultSpecifier()) && binding.path.parentPath.isImportDeclaration()).map((binding) => {
-        const source = binding.path.parentPath.node.source.value;
-        return (0, types_12.importDeclaration)([(0, types_12.cloneNode)(binding.path.node, true)], isWorkletFile && source.startsWith(".") ? (0, imports_1.createImportPathLiteral)(source, state) : (0, types_12.stringLiteral)(source));
-      });
+    function generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state) {
+      const imports = [...moduleBindingsToImport, ...relativeBindingsToImport].filter((binding) => (binding.path.isImportSpecifier() || binding.path.isImportDefaultSpecifier()) && binding.path.parentPath.isImportDeclaration()).map((binding) => (0, types_12.importDeclaration)([(0, types_12.cloneNode)(binding.path.node, true)], (0, types_12.stringLiteral)(binding.path.parentPath.node.source.value)));
       const statements = [...factory.body.body];
       const returnedWorklet = statements.pop();
       (0, assert_1.default)((0, types_12.isReturnStatement)(returnedWorklet) && (0, types_12.isIdentifier)(returnedWorklet.argument));
@@ -1031,43 +923,11 @@ var require_generate = __commonJS({
         ast: false,
         babelrc: false,
         configFile: false,
-        comments: false,
-        sourceMaps: isWorkletFile,
-        sourceFileName: (_a = state.file.opts.filename) !== null && _a !== void 0 ? _a : void 0
+        comments: false
       });
       const transformedProg = transformed === null || transformed === void 0 ? void 0 : transformed.code;
       (0, assert_1.default)(transformedProg, "[Worklets] `transformedProg` is undefined.");
-      return { code: transformedProg, map: (_b = transformed === null || transformed === void 0 ? void 0 : transformed.map) !== null && _b !== void 0 ? _b : null };
-    }
-    function writeFileAtomically(filePath, content) {
-      const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-      try {
-        (0, fs_1.writeFileSync)(tempFilePath, content);
-      } catch (error) {
-        (0, fs_1.rm)(tempFilePath, { force: true }, () => {
-        });
-        throw error;
-      }
-      try {
-        (0, fs_1.renameSync)(tempFilePath, filePath);
-      } catch (error) {
-        (0, fs_1.rm)(tempFilePath, { force: true }, () => {
-        });
-        if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
-          throw error;
-        }
-      }
-    }
-    function isSameFileAfterFailedReplaceOnWindows(error, filePath, content) {
-      const code = error === null || error === void 0 ? void 0 : error.code;
-      return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY") && fileHasContent(filePath, content);
-    }
-    function fileHasContent(filePath, content) {
-      try {
-        return (0, fs_1.readFileSync)(filePath, "utf8") === content;
-      } catch (_a) {
-        return false;
-      }
+      return transformedProg;
     }
     function resolvePresetTypescript() {
       try {
@@ -1111,9 +971,8 @@ var require_workletFactory = __commonJS({
     var path_1 = require("path");
     var closure_1 = require_closure();
     var generate_1 = require_generate();
-    var imports_1 = require_imports();
     var types_2 = require_types();
-    var utils_12 = require_utils();
+    var utils_1 = require_utils();
     var REAL_VERSION = require("../package.json").version;
     var MOCK_VERSION = "x.y.z";
     function makeWorkletFactory(fun, state) {
@@ -1153,7 +1012,7 @@ var require_workletFactory = __commonJS({
         ] : [],
         (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.identifier)(reactName), (0, types_12.identifier)("__workletHash"), false), (0, types_12.numericLiteral)(workletHash)))
       ];
-      const shouldInjectVersion = !(0, utils_12.isRelease)(state);
+      const shouldInjectVersion = !(0, utils_1.isRelease)(state);
       if (shouldInjectVersion) {
         statements.push((0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.identifier)(reactName), (0, types_12.identifier)("__pluginVersion")), (0, types_12.stringLiteral)(shouldMockVersion() ? MOCK_VERSION : REAL_VERSION))));
       }
@@ -1165,9 +1024,6 @@ var require_workletFactory = __commonJS({
       let workletModuleSpecifier;
       if (state.workletModules === "inline") {
         workletModuleSpecifier = (0, generate_1.generateWorkletModuleSpecifier)(moduleBindingsToImport, relativeBindingsToImport, factory, state);
-      } else if (state.workletModules === "file") {
-        (0, imports_1.updateRelativeRequires)(factory, state);
-        workletModuleSpecifier = (0, generate_1.generateWorkletFile)(moduleBindingsToImport, relativeBindingsToImport, factory, workletHash, state);
       }
       return { factory, factoryCallParamPack, workletHash, workletModuleSpecifier };
     }
@@ -1334,7 +1190,7 @@ var require_workletSubstitution = __commonJS({
     exports2.substituteObjectMethodWithObjectProperty = substituteObjectMethodWithObjectProperty;
     var types_12 = require("@babel/types");
     var types_2 = require_types();
-    var utils_12 = require_utils();
+    var utils_1 = require_utils();
     var workletFactoryCall_1 = require_workletFactoryCall();
     function processIfWithWorkletDirective(path, state) {
       if (!(0, types_12.isBlockStatement)(path.node.body)) {
@@ -1366,7 +1222,7 @@ var require_workletSubstitution = __commonJS({
         substituteObjectMethodWithObjectProperty(path, workletFactoryCall);
       } else {
         const name = "id" in path.node ? (_a = path.node.id) === null || _a === void 0 ? void 0 : _a.name : void 0;
-        (0, utils_12.replaceWithFactoryCall)(path, name, workletFactoryCall);
+        (0, utils_1.replaceWithFactoryCall)(path, name, workletFactoryCall);
       }
     }
     function substituteObjectMethodWithObjectProperty(path, workletFactoryCall) {
@@ -1384,16 +1240,11 @@ var classMethod_1 = require_classMethod();
 var directives_1 = require_directives();
 var globals_1 = require_globals();
 var types_1 = require_types();
-var utils_1 = require_utils();
-var workletFileSourceMap_1 = require_workletFileSourceMap();
 var workletSubstitution_1 = require_workletSubstitution();
 module.exports = function WorkletsBabelPlugin(api) {
   const workletModules = api.caller((caller) => {
     const info = caller;
-    if ((info === null || info === void 0 ? void 0 : info.supportsInlineModules) === true) {
-      return "inline";
-    }
-    return (info === null || info === void 0 ? void 0 : info.bundler) === "metro" || (info === null || info === void 0 ? void 0 : info.name) === "metro" ? "file" : "in-place";
+    return (info === null || info === void 0 ? void 0 : info.supportsInlineModules) === true ? "inline" : "in-place";
   });
   function runWithTaggedExceptions(state, fun) {
     if (state.skipFile) {
@@ -1413,9 +1264,6 @@ module.exports = function WorkletsBabelPlugin(api) {
     pre() {
       runWithTaggedExceptions(this, () => {
         (0, globals_1.initializeState)(this, workletModules);
-        if (this.skipFile && !(0, utils_1.isRelease)(this)) {
-          (0, workletFileSourceMap_1.restoreWorkletFileLocations)(this.file);
-        }
         this.file.path.traverse(getAutoworkletizationMicroPlugin(), this);
       });
     },

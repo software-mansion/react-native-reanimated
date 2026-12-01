@@ -4,14 +4,11 @@ export interface PluginOptions {
     relativePaths?: string[];
   };
   silenceDangerousPathsWarning?: boolean;
-  disableSourceMaps?: boolean;
 }
 
 export interface TransformOptions extends PluginOptions {
   envName?: string;
   pluginVersion?: string;
-  inlineModules?: boolean;
-  workletsPackageDir?: string;
   inPlace?: boolean;
   hashRoot?: string;
 }
