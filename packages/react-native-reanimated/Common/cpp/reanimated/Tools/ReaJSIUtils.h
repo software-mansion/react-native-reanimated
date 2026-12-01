@@ -3,6 +3,7 @@
 #include <jsi/jsi.h>
 #include <reanimated/Compat/ReactNativeDebug.h>
 
+#include <array>
 #include <concepts>
 #include <memory>
 #include <string>
@@ -192,23 +193,32 @@ template <typename TParameter>
 using StoredParameter =
     std::conditional_t<std::is_same_v<TParameter, const jsi::Value &>, TParameter, std::remove_cvref_t<TParameter>>;
 
-inline const jsi::Value &argumentOrUndefined(const jsi::Value *args, size_t count, size_t index) {
-  static const jsi::Value undefined;
-  return index < count ? args[index] : undefined;
+template <typename... TParameters, size_t... TIndices>
+std::tuple<StoredParameter<TParameters>...>
+readArgumentsAt(jsi::Runtime &rt, const jsi::Value *args, std::index_sequence<TIndices...>) {
+  return std::tuple<StoredParameter<TParameters>...>{get<StoredParameter<TParameters>>(rt, &args[TIndices])...};
 }
 
 template <typename... TParameters>
   requires(ConvertibleFromJsiValue<StoredParameter<TParameters>> && ...)
 std::tuple<StoredParameter<TParameters>...> readArguments(jsi::Runtime &rt, const jsi::Value *args, size_t count) {
-  size_t index = 0;
-  return std::tuple<StoredParameter<TParameters>...>{
-      get<StoredParameter<TParameters>>(rt, &argumentOrUndefined(args, count, index++))...};
+  constexpr auto parameterCount = sizeof...(TParameters);
+  if (count >= parameterCount) [[likely]] {
+    return readArgumentsAt<TParameters...>(rt, args, std::make_index_sequence<parameterCount>());
+  }
+  static const jsi::Value undefined;
+  std::array<const jsi::Value *, parameterCount> padded{};
+  for (size_t index = 0; index < parameterCount; index++) {
+    padded[index] = index < count ? &args[index] : &undefined;
+  }
+  [[maybe_unused]] size_t index = 0;
+  return std::tuple<StoredParameter<TParameters>...>{get<StoredParameter<TParameters>>(rt, padded[index++])...};
 }
 
-template <typename TResult, typename TFun, typename TArguments>
-jsi::Value callWithArguments(jsi::Runtime &rt, const TFun &func, TArguments &&arguments) {
+template <typename TResult, typename TFun, typename TModule, typename TArguments>
+jsi::Value callWithArguments(jsi::Runtime &rt, const TFun &func, TModule &module, TArguments &&arguments) {
   const auto call = [&](auto &&...values) -> TResult {
-    return func(rt, std::forward<decltype(values)>(values)...);
+    return func(rt, module, std::forward<decltype(values)>(values)...);
   };
   if constexpr (std::is_void_v<TResult>) {
     std::apply(call, std::forward<TArguments>(arguments));
@@ -255,8 +265,7 @@ void addTypedModuleMethod(
         if (!strongModule) {
           return resultForDeadModule<TResult>();
         }
-        auto arguments = std::tuple_cat(std::tie(*strongModule), readArguments<TParameters...>(rt, args, count));
-        return callWithArguments<TResult>(rt, func, std::move(arguments));
+        return callWithArguments<TResult>(rt, func, *strongModule, readArguments<TParameters...>(rt, args, count));
       });
 }
 
