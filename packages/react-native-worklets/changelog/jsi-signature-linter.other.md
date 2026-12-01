@@ -1,1 +1,1 @@
-Fix the TypeScript declarations of `createSerializableImport` and `propagateModuleUpdate` on the native Worklets module.
+Check the native Worklets module method signatures against their TypeScript declarations in `lint:js`, and fix the declarations of `createSerializableImport` and `propagateModuleUpdate`.
