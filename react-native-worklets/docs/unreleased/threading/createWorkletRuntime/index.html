@@ -16,7 +16,7 @@
 
 <script>!function(){try{var e=location.pathname;if(["/react-native-worklets/docs","/react-native-worklets/search"].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.react-native-worklets-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var a=document.documentElement;a.style.setProperty("--banner-height-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&a.style.setProperty("--banner-bg-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://swmansion.com/#organization","name":"Software Mansion","url":"https://swmansion.com","sameAs":["https://github.com/software-mansion","https://www.linkedin.com/company/software-mansion/","https://twitter.com/swmansion","https://www.youtube.com/c/SoftwareMansion"]},{"@type":"SoftwareSourceCode","name":"React Native Worklets","description":"Multithreading engine for React Native apps and libraries.","codeRepository":"https://github.com/software-mansion/react-native-reanimated","programmingLanguage":["TypeScript","C++"],"runtimePlatform":"React Native","author":{"@id":"https://swmansion.com/#organization"},"maintainer":{"@id":"https://swmansion.com/#organization"}}]}</script><link rel="stylesheet" href="/react-native-worklets/assets/css/styles.aff780ea.css">
-<script src="/react-native-worklets/assets/js/runtime~main.d311a381.js" defer="defer"></script>
+<script src="/react-native-worklets/assets/js/runtime~main.b4c36355.js" defer="defer"></script>
 <script src="/react-native-worklets/assets/js/main.6ed54a6c.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
@@ -52,7 +52,7 @@
 <h5 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="animationqueuepollingrate"><code>animationQueuePollingRate</code><a href="#animationqueuepollingrate" class="hash-link" aria-label="Direct link to animationqueuepollingrate" title="Direct link to animationqueuepollingrate">​</a></h5>
 <p>Time interval in milliseconds between polling of frame callbacks scheduled by <code>requestAnimationFrame</code>. Defaults to <code>16</code>.</p>
 <h5 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="enableeventloop"><code>enableEventLoop</code><a href="#enableeventloop" class="hash-link" aria-label="Direct link to enableeventloop" title="Direct link to enableeventloop">​</a></h5>
-<p>Determines whether to enable the default event loop. Defaults to <code>true</code>. Always disabled on runtimes with <code>enableLocking: false</code>.
+<p>Determines whether to enable the default event loop. Defaults to <code>true</code>. Always disabled on runtimes with <code>enableLocking: false</code> or <code>queue: null</code>.
 When enabled, the runtime provides <code>setTimeout</code>, <code>setImmediate</code>, <code>setInterval</code>, <code>requestAnimationFrame</code>, <code>queueMicrotask</code>, <code>clearTimeout</code>, <code>clearInterval</code>, <code>clearImmediate</code>, and <code>cancelAnimationFrame</code>.</p>
 <div class="_headerWithBadges_1tu22_1"><h5 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="enablenetworking"><code>enableNetworking</code><a href="#enablenetworking" class="hash-link" aria-label="Direct link to enablenetworking" title="Direct link to enablenetworking">​</a></h5><div class="_badge_1tu22_15 _versionBadge_1tu22_44">Available from <!-- -->0.13.0</div></div>
 <p>Determines whether the <a href="/react-native-worklets/docs/unreleased/bundleMode/usage/#running-network-requests-in-worklets">networking API</a> - <code>fetch</code>, <code>XMLHttpRequest</code>, <code>WebSocket</code> and their supporting globals - is installed on the Runtime. Defaults to <code>true</code>.</p>
@@ -68,7 +68,7 @@ Can be disabled only together with the Event Loop.</p>
 <ul>
 <li><code>&#x27;default&#x27;</code>: use the built-in queue implementation.</li>
 <li>An object implementing the C++ <code>AsyncQueue</code> interface from <code>&lt;worklets/RunLoop/AsyncQueue.h&gt;</code>: use the provided custom queue.</li>
-<li><code>null</code>: do not attach any queue to the Runtime. Keep in mind that this will effectively disable all asynchronous features like Promises, <code>setTimeout</code> etc. Use it if you&#x27;re going to implement the event-loop for the Runtime yourself.</li>
+<li><code>null</code>: do not attach any queue to the Runtime. Keep in mind that this disables the event loop and all asynchronous features like Promises, <code>setTimeout</code> etc. Use it if you&#x27;re going to implement the event-loop for the Runtime yourself.</li>
 </ul>
 <h3 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="returns">Returns<a href="#returns" class="hash-link" aria-label="Direct link to Returns" title="Direct link to Returns">​</a></h3>
 <p><code>createWorkletRuntime</code> returns a JavaScript object backed by a C++ <code>worklets::WorkletRuntime</code>, which derives from <code>jsi::HostObject</code>.</p>
