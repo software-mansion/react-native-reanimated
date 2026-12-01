@@ -1,1 +1,1 @@
-Read the arguments of simple native Worklets module methods from typed C++ lambda parameters.
+Convert the arguments of simple native Worklets module methods to typed C++ lambda parameters.
