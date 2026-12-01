@@ -285,7 +285,7 @@ The option affects only full development bundles. Production bundles, partial bu
 
 This setup depends on an unmerged Metro pull request and may need to be adapted to your Metro version. The compiler lookup requires React Native to depend on a `hermes-compiler` package with this layout. Its bundled Linux executable targets x86-64 hosts; this example does not support Linux ARM64 hosts.
 
-Fast Refresh and error symbolication were verified with the Metro change during the experiment. The prepared Metro 0.88.0 patch was verified to apply and compile a smoke-test bundle, but it was not re-run on a device. React Native DevTools source display and breakpoints with an initial bytecode bundle have not been tested.
+Fast Refresh and error symbolication were verified with the Metro change during the experiment. The prepared Metro 0.88.0 patch was verified to apply and compile a smoke-test bundle, but it was not re-run on a device. The initial bytecode bundle does not contain Hermes debug information, so React Native DevTools cannot use source-level breakpoints or stepping for that bundle while this option is enabled.
 
 :::
 
