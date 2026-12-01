@@ -2,7 +2,7 @@
 
 import type { WorkletFactory, WorkletFunction } from '../types';
 
-export function bundleValueUnpacker(objectToUnpack: ObjectToUnpack): unknown {
+export function workletValueUnpacker(objectToUnpack: ObjectToUnpack): unknown {
   const moduleId = objectToUnpack.__moduleId;
   if (moduleId !== undefined) {
     return getWorklet(moduleId, objectToUnpack.__closure);
