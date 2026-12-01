@@ -1,11 +1,7 @@
 'use strict';
 
 import { RuntimeKind } from './runtimeKind';
-import type {
-  WorkletFunction,
-  WorkletRuntime,
-  WorkletRuntimeConfig,
-} from './types';
+import type { WorkletRuntime, WorkletRuntimeConfig } from './types';
 
 // is-tree-shakable-suppress
 export const UIRuntimeId = RuntimeKind.UI;

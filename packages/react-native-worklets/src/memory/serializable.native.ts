@@ -12,7 +12,6 @@ import {
   remoteFunctionBearingFlag,
 } from './remoteFunctionBearingEntry';
 import {
-  serializableMappingCache,
   serializableMappingEntries,
   serializableMappingFlag,
 } from './serializableMappingCache';
