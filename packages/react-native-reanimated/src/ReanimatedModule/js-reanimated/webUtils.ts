@@ -3,11 +3,16 @@
 // eslint-disable-next-line n/no-unpublished-import
 import { StyleSheet } from 'react-native-web';
 
-// StyleSheet(style) returns [className, inlineDOMStyle]
-const resolveStyle = StyleSheet as unknown as (
+// Returns [className, inlineDOMStyle]
+type ResolveStyle = (
   style: Record<string, unknown>,
   options: { writingDirection?: 'ltr' | 'rtl' }
 ) => [string, Record<string, unknown> | null | undefined, ...unknown[]];
+
+// react-native-web 0.22 has StyleSheet.resolve, 0.21 has StyleSheet()
+const resolveStyle =
+  (StyleSheet as unknown as { resolve?: ResolveStyle }).resolve ??
+  (StyleSheet as unknown as ResolveStyle);
 
 export const createReactDOMStyle = (
   style: Record<string, unknown>,

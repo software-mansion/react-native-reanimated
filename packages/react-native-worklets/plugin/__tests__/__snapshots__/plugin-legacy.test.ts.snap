@@ -1826,22 +1826,22 @@ exports[`babel plugin for object hooks transforms each object property in useAni
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
-const _worklet_2_init_data = {
+const _worklet_1_init_data2 = {
   code: "(function null2(){})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
-const _worklet_3_init_data = {
+const _worklet_1_init_data3 = {
   code: "(function null3(){})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
-const _worklet_4_init_data = {
+const _worklet_1_init_data4 = {
   code: "(function null4(){})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
-const _worklet_5_init_data = {
+const _worklet_1_init_data5 = {
   code: "(function null5(){})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
@@ -1858,50 +1858,50 @@ useAnimatedScrollHandler({
     null1.__stackDetails = _e;
     return null1;
   }([_worklet_1_init_data]),
-  onBeginDrag: function null2Factory([_worklet_2_init_data]) {
+  onBeginDrag: function null2Factory([_worklet_1_init_data2]) {
     const _e = [new global.Error(), 1, -27];
     const null2 = function () {
       "use no memo";
     };
-    null2.__workletHash = 2;
+    null2.__workletHash = 1;
     null2.__pluginVersion = "x.y.z";
-    null2.__initData = _worklet_2_init_data;
+    null2.__initData = _worklet_1_init_data2;
     null2.__stackDetails = _e;
     return null2;
-  }([_worklet_2_init_data]),
-  onEndDrag: function null3Factory([_worklet_3_init_data]) {
+  }([_worklet_1_init_data2]),
+  onEndDrag: function null3Factory([_worklet_1_init_data3]) {
     const _e = [new global.Error(), 1, -27];
     const null3 = function () {
       "use no memo";
     };
-    null3.__workletHash = 3;
+    null3.__workletHash = 1;
     null3.__pluginVersion = "x.y.z";
-    null3.__initData = _worklet_3_init_data;
+    null3.__initData = _worklet_1_init_data3;
     null3.__stackDetails = _e;
     return null3;
-  }([_worklet_3_init_data]),
-  onMomentumBegin: function null4Factory([_worklet_4_init_data]) {
+  }([_worklet_1_init_data3]),
+  onMomentumBegin: function null4Factory([_worklet_1_init_data4]) {
     const _e = [new global.Error(), 1, -27];
     const null4 = function () {
       "use no memo";
     };
-    null4.__workletHash = 4;
+    null4.__workletHash = 1;
     null4.__pluginVersion = "x.y.z";
-    null4.__initData = _worklet_4_init_data;
+    null4.__initData = _worklet_1_init_data4;
     null4.__stackDetails = _e;
     return null4;
-  }([_worklet_4_init_data]),
-  onMomentumEnd: function null5Factory([_worklet_5_init_data]) {
+  }([_worklet_1_init_data4]),
+  onMomentumEnd: function null5Factory([_worklet_1_init_data5]) {
     const _e = [new global.Error(), 1, -27];
     const null5 = function () {
       "use no memo";
     };
-    null5.__workletHash = 5;
+    null5.__workletHash = 1;
     null5.__pluginVersion = "x.y.z";
-    null5.__initData = _worklet_5_init_data;
+    null5.__initData = _worklet_1_init_data5;
     null5.__stackDetails = _e;
     return null5;
-  }([_worklet_5_init_data])
+  }([_worklet_1_init_data5])
 });"
 `;
 
@@ -4014,7 +4014,7 @@ exports[`babel plugin for worklet nesting transpiles nested worklets 1`] = `
   sourceMap: "\\"mock source map\\""
 };
 const _worklet_2_init_data = {
-  code: "(function null2(){let[_worklet_1_init_data]=this.__closure;const bar=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('bar');};null1.__workletHash=15547305016511;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);bar();})",
+  code: "(function null2(){let[_worklet_1_init_data]=this.__closure;const bar=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('bar');};null1.__workletHash=1;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);bar();})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
@@ -4054,7 +4054,7 @@ exports[`babel plugin for worklet nesting transpiles nested worklets embedded in
   sourceMap: "\\"mock source map\\""
 };
 const _worklet_2_init_data = {
-  code: "(function null2(){let[runOnJS,_worklet_1_init_data]=this.__closure;console.log('Hello from UI thread');runOnJS(function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Hello from JS thread');};null1.__workletHash=11239746781805;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]))();})",
+  code: "(function null2(){let[runOnJS,_worklet_1_init_data]=this.__closure;console.log('Hello from UI thread');runOnJS(function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Hello from JS thread');};null1.__workletHash=1;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]))();})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
@@ -4094,12 +4094,12 @@ exports[`babel plugin for worklet nesting transpiles nested worklets embedded in
   sourceMap: "\\"mock source map\\""
 };
 const _worklet_2_init_data = {
-  code: "(function null2(){let[runOnUI,_worklet_1_init_data]=this.__closure;console.log('Hello from JS thread');runOnUI(function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Hello from UI thread again');};null1.__workletHash=7548753055656;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]))();})",
+  code: "(function null2(){let[runOnUI,_worklet_1_init_data]=this.__closure;console.log('Hello from JS thread');runOnUI(function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Hello from UI thread again');};null1.__workletHash=1;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]))();})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
 const _worklet_3_init_data = {
-  code: "(function null3(){let[runOnJS,_worklet_2_init_data,runOnUI,_worklet_1_init_data]=this.__closure;console.log('Hello from UI thread');runOnJS(function null2Factory([_worklet_2_init_data,runOnUI,_worklet_1_init_data]){const _e=[new global.Error(),-3,-27];const null2=function(){console.log('Hello from JS thread');runOnUI(function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Hello from UI thread again');};null1.__workletHash=7548753055656;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]))();};null2.__closure=[runOnUI,_worklet_1_init_data];null2.__workletHash=9710656939767;null2.__pluginVersion=\\"x.y.z\\";null2.__initData=_worklet_2_init_data;null2.__stackDetails=_e;return null2;}([_worklet_2_init_data,runOnUI,_worklet_1_init_data]))();})",
+  code: "(function null3(){let[runOnJS,_worklet_2_init_data,runOnUI,_worklet_1_init_data]=this.__closure;console.log('Hello from UI thread');runOnJS(function null2Factory([_worklet_2_init_data,runOnUI,_worklet_1_init_data]){const _e=[new global.Error(),-3,-27];const null2=function(){console.log('Hello from JS thread');runOnUI(function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Hello from UI thread again');};null1.__workletHash=1;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]))();};null2.__closure=[runOnUI,_worklet_1_init_data];null2.__workletHash=2;null2.__pluginVersion=\\"x.y.z\\";null2.__initData=_worklet_2_init_data;null2.__stackDetails=_e;return null2;}([_worklet_2_init_data,runOnUI,_worklet_1_init_data]))();})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
@@ -4153,12 +4153,12 @@ exports[`babel plugin for worklet nesting transpiles nested worklets with depth 
   sourceMap: "\\"mock source map\\""
 };
 const _worklet_2_init_data = {
-  code: "(function null2(){let[_worklet_1_init_data]=this.__closure;const foobar=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('foobar');};null1.__workletHash=7394546508057;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);})",
+  code: "(function null2(){let[_worklet_1_init_data]=this.__closure;const foobar=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('foobar');};null1.__workletHash=1;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
 const _worklet_3_init_data = {
-  code: "(function null3(){let[_worklet_2_init_data,_worklet_1_init_data]=this.__closure;const bar=function null2Factory([_worklet_2_init_data,_worklet_1_init_data]){const _e=[new global.Error(),-2,-27];const null2=function(){const foobar=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('foobar');};null1.__workletHash=7394546508057;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);};null2.__closure=[_worklet_1_init_data];null2.__workletHash=13364720802986;null2.__pluginVersion=\\"x.y.z\\";null2.__initData=_worklet_2_init_data;null2.__stackDetails=_e;return null2;}([_worklet_2_init_data,_worklet_1_init_data]);bar();})",
+  code: "(function null3(){let[_worklet_2_init_data,_worklet_1_init_data]=this.__closure;const bar=function null2Factory([_worklet_2_init_data,_worklet_1_init_data]){const _e=[new global.Error(),-2,-27];const null2=function(){const foobar=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('foobar');};null1.__workletHash=1;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);};null2.__closure=[_worklet_1_init_data];null2.__workletHash=2;null2.__pluginVersion=\\"x.y.z\\";null2.__initData=_worklet_2_init_data;null2.__stackDetails=_e;return null2;}([_worklet_2_init_data,_worklet_1_init_data]);bar();})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
@@ -4216,7 +4216,7 @@ const _worklet_2_init_data = {
   sourceMap: "\\"mock source map\\""
 };
 const _worklet_3_init_data = {
-  code: "(function null3(){let[_worklet_1_init_data,_worklet_2_init_data,runOnJS]=this.__closure;const a=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Good morning from JS thread!');};null1.__workletHash=10798770476691;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);const b=function null2Factory([_worklet_2_init_data]){const _e=[new global.Error(),1,-27];const null2=function(){console.log('Good afternoon from JS thread');};null2.__workletHash=9016903891659;null2.__pluginVersion=\\"x.y.z\\";null2.__initData=_worklet_2_init_data;null2.__stackDetails=_e;return null2;}([_worklet_2_init_data]);const func=Math.random()<0.5?a:b;runOnJS(func)();})",
+  code: "(function null3(){let[_worklet_1_init_data,_worklet_2_init_data,runOnJS]=this.__closure;const a=function null1Factory([_worklet_1_init_data]){const _e=[new global.Error(),1,-27];const null1=function(){console.log('Good morning from JS thread!');};null1.__workletHash=1;null1.__pluginVersion=\\"x.y.z\\";null1.__initData=_worklet_1_init_data;null1.__stackDetails=_e;return null1;}([_worklet_1_init_data]);const b=function null2Factory([_worklet_2_init_data]){const _e=[new global.Error(),1,-27];const null2=function(){console.log('Good afternoon from JS thread');};null2.__workletHash=2;null2.__pluginVersion=\\"x.y.z\\";null2.__initData=_worklet_2_init_data;null2.__stackDetails=_e;return null2;}([_worklet_2_init_data]);const func=Math.random()<0.5?a:b;runOnJS(func)();})",
   location: "/dev/null",
   sourceMap: "\\"mock source map\\""
 };
@@ -4267,7 +4267,7 @@ exports[`babel plugin generally strips queries from filename when injecting sour
 "const _worklet_1_init_data = {
   code: "(function foo_nullQuery1(){var foo_nullQuery1='bar';})",
   location: "/dev/null?query",
-  sourceMap: "{\\"version\\":3,\\"names\\":[\\"foo_nullQuery1\\"],\\"sources\\":[\\"/dev/null?query\\"],\\"mappings\\":\\"AACQ,SAAAA,cAAeA,CAAA,MAAAA,cAAA,O\\",\\"ignoreList\\":[]}"
+  sourceMap: "{\\"version\\":3,\\"names\\":[\\"foo_nullQuery1\\"],\\"sources\\":[\\"/dev/null?query\\"],\\"mappings\\":\\"0BACuB,CAEb,GAAI,CAAAA,cAAG,CAAG,KAAK,CACjB\\",\\"ignoreList\\":[]}"
 };
 const foo = function foo_nullQuery1Factory([_worklet_1_init_data]) {
   const _e = [new global.Error(), 1, -27];
@@ -4288,7 +4288,7 @@ exports[`babel plugin generally strips queries from filename when injecting sour
 "const _worklet_2_init_data = {
   code: "(function foo_nullHash1(){var foo_nullHash1='bar';})",
   location: "/dev/null#hash",
-  sourceMap: "{\\"version\\":3,\\"names\\":[\\"foo_nullHash1\\"],\\"sources\\":[\\"/dev/null#hash\\"],\\"mappings\\":\\"AACQ,SAAAA,aAAeA,CAAA,MAAAA,aAAA,O\\",\\"ignoreList\\":[]}"
+  sourceMap: "{\\"version\\":3,\\"names\\":[\\"foo_nullHash1\\"],\\"sources\\":[\\"/dev/null#hash\\"],\\"mappings\\":\\"yBACuB,CAEb,GAAI,CAAAA,aAAG,CAAG,KAAK,CACjB\\",\\"ignoreList\\":[]}"
 };
 const foo = function foo_nullHash1Factory([_worklet_2_init_data]) {
   const _e = [new global.Error(), 1, -27];
@@ -4309,7 +4309,7 @@ exports[`babel plugin generally strips queries from filename when injecting sour
 "const _worklet_3_init_data = {
   code: "(function foo_nullQueryHash1(){var foo_nullQueryHash1='bar';})",
   location: "/dev/null?query#hash",
-  sourceMap: "{\\"version\\":3,\\"names\\":[\\"foo_nullQueryHash1\\"],\\"sources\\":[\\"/dev/null?query#hash\\"],\\"mappings\\":\\"AACQ,SAAAA,kBAAeA,CAAA,MAAAA,kBAAA,O\\",\\"ignoreList\\":[]}"
+  sourceMap: "{\\"version\\":3,\\"names\\":[\\"foo_nullQueryHash1\\"],\\"sources\\":[\\"/dev/null?query#hash\\"],\\"mappings\\":\\"8BACuB,CAEb,GAAI,CAAAA,kBAAG,CAAG,KAAK,CACjB\\",\\"ignoreList\\":[]}"
 };
 const foo = function foo_nullQueryHash1Factory([_worklet_3_init_data]) {
   const _e = [new global.Error(), 1, -27];
