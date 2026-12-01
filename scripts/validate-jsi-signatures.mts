@@ -28,6 +28,12 @@ const JSI_OBJECTS: JsiObject[] = [
     globals: 'packages/react-native-worklets/src/privateGlobals.d.ts',
     tsConfig: 'packages/react-native-worklets/tsconfig.native.json',
   },
+  {
+    cpp: 'packages/react-native-worklets/Common/cpp/worklets/Networking/NetworkingInstaller.cpp',
+    global: '__workletsNetworking',
+    globals: 'packages/react-native-worklets/src/privateGlobals.d.ts',
+    tsConfig: 'packages/react-native-worklets/tsconfig.native.json',
+  },
 ];
 
 const SCRIPT = path.relative(REPOSITORY_ROOT, import.meta.filename);
