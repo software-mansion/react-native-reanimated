@@ -4,6 +4,7 @@
 - [Threading](https://docs.swmansion.com/react-native-worklets/docs/unreleased/category/threading)
 - [Utility](https://docs.swmansion.com/react-native-worklets/docs/unreleased/category/utility)
 - [Import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/importForwarding)
+- [lazyChunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/lazyChunks)
 - [overview](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode)
 - [Setup](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup)
 - [Usage](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage)
