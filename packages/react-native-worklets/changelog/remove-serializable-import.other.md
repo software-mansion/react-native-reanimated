@@ -1,1 +1,1 @@
-Remove the unused `SerializableImport` type, which let a function imported in one runtime be serialized and re-imported on another; worklets now import their dependencies directly.
+Remove the unused `SerializableImport` type and the dead `HandleType`, `ImportType` and `SymbolType` entries of `Serializable::ValueType` in the C++ API; worklets now import their dependencies directly.

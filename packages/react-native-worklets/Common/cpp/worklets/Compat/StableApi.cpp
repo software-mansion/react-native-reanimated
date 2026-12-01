@@ -84,8 +84,6 @@ std::shared_ptr<Serializable> extractSerializable(
       return extractSerializableOrThrow<SerializableSet>(rt, value, errorMessage);
     case Serializable::ValueType::RemoteFunctionType:
       return extractSerializableOrThrow<SerializableRemoteFunction>(rt, value, errorMessage);
-    case Serializable::ValueType::HandleType:
-      throw std::runtime_error("[Worklets] Not implemented.");
     case Serializable::ValueType::HostObjectType:
       return extractSerializableOrThrow<SerializableHostObject>(rt, value, errorMessage);
     case Serializable::ValueType::HostFunctionType:
@@ -94,14 +92,10 @@ std::shared_ptr<Serializable> extractSerializable(
       return extractSerializableOrThrow<SerializableArrayBuffer>(rt, value, errorMessage);
     case Serializable::ValueType::TurboModuleLikeType:
       return extractSerializableOrThrow<SerializableTurboModuleLike>(rt, value, errorMessage);
-    case Serializable::ValueType::ImportType:
-      throw std::runtime_error("[Worklets] Not implemented.");
     case Serializable::ValueType::SynchronizableType:
       return extractSerializableOrThrow<Synchronizable>(rt, value, errorMessage);
     case Serializable::ValueType::CustomType:
       return extractSerializableOrThrow<CustomSerializable>(rt, value, errorMessage);
-    case Serializable::ValueType::SymbolType:
-      throw std::runtime_error("[Worklets] Not implemented.");
     case Serializable::ValueType::ShareableType:
       return extractSerializableOrThrow<Shareable>(rt, value, errorMessage);
     case Serializable::ValueType::ErrorType:
