@@ -8,6 +8,43 @@
 #include <string>
 
 namespace worklets {
+
+namespace {
+
+void pushUnavailableCustomSerializable(
+    jsi::Runtime &rt,
+    const jsi::Array &registry,
+    const int typeId,
+    const std::string &reason) {
+  const auto message = "[Worklets] The custom serializable with type ID " + std::to_string(typeId) +
+      " could not be loaded on this runtime. Reason: " + reason;
+  const auto item = jsi::Object(rt);
+  item.setProperty(
+      rt,
+      "determine",
+      jsi::Function::createFromHostFunction(
+          rt,
+          jsi::PropNameID::forAscii(rt, "determine"),
+          1,
+          [](jsi::Runtime &, const jsi::Value &, const jsi::Value *, size_t) { return jsi::Value(false); }));
+  const auto throwUnavailable = [message](
+                                    jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) -> jsi::Value {
+    throw jsi::JSError(rt, message);
+  };
+  item.setProperty(
+      rt,
+      "pack",
+      jsi::Function::createFromHostFunction(rt, jsi::PropNameID::forAscii(rt, "pack"), 1, throwUnavailable));
+  item.setProperty(
+      rt,
+      "unpack",
+      jsi::Function::createFromHostFunction(rt, jsi::PropNameID::forAscii(rt, "unpack"), 1, throwUnavailable));
+  item.setProperty(rt, "typeId", typeId);
+  registry.getPropertyAsFunction(rt, "push").callWithThis(rt, registry, item);
+}
+
+} // namespace
+
 void MemoryManager::loadAllCustomSerializables(const std::shared_ptr<WorkletRuntime> &runtime) {
   std::lock_guard lock(customSerializationDataMutex_);
   runtime->runSync([&](jsi::Runtime &rt) -> jsi::Value {
@@ -26,7 +63,12 @@ void MemoryManager::loadCustomSerializable(
   try {
     runtime->runSync([this, data](jsi::Runtime &rt) -> jsi::Value {
       const auto registry = getCustomSerializationRegistry(rt);
-      loadCustomSerializable(rt, registry, data);
+      try {
+        loadCustomSerializable(rt, registry, data);
+      } catch (const jsi::JSError &error) {
+        pushUnavailableCustomSerializable(rt, registry, data.typeId, error.getMessage());
+        throw;
+      }
       return jsi::Value::undefined();
     });
   } catch (const jsi::JSError &error) {

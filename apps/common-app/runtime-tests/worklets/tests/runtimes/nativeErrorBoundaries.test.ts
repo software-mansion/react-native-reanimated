@@ -1,4 +1,5 @@
 import {
+  abortWorkletRuntime,
   createShareable,
   createWorkletRuntime,
   registerCustomSerializable,
@@ -16,8 +17,9 @@ import {
 const HOST_DECORATOR_ERROR = 'host decorator throws on purpose';
 const UNPACKER_ERROR = 'value unpacker throws while a serializer is loaded';
 const MODULE_UPDATE_ERROR = 'module update throws on purpose';
-const FAILING_UPDATE_RUNTIME = 'runtime that fails a module update';
-const FAILING_NEW_RUNTIME = 'new runtime that fails a module update';
+const RUN_ID = Date.now();
+const FAILING_UPDATE_RUNTIME = `runtime that fails a module update ${RUN_ID}`;
+const FAILING_NEW_RUNTIME = `new runtime that fails a module update ${RUN_ID}`;
 
 type ValueUnpackerGlobal = {
   __valueUnpacker: (...args: unknown[]) => unknown;
@@ -28,6 +30,10 @@ type ModuleUpdateProxy = {
 };
 
 class UnloadableCarrier {
+  constructor(public payload: number) {}
+}
+
+class LoadableCarrier {
   constructor(public payload: number) {}
 }
 
@@ -60,9 +66,10 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
     }).toThrow(HOST_DECORATOR_ERROR);
   });
 
-  test('throws when a custom serializable cannot be loaded on an existing runtime', async () => {
+  test('keeps the type IDs of a runtime that cannot load a custom serializable', async () => {
     const brokenRuntime = createWorkletRuntime({
-      name: 'runtime that cannot load a custom serializable',
+      name: `runtime that cannot load a custom serializable ${RUN_ID}`,
+      abortable: true,
     });
     runOnRuntimeSync(
       brokenRuntime,
@@ -80,7 +87,7 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
 
     await expect(() => {
       registerCustomSerializable({
-        name: 'serializable that cannot be loaded',
+        name: `serializable that cannot be loaded ${RUN_ID}`,
         determine: (value: object): value is UnloadableCarrier => {
           'worklet';
           return value instanceof UnloadableCarrier;
@@ -95,6 +102,31 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
         },
       });
     }).toThrow(UNPACKER_ERROR);
+
+    registerCustomSerializable({
+      name: `serializable registered after a failed one ${RUN_ID}`,
+      determine: (value: object): value is LoadableCarrier => {
+        'worklet';
+        return value instanceof LoadableCarrier;
+      },
+      pack: (value: LoadableCarrier) => {
+        'worklet';
+        return { payload: value.payload };
+      },
+      unpack: (value: { payload: number }) => {
+        'worklet';
+        return { unpackedPayload: value.payload } as unknown as LoadableCarrier;
+      },
+    });
+    const carrier = new LoadableCarrier(7);
+    const unpacked = runOnRuntimeSync(brokenRuntime, () => {
+      'worklet';
+      return (carrier as unknown as { unpackedPayload: number })
+        .unpackedPayload;
+    });
+    abortWorkletRuntime(brokenRuntime.runtimeId);
+
+    expect(unpacked).toBe(7);
   });
 
   debugTest(

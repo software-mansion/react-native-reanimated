@@ -92,7 +92,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
   } catch (const jsi::JSError &error) {
     throw std::runtime_error(
         "[Worklets] Failed to apply the module updates on the " + workletRuntime->getRuntimeName() +
-        " Runtime. Reason: " + error.getMessage());
+        " Runtime. Reload the app to clear the saved updates. Reason: " + error.getMessage());
   }
 #endif // NDEBUG
 
