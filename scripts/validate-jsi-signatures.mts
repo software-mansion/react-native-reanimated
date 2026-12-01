@@ -424,8 +424,7 @@ function isEmptyObjectType(checker: ts.TypeChecker, type: ts.Type): boolean {
     type.getProperties().length === 0 &&
     type.getCallSignatures().length === 0 &&
     type.getConstructSignatures().length === 0 &&
-    checker.getIndexInfosOfType(type).length === 0 &&
-    checker.typeToString(type) === '{}'
+    checker.getIndexInfosOfType(type).length === 0
   );
 }
 

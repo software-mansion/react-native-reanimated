@@ -47,6 +47,14 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
       [](jsi::Runtime &, const jsi::Array &, jsi::Function, const jsi::ArrayBuffer &, jsi::Object, const jsi::Value &) {});
   jsi_utils::addMethod(rt, obj, "emptyObjectArgument", [](jsi::Runtime &, const jsi::Value &value) {});
   jsi_utils::addMethod(rt, obj, "unknownArgument", [](jsi::Runtime &, const jsi::Value &value) {});
+  jsi_utils::addMethod(
+      rt, obj, "namedEmptyArguments", [](jsi::Runtime &, const jsi::Value &first, const jsi::Value &second) {});
+  jsi_utils::addMethod(rt, obj, "literalArguments", [](jsi::Runtime &, double first) {
+    const auto limit = 0x1'0000;
+    const auto quote = '\'';
+    const auto paren = ')';
+    return first < limit && quote != paren;
+  });
   return obj;
 }
 

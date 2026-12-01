@@ -14,6 +14,13 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
   jsi_utils::addMethod(rt, obj, "undeclared", [](jsi::Runtime &) {});
   jsi_utils::addMethod(rt, obj, "emptyObjectArgument", [](jsi::Runtime &, const jsi::Object &value) {});
   jsi_utils::addMethod(rt, obj, "unknownArgument", [](jsi::Runtime &, double value) {});
+  jsi_utils::addMethod(
+      rt, obj, "namedEmptyArguments", [](jsi::Runtime &, const jsi::Object &first, const jsi::Object &second) {});
+  jsi_utils::addMethod(rt, obj, "literalArguments", [](jsi::Runtime &, bool first) {
+    const auto limit = 1'000;
+    const auto bracket = '(';
+    return limit > 0 && bracket == '(';
+  });
   jsi_utils::MethodRegistrar methods(rt, obj);
   methods.addMethod("registrarArguments", [](jsi::Runtime &, bool first, const std::string &second) {});
   jsi_utils::addMethod(

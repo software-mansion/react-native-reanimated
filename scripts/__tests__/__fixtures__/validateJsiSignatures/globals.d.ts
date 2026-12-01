@@ -1,6 +1,12 @@
+interface Empty {}
+
+type EmptyAlias = {};
+
 interface FixtureProxy {
   noArguments(): void;
   emptyObjectArgument(value: {}): void;
+  namedEmptyArguments(first: Empty, second: EmptyAlias): void;
+  literalArguments(first: number): void;
   unknownArgument(value: unknown): void;
   optionalArguments(first?: string, second?: number): void;
   defaultArguments(first?: string, second?: number[]): void;
