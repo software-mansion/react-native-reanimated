@@ -16,6 +16,7 @@ use crate::imports::update_relative_requires;
 use crate::naming::make_worklet_name;
 use crate::naming::{worklet_hash, worklet_hash_key};
 use crate::types::{ImportInfo, State};
+use crate::version::is_release;
 use crate::worklet_file::{generate_worklet_file, write_worklet_file};
 
 pub struct WorkletInput<'a, 'b> {
@@ -125,7 +126,8 @@ pub fn make_worklet_factory<'a>(
         filename,
         state.source_text,
         state.opts.worklets_package_dir.as_deref(),
-        !state.opts.disable_source_maps.unwrap_or(false),
+        !is_release(state.opts.env_name.as_deref())
+            && !state.opts.disable_source_maps.unwrap_or(false),
     );
     let file_path = format!("react-native-worklets/.worklets/{hash}.js");
 

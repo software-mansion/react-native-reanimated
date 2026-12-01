@@ -1592,6 +1592,7 @@ var require_generate = __commonJS({
     var path_1 = require("path");
     var imports_1 = require_imports();
     var types_2 = require_types();
+    var utils_12 = require_utils();
     var workletFileSourceMap_12 = require_workletFileSourceMap();
     function generateWorkletFile(moduleBindingsToImport, relativeBindingsToImport, factory, workletHash, state) {
       var _a, _b;
@@ -1614,7 +1615,7 @@ var require_generate = __commonJS({
         babelrc: false,
         configFile: false,
         comments: false,
-        sourceMaps: !state.opts.disableSourceMaps,
+        sourceMaps: !((0, utils_12.isRelease)(state) || state.opts.disableSourceMaps),
         sourceFileName: (_a = state.file.opts.filename) !== null && _a !== void 0 ? _a : void 0
       });
       const transformedProg = transformed === null || transformed === void 0 ? void 0 : transformed.code;
