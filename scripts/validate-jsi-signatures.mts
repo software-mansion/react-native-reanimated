@@ -43,6 +43,7 @@ type Kind =
 const CPP_KINDS: Record<string, readonly Kind[]> = {
   double: ['number'],
   int: ['number'],
+  size_t: ['number'],
   Tag: ['number'],
   'RuntimeData::RuntimeId': ['number'],
   bool: ['boolean'],
@@ -58,17 +59,45 @@ const CPP_KINDS: Record<string, readonly Kind[]> = {
   'std::shared_ptr<SerializableWorklet>': ['object'],
   'std::shared_ptr<SerializableRemoteFunction>': ['object', 'function'],
   'std::shared_ptr<Synchronizable>': ['object'],
+  'std::shared_ptr<jsi::HostObject>': ['object'],
+  'std::shared_ptr<WorkletRuntime>': ['object'],
+  'std::shared_ptr<AsyncQueue>': ['object'],
+  'std::shared_ptr<WeakSerializableJSRef>': ['object'],
+  SynchronizableFixedValue: ['number', 'boolean'],
+  SynchronizableValue: ['number', 'boolean', 'object'],
 };
 
 const OPTIONAL_ARGUMENT = /^(?:jsi_utils::)?OptionalArgument<(.+)>$/;
+const DEFAULT_ARGUMENT = /^(?:jsi_utils::)?DefaultArgument<(.+)>$/;
 
 function cppKinds(type: string): readonly Kind[] | undefined {
   const optional = OPTIONAL_ARGUMENT.exec(type);
-  if (!optional) {
+  const defaulted = DEFAULT_ARGUMENT.exec(type);
+  const inner = optional
+    ? optional[1]
+    : defaulted
+      ? firstTemplateArgument(defaulted[1])
+      : undefined;
+  if (inner === undefined) {
     return CPP_KINDS[type];
   }
-  const kinds = CPP_KINDS[optional[1]];
+  const kinds = CPP_KINDS[inner];
   return kinds ? [...kinds, 'undefined'] : undefined;
+}
+
+function firstTemplateArgument(argumentList: string): string {
+  let depth = 0;
+  for (let index = 0; index < argumentList.length; index++) {
+    const char = argumentList[index];
+    if (char === '<' || char === '(') {
+      depth++;
+    } else if (char === '>' || char === ')') {
+      depth--;
+    } else if (char === ',' && depth === 0) {
+      return argumentList.slice(0, index).trim();
+    }
+  }
+  return argumentList.trim();
 }
 
 function suggestCppType(kinds: Kind[]): string {

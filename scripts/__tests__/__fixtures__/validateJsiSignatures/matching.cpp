@@ -18,6 +18,12 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
   jsi_utils::addMethod(
       rt,
       obj,
+      "defaultArguments",
+      [](const jsi_utils::DefaultArgument<std::string, jsi_utils::FixedString("")> &first,
+         const jsi_utils::DefaultArgument<jsi::Array, nullptr> &second) {});
+  jsi_utils::addMethod(
+      rt,
+      obj,
       /* name */ "twoArguments",
       [prefix = std::string("(, ")](jsi::Runtime &rt, double, const jsi_utils::OptionalArgument<std::string> &) {
         return jsi::String::createFromUtf8(rt, prefix + ")");

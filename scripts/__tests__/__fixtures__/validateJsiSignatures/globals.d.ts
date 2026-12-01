@@ -1,6 +1,7 @@
 interface FixtureProxy {
   noArguments(): void;
   optionalArguments(first?: string, second?: number): void;
+  defaultArguments(first?: string, second?: number[]): void;
   twoArguments(first: number, second?: string): void;
   typedArguments(first: number, second: Map<number, string>): void;
   moduleArguments(first: number): void;

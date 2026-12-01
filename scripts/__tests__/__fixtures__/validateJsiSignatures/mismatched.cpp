@@ -17,6 +17,8 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
       obj,
       "optionalArguments",
       [](jsi::Runtime &, const std::string &first, const jsi_utils::OptionalArgument<bool> &second) {});
+  jsi_utils::addMethod(
+      rt, obj, "defaultArguments", [](const jsi_utils::DefaultArgument<double, 0> &first, const jsi::Array &second) {});
   jsi_utils::addMethod(rt, obj, "typedArguments", [](jsi::Runtime &, double first) {});
   jsi_utils::addMethod(
       rt, obj, "moduleArguments", weak_from_this(), [](jsi::Runtime &, Module &self, double first, bool second) {});
