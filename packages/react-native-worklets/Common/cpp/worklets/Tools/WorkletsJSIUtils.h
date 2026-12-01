@@ -2,6 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <worklets/Compat/ReactNativeDebug.h>
+#include <array>
 #include <concepts>
 #include <string>
 #include <tuple>
@@ -216,17 +217,28 @@ template <typename TParameter>
 using StoredParameter =
     std::conditional_t<std::is_same_v<TParameter, const jsi::Value &>, TParameter, std::remove_cvref_t<TParameter>>;
 
-inline const jsi::Value &argumentOrUndefined(const jsi::Value *args, size_t count, size_t index) {
-  static const jsi::Value undefined;
-  return index < count ? args[index] : undefined;
+template <typename... TParameters, size_t... TIndices>
+std::tuple<StoredParameter<TParameters>...>
+readArgumentsAt(jsi::Runtime &rt, const jsi::Value *args, std::index_sequence<TIndices...>) {
+  return std::tuple<StoredParameter<TParameters>...>{
+      ArgumentReader<StoredParameter<TParameters>>::read(rt, args[TIndices])...};
 }
 
 template <typename... TParameters>
   requires(ReadableArgument<StoredParameter<TParameters>> && ...)
 std::tuple<StoredParameter<TParameters>...> readArguments(jsi::Runtime &rt, const jsi::Value *args, size_t count) {
-  size_t index = 0;
+  constexpr auto parameterCount = sizeof...(TParameters);
+  if (count >= parameterCount) [[likely]] {
+    return readArgumentsAt<TParameters...>(rt, args, std::make_index_sequence<parameterCount>());
+  }
+  static const jsi::Value undefined;
+  std::array<const jsi::Value *, parameterCount> padded{};
+  for (size_t index = 0; index < parameterCount; index++) {
+    padded[index] = index < count ? &args[index] : &undefined;
+  }
+  [[maybe_unused]] size_t index = 0;
   return std::tuple<StoredParameter<TParameters>...>{
-      ArgumentReader<StoredParameter<TParameters>>::read(rt, argumentOrUndefined(args, count, index++))...};
+      ArgumentReader<StoredParameter<TParameters>>::read(rt, *padded[index++])...};
 }
 
 template <typename TResult, typename TFun, typename TArguments>
