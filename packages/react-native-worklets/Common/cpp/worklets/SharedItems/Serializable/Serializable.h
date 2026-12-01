@@ -141,7 +141,7 @@ template <typename TSerializable>
 std::shared_ptr<TSerializable> extractSerializableOrThrow(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Value &serializableRef,
-    const std::string &errorMessage = "[Worklets] Provided serializable object is of an incompatible type.") {
+    const std::string &errorMessage = "[Worklets] Expected a serializable.") {
   auto res = std::dynamic_pointer_cast<TSerializable>(extractSerializableOrThrow(rt, serializableRef, errorMessage));
   if (!res) {
     throw std::runtime_error(errorMessage);
@@ -154,7 +154,7 @@ template <typename TSerializable>
 std::shared_ptr<TSerializable> extractSerializableOrThrow(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Object &serializableRef,
-    const std::string &errorMessage = "[Worklets] Provided serializable object is of an incompatible type.") {
+    const std::string &errorMessage = "[Worklets] Expected a serializable.") {
   auto res = std::dynamic_pointer_cast<TSerializable>(extractSerializableOrThrow(rt, serializableRef, errorMessage));
   if (!res) {
     throw std::runtime_error(errorMessage);

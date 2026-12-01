@@ -12,8 +12,11 @@ using namespace facebook;
 
 namespace worklets::jsi_utils {
 
-// `get` functions take a pointer to `jsi::Value` and
-// call an appropriate method to cast to the native type
+/**
+ * Converts a JS value to the native type `TNative`. The primary template is deleted, so only the types with an
+ * explicit specialization below can be read. The conversions do not check the JS type, because the TS declarations
+ * of the native methods are the source of truth.
+ */
 template <typename TNative>
 TNative get(jsi::Runtime &rt, const jsi::Value *value) = delete;
 
@@ -50,6 +53,16 @@ inline std::string get<std::string>(jsi::Runtime &rt, const jsi::Value *value) {
 template <>
 inline jsi::BigInt get<jsi::BigInt>(jsi::Runtime &rt, const jsi::Value *value) {
   return value->getBigInt(rt);
+}
+
+template <>
+inline jsi::Array get<jsi::Array>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getObject(rt).getArray(rt);
+}
+
+template <>
+inline jsi::Function get<jsi::Function>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getObject(rt).getFunction(rt);
 }
 
 template <>

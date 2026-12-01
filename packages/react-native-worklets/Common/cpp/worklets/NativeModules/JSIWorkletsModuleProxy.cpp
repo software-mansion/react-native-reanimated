@@ -32,6 +32,7 @@
 #include <worklets/WorkletRuntime/RuntimeData.h>
 
 #include <cmath>
+#include <concepts>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -47,6 +48,14 @@
 using namespace facebook;
 
 namespace worklets {
+
+template <typename TSerializable>
+  requires std::derived_from<TSerializable, Serializable>
+struct jsi_utils::ArgumentReader<std::shared_ptr<TSerializable>> {
+  static std::shared_ptr<TSerializable> read(jsi::Runtime &rt, const jsi::Value &value) {
+    return extractSerializableOrThrow<TSerializable>(rt, value);
+  }
+};
 
 namespace {
 
@@ -566,15 +575,14 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         return makeSerializableObject(rt, at<0>(args).getObject(rt), at<1>(args).getBool(), at<2>(args));
       });
 
-  jsi_utils::addMethod<2>(
-      rt, obj, "createSerializableMap", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        return makeSerializableMap(rt, at<0>(args).asObject(rt).asArray(rt), at<1>(args).asObject(rt).asArray(rt));
+  jsi_utils::addMethod(
+      rt, obj, "createSerializableMap", [](jsi::Runtime &rt, const jsi::Array &keys, const jsi::Array &values) {
+        return makeSerializableMap(rt, keys, values);
       });
 
-  jsi_utils::addMethod<1>(
-      rt, obj, "createSerializableSet", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        return makeSerializableSet(rt, at<0>(args).asObject(rt).asArray(rt));
-      });
+  jsi_utils::addMethod(rt, obj, "createSerializableSet", [](jsi::Runtime &rt, const jsi::Array &values) {
+    return makeSerializableSet(rt, values);
+  });
 
   jsi_utils::addMethod<3>(
       rt, obj, "createSerializableError", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
@@ -895,15 +903,18 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         return jsi::Value(true);
       });
 
-  jsi_utils::addMethod<2>(
-      rt, obj, "handlePromise", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        const auto fun = at<0>(args).getObject(rt).getFunction(rt);
-        if (fun.getProperty(rt, "__remoteFunction").isUndefined()) [[unlikely]] {
+  jsi_utils::addMethod(
+      rt,
+      obj,
+      "handlePromise",
+      [](jsi::Runtime &rt,
+         const jsi::Function &resolveOrRejectFunction,
+         const std::shared_ptr<Serializable> &valueOrError) {
+        if (resolveOrRejectFunction.getProperty(rt, "__remoteFunction").isUndefined()) [[unlikely]] {
           // TODO: add a fast path for it in TypeScript
-          fun.call(rt, extractSerializableOrThrow(rt, at<1>(args))->toJSValue(rt));
+          resolveOrRejectFunction.call(rt, valueOrError->toJSValue(rt));
         } else {
-          auto resolveOrReject = extractSerializableOrThrow<SerializableRemoteFunction>(rt, at<0>(args));
-          auto valueOrError = extractSerializableOrThrow(rt, at<1>(args));
+          auto resolveOrReject = extractSerializableOrThrow<SerializableRemoteFunction>(rt, resolveOrRejectFunction);
           resolveOrReject->resolveOrRejectPromise(valueOrError);
         }
       });
@@ -954,16 +965,17 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         }
       });
 
-  jsi_utils::addMethod<1>(
-      rt, obj, "synchronizableGetDirty", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        return synchronizableValueToJSValue(
-            rt, Synchronizable::extractSynchronizableOrThrow(rt, at<0>(args))->getDirty());
+  jsi_utils::addMethod(
+      rt, obj, "synchronizableGetDirty", [](jsi::Runtime &rt, const std::shared_ptr<Synchronizable> &synchronizable) {
+        return synchronizableValueToJSValue(rt, synchronizable->getDirty());
       });
 
-  jsi_utils::addMethod<1>(
-      rt, obj, "synchronizableGetBlocking", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        return synchronizableValueToJSValue(
-            rt, Synchronizable::extractSynchronizableOrThrow(rt, at<0>(args))->getBlocking());
+  jsi_utils::addMethod(
+      rt,
+      obj,
+      "synchronizableGetBlocking",
+      [](jsi::Runtime &rt, const std::shared_ptr<Synchronizable> &synchronizable) {
+        return synchronizableValueToJSValue(rt, synchronizable->getBlocking());
       });
 
   jsi_utils::addMethod<2>(
