@@ -95,8 +95,9 @@ inline void scheduleOnUI(
 }
 
 template <typename TCall>
-auto rethrowOnCallerRuntime(jsi::Runtime &callerRuntime, const WorkletRuntime &workletRuntime, TCall &&call)
-    -> decltype(auto) {
+  requires std::is_invocable_r_v<std::shared_ptr<Serializable>, TCall>
+std::shared_ptr<Serializable>
+invokeWithErrorRedirect(jsi::Runtime &callerRuntime, const WorkletRuntime &workletRuntime, TCall &&call) {
   if (&callerRuntime == &workletRuntime.getJSIRuntime()) {
     return std::forward<TCall>(call)();
   }
@@ -149,7 +150,7 @@ inline jsi::Value runOnUISync(
         ? nullptr
         : extractSerializableOrThrow<SerializableArray>(
               rt, argumentsValue, "[Worklets] Arguments passed to UI runtime must be a serializable array.");
-    auto serializedResult = rethrowOnCallerRuntime(rt, *uiWorkletRuntime, [&]() {
+    auto serializedResult = invokeWithErrorRedirect(rt, *uiWorkletRuntime, [&]() {
       return runSerializableWorkletSync(
           uiWorkletRuntime,
           serializableWorklet,
@@ -185,7 +186,7 @@ jsi::Value runOnRuntimeSync(
       ? nullptr
       : extractSerializableOrThrow<SerializableArray>(
             rt, argumentsValue, "[Worklets] Arguments passed to a worklet runtime must be a serializable array.");
-  auto serializedResult = rethrowOnCallerRuntime(rt, *workletRuntime, [&]() {
+  auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
     return runSerializableWorkletSync(
         workletRuntime,
         worklet,
@@ -792,7 +793,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           scheduleStack = at<3>(args).asString(rt).utf8(rt);
         }
 #endif // NDEBUG
-        auto serializedResult = rethrowOnCallerRuntime(rt, *workletRuntime, [&]() {
+        auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
 #ifndef NDEBUG
           return runSerializableWorkletSync(workletRuntime, serializableWorklet, serializableArguments, scheduleStack);
 #else
