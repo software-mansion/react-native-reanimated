@@ -93,6 +93,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/events/microtasksInEventHandler.test');
       require('./tests/events/scrollDrivenStyle.test');
       require('./tests/events/composedHandlerConditional.test');
+      require('./tests/events/runOnUISyncDuringMount.test');
     },
   },
   {
