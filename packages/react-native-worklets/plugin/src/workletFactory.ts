@@ -34,11 +34,7 @@ import { strict as assert } from 'assert';
 import { basename, dirname, relative, sep } from 'path';
 
 import { getClosure } from './closure';
-import {
-  generateWorkletFile,
-  generateWorkletModuleSpecifier,
-} from './generate';
-import { updateRelativeRequires } from './imports';
+import { generateWorkletModuleSpecifier } from './generate';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
 import { moduleScopeReservedNames } from './types';
 import { isRelease } from './utils';
@@ -206,15 +202,6 @@ export function makeWorkletFactory(
       moduleBindingsToImport,
       relativeBindingsToImport,
       factory,
-      state
-    );
-  } else if (state.workletModules === 'file') {
-    updateRelativeRequires(factory, state);
-    workletModuleSpecifier = generateWorkletFile(
-      moduleBindingsToImport,
-      relativeBindingsToImport,
-      factory,
-      workletHash,
       state
     );
   }

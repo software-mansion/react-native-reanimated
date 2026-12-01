@@ -74,7 +74,8 @@ test('accepts every PluginOptions field without throwing', () => {
     importForwarding: { moduleNames: ['my-lib'], relativePaths: ['my-lib'] },
     envName: 'development',
     pluginVersion: '0.0.0',
-    workletsPackageDir: '/tmp',
+    inPlace: false,
+    hashRoot: '/tmp',
   });
   assert.match(code, /const a = 1/);
 });
@@ -98,7 +99,10 @@ test('windows-style paths are normalised before use', () => {
     'C:\\proj\\node_modules\\react-native-worklets\\src\\index.ts',
     {}
   );
-  assert.match(joinedFiles(files), /function foo_reactNativeWorklets_indexTs1Factory\(/);
+  assert.match(
+    joinedFiles(files),
+    /function foo_reactNativeWorklets_indexTs1Factory\(/
+  );
 });
 
 function joinedFiles(files: { path: string; content: string }[]) {

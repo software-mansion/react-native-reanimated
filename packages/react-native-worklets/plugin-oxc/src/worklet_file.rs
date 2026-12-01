@@ -1,6 +1,3 @@
-use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use oxc_allocator::TakeIn;
 use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
@@ -9,20 +6,11 @@ use oxc_span::SPAN;
 
 use crate::ast::identifier_binding_pattern;
 use crate::factory_expression::build_member_assign;
-use crate::imports::create_import_path;
 
 pub const WORKLET_MODULE_DIRECTIVE: &str = "worklet-module";
 
 pub const INLINE_MODULE_SPECIFIER_PREFIX: &str = "metro:inline;base64,";
 const WORKLET_MODULE_ID_BINDING: &str = "__workletModuleId";
-const GENERATED_WORKLETS_DIR: &str = ".worklets";
-const SOURCE_MAP_COMMENT_PREFIX: &str = "//# workletSourceMap=";
-
-pub struct RebaseTarget<'b> {
-    pub filename: &'b str,
-    pub worklets_package_dir: Option<&'b str>,
-    pub emit_source_map: bool,
-}
 
 pub fn generate_worklet_module_specifier<'a>(
     builder: AstBuilder<'a>,
@@ -30,48 +18,13 @@ pub fn generate_worklet_module_specifier<'a>(
     imports: &[crate::types::ImportInfo],
     closure_variables: &[String],
     react_name: &str,
-    source_text: &'a str,
 ) -> (String, String) {
-    let code = build_worklet_module(
-        builder,
-        factory,
-        imports,
-        closure_variables,
-        react_name,
-        None,
-        source_text,
-    );
+    let code = build_worklet_module(builder, factory, imports, closure_variables, react_name);
     let specifier = format!(
         "{INLINE_MODULE_SPECIFIER_PREFIX}{}",
         base64_encode(code.as_bytes())
     );
     (specifier, code)
-}
-
-pub fn generate_worklet_file<'a>(
-    builder: AstBuilder<'a>,
-    factory: Expression<'a>,
-    imports: &[crate::types::ImportInfo],
-    closure_variables: &[String],
-    react_name: &str,
-    worklet_hash: u64,
-    rebase: RebaseTarget<'_>,
-    source_text: &'a str,
-) -> Result<(String, String), String> {
-    let code = build_worklet_module(
-        builder,
-        factory,
-        imports,
-        closure_variables,
-        react_name,
-        Some(&rebase),
-        source_text,
-    );
-    let file_path = format!("react-native-worklets/{GENERATED_WORKLETS_DIR}/{worklet_hash}.js");
-    if let Some(package_dir) = rebase.worklets_package_dir {
-        write_worklet_file(package_dir, &file_path, &code)?;
-    }
-    Ok((file_path, code))
 }
 
 fn build_worklet_module<'a>(
@@ -80,8 +33,6 @@ fn build_worklet_module<'a>(
     imports: &[crate::types::ImportInfo],
     closure_variables: &[String],
     react_name: &str,
-    rebase: Option<&RebaseTarget<'_>>,
-    source_text: &'a str,
 ) -> String {
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
@@ -97,15 +48,7 @@ fn build_worklet_module<'a>(
 
     let mut body = builder.vec_with_capacity(imports.len() + 3);
     for info in imports {
-        let mut info = info.clone();
-        if let Some(target) = rebase
-            && info.source.starts_with('.')
-            && let Some(rebased) =
-                create_import_path(target.filename, &info.source, target.worklets_package_dir)
-        {
-            info.source = rebased;
-        }
-        body.push(build_import_declaration(builder, &info));
+        body.push(build_import_declaration(builder, info));
     }
     let binding_atom = builder.ident(&module_id_binding);
     let read_module_id = builder.variable_declarator(
@@ -164,45 +107,16 @@ fn build_worklet_module<'a>(
     let program = builder.program(
         SPAN,
         oxc_span::SourceType::mjs(),
-        source_text,
+        "",
         builder.vec(),
         None,
         builder.vec1(directive),
         body,
     );
-    let printed = oxc_codegen::Codegen::new()
-        .with_options(oxc_codegen::CodegenOptions {
-            source_map_path: rebase
-                .filter(|target| target.emit_source_map)
-                .map(|target| std::path::PathBuf::from(target.filename)),
-            ..oxc_codegen::CodegenOptions::default()
-        })
-        .build(&program);
-
-    let mut code = printed.code;
-    if let Some(mut map) = printed.map {
-        map.set_source_contents(vec![None]);
-        let data_url = map.to_data_url();
-        let encoded = data_url
-            .split_once(',')
-            .map_or(data_url.as_str(), |(_, encoded)| encoded);
-        code.push_str(&format!("\n{SOURCE_MAP_COMMENT_PREFIX}{encoded}\n"));
-    }
-    code
-}
-
-fn write_worklet_file(
-    worklets_package_dir: &str,
-    file_path: &str,
-    content: &str,
-) -> Result<(), String> {
-    let dir = Path::new(worklets_package_dir).join(GENERATED_WORKLETS_DIR);
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
-    let name = file_path.rsplit('/').next().unwrap_or(file_path);
-    let path = dir.join(name);
-    write_file_atomically(&path, content)
-        .map_err(|error| format!("could not write {}: {error}", path.display()))
+    oxc_codegen::Codegen::new()
+        .with_options(oxc_codegen::CodegenOptions::default())
+        .build(&program)
+        .code
 }
 
 fn build_import_declaration<'a>(
@@ -274,75 +188,9 @@ fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn write_file_atomically(path: &Path, content: &str) -> std::io::Result<()> {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut temp_name = path.file_name().unwrap_or_default().to_os_string();
-    temp_name.push(format!(
-        ".{}.{}.tmp",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    ));
-    let temp_path = path.with_file_name(temp_name);
-    if let Err(error) = std::fs::write(&temp_path, content) {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(error);
-    }
-    match std::fs::rename(&temp_path, path) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let _ = std::fs::remove_file(&temp_path);
-            if is_same_file_after_failed_replace_on_windows(&error, path, content) {
-                Ok(())
-            } else {
-                Err(error)
-            }
-        }
-    }
-}
-
-fn is_same_file_after_failed_replace_on_windows(
-    error: &std::io::Error,
-    path: &Path,
-    content: &str,
-) -> bool {
-    const ERROR_ACCESS_DENIED: i32 = 5;
-    const ERROR_SHARING_VIOLATION: i32 = 32;
-    cfg!(windows)
-        && matches!(
-            error.raw_os_error(),
-            Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
-        )
-        && file_has_content(path, content)
-}
-
-fn file_has_content(path: &Path, content: &str) -> bool {
-    std::fs::read(path).is_ok_and(|bytes| bytes == content.as_bytes())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn write_worklet_file_replaces_content_without_leftover_temp_files() {
-        let package_dir =
-            std::env::temp_dir().join(format!("worklets-oxc-write-test-{}", std::process::id()));
-        let package_dir_str = package_dir.to_str().unwrap();
-
-        write_worklet_file(package_dir_str, "123.js", "first").unwrap();
-        write_worklet_file(package_dir_str, "123.js", "second").unwrap();
-
-        let dir = package_dir.join(GENERATED_WORKLETS_DIR);
-        let written = std::fs::read_to_string(dir.join("123.js")).unwrap();
-        let entries: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        std::fs::remove_dir_all(&package_dir).unwrap();
-
-        assert_eq!(written, "second");
-        assert_eq!(entries, vec![std::ffi::OsString::from("123.js")]);
-    }
 
     #[test]
     fn encodes_like_the_standard_alphabet_with_padding() {
@@ -354,23 +202,5 @@ mod tests {
             base64_encode(b"export default 1"),
             "ZXhwb3J0IGRlZmF1bHQgMQ=="
         );
-    }
-
-    #[test]
-    fn file_has_content_matches_only_identical_bytes() {
-        let dir =
-            std::env::temp_dir().join(format!("worklets-oxc-content-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("123.js");
-        std::fs::write(&path, "same").unwrap();
-
-        let same = file_has_content(&path, "same");
-        let different = file_has_content(&path, "other");
-        let missing = file_has_content(&dir.join("missing.js"), "same");
-        std::fs::remove_dir_all(&dir).unwrap();
-
-        assert!(same);
-        assert!(!different);
-        assert!(!missing);
     }
 }

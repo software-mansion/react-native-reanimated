@@ -25,18 +25,14 @@ import {
   variableDeclarator,
 } from '@babel/types';
 import assert from 'assert';
-import { readFileSync, renameSync, rm, writeFileSync } from 'fs';
-import { dirname, resolve } from 'path';
+import { dirname } from 'path';
 
-import { createImportPathLiteral } from './imports';
 import type { WorkletsPluginPass } from './types';
 import {
-  generatedWorkletsDir,
   inlineModuleSpecifierPrefix,
   workletModuleDirective,
   workletModuleIdBinding,
 } from './types';
-import { appendWorkletSourceMap } from './workletFileSourceMap';
 
 export function generateWorkletModuleSpecifier(
   moduleBindingsToImport: Set<Binding>,
@@ -44,51 +40,23 @@ export function generateWorkletModuleSpecifier(
   factory: FunctionExpression,
   state: WorkletsPluginPass
 ): string {
-  const { code } = generateWorkletModule(
+  const code = generateWorkletModule(
     moduleBindingsToImport,
     relativeBindingsToImport,
     factory,
-    state,
-    false
+    state
   );
   return (
     inlineModuleSpecifierPrefix + Buffer.from(code, 'utf8').toString('base64')
   );
 }
 
-export function generateWorkletFile(
-  moduleBindingsToImport: Set<Binding>,
-  relativeBindingsToImport: Set<Binding>,
-  factory: FunctionExpression,
-  workletHash: number,
-  state: WorkletsPluginPass
-): string {
-  const { code, map } = generateWorkletModule(
-    moduleBindingsToImport,
-    relativeBindingsToImport,
-    factory,
-    state,
-    true
-  );
-  const filesDirPath = resolve(
-    dirname(require.resolve('react-native-worklets/package.json')),
-    generatedWorkletsDir
-  );
-  const dedicatedFilePath = resolve(filesDirPath, `${workletHash}.js`);
-  writeFileAtomically(
-    dedicatedFilePath,
-    map ? appendWorkletSourceMap(code, map) : code
-  );
-  return `react-native-worklets/${generatedWorkletsDir}/${workletHash}.js`;
-}
-
 function generateWorkletModule(
   moduleBindingsToImport: Set<Binding>,
   relativeBindingsToImport: Set<Binding>,
   factory: FunctionExpression,
-  state: WorkletsPluginPass,
-  isWorkletFile: boolean
-): { code: string; map: object | null } {
+  state: WorkletsPluginPass
+): string {
   const imports = [...moduleBindingsToImport, ...relativeBindingsToImport]
     .filter(
       (binding) =>
@@ -96,16 +64,15 @@ function generateWorkletModule(
           binding.path.isImportDefaultSpecifier()) &&
         binding.path.parentPath.isImportDeclaration()
     )
-    .map((binding) => {
-      const source = (binding.path.parentPath as NodePath<ImportDeclaration>)
-        .node.source.value;
-      return importDeclaration(
+    .map((binding) =>
+      importDeclaration(
         [cloneNode(binding.path.node as ImportSpecifier, true)],
-        isWorkletFile && source.startsWith('.')
-          ? createImportPathLiteral(source, state)
-          : stringLiteral(source)
-      );
-    });
+        stringLiteral(
+          (binding.path.parentPath as NodePath<ImportDeclaration>).node.source
+            .value
+        )
+      )
+    );
 
   const statements = [...factory.body.body];
   const returnedWorklet = statements.pop();
@@ -171,53 +138,12 @@ function generateWorkletModule(
     babelrc: false,
     configFile: false,
     comments: false,
-    sourceMaps: isWorkletFile,
-    sourceFileName: state.file.opts.filename ?? undefined,
   });
   const transformedProg = transformed?.code;
 
   assert(transformedProg, '[Worklets] `transformedProg` is undefined.');
 
-  return { code: transformedProg, map: transformed?.map ?? null };
-}
-
-function writeFileAtomically(filePath: string, content: string) {
-  const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  try {
-    writeFileSync(tempFilePath, content);
-  } catch (error) {
-    rm(tempFilePath, { force: true }, () => {});
-    throw error;
-  }
-  try {
-    renameSync(tempFilePath, filePath);
-  } catch (error) {
-    rm(tempFilePath, { force: true }, () => {});
-    if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
-      throw error;
-    }
-  }
-}
-
-function isSameFileAfterFailedReplaceOnWindows(
-  error: unknown,
-  filePath: string,
-  content: string
-) {
-  const code = (error as NodeJS.ErrnoException | null)?.code;
-  return (
-    process.platform === 'win32' &&
-    (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') &&
-    fileHasContent(filePath, content)
-  );
-}
-
-function fileHasContent(filePath: string, content: string) {
-  try {
-    return readFileSync(filePath, 'utf8') === content;
-  } catch {
-    return false;
-  }
+  return transformedProg;
 }
 
 function resolvePresetTypescript(): string {

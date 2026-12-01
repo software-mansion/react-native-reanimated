@@ -72,7 +72,6 @@
     "@babel/traverse": "^7.27.1",
     "@babel/types": "^7.27.1",
     "@jridgewell/remapping": "^2.3.5",
-    "@jridgewell/trace-mapping": "^0.3.31",
     "semver": "^7.7.4",
     "whatwg-fetch": "^3.6.20"
   },
@@ -127,8 +126,6 @@
     "!android/gradlew",
     "!android/gradlew.bat",
     "!android/local.properties",
-    "!.worklets",
-    ".worklets/dummy.md",
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",
