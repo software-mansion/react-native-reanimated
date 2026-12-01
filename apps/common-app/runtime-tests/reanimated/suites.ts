@@ -106,6 +106,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/nonLayoutPropAndRender.test');
       require('./tests/props/mountedViewProps.test');
       require('./tests/props/hostReplacement.test');
+      require('./tests/props/childRenderKeepsParentProps.test');
       require('./tests/props/cssArrayKeyframes.test');
     },
   },
