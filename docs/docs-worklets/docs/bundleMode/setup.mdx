@@ -178,12 +178,12 @@ In Bundle Mode, every Worklet Runtime loads the application bundle. During devel
 
 [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds an experimental option that compiles the initial development bundle to Hermes bytecode before Metro sends it to the app. Fast Refresh updates stay as JavaScript source, and Metro retains source maps for error symbolication.
 
-Until that change is available in a Metro release, apply a version-specific patch to the `metro` package in your project. Worklets provides prepared patches for Metro 0.88.0:
+Until that change is available in a Metro release, apply version-specific patches to the `metro` and `metro-config` packages in your project. Worklets provides prepared patches for Metro 0.88.0:
 
-- [Yarn Modern patch](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/yarn/metro/metro-npm-0.88.0-4800af9fce.patch)
-- [npm, Yarn Classic, and Bun patch](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro/metro%2B0.88.0.patch)
+- Yarn Modern: [`metro`](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/yarn/metro/metro-npm-0.88.0-4800af9fce.patch) and [`metro-config`](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/yarn/metro-config/metro-config-npm-0.88.0-bytecode.patch)
+- npm, Yarn Classic, and Bun: [`metro`](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro/metro%2B0.88.0.patch) and [`metro-config`](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-config/metro-config%2B0.88.0.patch)
 
-These patches include both the required Bundle Mode change and the bytecode change. Do not apply a second Bundle Mode patch for `metro`. Follow the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches) and continue to apply the separate `metro-runtime` patch for Fast Refresh.
+The `metro` patches include both the required Bundle Mode change and the bytecode change. Do not apply a second Bundle Mode patch for `metro`. The `metro-config` patches register the option in Metro's default configuration and prevent an unknown-option warning. Follow the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches) and continue to apply the separate Metro 0.88.0 `metro-runtime` patch for Fast Refresh.
 
 Published Metro packages contain compiled JavaScript, so the source diff from Metro pull request #2316 cannot be applied to them directly. For a different Metro version, port the change to the compiled files in the installed `metro` package and maintain it as a version-specific patch, or wait for a Metro release that includes the option.
 
