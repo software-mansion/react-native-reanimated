@@ -10,6 +10,8 @@ on:
       - '.github/workflows/helper/npm-versions.ts'
       - '.github/actions/create-rnc-cli-app/**'
   pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/reanimated-worklets-compatibility-check.yml'
       - '.github/workflows/helper/read-reanimated-worklets-compatibility.ts'
@@ -130,7 +132,7 @@ jobs:
 
   reanimated-worklets-compatibility-check-ios:
     if: github.repository == 'software-mansion/react-native-reanimated'
-    runs-on: macos-26
+    runs-on: namespace-profile-ios
     needs: read-compatibility-json
     strategy:
       fail-fast: false
