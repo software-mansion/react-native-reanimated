@@ -1,5 +1,5 @@
 diff --git a/node_modules/metro/src/Server.js b/node_modules/metro/src/Server.js
-index 5867a0c..ebe5b8a 100644
+index 64575c004e..8c90939862 100644
 --- a/node_modules/metro/src/Server.js
 +++ b/node_modules/metro/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -20,7 +20,22 @@ index 5867a0c..ebe5b8a 100644
  var _mimeTypes = _interopRequireDefault(require("mime-types"));
  var _nodeFs = _interopRequireDefault(require("node:fs"));
  var _nodePath = _interopRequireDefault(require("node:path"));
-@@ -132,6 +136,8 @@ class Server {
+@@ -104,6 +108,14 @@ const noopLogger = {
+ };
+ const DELTA_ID_HEADER = "X-Metro-Delta-ID";
+ const FILES_CHANGED_COUNT_HEADER = "X-Metro-Files-Changed-Count";
++function shouldCompileHermesBytecode(transformOptions, serializerOptions) {
++  return (
++    transformOptions.dev &&
++    (transformOptions.platform === "android" ||
++      transformOptions.platform === "ios") &&
++    !serializerOptions.modulesOnly
++  );
++}
+ class Server {
+   constructor(config, options) {
+     this._config = config;
+@@ -132,6 +144,8 @@ class Server {
      this._isEnded = false;
      this._fetchTimings = [];
      this._activeFetchCount = 0;
@@ -29,7 +44,7 @@ index 5867a0c..ebe5b8a 100644
      this._createModuleId = config.serializer.createModuleIdFactory();
      this._bundler = new _IncrementalBundler.default(config, {
        hasReducedPerformance: options && options.hasReducedPerformance,
-@@ -142,6 +148,8 @@ class Server {
+@@ -142,6 +156,8 @@ class Server {
    async end() {
      if (!this._isEnded) {
        await this._bundler.end();
@@ -38,15 +53,7 @@ index 5867a0c..ebe5b8a 100644
        this._isEnded = true;
      }
    }
-@@ -174,6 +182,7 @@ class Server {
-       getRunModuleStatement: this._config.serializer.getRunModuleStatement,
-       globalPrefix: this._config.transformer.globalPrefix,
-       dev: transformOptions.dev,
-+      excludeSource: serializerOptions.excludeSource,
-       includeAsyncPaths: graphOptions.lazy,
-       projectRoot: this._config.projectRoot,
-       modulesOnly: serializerOptions.modulesOnly,
-@@ -863,6 +872,7 @@ class Server {
+@@ -864,6 +880,7 @@ class Server {
        graphId,
        graphOptions,
        onProgress,
@@ -54,15 +61,7 @@ index 5867a0c..ebe5b8a 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -928,6 +938,7 @@ class Server {
-           globalPrefix: this._config.transformer.globalPrefix,
-           includeAsyncPaths: graphOptions.lazy,
-           dev: transformOptions.dev,
-+          excludeSource: serializerOptions.excludeSource,
-           projectRoot: this._config.projectRoot,
-           modulesOnly: serializerOptions.modulesOnly,
-           reservedString: _reservedString.RESERVED_STRING,
-@@ -952,13 +963,94 @@ class Server {
+@@ -954,13 +971,89 @@ class Server {
        );
        bundlePerfLogger.point("serializingBundle_end");
        const bundleCode = typeof bundle === "string" ? bundle : bundle.code;
@@ -70,8 +69,7 @@ index 5867a0c..ebe5b8a 100644
 +      const hermesCompilerPath =
 +        this._config.serializer.unstable_hermesCompilerPath;
 +      if (
-+        transformOptions.dev &&
-+        !serializerOptions.modulesOnly &&
++        shouldCompileHermesBytecode(transformOptions, serializerOptions) &&
 +        hermesCompilerPath != null &&
 +        req.headers["if-modified-since"] !== revision.date.toUTCString()
 +      ) {
@@ -124,11 +122,7 @@ index 5867a0c..ebe5b8a 100644
 +          };
 +          const currentRevisionPromise =
 +            this._bundler.getRevisionByGraphId(graphId);
-+          const currentRevision =
-+            currentRevisionPromise == null
-+              ? null
-+              : await currentRevisionPromise;
-+          if (currentRevision?.id === revision.id) {
++          if (currentRevisionPromise != null) {
 +            this._hermesBytecodeSourceMapsByGraphId.set(graphId, sourceMap);
 +            if (sourceUrl != null) {
 +              this._hermesBytecodeSourceMapsBySourceUrl.set(
@@ -158,7 +152,7 @@ index 5867a0c..ebe5b8a 100644
        };
      },
      finish({ req, mres, serializerOptions, result, bundlePerfLogger }) {
-@@ -1009,6 +1101,13 @@ class Server {
+@@ -1011,6 +1104,13 @@ class Server {
      },
      delete: async ({ graphId, res }) => {
        await this._bundler.endGraph(graphId);
@@ -172,7 +166,7 @@ index 5867a0c..ebe5b8a 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1046,6 +1145,25 @@ class Server {
+@@ -1048,6 +1148,24 @@ class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -184,8 +178,7 @@ index 5867a0c..ebe5b8a 100644
 +              this._rewriteAndNormalizeUrl(sourceUrl),
 +            );
 +      if (
-+        transformOptions.dev &&
-+        !serializerOptions.modulesOnly &&
++        shouldCompileHermesBytecode(transformOptions, serializerOptions) &&
 +        hermesSourceMap != null
 +      ) {
 +        return JSON.stringify(
@@ -198,7 +191,7 @@ index 5867a0c..ebe5b8a 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1069,7 +1187,7 @@ class Server {
+@@ -1071,7 +1189,7 @@ class Server {
        if (serializerOptions.modulesOnly) {
          prepend = [];
        }
@@ -207,7 +200,7 @@ index 5867a0c..ebe5b8a 100644
          [...prepend, ...this._getSortedModules(graph)],
          {
            excludeSource: serializerOptions.excludeSource,
-@@ -1080,6 +1198,7 @@ class Server {
+@@ -1082,6 +1200,7 @@ class Server {
              this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
          },
        );
@@ -215,7 +208,7 @@ index 5867a0c..ebe5b8a 100644
      },
      finish({ mres, result }) {
        mres.setHeader("Content-Type", "application/json");
-@@ -1257,7 +1376,9 @@ class Server {
+@@ -1259,7 +1378,9 @@ class Server {
        };
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -226,7 +219,7 @@ index 5867a0c..ebe5b8a 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1277,10 +1398,13 @@ class Server {
+@@ -1279,10 +1400,13 @@ class Server {
        });
        debug("Getting source maps for symbolication");
        const sourceMaps = await Promise.all(
@@ -244,7 +237,7 @@ index 5867a0c..ebe5b8a 100644
          ),
        );
        debug("Performing fast symbolication");
-@@ -1310,6 +1434,28 @@ class Server {
+@@ -1312,6 +1436,28 @@ class Server {
        );
      }
    }
@@ -274,10 +267,18 @@ index 5867a0c..ebe5b8a 100644
      const {
        entryFile,
 diff --git a/node_modules/metro/src/Server.js.flow b/node_modules/metro/src/Server.js.flow
-index bae5f1f..9788b06 100644
+index ec9e793f5c..64733d6ce9 100644
 --- a/node_modules/metro/src/Server.js.flow
 +++ b/node_modules/metro/src/Server.js.flow
-@@ -40,6 +40,8 @@ import type {
+@@ -30,6 +30,7 @@ import type {
+   BundleOptions,
+   GraphOptions,
+   ResolverInputOptions,
++  SerializerOptions,
+   SplitBundleOptions,
+ } from './shared/types';
+ import type {IncomingMessage} from 'connect';
+@@ -40,6 +41,8 @@ import type {
    ActionStartLogEntry,
  } from 'metro-core/private/Logger';
  import type {CustomResolverOptions} from 'metro-resolver/private/types';
@@ -286,7 +287,7 @@ index bae5f1f..9788b06 100644
  import type {CustomTransformOptions} from 'metro-transform-worker';
  import type {ServerResponse} from 'node:http';
 
-@@ -54,6 +56,7 @@ import IncrementalBundler from './IncrementalBundler';
+@@ -54,6 +57,7 @@ import IncrementalBundler from './IncrementalBundler';
  import ResourceNotFoundError from './IncrementalBundler/ResourceNotFoundError';
  import {calculateBundleProgressRatio} from './lib/bundleProgressUtils';
  import bundleToString from './lib/bundleToString';
@@ -294,7 +295,7 @@ index bae5f1f..9788b06 100644
  import formatBundlingError from './lib/formatBundlingError';
  import getGraphId from './lib/getGraphId';
  import {
-@@ -77,6 +80,7 @@ import {codeFrameColumns} from '@babel/code-frame';
+@@ -77,6 +81,7 @@ import {codeFrameColumns} from '@babel/code-frame';
  import debugModule from 'debug';
  import * as jscSafeUrl from 'jsc-safe-url';
  import {Logger} from 'metro-core';
@@ -302,16 +303,7 @@ index bae5f1f..9788b06 100644
  import mime from 'mime-types';
  import fs from 'node:fs';
  import path from 'node:path';
-@@ -96,7 +100,7 @@ const noopLogger: RootPerfLogger = {
-   end: () => {},
- };
-
--export type SegmentLoadData = {[number]: [Array<number>, ?number], ...};
-+export type SegmentLoadData = {[key: number]: [Array<number>, ?number], ...};
- export type BundleMetadata = {
-   hash: string,
-   otaBuildNumber: ?string,
-@@ -146,6 +150,18 @@ type FetchTiming = {
+@@ -146,6 +151,30 @@ type FetchTiming = {
    isPrefetch: boolean,
  };
 
@@ -327,10 +319,22 @@ index bae5f1f..9788b06 100644
 +  readonly sourceUrl: ?string,
 +};
 +
++function shouldCompileHermesBytecode(
++  transformOptions: TransformInputOptions,
++  serializerOptions: SerializerOptions,
++): boolean {
++  return (
++    transformOptions.dev &&
++    (transformOptions.platform === 'android' ||
++      transformOptions.platform === 'ios') &&
++    !serializerOptions.modulesOnly
++  );
++}
++
  export default class Server {
    _bundler: IncrementalBundler;
    _config: ConfigT;
-@@ -160,6 +176,8 @@ export default class Server {
+@@ -160,6 +189,8 @@ export default class Server {
    _rootUrlMap: RootUrlMap;
    _fetchTimings: Array<FetchTiming>;
    _activeFetchCount: number;
@@ -339,7 +343,7 @@ index bae5f1f..9788b06 100644
 
    constructor(config: ConfigT, options?: ServerOptions) {
      this._config = config;
-@@ -190,6 +208,8 @@ export default class Server {
+@@ -190,6 +221,8 @@ export default class Server {
      this._isEnded = false;
      this._fetchTimings = [];
      this._activeFetchCount = 0;
@@ -348,7 +352,7 @@ index bae5f1f..9788b06 100644
 
      // TODO(T34760917): These two properties should eventually be instantiated
      // elsewhere and passed as parameters, since they are also needed by
-@@ -206,6 +226,8 @@ export default class Server {
+@@ -206,6 +239,8 @@ export default class Server {
    async end() {
      if (!this._isEnded) {
        await this._bundler.end();
@@ -357,15 +361,7 @@ index bae5f1f..9788b06 100644
        this._isEnded = true;
      }
    }
-@@ -251,6 +273,7 @@ export default class Server {
-       getRunModuleStatement: this._config.serializer.getRunModuleStatement,
-       globalPrefix: this._config.transformer.globalPrefix,
-       dev: transformOptions.dev,
-+      excludeSource: serializerOptions.excludeSource,
-       includeAsyncPaths: graphOptions.lazy,
-       projectRoot: this._config.projectRoot,
-       modulesOnly: serializerOptions.modulesOnly,
-@@ -1066,7 +1089,7 @@ export default class Server {
+@@ -1067,7 +1102,7 @@ export default class Server {
      },
      createEndEntry(
        context: ProcessEndContext<{
@@ -374,7 +370,7 @@ index bae5f1f..9788b06 100644
          lastModifiedDate: Date,
          nextRevId: RevisionId,
          numModifiedFiles: number,
-@@ -1081,6 +1104,7 @@ export default class Server {
+@@ -1082,6 +1117,7 @@ export default class Server {
        graphId,
        graphOptions,
        onProgress,
@@ -382,15 +378,7 @@ index bae5f1f..9788b06 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -1149,6 +1173,7 @@ export default class Server {
-           globalPrefix: this._config.transformer.globalPrefix,
-           includeAsyncPaths: graphOptions.lazy,
-           dev: transformOptions.dev,
-+          excludeSource: serializerOptions.excludeSource,
-           projectRoot: this._config.projectRoot,
-           modulesOnly: serializerOptions.modulesOnly,
-           reservedString: RESERVED_STRING,
-@@ -1175,13 +1200,91 @@ export default class Server {
+@@ -1177,13 +1213,86 @@ export default class Server {
 
        const bundleCode = typeof bundle === 'string' ? bundle : bundle.code;
 
@@ -398,8 +386,7 @@ index bae5f1f..9788b06 100644
 +      const hermesCompilerPath =
 +        this._config.serializer.unstable_hermesCompilerPath;
 +      if (
-+        transformOptions.dev &&
-+        !serializerOptions.modulesOnly &&
++        shouldCompileHermesBytecode(transformOptions, serializerOptions) &&
 +        hermesCompilerPath != null &&
 +        req.headers['if-modified-since'] !== revision.date.toUTCString()
 +      ) {
@@ -448,11 +435,7 @@ index bae5f1f..9788b06 100644
 +          };
 +          const currentRevisionPromise =
 +            this._bundler.getRevisionByGraphId(graphId);
-+          const currentRevision =
-+            currentRevisionPromise == null
-+              ? null
-+              : await currentRevisionPromise;
-+          if (currentRevision?.id === revision.id) {
++          if (currentRevisionPromise != null) {
 +            this._hermesBytecodeSourceMapsByGraphId.set(graphId, sourceMap);
 +            if (sourceUrl != null) {
 +              this._hermesBytecodeSourceMapsBySourceUrl.set(
@@ -483,7 +466,7 @@ index bae5f1f..9788b06 100644
        };
      },
      finish({req, mres, serializerOptions, result, bundlePerfLogger}) {
-@@ -1235,6 +1338,13 @@ export default class Server {
+@@ -1237,6 +1346,13 @@ export default class Server {
      },
      delete: async ({graphId, res}) => {
        await this._bundler.endGraph(graphId);
@@ -497,7 +480,7 @@ index bae5f1f..9788b06 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1287,6 +1397,26 @@ export default class Server {
+@@ -1289,6 +1405,25 @@ export default class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -509,8 +492,7 @@ index bae5f1f..9788b06 100644
 +              this._rewriteAndNormalizeUrl(sourceUrl),
 +            );
 +      if (
-+        transformOptions.dev &&
-+        !serializerOptions.modulesOnly &&
++        shouldCompileHermesBytecode(transformOptions, serializerOptions) &&
 +        hermesSourceMap != null
 +      ) {
 +        return JSON.stringify(
@@ -524,7 +506,7 @@ index bae5f1f..9788b06 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1309,7 +1439,7 @@ export default class Server {
+@@ -1311,7 +1446,7 @@ export default class Server {
          prepend = [];
        }
 
@@ -533,7 +515,7 @@ index bae5f1f..9788b06 100644
          [...prepend, ...this._getSortedModules(graph)],
          {
            excludeSource: serializerOptions.excludeSource,
-@@ -1320,6 +1450,7 @@ export default class Server {
+@@ -1322,6 +1457,7 @@ export default class Server {
              this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
          },
        );
@@ -541,7 +523,7 @@ index bae5f1f..9788b06 100644
      },
      finish({mres, result}) {
        mres.setHeader('Content-Type', 'application/json');
-@@ -1524,7 +1655,9 @@ export default class Server {
+@@ -1526,7 +1662,9 @@ export default class Server {
 
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -552,7 +534,7 @@ index bae5f1f..9788b06 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1550,10 +1683,13 @@ export default class Server {
+@@ -1552,10 +1690,13 @@ export default class Server {
 
        debug('Getting source maps for symbolication');
        const sourceMaps = await Promise.all(
@@ -570,7 +552,7 @@ index bae5f1f..9788b06 100644
          ),
        );
 
-@@ -1582,6 +1718,29 @@ export default class Server {
+@@ -1584,6 +1725,29 @@ export default class Server {
      }
    }
 
@@ -600,17 +582,9 @@ index bae5f1f..9788b06 100644
    async _explodedSourceMapForBundleOptions(
      bundleOptions: BundleOptions,
    ): Promise<ExplodedSourceMap> {
-@@ -1772,7 +1931,6 @@ export default class Server {
- }
-
- function* zip<X, Y>(xs: Iterable<X>, ys: Iterable<Y>): Iterable<[X, Y]> {
--  //$FlowFixMe[incompatible-type] #9324959
-   const ysIter: Iterator<Y> = ys[Symbol.iterator]();
-   for (const x of xs) {
-     const y = ysIter.next();
 diff --git a/node_modules/metro/src/lib/compileHermesBytecode.js b/node_modules/metro/src/lib/compileHermesBytecode.js
 new file mode 100644
-index 0000000..bb1303b
+index 0000000000..bb1303b14b
 --- /dev/null
 +++ b/node_modules/metro/src/lib/compileHermesBytecode.js
 @@ -0,0 +1,45 @@
@@ -661,7 +635,7 @@ index 0000000..bb1303b
 +}
 diff --git a/node_modules/metro/src/lib/compileHermesBytecode.js.flow b/node_modules/metro/src/lib/compileHermesBytecode.js.flow
 new file mode 100644
-index 0000000..ffde82a
+index 0000000000..ffde82a32f
 --- /dev/null
 +++ b/node_modules/metro/src/lib/compileHermesBytecode.js.flow
 @@ -0,0 +1,51 @@

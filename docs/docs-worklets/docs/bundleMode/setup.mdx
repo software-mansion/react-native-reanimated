@@ -282,7 +282,7 @@ Then resolve the Hermes compiler bundled with React Native and pass its absolute
 
 The option affects only full development bundles. Production bundles, partial bundles, and Fast Refresh updates continue to use their existing paths. Restart Metro with a cleared cache after applying or removing the patch, and rebuild the native app after changing the React Native version so that the Hermes compiler matches the runtime embedded in the app.
 
-This option is for native development only. Do not set `unstable_hermesCompilerPath` in a Metro process that serves a web development bundle, because browsers cannot execute Hermes bytecode. If one Metro config serves both native and web, conditionally assign the option with an environment variable and leave it unset when starting Metro for web.
+This option is for native development only. Metro compiles full Android and iOS development bundles to bytecode; web bundles remain JavaScript source, so one Metro config can serve both native and web development builds.
 
 :::caution
 
