@@ -105,15 +105,12 @@ class Serializable {
     SetType,
     WorkletType,
     RemoteFunctionType,
-    HandleType, /* removed */
     HostObjectType,
     HostFunctionType,
     ArrayBufferType,
     TurboModuleLikeType,
-    ImportType, /* removed */
     SynchronizableType,
     CustomType,
-    SymbolType, /* unused */
     ShareableType,
     ErrorType,
     RegExpType,
