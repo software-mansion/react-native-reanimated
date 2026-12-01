@@ -1,7 +1,6 @@
 import type { Component, ReactElement, RefObject } from 'react';
 import { useRef } from 'react';
 import { findNodeHandle } from 'react-native';
-import { getViewProp } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ValueGetter } from '../matchers/EventualMatchers';
@@ -19,6 +18,7 @@ import type {
   TestValue,
 } from '../types';
 import { TestDecorator } from '../types';
+import { getViewProp } from '../utils/getViewProp';
 import { RenderLock } from '../utils/RenderLock';
 import { sleep } from '../utils/waitFor';
 import { waitForFrames } from '../utils/waitForFrames';

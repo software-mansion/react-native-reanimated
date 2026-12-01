@@ -1,8 +1,8 @@
 import { findNodeHandle } from 'react-native';
-import { getViewProp } from 'react-native-reanimated';
 
 import RuntimeTestObserver from './native/NativeRuntimeTestObserver';
 import type { ComponentRef, MountedViewProps, ValidPropNames } from './types';
+import { getViewProp } from './utils/getViewProp';
 import { runOnUIBlocking } from './utils/runOnUIBlocking';
 
 export class TestComponent {
