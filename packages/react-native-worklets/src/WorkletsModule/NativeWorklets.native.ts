@@ -270,9 +270,14 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 
   runOnUISync<TValue, TReturn>(
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
-    return this.#workletsModuleProxy.runOnUISync(worklet, scheduleStack);
+    return this.#workletsModuleProxy.runOnUISync(
+      worklet,
+      argumentsRef,
+      scheduleStack
+    );
   }
 
   createWorkletRuntime(
@@ -300,13 +305,15 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   scheduleOnRuntime<TValue>(
     workletRuntime: WorkletRuntime,
     serializableWorklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined,
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string,
     resolve?: SerializableRef,
     reject?: SerializableRef
   ) {
     return this.#workletsModuleProxy.scheduleOnRuntime(
       workletRuntime,
       serializableWorklet,
+      argumentsRef,
       scheduleStack,
       resolve,
       reject
@@ -316,13 +323,15 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   scheduleOnRuntimeWithId<TValue>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined,
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string,
     resolve?: SerializableRef,
     reject?: SerializableRef
   ) {
     return this.#workletsModuleProxy.scheduleOnRuntimeWithId(
       runtimeId,
       worklet,
+      argumentsRef,
       scheduleStack,
       resolve,
       reject
@@ -336,11 +345,13 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   runOnRuntimeSync<TValue, TReturn>(
     workletRuntime: WorkletRuntime,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
     return this.#workletsModuleProxy.runOnRuntimeSync(
       workletRuntime,
       worklet,
+      argumentsRef,
       scheduleStack
     );
   }
@@ -348,11 +359,13 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   runOnRuntimeSyncWithId<TValue, TReturn>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
     return this.#workletsModuleProxy.runOnRuntimeSyncWithId(
       runtimeId,
       worklet,
+      argumentsRef,
       scheduleStack
     );
   }
