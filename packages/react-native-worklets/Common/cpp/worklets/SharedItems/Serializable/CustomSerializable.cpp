@@ -3,6 +3,7 @@
 #include <worklets/SharedItems/Serializable/CustomSerializable.h>
 
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 using namespace facebook;
@@ -22,8 +23,8 @@ jsi::Value CustomSerializable::toJSValue(jsi::Runtime &rt) {
 
     return unpack.call(rt, data, jsi::Value(typeId_));
   } catch (jsi::JSError &e) {
-    throw jsi::JSError(
-        rt, std::string("[Worklets] Failed to deserialize CustomSerializable. Reason: ") + e.getMessage());
+    throw std::runtime_error(
+        std::string("[Worklets] Failed to deserialize CustomSerializable. Reason: ") + e.getMessage());
   }
 }
 
