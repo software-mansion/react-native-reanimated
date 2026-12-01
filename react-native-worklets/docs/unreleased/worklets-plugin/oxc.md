@@ -8,6 +8,7 @@ Type definitions
 
 ```typescript
 interface PluginOptions {
+  disableSourceMaps?: boolean;
   extraPlugins?: string[];
   extraPresets?: string[];
   importForwarding?: {

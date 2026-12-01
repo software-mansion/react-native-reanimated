@@ -108,7 +108,7 @@ When enabled, the runtime provides `setTimeout`, `setImmediate`, `setInterval`, 
 
 ##### `enableNetworking`
 
-Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`.
+Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`. Networking is available only in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and needs the event loop, so it's always disabled when [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) is `false`.
 
 ##### `abortable`
 
@@ -137,7 +137,7 @@ Controls the queue used for scheduling worklet functions on this runtime. Defaul
 
 ## Remarks
 
-* Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box. Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
+* Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box, plus the timers enabled by [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) and, in Bundle Mode with the event loop enabled, the networking APIs enabled by [`enableNetworking`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking). Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
 
 * In development mode, all unhandled errors thrown in the runtime (except for those thrown in `initializer`) will be caught and thus logged to the console and displayed in a LogBox.
 

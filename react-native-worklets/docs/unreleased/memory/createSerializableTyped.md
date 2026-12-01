@@ -9,9 +9,12 @@ const serializableMap = createSerializableMap(new Map([['answer', 42]]));
 
 scheduleOnUI(() => {
   'worklet';
-  console.log(serializableMap.get('answer')); // 42
+  const map = serializableMap as unknown as Map<string, number>;
+  console.log(map.get('answer')); // 42
 });
 ```
+
+The worklet function receives the `Map` itself, but TypeScript still sees the `SerializableRef` type, so the example type asserts it.
 
 | Function                            | Accepts                                                                                                                                                                                                     |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -75,7 +75,7 @@ import Animated, {useSharedValue} from 'react-native-reanimated';
 
 function MyView() {
   const width = useSharedValue(100);
-  return <Animated.View style={{ width: width.value }}>; // Loss of reactivity when using `width.value` instead of `width`!
+  return <Animated.View style={{ width: width.value }} />; // Loss of reactivity when using `width.value` instead of `width`!
 }
 ```
 
@@ -288,7 +288,7 @@ global.something = 10;
 
 function setOnUI() {
   'worklet';
-  console.log(something); // undefined - accessed from worklet global scope
+  console.log(something); // ReferenceError - not defined in the worklet global scope
 }
 ```
 
@@ -323,7 +323,7 @@ Mode. See the dedicated page for the full overview.
 
 #### importForwarding.moduleNames
 
-Defaults to an empty array.
+Defaults to an empty array. `react-native-worklets` is always forwarded, in addition to the listed modules.
 
 Modules in this list are forwarded as imports inside worklet functions. Only
 named and default imports are forwarded; namespace imports such as
@@ -355,7 +355,7 @@ After (conceptually)
 
 #### importForwarding.relativePaths
 
-Defaults to an empty array.
+Defaults to an empty array. Relative imports inside `react-native-worklets` are always forwarded, in addition to the listed paths.
 
 List of paths that determine whether a module should forward its **relative**
 imports inside worklet functions. If a module's path matches any of the provided paths,

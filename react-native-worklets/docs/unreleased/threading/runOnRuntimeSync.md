@@ -1,6 +1,6 @@
 # runOnRuntimeSync
 
-`runOnRuntimeSync` lets you run a [workletized](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about#autoworkletization) function synchronously on a [Worker Runtime](https://docs.swmansion.com/react-native-worklets/docs/unreleased/concepts/runtimeKinds#worker-runtime). It's blocking - meaning that it can preempt the runtime from a thread that's currently executing it.
+`runOnRuntimeSync` lets you run a [workletized](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about#autoworkletization) function synchronously on a [Worker Runtime](https://docs.swmansion.com/react-native-worklets/docs/unreleased/concepts/runtimeKinds#worker-runtime). It blocks the calling thread until the function returns. If another thread is running a worklet function on that runtime, it waits until the runtime is free.
 
 ## Reference
 

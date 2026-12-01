@@ -83,8 +83,8 @@ holds a reference to it.
 While it might seem like an ideal solution, the cost of keeping the value outside of a Runtime is significant. Each
 access to the Synchronizable means a round trip through C++ and conversions — because our Runtime can't just use the
 C++ type directly, the value has to be converted (to a Serializable) before it can be used in JavaScript. You're also
-severely limited in what you can do with the value — you can't store anything Runtime-specific in it, like a function or
-an object with a prototype chain, because it wouldn't make sense in another Runtime.
+limited to values that can be converted to a [Serializable](https://docs.swmansion.com/react-native-worklets/docs/unreleased/memory/serializable), and every read deserializes the stored
+value.
 
 ### Bound memory — Shareable
 

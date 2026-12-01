@@ -611,7 +611,7 @@ The `importForwarding` API is temporary and will be replaced with a more robust 
 
 ## Running network requests in Worklets
 
-In Bundle Mode, Worklet Runtimes come with a standalone networking module, no longer needing a feature flag. It's installed on every Worklet Runtime unless you opt out with [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking).
+In Bundle Mode, Worklet Runtimes come with a standalone networking module, no longer needing a feature flag. It's installed on every Worklet Runtime that has the [event loop](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) enabled, unless you opt out with [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking).
 
 ```tsx
 const runtime = createWorkletRuntime({ name: 'worker' });
@@ -977,8 +977,8 @@ holds a reference to it.
 While it might seem like an ideal solution, the cost of keeping the value outside of a Runtime is significant. Each
 access to the Synchronizable means a round trip through C++ and conversions — because our Runtime can't just use the
 C++ type directly, the value has to be converted (to a Serializable) before it can be used in JavaScript. You're also
-severely limited in what you can do with the value — you can't store anything Runtime-specific in it, like a function or
-an object with a prototype chain, because it wouldn't make sense in another Runtime.
+limited to values that can be converted to a [Serializable](https://docs.swmansion.com/react-native-worklets/docs/unreleased/memory/serializable), and every read deserializes the stored
+value.
 
 ### Bound memory — Shareable
 
@@ -2438,9 +2438,12 @@ const serializableMap = createSerializableMap(new Map([['answer', 42]]));
 
 scheduleOnUI(() => {
   'worklet';
-  console.log(serializableMap.get('answer')); // 42
+  const map = serializableMap as unknown as Map<string, number>;
+  console.log(map.get('answer')); // 42
 });
 ```
+
+The worklet function receives the `Map` itself, but TypeScript still sees the `SerializableRef` type, so the example type asserts it.
 
 | Function                            | Accepts                                                                                                                                                                                                     |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -3744,8 +3747,8 @@ Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/threadi
 `abortWorkletRuntime` stops a [Worker Runtime](https://docs.swmansion.com/react-native-worklets/docs/unreleased/concepts/runtimeKinds#worker-runtime) that was created with `abortable: true`.
 
 * Currently running task (i.e. a worklet function scheduled with `scheduleOnRuntime`) finishes before the runtime stops.
-* Work that's still waiting in the runtime's queue is dropped, and the promises of dropped [runOnRuntimeAsync](https://docs.swmansion.com/react-native-worklets/docs/threading/runOnRuntimeAsync) jobs are rejected. The runtime's timers and in-flight network requests are cancelled.
-* Work scheduled on the runtime after the abort, for example with [scheduleOnRuntime](https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRuntime), is dropped. In development builds, Worklets logs a warning. Running work on it synchronously, for example with [runOnRuntimeSync](https://docs.swmansion.com/react-native-worklets/docs/threading/runOnRuntimeSync), throws.
+* Work that's still waiting in the runtime's queue is dropped, and the promises of dropped [runOnRuntimeAsync](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnRuntimeAsync) jobs are rejected. The runtime's timers and in-flight network requests are cancelled.
+* Work scheduled on the runtime after the abort, for example with [scheduleOnRuntime](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/scheduleOnRuntime), is dropped. In development builds, Worklets logs a warning. Running work on it synchronously, for example with [runOnRuntimeSync](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnRuntimeSync), throws.
 
 ## Reference
 
@@ -3934,7 +3937,7 @@ When enabled, the runtime provides `setTimeout`, `setImmediate`, `setInterval`, 
 
 ##### `enableNetworking`
 
-Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`.
+Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`. Networking is available only in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and needs the event loop, so it's always disabled when [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) is `false`.
 
 ##### `abortable`
 
@@ -3963,7 +3966,7 @@ Controls the queue used for scheduling worklet functions on this runtime. Defaul
 
 ## Remarks
 
-* Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box. Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
+* Worklet runtimes come with `performance.now` and `console.*` methods installed out-of-the-box, plus the timers enabled by [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) and, in Bundle Mode with the event loop enabled, the networking APIs enabled by [`enableNetworking`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking). Other APIs are not available and need to be injected into the runtime or captured via worklet closure.
 
 * In development mode, all unhandled errors thrown in the runtime (except for those thrown in `initializer`) will be caught and thus logged to the console and displayed in a LogBox.
 
@@ -4392,7 +4395,7 @@ Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/threadi
 
 # runOnRuntimeSync
 
-`runOnRuntimeSync` lets you run a [workletized](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about#autoworkletization) function synchronously on a [Worker Runtime](https://docs.swmansion.com/react-native-worklets/docs/unreleased/concepts/runtimeKinds#worker-runtime). It's blocking - meaning that it can preempt the runtime from a thread that's currently executing it.
+`runOnRuntimeSync` lets you run a [workletized](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about#autoworkletization) function synchronously on a [Worker Runtime](https://docs.swmansion.com/react-native-worklets/docs/unreleased/concepts/runtimeKinds#worker-runtime). It blocks the calling thread until the function returns. If another thread is running a worklet function on that runtime, it waits until the runtime is free.
 
 ## Reference
 
@@ -6398,10 +6401,12 @@ A function to check if it is a worklet function.
 
 ### Remarks
 
-* Do not call it before the worklet function is declared, as it will always return `false` then.
+* In Legacy Eval Mode, call it on the RN Runtime. On a Worklet Runtime, it returns `false` even for worklet functions. In Bundle Mode, it works on every runtime.
+
+* Call it only after the worklet function is declared. Before the declaration, it never returns `true`.
 
   ```ts
-  isWorkletFunction(myWorklet); // Will always return false.
+  isWorkletFunction(myWorklet); // Never returns true.
 
   function myWorklet() {
     'worklet';
@@ -6735,6 +6740,7 @@ Type definitions
 
 ```typescript
 interface PluginOptions {
+  disableSourceMaps?: boolean;
   extraPlugins?: string[];
   extraPresets?: string[];
   importForwarding?: {
@@ -6920,7 +6926,7 @@ import Animated, {useSharedValue} from 'react-native-reanimated';
 
 function MyView() {
   const width = useSharedValue(100);
-  return <Animated.View style={{ width: width.value }}>; // Loss of reactivity when using `width.value` instead of `width`!
+  return <Animated.View style={{ width: width.value }} />; // Loss of reactivity when using `width.value` instead of `width`!
 }
 ```
 
@@ -7133,7 +7139,7 @@ global.something = 10;
 
 function setOnUI() {
   'worklet';
-  console.log(something); // undefined - accessed from worklet global scope
+  console.log(something); // ReferenceError - not defined in the worklet global scope
 }
 ```
 
@@ -7168,7 +7174,7 @@ Mode. See the dedicated page for the full overview.
 
 #### importForwarding.moduleNames
 
-Defaults to an empty array.
+Defaults to an empty array. `react-native-worklets` is always forwarded, in addition to the listed modules.
 
 Modules in this list are forwarded as imports inside worklet functions. Only
 named and default imports are forwarded; namespace imports such as
@@ -7200,7 +7206,7 @@ After (conceptually)
 
 #### importForwarding.relativePaths
 
-Defaults to an empty array.
+Defaults to an empty array. Relative imports inside `react-native-worklets` are always forwarded, in addition to the listed paths.
 
 List of paths that determine whether a module should forward its **relative**
 imports inside worklet functions. If a module's path matches any of the provided paths,
