@@ -253,7 +253,11 @@ jsi::Value runOnRNSync(
   });
 
   if (errorMessage.has_value()) {
-    throw jsi::JSError(rt, *errorMessage, errorStack);
+    jsi::Value errorValue(rt, jsi::JSError(rt, *errorMessage).value());
+    if (errorValue.isObject()) {
+      errorValue.asObject(rt).setProperty(rt, "stack", errorStack);
+    }
+    throw jsi::JSError(rt, std::move(errorValue));
   }
   if (serializedResult == nullptr) {
     return jsi::Value::undefined();
