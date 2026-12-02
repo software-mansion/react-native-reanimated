@@ -40,6 +40,21 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
       obj,
       "objectArguments",
       [](jsi::Runtime &, jsi::Function array, jsi::Array callback, jsi::Object buffer, jsi::ArrayBuffer value, Custom anything) {});
+#ifndef NDEBUG
+  jsi_utils::addMethod(rt, obj, "debugOnly", [](jsi::Runtime &) {});
+#else
+  jsi_utils::addMethod(rt, obj, "debugOnly", [](jsi::Runtime &) {});
+#endif
+#if DEBUG_ONLY
+  jsi_utils::addMethod(rt, obj, "requiredDebugOnly", [](jsi::Runtime &) {});
+#endif
+  jsi_utils::addMethod(
+      rt,
+      obj,
+      "handleArguments",
+      [](const std::shared_ptr<SerializableWorklet> &worklet, const std::shared_ptr<WorkletRuntime> &workletRuntime) {});
+  jsi_utils::addMethod(rt, obj, "nestedReturn", [](jsi::Runtime &) { return 1; });
+  jsi_utils::addMethod(rt, obj, "valueReturn", [](jsi::Runtime &) {});
   return obj;
 }
 

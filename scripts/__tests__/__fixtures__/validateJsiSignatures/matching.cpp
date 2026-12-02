@@ -55,6 +55,23 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
     const auto paren = ')';
     return first < limit && quote != paren;
   });
+#ifndef NDEBUG
+  jsi_utils::addMethod(rt, obj, "debugOnly", [](jsi::Runtime &) {});
+#endif
+  jsi_utils::addMethod(rt, obj, "requiredDebugOnly", [](jsi::Runtime &) {});
+  jsi_utils::addMethod(
+      rt,
+      obj,
+      "handleArguments",
+      [](const std::shared_ptr<WorkletRuntime> &workletRuntime, const std::shared_ptr<SerializableWorklet> &worklet) {});
+  jsi_utils::addMethod(rt, obj, "nestedReturn", [](jsi::Runtime &) {
+    const auto values = std::vector<int>{1};
+    const auto first = [&values]() { return values[0]; };
+    if (first() > 0) {
+      return;
+    }
+  });
+  jsi_utils::addMethod(rt, obj, "valueReturn", [](jsi::Runtime &) -> double { throw std::runtime_error("unused"); });
   return obj;
 }
 

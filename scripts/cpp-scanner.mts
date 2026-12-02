@@ -79,6 +79,78 @@ export function findClosingBracket(
   );
 }
 
+export type PreprocessorBlock = { branches: number; hasElse: boolean };
+
+export type PreprocessorMap = {
+  blocks: PreprocessorBlock[];
+  conditionsAt: (index: number) => string[];
+};
+
+export function mapPreprocessorBlocks(source: string): PreprocessorMap {
+  const blocks: PreprocessorBlock[] = [];
+  const ranges: { start: number; conditions: string[] }[] = [
+    { start: 0, conditions: [] },
+  ];
+  const open: { id: number; branch: number }[] = [];
+  const directive = /^[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif)\b.*$/gm;
+  for (const match of source.matchAll(directive)) {
+    const kind = match[1];
+    if (kind.startsWith('if')) {
+      blocks.push({ branches: 1, hasElse: false });
+      open.push({ id: blocks.length - 1, branch: 0 });
+    } else if (open.length > 0) {
+      const current = open.at(-1)!;
+      if (kind === 'endif') {
+        open.pop();
+      } else {
+        current.branch++;
+        blocks[current.id].branches++;
+        blocks[current.id].hasElse ||= kind === 'else';
+      }
+    }
+    ranges.push({
+      start: match.index + match[0].length,
+      conditions: open.map(({ id, branch }) => `${id}:${branch}`),
+    });
+  }
+  return {
+    blocks,
+    conditionsAt: (index) =>
+      ranges.findLast(({ start }) => start <= index)!.conditions,
+  };
+}
+
+export function hasValueReturn(body: string): boolean {
+  for (let index = 0; index < body.length; index++) {
+    const skipped = skipStringOrComment(body, index);
+    if (skipped !== undefined) {
+      index = skipped;
+    } else if (body[index] === '[' && isLambdaIntroducer(body, index)) {
+      const captureEnd = findClosingBracket(body, index);
+      index = findClosingBracket(body, body.indexOf('{', captureEnd), '{');
+    } else if (isKeyword(body, index, 'return')) {
+      if (!/^return\s*;/.test(body.slice(index))) {
+        return true;
+      }
+      index += 'return'.length;
+    }
+  }
+  return false;
+}
+
+function isLambdaIntroducer(text: string, bracket: number): boolean {
+  const previous = text.slice(0, bracket).trimEnd().at(-1);
+  return previous === undefined || '(,={;'.includes(previous);
+}
+
+function isKeyword(text: string, index: number, keyword: string): boolean {
+  return (
+    text.startsWith(keyword, index) &&
+    !/\w/.test(text[index - 1] ?? '') &&
+    !/\w/.test(text[index + keyword.length] ?? '')
+  );
+}
+
 function skipStringOrComment(text: string, start: number): number | undefined {
   const char = text[start];
   if (char === "'" && isDigitSeparator(text, start)) {

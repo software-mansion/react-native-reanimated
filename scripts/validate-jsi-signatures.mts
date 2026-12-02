@@ -3,9 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
+import type { PreprocessorBlock } from './cpp-scanner.mts';
 import {
   findCalls,
   findClosingBracket,
+  hasValueReturn,
+  mapPreprocessorBlocks,
   splitTopLevel,
 } from './cpp-scanner.mts';
 
@@ -29,7 +32,19 @@ const JSI_OBJECTS: JsiObject[] = [
 
 const SCRIPT = path.relative(REPOSITORY_ROOT, import.meta.filename);
 
-const OBJECT_KINDS = ['object', 'array', 'function', 'arrayBuffer'] as const;
+const HANDLE_KINDS = {
+  SerializableRef: 'serializableRef',
+  SynchronizableRef: 'synchronizableRef',
+  WorkletRuntime: 'workletRuntime',
+} as const;
+
+const OBJECT_KINDS = [
+  'object',
+  'array',
+  'function',
+  'arrayBuffer',
+  ...Object.values(HANDLE_KINDS),
+] as const;
 
 type Kind =
   | (typeof OBJECT_KINDS)[number]
@@ -53,18 +68,21 @@ const CPP_KINDS: Record<string, readonly Kind[]> = {
   'jsi::Array': ['array'],
   'jsi::Function': ['function'],
   'jsi::ArrayBuffer': ['arrayBuffer'],
+  'std::shared_ptr<Serializable>': ['serializableRef'],
+  'std::shared_ptr<SerializableArray>': ['serializableRef'],
+  'std::shared_ptr<SerializableWorklet>': ['serializableRef'],
+  'std::shared_ptr<Synchronizable>': ['synchronizableRef'],
+  'std::shared_ptr<WorkletRuntime>': ['workletRuntime'],
   'jsi::Object': OBJECT_KINDS,
-  'std::shared_ptr<Serializable>': ['object'],
-  'std::shared_ptr<SerializableArray>': ['object'],
-  'std::shared_ptr<SerializableWorklet>': ['object'],
-  'std::shared_ptr<SerializableRemoteFunction>': ['object', 'function'],
-  'std::shared_ptr<Synchronizable>': ['object'],
+  'std::shared_ptr<SerializableRemoteFunction>': [
+    'serializableRef',
+    'function',
+  ],
   'std::shared_ptr<jsi::HostObject>': ['object'],
-  'std::shared_ptr<WorkletRuntime>': ['object'],
   'std::shared_ptr<AsyncQueue>': ['object'],
   'std::shared_ptr<WeakSerializableJSRef>': ['object'],
   SynchronizableFixedValue: ['number', 'boolean'],
-  SynchronizableValue: ['number', 'boolean', 'object'],
+  SynchronizableValue: ['number', 'boolean', 'serializableRef'],
 };
 
 const OPTIONAL_ARGUMENT = /^(?:jsi_utils::)?OptionalArgument<(.+)>$/;
@@ -113,12 +131,23 @@ function suggestCppType(kinds: Kind[]): string {
   return optional ?? 'jsi::Value';
 }
 
-type Registration = { parameters: string[] };
+type Registration = {
+  parameters: string[];
+  returnsValue: boolean;
+  conditions: string[];
+};
+
+type CppMethods = {
+  registrations: Map<string, Registration[]>;
+  blocks: PreprocessorBlock[];
+};
 
 type TsParameter = { name: string; kinds: Kind[] | undefined };
 
 type TsMethod = {
   parameters: TsParameter[];
+  returnType: string | undefined;
+  optional: boolean;
   declarationProblem?: string;
 };
 
@@ -198,9 +227,7 @@ export function compareRegistrationsWithTsTypes(
   );
 }
 
-function readRegisteredMethods(
-  cppFilePath: string
-): Map<string, Registration[]> {
+function readRegisteredMethods(cppFilePath: string): CppMethods {
   const source = fs.readFileSync(cppFilePath, 'utf8');
   const fail = (offset: number, message: string): never => {
     const line = source.slice(0, offset).split('\n').length;
@@ -208,8 +235,11 @@ function readRegisteredMethods(
       `${path.relative(REPOSITORY_ROOT, cppFilePath)}:${line}: ${message}`
     );
   };
+  const { blocks, conditionsAt } = mapPreprocessorBlocks(source);
   const registrations = new Map<string, Registration[]>();
-  for (const { index, name, parameters } of readAddMethodCalls(source)) {
+  for (const { index, name, parameters, lambda } of readAddMethodCalls(
+    source
+  )) {
     if (!name || !parameters) {
       fail(
         index,
@@ -218,15 +248,22 @@ function readRegisteredMethods(
     }
     registrations.set(name!, [
       ...(registrations.get(name!) ?? []),
-      { parameters: parameters!.map(cppType) },
+      {
+        parameters: parameters!.map(cppType),
+        returnsValue: lambdaReturnsValue(lambda!),
+        conditions: conditionsAt(index),
+      },
     ]);
   }
-  return registrations;
+  return { registrations, blocks };
 }
 
-function readAddMethodCalls(
-  source: string
-): { index: number; name?: string; parameters?: string[] }[] {
+function readAddMethodCalls(source: string): {
+  index: number;
+  name?: string;
+  parameters?: string[];
+  lambda?: string;
+}[] {
   return findCalls(source, 'addMethod').flatMap((index) => {
     const call = /^\s*([(;])/.exec(source.slice(index + 'addMethod'.length));
     if (call?.[1] === ';') {
@@ -240,6 +277,7 @@ function readAddMethodCalls(
         index,
         name: /^"(\w+)"$/.exec(args[args.length === 2 ? 0 : 2] ?? '')?.[1],
         parameters: readParameters(args),
+        lambda: args.at(-1),
       },
     ];
   });
@@ -270,6 +308,21 @@ function cppType(parameter: string): string {
     .trim()
     .replace(/\s+[A-Za-z_]\w*$/, '')
     .replace(/\s+/g, ' ');
+}
+
+function lambdaReturnsValue(lambda: string): boolean {
+  const parametersOpen = lambda.indexOf('(', findClosingBracket(lambda, 0));
+  const parametersClose = findClosingBracket(lambda, parametersOpen);
+  const bodyOpen = lambda.indexOf('{', parametersClose);
+  const trailingType = /->(.*)$/s.exec(
+    lambda.slice(parametersClose + 1, bodyOpen)
+  );
+  if (trailingType) {
+    return cppType(trailingType[1]) !== 'void';
+  }
+  return hasValueReturn(
+    lambda.slice(bodyOpen + 1, findClosingBracket(lambda, bodyOpen))
+  );
 }
 
 function lambdaParameters(lambda: string): string[] | undefined {
@@ -341,6 +394,10 @@ function readTsMethods(
         valueDeclaration.dotDotDotToken
     );
     methods.set(member.name, {
+      optional: (member.flags & ts.SymbolFlags.Optional) !== 0,
+      returnType: signatures[0]
+        ? returnTypeText(checker, signatures[0].getReturnType())
+        : undefined,
       parameters: parameters.map((parameter) => ({
         name: parameter.name,
         kinds: tsKinds(
@@ -357,6 +414,18 @@ function readTsMethods(
     });
   }
   return methods;
+}
+
+function returnTypeText(
+  checker: ts.TypeChecker,
+  type: ts.Type
+): string | undefined {
+  const members = type.isUnion() ? type.types : [type];
+  return members.every(
+    (member) => member.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)
+  )
+    ? undefined
+    : checker.typeToString(type);
 }
 
 function tsKinds(checker: ts.TypeChecker, type: ts.Type): Kind[] | undefined {
@@ -410,11 +479,22 @@ function tsKinds(checker: ts.TypeChecker, type: ts.Type): Kind[] | undefined {
   ) {
     return ['function'];
   }
+  const handle = handleKind(type);
+  if (handle) {
+    return [handle];
+  }
   if (type.getSymbol()?.name === 'ArrayBuffer') {
     return ['arrayBuffer'];
   }
   return type.flags & (ts.TypeFlags.Object | ts.TypeFlags.NonPrimitive)
     ? ['object']
+    : undefined;
+}
+
+function handleKind(type: ts.Type): Kind | undefined {
+  const name = type.aliasSymbol?.name ?? type.getSymbol()?.name;
+  return name !== undefined && Object.hasOwn(HANDLE_KINDS, name)
+    ? HANDLE_KINDS[name as keyof typeof HANDLE_KINDS]
     : undefined;
 }
 
@@ -447,7 +527,7 @@ function findVariable(
 
 function findProblems(
   { cpp, global, globals }: JsiObject,
-  registrations: Map<string, Registration[]>,
+  { registrations, blocks }: CppMethods,
   tsMethods: Map<string, TsMethod>
 ): string[] {
   const problems: string[] = [];
@@ -455,13 +535,13 @@ function findProblems(
   for (const name of [...names].sort()) {
     const report = (message: string) =>
       problems.push(`${global}.${name}: ${message}`);
-    // The scanner ignores the preprocessor, so a method registered in both
-    // branches of an `#ifndef NDEBUG` shows up twice. Only registrations that
-    // disagree are a problem.
+    // A method registered in both branches of an `#ifndef NDEBUG` shows up
+    // twice. Only registrations that disagree are a problem.
+    const allRegistrations = registrations.get(name) ?? [];
     const registered = [
       ...new Map(
-        (registrations.get(name) ?? []).map((registration) => [
-          registration.parameters.join(', '),
+        allRegistrations.map((registration) => [
+          `${registration.parameters.join(', ')} ${registration.returnsValue}`,
           registration,
         ])
       ).values(),
@@ -484,6 +564,24 @@ function findProblems(
         `${globals} declares it, but ${cpp} does not register it. Register it in ${cpp} or remove the declaration.`
       );
     } else {
+      if (!tsMethod.optional && !isAlwaysRegistered(allRegistrations, blocks)) {
+        report(
+          `${cpp} registers it only inside \`#if\` blocks, so it can be missing at runtime. Declare it optional (\`${name}?\`) in ${globals}.`
+        );
+      }
+      for (const returnsValue of new Set(
+        registered.map((registration) => registration.returnsValue)
+      )) {
+        if (returnsValue && tsMethod.returnType === undefined) {
+          report(
+            `returns a value in ${cpp}, but ${globals} declares it as returning void. Declare the return type or return nothing.`
+          );
+        } else if (!returnsValue && tsMethod.returnType !== undefined) {
+          report(
+            `returns nothing in ${cpp}, but ${globals} declares it as returning \`${tsMethod.returnType}\`. Return a value or declare void.`
+          );
+        }
+      }
       const lengths = [
         ...new Set(registered.map(({ parameters }) => parameters.length)),
       ];
@@ -505,6 +603,30 @@ function findProblems(
     }
   }
   return problems;
+}
+
+function isAlwaysRegistered(
+  registrations: Registration[],
+  blocks: PreprocessorBlock[]
+): boolean {
+  if (registrations.some(({ conditions }) => conditions.length === 0)) {
+    return true;
+  }
+  const branchesByBlock = new Map<string, Set<string>>();
+  for (const { conditions } of registrations) {
+    if (conditions.length === 1) {
+      const [block, branch] = conditions[0].split(':');
+      branchesByBlock.set(
+        block,
+        (branchesByBlock.get(block) ?? new Set()).add(branch)
+      );
+    }
+  }
+  return [...branchesByBlock].some(
+    ([block, branches]) =>
+      blocks[Number(block)].hasElse &&
+      branches.size === blocks[Number(block)].branches
+  );
 }
 
 function typeProblem(
