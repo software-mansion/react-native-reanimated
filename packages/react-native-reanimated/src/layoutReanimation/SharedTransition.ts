@@ -1,5 +1,5 @@
 'use strict';
-import { defineAnimation, withSpring, withTiming } from '../animation';
+import { defineAnimation, withSpring } from '../animation';
 import type { AffineMatrixFlat } from '../animation/transformationMatrix/matrixUtils';
 import {
   interpolateMatrix,
@@ -11,8 +11,6 @@ import { logger, processBoxShadow, processColorsInProps } from '../common';
 import type {
   Animation,
   AnimationObject,
-  EntryAnimationsValues,
-  EntryExitAnimationFunction,
   ILayoutAnimationBuilder,
   LayoutAnimationAndConfig,
   LayoutAnimationFunction,
@@ -26,7 +24,7 @@ import type { BaseAnimationBuilder } from './animationBuilder';
 import { AnimationConfigBuilder } from './animationBuilder';
 import type { ContentExit } from './contentExit';
 import { buildContentExit } from './contentExit';
-import { FadeOut } from './defaultAnimations/Fade';
+import { FadeIn, FadeOut } from './defaultAnimations/Fade';
 
 const DEFAULT_DURATION = 500;
 
@@ -52,10 +50,11 @@ export type FadeContentConfig = {
 export type AnimateContentConfig = {
   /**
    * The entering animation of each direct child of the target view. It starts
-   * when the move lands. It takes the same values as the `entering` prop. A
-   * child that mounts with the target view and has its own `entering` prop
-   * plays that one. Defaults to a fade-in over half of the transition duration,
-   * or 250 ms when the transition has no duration.
+   * when the move lands. It takes the same values as the `entering` prop. Its
+   * `opacity` multiplies the opacity of the child. A child that mounts with the
+   * target view and has its own `entering` prop plays that one. Defaults to a
+   * fade-in over half of the transition duration, or 250 ms when the transition
+   * has no duration.
    */
   entering?: EntryOrExitLayoutType;
   /**
@@ -595,9 +594,9 @@ export class SharedTransition
       this.contentAnimationV;
     const duration = this.durationV ?? DEFAULT_DURATION;
     return {
-      entering: entering
-        ? maybeBuild(entering)
-        : this.buildContentFadeIn(fadeInDuration ?? duration / 2),
+      entering: maybeBuild(
+        entering ?? this.buildContentFadeIn(fadeInDuration ?? duration / 2)
+      ),
       exiting: buildContentExit(
         exiting ?? this.buildContentFadeOut(duration, fadeOutEnd),
         duration
@@ -625,23 +624,10 @@ export class SharedTransition
     return end === undefined ? fadeOut : fadeOut.duration(duration * end);
   }
 
-  private buildContentFadeIn(duration: number): EntryExitAnimationFunction {
-    const config = {
-      duration,
-      easing: Easing.out(Easing.quad),
-      reduceMotion: this.reduceMotionV,
-    };
-    const fadeIn = (
-      values: EntryAnimationsValues & { targetOpacity?: number }
-    ) => {
-      'worklet';
-      const { targetOpacity } = values;
-      return {
-        initialValues: { opacity: 0 },
-        animations: { opacity: withTiming(targetOpacity ?? 1, config) },
-      };
-    };
-    return fadeIn;
+  private buildContentFadeIn(duration: number) {
+    return FadeIn.duration(duration)
+      .easing(Easing.out(Easing.quad))
+      .reduceMotion(this.reduceMotionV);
   }
 
   /**

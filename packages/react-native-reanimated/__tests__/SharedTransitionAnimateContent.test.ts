@@ -27,10 +27,21 @@ describe('SharedTransition.animateContent', () => {
     () => SharedTransition.duration(400).animateContent(),
     () => SharedTransition.animateContent({}).duration(400),
   ])('fades in over half of the transition without entering', (create) => {
-    const contentAnimation = create().buildContentAnimation();
-    expect(opacityAnimation(contentAnimation, { targetOpacity: 0.4 })).toEqual({
-      toValue: 0.4,
-      config: expect.objectContaining({ duration: 200 }),
+    const entering = create()
+      .buildContentAnimation()
+      ?.entering({} as LayoutAnimationValues);
+    expect(entering).toMatchObject({
+      initialValues: { opacity: 0 },
+      animations: { opacity: { toValue: 1, config: { duration: 200 } } },
+    });
+  });
+
+  test('fades in with the reduced motion setting of the transition', () => {
+    const contentAnimation = SharedTransition.reduceMotion(ReduceMotion.Always)
+      .animateContent()
+      .buildContentAnimation();
+    expect(opacityAnimation(contentAnimation)).toMatchObject({
+      reduceMotion: true,
     });
   });
 
@@ -112,9 +123,8 @@ describe('SharedTransition.animateContent', () => {
 });
 
 function opacityAnimation(
-  contentAnimation: SharedTransitionContentAnimation | undefined,
-  values: object = {}
+  contentAnimation: SharedTransitionContentAnimation | undefined
 ) {
-  return contentAnimation?.entering(values as LayoutAnimationValues).animations
+  return contentAnimation?.entering({} as LayoutAnimationValues).animations
     .opacity;
 }

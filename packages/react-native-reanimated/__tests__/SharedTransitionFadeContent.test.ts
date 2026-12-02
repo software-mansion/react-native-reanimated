@@ -173,11 +173,9 @@ describe('SharedTransition content fade builder', () => {
     (create) => {
       const transition = create();
       expect(transition).toBeInstanceOf(SharedTransition);
-      transition.buildContentAnimation()?.entering({
-        targetOpacity: 0.4,
-      } as EntryAnimationsValues);
+      transition.buildContentAnimation()?.entering({} as EntryAnimationsValues);
       expect(withTiming).toHaveBeenCalledWith(
-        0.4,
+        1,
         expect.objectContaining({ duration: 400 })
       );
     }
