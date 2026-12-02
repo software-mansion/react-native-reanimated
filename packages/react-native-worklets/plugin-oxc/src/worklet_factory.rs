@@ -141,7 +141,12 @@ pub fn make_worklet_factory<'a>(
         .unwrap_or_else(|| scoping.root_scope_id());
     let bound_closure = bind_closure_references(scoping, call_scope, &closure.closure_variables);
 
-    let factory_call = make_worklet_factory_call(builder, &file_path, &bound_closure);
+    let factory_call = make_worklet_factory_call(
+        builder,
+        &file_path,
+        &bound_closure,
+        Span::new(input.params.span.start, input.params.span.start + 1),
+    );
     state.emitted_files.push((file_path, file_content));
 
     FactoryOutput {
@@ -181,10 +186,11 @@ fn make_worklet_factory_call<'a>(
     builder: AstBuilder<'a>,
     file_path: &str,
     closure: &[(String, Option<ReferenceId>)],
+    worklet_span: Span,
 ) -> Expression<'a> {
     let path_str = builder.str(file_path);
     let require_call = builder.expression_call(
-        SPAN,
+        worklet_span,
         builder.expression_identifier(SPAN, "require"),
         NONE,
         {
