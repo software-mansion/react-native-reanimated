@@ -4,7 +4,7 @@ import { logger } from '../src/common';
 import { ReduceMotion } from '../src/commonTypes';
 import type {
   AnimationObject,
-  LayoutAnimation,
+  FrameStyleLayoutAnimation,
   LayoutAnimationsValues,
   StyleProps,
 } from '../src/commonTypes';
@@ -77,7 +77,9 @@ const VALUES = {
   windowHeight: 800,
 } as unknown as SharedTransitionAnimationsValues;
 
-function runLayoutAnimation(transition: SharedTransition): LayoutAnimation {
+function runLayoutAnimation(
+  transition: SharedTransition
+): FrameStyleLayoutAnimation {
   return transition.build()(VALUES as unknown as LayoutAnimationsValues);
 }
 
@@ -482,7 +484,10 @@ describe('SharedTransition', () => {
       .duration(100)
       .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION);
 
-    function frameStyleAt(animation: LayoutAnimation, progress: number) {
+    function frameStyleAt(
+      animation: FrameStyleLayoutAnimation,
+      progress: number
+    ) {
       return animation.frameStyle!({ progress });
     }
 
@@ -524,6 +529,18 @@ describe('SharedTransition', () => {
       );
       expect(frameStyleAt(animation, 0)).toEqual({});
       expect(frameStyleAt(animation, 0.75)).toEqual({ opacity: 0.75 });
+    });
+
+    test('keeps the style that the progress animation returns', () => {
+      const style = { backgroundColor: 'red' };
+      const animation = runLayoutAnimation(
+        SharedTransition.progressAnimation(() => {
+          'worklet';
+          return style;
+        }).defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
+      );
+      expect(frameStyleAt(animation, 0)).toEqual(frameStyleAt(animation, 1));
+      expect(style).toEqual({ backgroundColor: 'red' });
     });
   });
 });

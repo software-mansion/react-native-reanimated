@@ -69,8 +69,11 @@ export type MaybeInvalidKeyframeProps = Record<number, KeyframeProps> & {
 export type LayoutAnimation = {
   initialValues: StyleProps;
   animations: StyleProps;
-  frameStyle?: (frame: StyleProps) => StyleProps;
   callback?: (finished: boolean) => void;
+};
+
+export type FrameStyleLayoutAnimation = LayoutAnimation & {
+  frameStyle?: (frame: StyleProps) => StyleProps;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

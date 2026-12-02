@@ -7,7 +7,7 @@ import { cancelAnimation, withStyleAnimation } from '../animation';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
 import type {
-  LayoutAnimation,
+  FrameStyleLayoutAnimation,
   LayoutAnimationsManager,
   LayoutAnimationValues,
   Mutable,
@@ -139,7 +139,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
        * animations.
        */
       yogaValues: Partial<LayoutAnimationValues>,
-      config: (arg: Partial<LayoutAnimationValues>) => LayoutAnimation
+      config: (arg: Partial<LayoutAnimationValues>) => FrameStyleLayoutAnimation
     ) {
       try {
         const style = config(yogaValues);

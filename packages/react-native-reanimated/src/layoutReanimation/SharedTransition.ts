@@ -8,9 +8,10 @@ import type {
   AnimationObject,
   EntryAnimationsValues,
   EntryExitAnimationFunction,
+  FrameStyleLayoutAnimation,
   ILayoutAnimationBuilder,
   LayoutAnimationAndConfig,
-  LayoutAnimationFunction,
+  LayoutAnimationValues,
   StyleProps,
   Timestamp,
 } from '../commonTypes';
@@ -297,7 +298,6 @@ const CLIP_KEYS = [
 ];
 // The native side moves the clip keys that an animation does not set with this progress.
 const CLIP_PROGRESS_KEY = 'sharedTransitionClipProgress';
-const TIMED_PROGRESS_KEY = 'progress';
 
 function defaultProgressAnimation(
   values: SharedTransitionAnimationsValues,
@@ -680,7 +680,9 @@ export class SharedTransition
     return [animation, config];
   }
 
-  build = (): LayoutAnimationFunction => {
+  build = (): ((
+    targetValues: LayoutAnimationValues
+  ) => FrameStyleLayoutAnimation) => {
     const delayFunction = this.getDelayFunction();
     const [animation, config] = this.getAnimationAndConfig();
     const delay = this.getDelay();
@@ -699,14 +701,21 @@ export class SharedTransition
         'worklet';
         const values =
           layoutAnimationValues as unknown as SharedTransitionAnimationsValues;
+        const initialValues = { progress: 0 };
         return {
-          initialValues: { [TIMED_PROGRESS_KEY]: 0 },
-          animations: {
-            [TIMED_PROGRESS_KEY]: delayFunction(delay, animation(1, config)),
-          },
+          initialValues,
+          animations: progressDrivenAnimations(
+            values,
+            initialValues,
+            (_values, progress) => {
+              'worklet';
+              return { progress };
+            },
+            () => delayFunction(delay, animation(1, config))
+          ),
           frameStyle: (frame) => {
             'worklet';
-            const progress = frame[TIMED_PROGRESS_KEY] as number;
+            const progress = frame.progress as number;
             const style = progressAnimation(values, progress);
             return values.currentClipOriginX === undefined
               ? style
@@ -837,30 +846,26 @@ export class SharedTransition
     );
   }
 
-  /**
-   * Gets the progress animation that sets the style of each frame of a progress
-   * transition. This is used internally by the layout animations system.
-   */
+  /** Internal. Gives the style of each frame of a progress transition. */
   getProgressAnimation(): ProgressSharedTransitionAnimation {
     const progressAnimation =
       this.progressAnimationFactory ?? defaultProgressAnimation;
     return (values, progress) => {
       'worklet';
-      let style = progressAnimation(values, progress);
+      const style = { ...progressAnimation(values, progress) };
       const contentOpacity = getContentOpacityChange(values);
       if (contentOpacity && style.contentOpacity === undefined) {
-        style = {
-          ...style,
-          contentOpacity: interpolateValue(
-            progress,
-            contentOpacity.current,
-            contentOpacity.target
-          ),
-        };
+        style.contentOpacity = interpolateValue(
+          progress,
+          contentOpacity.current,
+          contentOpacity.target
+        );
       }
-      style = withProcessedBoxShadow(withTransformMatrixAsTransform(style));
-      processColorsInProps(style);
-      return style;
+      const frameStyle = withProcessedBoxShadow(
+        withTransformMatrixAsTransform(style)
+      );
+      processColorsInProps(frameStyle);
+      return frameStyle;
     };
   }
 }
