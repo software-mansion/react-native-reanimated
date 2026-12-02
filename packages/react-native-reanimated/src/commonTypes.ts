@@ -179,7 +179,7 @@ export interface LayoutAnimationBatchItem {
   config: SerializableRef | undefined;
   sharedTransitionTag?: string;
   sharedTransitionCallback?: SerializableRef;
-  sharedTransitionContentFade?: {
+  sharedTransitionContentAnimation?: {
     entering: SerializableRef<LayoutAnimationFunction>;
     fadeOutEnd: number;
   };

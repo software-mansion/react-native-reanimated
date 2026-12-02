@@ -27,7 +27,7 @@ std::unique_lock<std::recursive_mutex> LayoutAnimationsManager::lockAndFlushConf
   }
   auto sharedTransitionLock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
   for (const auto &layoutAnimationConfig : configUpdates) {
-    const auto &[tag, type, config, sharedTag, contentFade, callback, followsTarget] = layoutAnimationConfig;
+    const auto &[tag, type, config, sharedTag, contentAnimation, callback, followsTarget] = layoutAnimationConfig;
 
     if (type == LayoutAnimationType::ENTERING) {
       enteringAnimationsForNativeID_[tag] = config;
@@ -39,7 +39,10 @@ std::unique_lock<std::recursive_mutex> LayoutAnimationsManager::lockAndFlushConf
         sharedTransitionManager_->nativeIDToName_.erase(tag);
       } else {
         sharedTransitionsForNativeID_[tag] = {
-            .animation = config, .contentFade = contentFade, .callback = callback, .followsTarget = followsTarget};
+            .animation = config,
+            .contentAnimation = contentAnimation,
+            .callback = callback,
+            .followsTarget = followsTarget};
         sharedTransitionManager_->nativeIDToName_[tag] = sharedTag;
       }
       continue;
@@ -51,7 +54,10 @@ std::unique_lock<std::recursive_mutex> LayoutAnimationsManager::lockAndFlushConf
       } else {
         sharedTransitionManager_->setName(tag, sharedTag);
         sharedTransitions_[tag] = {
-            .animation = config, .contentFade = contentFade, .callback = callback, .followsTarget = followsTarget};
+            .animation = config,
+            .contentAnimation = contentAnimation,
+            .callback = callback,
+            .followsTarget = followsTarget};
       }
       continue;
     }
@@ -121,10 +127,10 @@ void LayoutAnimationsManager::clearLayoutAnimationConfig(const int tag) {
   shouldAnimateExitingForTag_.erase(tag);
 }
 
-void LayoutAnimationsManager::clearSharedTransitionContentFade(const int tag) {
+void LayoutAnimationsManager::clearSharedTransitionContentAnimation(const int tag) {
   auto lock = std::unique_lock<std::recursive_mutex>(animationsMutex_);
   if (const auto it = sharedTransitions_.find(tag); it != sharedTransitions_.end()) {
-    it->second.contentFade.reset();
+    it->second.contentAnimation.reset();
   }
 }
 

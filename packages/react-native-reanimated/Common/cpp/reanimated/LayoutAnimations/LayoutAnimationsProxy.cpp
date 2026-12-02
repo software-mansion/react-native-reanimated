@@ -358,7 +358,7 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
   cleanupAnimations(transaction, propsParserContext, flushStructuralMutations);
 
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
-    releaseUnmappedContentFadeConfigs();
+    releaseUnmappedContentAnimationConfigs();
   }
 
 #ifdef ANDROID
@@ -405,7 +405,7 @@ void LayoutAnimationsProxy::unmapLightNode(const std::shared_ptr<LightNode> &nod
   }
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     if (sharedTransitionManager_->hasNames()) {
-      unmappedContentFadeTags_.insert(node->current.tag);
+      unmappedContentAnimationTags_.insert(node->current.tag);
     }
     if (deferredSharedTransitionConfigReleases_.erase(node->current.tag)) {
       layoutAnimationsManager_->clearSharedTransitionConfigs({node->current.tag});
@@ -427,13 +427,13 @@ void LayoutAnimationsProxy::unmapLightNode(const std::shared_ptr<LightNode> &nod
   }
 }
 
-void LayoutAnimationsProxy::releaseUnmappedContentFadeConfigs() const {
-  for (const auto tag : unmappedContentFadeTags_) {
+void LayoutAnimationsProxy::releaseUnmappedContentAnimationConfigs() const {
+  for (const auto tag : unmappedContentAnimationTags_) {
     if (!lightNodes_.contains(tag)) {
-      layoutAnimationsManager_->clearSharedTransitionContentFade(tag);
+      layoutAnimationsManager_->clearSharedTransitionContentAnimation(tag);
     }
   }
-  unmappedContentFadeTags_.clear();
+  unmappedContentAnimationTags_.clear();
 }
 
 // React re-creating a tag that the light tree still holds keeps its mounted view: the Create becomes an Update of it
@@ -889,7 +889,7 @@ void LayoutAnimationsProxy::applyInitialMutationsToLightTree(const ShadowViewMut
           lightNodes_.erase(it);
           if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
             if (sharedTransitionManager_->hasNames()) {
-              unmappedContentFadeTags_.insert(tag);
+              unmappedContentAnimationTags_.insert(tag);
             }
           }
         }
@@ -1468,9 +1468,9 @@ void LayoutAnimationsProxy::clearSurfaceState() const {
   LayoutAnimationsProxyCommon::clearSurfaceState();
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     for (const auto &[tag, _] : lightNodes_) {
-      layoutAnimationsManager_->clearSharedTransitionContentFade(tag);
+      layoutAnimationsManager_->clearSharedTransitionContentAnimation(tag);
     }
-    releaseUnmappedContentFadeConfigs();
+    releaseUnmappedContentAnimationConfigs();
     if (uncommittedScreenPop_) {
       for (auto &config : uncommittedScreenPop_->progressCallbacks) {
         scheduleSharedTransitionCallback(std::move(config), false);

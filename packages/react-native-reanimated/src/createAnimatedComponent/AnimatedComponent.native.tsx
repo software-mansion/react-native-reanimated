@@ -481,7 +481,7 @@ export default class AnimatedComponent
       maybeBuild(sharedTransition),
       undefined,
       sharedTransitionTag,
-      sharedTransition.buildContentFade?.(),
+      sharedTransition.buildContentAnimation?.(),
       sharedTransition.callbackV,
       sharedTransition.followsTarget?.()
     );
