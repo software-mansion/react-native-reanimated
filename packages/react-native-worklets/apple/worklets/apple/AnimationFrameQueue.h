@@ -17,7 +17,9 @@ class SynchronizableFixed;
 
 #ifdef IS_REANIMATED_EXAMPLE_APP
 - (void)startTestProbe:(std::shared_ptr<worklets::SynchronizableFixed>)displayLinkCounter
-      referenceCounter:(std::shared_ptr<worklets::SynchronizableFixed>)referenceCounter;
+      referenceCounter:(std::shared_ptr<worklets::SynchronizableFixed>)referenceCounter
+    publicationCounter:(std::shared_ptr<worklets::SynchronizableFixed>)publicationCounter
+       publicationGate:(std::shared_ptr<worklets::SynchronizableFixed>)publicationGate;
 - (void)stopTestProbe;
 #endif
 

@@ -41,8 +41,11 @@ const auto POOR = CAFrameRateRangeMake(10, 24, 24);
   WorkletsDisplayLink *testReferenceDisplayLink_;
   std::shared_ptr<worklets::SynchronizableFixed> testDisplayLinkCounter_;
   std::shared_ptr<worklets::SynchronizableFixed> testReferenceCounter_;
+  std::shared_ptr<worklets::SynchronizableFixed> testPublicationCounter_;
+  std::shared_ptr<worklets::SynchronizableFixed> testPublicationGate_;
   double testDisplayLinkTicks_;
   double testReferenceTicks_;
+  double testPublicationAttempts_;
   size_t testProbeGeneration_;
 #endif
 }
@@ -110,6 +113,8 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 #ifdef IS_REANIMATED_EXAMPLE_APP
 - (void)startTestProbe:(std::shared_ptr<worklets::SynchronizableFixed>)displayLinkCounter
       referenceCounter:(std::shared_ptr<worklets::SynchronizableFixed>)referenceCounter
+    publicationCounter:(std::shared_ptr<worklets::SynchronizableFixed>)publicationCounter
+       publicationGate:(std::shared_ptr<worklets::SynchronizableFixed>)publicationGate
 {
   size_t generation;
   {
@@ -118,10 +123,13 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
     [testReferenceDisplayLink_ setPaused:TRUE];
     testDisplayLinkCounter_.reset();
     testReferenceCounter_.reset();
+    testPublicationCounter_.reset();
+    testPublicationGate_.reset();
   }
 
   displayLinkCounter->setDirty(0.0);
   referenceCounter->setDirty(0.0);
+  publicationCounter->setDirty(0.0);
 
   std::lock_guard<std::mutex> lock(callbacksMutex_);
   if (generation != testProbeGeneration_) {
@@ -129,8 +137,11 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
   }
   testDisplayLinkTicks_ = 0;
   testReferenceTicks_ = 0;
+  testPublicationAttempts_ = 0;
   testDisplayLinkCounter_ = std::move(displayLinkCounter);
   testReferenceCounter_ = std::move(referenceCounter);
+  testPublicationCounter_ = std::move(publicationCounter);
+  testPublicationGate_ = std::move(publicationGate);
   [testReferenceDisplayLink_ setPaused:FALSE];
 }
 
@@ -141,6 +152,8 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
   [testReferenceDisplayLink_ setPaused:TRUE];
   testDisplayLinkCounter_.reset();
   testReferenceCounter_.reset();
+  testPublicationCounter_.reset();
+  testPublicationGate_.reset();
 }
 #endif
 
@@ -229,11 +242,23 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 {
   RCTAssertMainQueue();
   std::shared_ptr<worklets::SynchronizableFixed> testCounter;
+  std::shared_ptr<worklets::SynchronizableFixed> publicationCounter;
+  std::shared_ptr<worklets::SynchronizableFixed> publicationGate;
   size_t testProbeGeneration;
   {
     std::lock_guard<std::mutex> lock(callbacksMutex_);
     testCounter = testReferenceCounter_;
+    publicationCounter = testPublicationCounter_;
+    publicationGate = testPublicationGate_;
     testProbeGeneration = testProbeGeneration_;
+  }
+  [self publishTestCounter:std::move(publicationCounter)
+                generation:testProbeGeneration
+            currentCounter:testPublicationCounter_
+                     ticks:testPublicationAttempts_];
+  if (publicationGate) {
+    publicationGate->lock();
+    publicationGate->unlock();
   }
   [self publishTestCounter:std::move(testCounter)
                 generation:testProbeGeneration

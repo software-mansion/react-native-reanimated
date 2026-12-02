@@ -19,9 +19,15 @@ void installDiagnostics(jsi::Runtime &rnRuntime, AnimationFrameQueue *animationF
       rnRuntime,
       "__startAnimationFrameQueueTestProbe",
       [animationFrameQueue](
-          jsi::Runtime &rt, const jsi::Value &displayLinkCounter, const jsi::Value &referenceCounter) {
+          jsi::Runtime &rt,
+          const jsi::Value &displayLinkCounter,
+          const jsi::Value &referenceCounter,
+          const jsi::Value &publicationCounter,
+          const jsi::Value &publicationGate) {
         [animationFrameQueue startTestProbe:extractNumericSynchronizable(rt, displayLinkCounter)
-                           referenceCounter:extractNumericSynchronizable(rt, referenceCounter)];
+                           referenceCounter:extractNumericSynchronizable(rt, referenceCounter)
+                         publicationCounter:extractNumericSynchronizable(rt, publicationCounter)
+                            publicationGate:extractNumericSynchronizable(rt, publicationGate)];
       });
   jsi_utils::installJsiFunction(rnRuntime, "__stopAnimationFrameQueueTestProbe", [animationFrameQueue]() {
     [animationFrameQueue stopTestProbe];
