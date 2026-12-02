@@ -1,6 +1,6 @@
 'use strict';
-import type { ComponentProps, ComponentRef } from 'react';
-import React from 'react';
+import type { ComponentProps, ComponentRef, RefObject } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { ScrollView } from 'react-native';
 
 import type { SharedValue } from '../commonTypes';
@@ -34,15 +34,7 @@ export function AnimatedScrollView({
   ref,
   ...restProps
 }: AnimatedScrollViewProps) {
-  const offsetRef = scrollViewOffset
-    ? // eslint-disable-next-line react-hooks/rules-of-hooks
-      useAnimatedRef<ScrollView>()
-    : null;
-
-  if (scrollViewOffset) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useScrollOffset(offsetRef, scrollViewOffset);
-  }
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Set default scrollEventThrottle, because user expects
   // to have continuous scroll events.
@@ -53,11 +45,42 @@ export function AnimatedScrollView({
   }
 
   return (
-    <AnimatedScrollViewComponent
-      ref={offsetRef ? mergeRefs(ref, offsetRef) : ref}
-      {...restProps}
-    />
+    <>
+      <AnimatedScrollViewComponent
+        ref={mergeRefs(ref, scrollViewRef)}
+        {...restProps}
+      />
+      {scrollViewOffset ? (
+        <ScrollViewOffset
+          scrollViewRef={scrollViewRef}
+          offset={scrollViewOffset}
+        />
+      ) : null}
+    </>
   );
+}
+
+function ScrollViewOffset({
+  scrollViewRef,
+  offset,
+}: {
+  scrollViewRef: RefObject<ComponentRef<typeof ScrollView> | null>;
+  offset: SharedValue<number>;
+}) {
+  const animatedRef = useAnimatedRef<ScrollView>();
+  useLayoutEffect(() => {
+    if (animatedRef.current !== scrollViewRef.current) {
+      animatedRef(scrollViewRef.current);
+    }
+  });
+  useLayoutEffect(
+    () => () => {
+      animatedRef(null);
+    },
+    [animatedRef]
+  );
+  useScrollOffset(animatedRef, offset);
+  return null;
 }
 
 export type AnimatedScrollView = AnimatedScrollViewComplement &
