@@ -9,6 +9,7 @@ import type {
 import { configureLayoutAnimationBatch } from './core';
 import type { ReanimatedKeyframe } from './layoutReanimation/animationBuilder/Keyframe';
 import { initializeLayoutAnimationsManager } from './layoutReanimation/animationsManager';
+import { createContentExitTableBuilder } from './layoutReanimation/contentExitTables';
 import type {
   ProgressSharedTransitionAnimation,
   SharedTransitionContentAnimation,
@@ -102,7 +103,11 @@ export const updateLayoutAnimations: (
             entering: createSerializable(
               sharedTransitionContentAnimation.entering
             ),
-            fadeOutEnd: sharedTransitionContentAnimation.fadeOutEnd,
+            buildExitTables: createSerializable(
+              createContentExitTableBuilder(
+                sharedTransitionContentAnimation.exiting
+              )
+            ),
           }
         : undefined,
       sharedTransitionFollowsTarget,

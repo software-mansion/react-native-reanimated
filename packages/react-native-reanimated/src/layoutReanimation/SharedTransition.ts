@@ -24,14 +24,21 @@ import type { EntryOrExitLayoutType } from '../helperTypes';
 import { interpolateColor } from '../interpolateColor';
 import type { BaseAnimationBuilder } from './animationBuilder';
 import { AnimationConfigBuilder } from './animationBuilder';
+import type { ContentExit } from './contentExit';
+import { buildContentExit } from './contentExit';
+import { FadeOut } from './defaultAnimations/Fade';
 
 const DEFAULT_DURATION = 500;
 
+/**
+ * @deprecated Use `AnimateContentConfig` with `animateContent()` instead.
+ *   Reanimated 5.0 removes it.
+ */
 export type FadeContentConfig = {
   /**
    * The fade-out of the children of the moving view. `end` is the progress of
-   * the move, more than 0 and at most 1, at which they reach opacity 0. A value
-   * below 0.000001 works as 0.000001. Defaults to 1.
+   * the move, more than 0 and at most 1, at which they reach opacity 0.
+   * Defaults to 1.
    */
   fadeOut?: { end?: number };
   /**
@@ -51,15 +58,27 @@ export type AnimateContentConfig = {
    * or 250 ms when the transition has no duration.
    */
   entering?: EntryOrExitLayoutType;
+  /**
+   * The exiting animation of each direct child of the moving view. The move
+   * drives it: at progress `p` of the move, the exit is at `p` times the
+   * transition duration. It takes the same values as the `exiting` prop. A
+   * timing preset or a `Keyframe` with no `.duration()` keeps its delay and
+   * ends with the move. A spring and a custom worklet run as written. Only
+   * `opacity`, `transform`, `originX` and `originY` have an effect.
+   * `withCallback()` has no effect. Defaults to a linear fade-out over the
+   * move.
+   */
+  exiting?: EntryOrExitLayoutType;
 };
 
 export type SharedTransitionContentAnimation = {
   entering: LayoutAnimationFunction;
-  fadeOutEnd: number;
+  exiting: ContentExit;
 };
 
 type ContentAnimation = {
   entering?: EntryOrExitLayoutType;
+  exiting?: EntryOrExitLayoutType;
   fadeInDuration?: number;
   fadeOutEnd?: number;
 };
@@ -367,12 +386,12 @@ function withProcessedBoxShadow(style: StyleProps): StyleProps {
   return processed;
 }
 
-// Only a content animation adds the content opacity to the values.
-function getContentOpacityChange(values: SharedTransitionAnimationsValues) {
+// Only a content animation adds the content progress to the values.
+function getContentProgressChange(values: SharedTransitionAnimationsValues) {
   'worklet';
   const record = values as unknown as Record<string, unknown>;
-  const current = record.currentContentOpacity;
-  const target = record.targetContentOpacity;
+  const current = record.currentContentProgress;
+  const target = record.targetContentProgress;
   return typeof current === 'number' &&
     typeof target === 'number' &&
     current !== target
@@ -512,14 +531,15 @@ export class SharedTransition
   }
 
   /**
-   * Fades the children of the shared view out while it moves, and plays an
-   * entering animation on each direct child of the target view when it lands.
-   * The shared view itself stays visible. Use it when the two views have
-   * different children. Can be chained alongside other [layout animation
+   * Plays an exiting animation on each direct child of the shared view while it
+   * moves, and an entering animation on each direct child of the target view
+   * when it lands. The shared view itself stays visible. Use it when the two
+   * views have different children. Can be chained alongside other [layout
+   * animation
    * modifiers](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#layout-animation-modifier).
    *
-   * @param config - The entering animation of the children of the target view.
-   *   Without it, they fade in.
+   * @param config - The entering and the exiting animation of the children.
+   *   Without one of them, the children of that side fade.
    */
   static animateContent<T extends typeof SharedTransition>(
     this: T,
@@ -530,7 +550,10 @@ export class SharedTransition
   }
 
   animateContent(config: AnimateContentConfig = {}): this {
-    this.contentAnimationV = { entering: config.entering };
+    this.contentAnimationV = {
+      entering: config.entering,
+      exiting: config.exiting,
+    };
     return this;
   }
 
@@ -541,6 +564,7 @@ export class SharedTransition
    * alongside other [layout animation
    * modifiers](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#layout-animation-modifier).
    *
+   * @deprecated Use `animateContent()` instead. Reanimated 5.0 removes it.
    * @param config - When the fade-out ends and how long the fade-in lasts.
    */
   static fadeContent<T extends typeof SharedTransition>(
@@ -551,6 +575,7 @@ export class SharedTransition
     return instance.fadeContent(config);
   }
 
+  /** @deprecated Use `animateContent()` instead. Reanimated 5.0 removes it. */
   fadeContent(config: FadeContentConfig = {}): this {
     const { fadeOut, fadeIn } = validFadeContentConfig(config);
     this.contentAnimationV = {
@@ -566,14 +591,17 @@ export class SharedTransition
     if (!this.contentAnimationV) {
       return undefined;
     }
-    const { entering, fadeInDuration, fadeOutEnd } = this.contentAnimationV;
+    const { entering, exiting, fadeInDuration, fadeOutEnd } =
+      this.contentAnimationV;
+    const duration = this.durationV ?? DEFAULT_DURATION;
     return {
       entering: entering
         ? maybeBuild(entering)
-        : this.buildContentFadeIn(
-            fadeInDuration ?? (this.durationV ?? DEFAULT_DURATION) / 2
-          ),
-      fadeOutEnd: fadeOutEnd ?? 1,
+        : this.buildContentFadeIn(fadeInDuration ?? duration / 2),
+      exiting: buildContentExit(
+        exiting ?? this.buildContentFadeOut(duration, fadeOutEnd),
+        duration
+      ),
     };
   }
 
@@ -588,6 +616,13 @@ export class SharedTransition
       this.transitionType !== SharedTransitionType.PROGRESS_ANIMATION &&
       !this.customAnimationFactory
     );
+  }
+
+  private buildContentFadeOut(duration: number, end: number | undefined) {
+    const fadeOut = FadeOut.easing(Easing.linear).reduceMotion(
+      this.reduceMotionV
+    );
+    return end === undefined ? fadeOut : fadeOut.duration(duration * end);
   }
 
   private buildContentFadeIn(duration: number): EntryExitAnimationFunction {
@@ -735,7 +770,7 @@ export class SharedTransition
     const delay = this.getDelay();
     const customAnimationFactory = this.customAnimationFactory;
     const progressAnimation = this.getStyleProgressAnimation();
-    const fadeContentOpacity = (target: number) => {
+    const animateContentProgress = (target: number) => {
       'worklet';
       return delayFunction(
         delay,
@@ -782,10 +817,10 @@ export class SharedTransition
         const delayedAnimations = mapAnimations(animations, (customAnimation) =>
           delayFunction(delay, customAnimation)
         ) as StyleProps;
-        const contentOpacity = getContentOpacityChange(values);
-        if (contentOpacity && animations.contentOpacity === undefined) {
-          delayedAnimations.contentOpacity = fadeContentOpacity(
-            contentOpacity.target
+        const contentProgress = getContentProgressChange(values);
+        if (contentProgress) {
+          delayedAnimations.contentProgress = animateContentProgress(
+            contentProgress.target
           );
         }
         const initialValues = getCustomInitialStyle(values, animations);
@@ -866,8 +901,8 @@ export class SharedTransition
           )
         : { sharedTransitionGeometryProgress: 1 };
       for (const { key, target } of nonGeometry) {
-        if (key === 'contentOpacity') {
-          animations[key] = fadeContentOpacity(target as number);
+        if (key === 'contentProgress') {
+          animations[key] = animateContentProgress(target as number);
           continue;
         }
         animations[key] = animateValue(target);
@@ -898,14 +933,14 @@ export class SharedTransition
     return (values, progress) => {
       'worklet';
       let style = progressAnimation(values, progress);
-      const contentOpacity = getContentOpacityChange(values);
-      if (contentOpacity && style.contentOpacity === undefined) {
+      const contentProgress = getContentProgressChange(values);
+      if (contentProgress) {
         style = {
           ...style,
-          contentOpacity: interpolateValue(
+          contentProgress: interpolateValue(
             progress,
-            contentOpacity.current,
-            contentOpacity.target
+            contentProgress.current,
+            contentProgress.target
           ),
         };
       }

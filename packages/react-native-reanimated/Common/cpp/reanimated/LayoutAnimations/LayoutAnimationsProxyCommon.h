@@ -26,8 +26,7 @@
 
 namespace reanimated {
 
-// The opacity of the children of a shared transition carrier, as a factor of their own opacity.
-struct ContentOpacityRange {
+struct ContentProgressRange {
   double from;
   double to;
 };
@@ -52,6 +51,8 @@ struct AncestorClipRange {
 // Writes currentClip* and targetClip* to the values of a shared transition.
 void setClipValues(jsi::Runtime &runtime, const jsi::Object &values, const AncestorClipRange &clip);
 
+void setCurrentValues(jsi::Runtime &runtime, const jsi::Object &values, const Snapshot &current);
+
 struct AnimatedClip {
   std::optional<Float> originX, originY, width, height, borderRadius;
 };
@@ -69,7 +70,7 @@ struct LayoutAnimation {
   react::Point frameOffset;
   // The scroll of the target since this start. A frame is the value of the worklet plus this offset.
   react::Point pathOffset;
-  std::optional<double> contentOpacity;
+  std::optional<double> contentProgress;
   std::optional<Float> fontSize;
   // A built-in timed shared transition interpolates the frame and the transform from startView to finalView.
   std::optional<double> geometryProgress;
@@ -108,7 +109,7 @@ struct ManagedLayoutAnimationStart {
   Tag parentTag;
   std::optional<double> opacity;
   std::shared_ptr<Serializable> config;
-  std::optional<ContentOpacityRange> contentOpacity;
+  std::optional<ContentProgressRange> contentProgress;
   std::optional<AncestorClipRange> clip;
   // The entering animation of shared transition content gets the target opacity of the view.
   bool isContentEntering = false;
@@ -220,6 +221,7 @@ class LayoutAnimationsProxyCommon : public facebook::react::MountingOverrideDele
   void transferConfigFromNativeID(const std::string &nativeId, const int tag) const;
   void writeSharedTransitionGeometry(Tag tag, LayoutAnimation &animation) const;
   virtual void followTargetsPlacedNatively() const {}
+  virtual void buildContentExitTables() const {}
   void moveLayoutAnimationPath(Tag tag, LayoutAnimation &animation, react::Point offset) const;
   void enqueueLayoutAnimation(ManagedLayoutAnimationStart start) const;
   void enqueueLayoutAnimation(ProgressLayoutAnimationStart start) const;
@@ -233,7 +235,7 @@ class LayoutAnimationsProxyCommon : public facebook::react::MountingOverrideDele
       const ShadowView &finalView,
       const Props::Shared &frameProps,
       const std::shared_ptr<Serializable> &config = nullptr,
-      std::optional<ContentOpacityRange> contentOpacity = std::nullopt,
+      std::optional<ContentProgressRange> contentProgress = std::nullopt,
       std::optional<AncestorClipRange> clip = std::nullopt) const;
   std::shared_ptr<Serializable> getRetargetLayoutAnimationConfig(Tag tag) const;
   bool updateEnteringAnimationTarget(Tag tag, const ShadowView &finalView) const;
@@ -257,6 +259,10 @@ class LayoutAnimationsProxyCommon : public facebook::react::MountingOverrideDele
   ShadowView cloneViewWithOpacity(
       const ShadowView &shadowView,
       double opacity,
+      const PropsParserContext &propsParserContext) const;
+  ShadowView cloneViewWithProps(
+      const ShadowView &shadowView,
+      folly::dynamic props,
       const PropsParserContext &propsParserContext) const;
   ShadowViewMutation createPropsUpdate(
       const ShadowView &oldView,

@@ -235,6 +235,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/layoutAnimations/sharedTransitionFadeContent.test');
       require('./tests/layoutAnimations/sharedTransitionFadeProgress.test');
       require('./tests/layoutAnimations/sharedTransitionAnimateContent.test');
+      require('./tests/layoutAnimations/sharedTransitionAnimateContentExit.test');
       require('./tests/layoutAnimations/sharedTransitionNested.test');
       require('./tests/layoutAnimations/sharedTransitionProps.test');
       require('./tests/layoutAnimations/sharedTransitionTransform.test');
