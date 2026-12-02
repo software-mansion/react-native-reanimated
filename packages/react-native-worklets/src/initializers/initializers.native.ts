@@ -15,7 +15,9 @@ import { installRemoteFunctionUnpacker } from '../memory/remoteFunctionUnpacker'
 import { createSerializable } from '../memory/serializable';
 import { installShareableGuestUnpacker } from '../memory/shareableGuestUnpacker';
 import { installShareableHostUnpacker } from '../memory/shareableHostUnpacker';
+import { createSynchronizable } from '../memory/synchronizable';
 import { installSynchronizableUnpacker } from '../memory/synchronizableUnpacker';
+import type { FixedSynchronizable } from '../memory/types';
 import { workletValueUnpacker } from '../memory/workletUnpacker';
 import { installNetworking } from '../networking/install';
 import { setupQueueMicrotask } from '../runLoop/common/queueMicrotaskPolyfill';
@@ -111,6 +113,13 @@ export function setupSerializer() {
   globalThis.__serializer = createSerializable;
 }
 
+export function setupAnonymousRuntimeCounter(
+  counter: FixedSynchronizable<number>
+) {
+  'worklet';
+  globalThis.__anonymousRuntimeCounter = counter;
+}
+
 let initialized = false;
 
 export function init() {
@@ -154,6 +163,7 @@ function initializeRuntime() {
 function initializeRNRuntime() {
   registerReportFatalRemoteError();
   setupSerializer();
+  setupAnonymousRuntimeCounter(createSynchronizable(0, { fixedType: true }));
 
   if (__DEV__) {
     installLazyBundlePropagation();
@@ -190,9 +200,11 @@ function installRNBindingsOnUIRuntime() {
 
   const lazyBundleRegistrar = makeLazyBundleRegistrar();
   const lazyBundleRegistry = getLazyBundleRegistry();
+  const anonymousRuntimeCounter = globalThis.__anonymousRuntimeCounter;
 
   runOnUISync(() => {
     'worklet';
+    setupAnonymousRuntimeCounter(anonymousRuntimeCounter);
     if (__DEV__) {
       setupConsoleForwarding(runtimeBoundCapturableConsole!);
       installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
