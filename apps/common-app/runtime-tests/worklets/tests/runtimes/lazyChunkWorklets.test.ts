@@ -318,9 +318,8 @@ describe('lazy chunks on a Worker Runtime created inside a worklet', () => {
         'worklet';
         delete (globalThis as Record<string, unknown>).__nestedLazyRuntime;
       });
+      expect(await waitUntilRuntimeIsDestroyed(runtimeId)).toBe(true);
     }
-
-    expect(await waitUntilRuntimeIsDestroyed(runtimeId)).toBe(true);
   });
 });
 
