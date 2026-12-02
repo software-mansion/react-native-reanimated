@@ -160,13 +160,15 @@ export function Dropdown<T extends string>({
   value,
   options,
   onChange,
-}: OptionsProps<T> & { label: string }) {
+  disabled,
+}: OptionsProps<T> & { label: string; disabled?: boolean }) {
   const theme = useDemoTheme();
   return (
     <Select
       fullWidth
       size="small"
       value={value}
+      disabled={disabled}
       inputProps={{ 'aria-label': label }}
       onChange={(event) => onChange(event.target.value as T)}
       sx={{ ...dropdownStyling, fontFamily: theme.mono }}>

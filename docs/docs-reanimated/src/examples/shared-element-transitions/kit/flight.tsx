@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Animated, {
   Easing,
@@ -28,12 +28,16 @@ export interface SharedPair {
   from: Box;
   to: Box;
   content?: React.ReactNode;
-  fades?: boolean;
+  animatesContent?: boolean;
 }
 
-export interface FadeContent {
-  fadeOutEnd: number;
-  fadeInDuration: number;
+export type ContentStyle = (progress: number) => ViewStyle;
+
+type ContentChildStyle = () => ViewStyle;
+
+export interface ContentAnimation {
+  exiting: ContentStyle;
+  entering: { duration: number; style: ContentStyle };
 }
 
 export const CHANNELS = ['x', 'y', 'width', 'height', 'style'] as const;
@@ -47,7 +51,12 @@ export type ProgressStyle = (pair: SharedPair, progress: number) => ViewStyle;
 
 export const DEFAULT_DURATION = 500;
 export const DEFAULT_EASING = Easing.inOut(Easing.quad);
-const FADE_IN_EASING = Easing.out(Easing.quad);
+const RESTING_CONTENT_STYLE: ViewStyle = { opacity: 1, transform: [] };
+
+const ContentChildStyleContext = createContext<ContentChildStyle>(() => {
+  'worklet';
+  return RESTING_CONTENT_STYLE;
+});
 
 export function timing(
   duration = DEFAULT_DURATION,
@@ -94,8 +103,8 @@ export interface Flight {
   pairs: SharedPair[];
   channels: Record<Channel, SharedValue<number>>;
   contentIn: SharedValue<number>;
-  fadingTarget: SharedValue<string | null>;
-  fadeContent: FadeContent | null;
+  enteringTarget: SharedValue<string | null>;
+  contentAnimation: ContentAnimation | null;
   isFlying: (tag: string) => boolean;
   start: (options: StartOptions) => void;
   begin: (pairs: SharedPair[]) => void;
@@ -109,8 +118,8 @@ export interface Flight {
 interface StartOptions {
   pairs: SharedPair[];
   animations: FlightAnimations;
-  fadeContent?: FadeContent | null;
-  fadeTarget?: string;
+  contentAnimation?: ContentAnimation | null;
+  enteringTarget?: string;
   onLand?: () => void;
 }
 
@@ -122,9 +131,10 @@ export function useFlight(): Flight {
   const style = useSharedValue(0);
   const channels = { x, y, width, height, style };
   const contentIn = useSharedValue(1);
-  const fadingTarget = useSharedValue<string | null>(null);
+  const enteringTarget = useSharedValue<string | null>(null);
   const [pairs, setPairs] = useState<SharedPair[]>([]);
-  const [fadeContent, setFadeContent] = useState<FadeContent | null>(null);
+  const [contentAnimation, setContentAnimation] =
+    useState<ContentAnimation | null>(null);
   const generation = useRef(0);
 
   const animateChannels = (
@@ -145,13 +155,11 @@ export function useFlight(): Flight {
     });
   };
 
-  const land = (fade: FadeContent | null) => {
-    contentIn.value = fade
-      ? withTiming(1, {
-          duration: fade.fadeInDuration,
-          easing: FADE_IN_EASING,
-        })
-      : 1;
+  const land = (enteringDuration: number | null) => {
+    contentIn.value =
+      enteringDuration === null
+        ? 1
+        : withTiming(1, { duration: enteringDuration, easing: Easing.linear });
     setPairs([]);
   };
 
@@ -160,8 +168,8 @@ export function useFlight(): Flight {
     CHANNELS.forEach((channel) => {
       channels[channel].value = 0;
     });
-    setFadeContent(null);
-    fadingTarget.value = null;
+    setContentAnimation(null);
+    enteringTarget.value = null;
     contentIn.value = 1;
     setPairs(newPairs);
   };
@@ -170,24 +178,24 @@ export function useFlight(): Flight {
     pairs,
     channels,
     contentIn,
-    fadingTarget,
-    fadeContent,
+    enteringTarget,
+    contentAnimation,
     isFlying: (tag) => pairs.some((pair) => pair.tag === tag),
     start: ({
       pairs: newPairs,
       animations,
-      fadeContent: fade = null,
-      fadeTarget = null,
+      contentAnimation: content = null,
+      enteringTarget: target = null,
       onLand,
     }) => {
       begin(newPairs);
-      setFadeContent(fade);
-      if (fade && fadeTarget !== null) {
-        fadingTarget.value = fadeTarget;
+      setContentAnimation(content);
+      if (content && target !== null) {
+        enteringTarget.value = target;
         contentIn.value = 0;
       }
       animateChannels(1, animations, () => {
-        land(fade);
+        land(content ? content.entering.duration : null);
         onLand?.();
       });
     },
@@ -218,8 +226,10 @@ export function FlightLayer({ flight, progressStyle }: FlightLayerProps) {
           key={pair.tag}
           pair={pair}
           channels={flight.channels}
-          fadeOutEnd={
-            pair.fades === false ? undefined : flight.fadeContent?.fadeOutEnd
+          exiting={
+            pair.animatesContent === false
+              ? undefined
+              : flight.contentAnimation?.exiting
           }
           progressStyle={progressStyle}
         />
@@ -231,11 +241,11 @@ export function FlightLayer({ flight, progressStyle }: FlightLayerProps) {
 interface FlyerProps {
   pair: SharedPair;
   channels: Record<Channel, SharedValue<number>>;
-  fadeOutEnd?: number;
+  exiting?: ContentStyle;
   progressStyle?: ProgressStyle;
 }
 
-function Flyer({ pair, channels, fadeOutEnd, progressStyle }: FlyerProps) {
+function Flyer({ pair, channels, exiting, progressStyle }: FlyerProps) {
   const { from, to } = pair;
   const fromColor = from.backgroundColor ?? 'transparent';
   const toColor = to.backgroundColor ?? fromColor;
@@ -262,44 +272,53 @@ function Flyer({ pair, channels, fadeOutEnd, progressStyle }: FlyerProps) {
       : frame;
   });
 
-  const contentStyle = useAnimatedStyle(() => {
-    if (fadeOutEnd === undefined) {
-      return { opacity: 1 };
-    }
-    const moved = Math.min(1, Math.max(0, channels.style.value));
-    return { opacity: Math.max(0, 1 - moved / fadeOutEnd) };
-  });
+  const exitingStyle = () => {
+    'worklet';
+    return exiting
+      ? exiting(Math.min(1, Math.max(0, channels.style.value)))
+      : RESTING_CONTENT_STYLE;
+  };
 
   return (
     <Animated.View style={[styles.flyer, frameStyle]}>
-      <Animated.View style={[styles.fill, contentStyle]}>
-        {pair.content}
-      </Animated.View>
+      <ContentChildStyleContext.Provider value={exitingStyle}>
+        <View style={styles.fill}>{pair.content}</View>
+      </ContentChildStyleContext.Provider>
     </Animated.View>
   );
 }
 
 interface SharedContentProps {
   flight: Flight;
-  fadeKey: string;
+  contentKey: string;
   children: React.ReactNode;
-  style?: ViewStyle;
 }
 
 export function SharedContent({
   flight,
-  fadeKey,
+  contentKey,
   children,
-  style,
 }: SharedContentProps) {
-  const fadeStyle = useAnimatedStyle(() => ({
-    opacity: flight.fadingTarget.value === fadeKey ? flight.contentIn.value : 1,
-  }));
+  const entering = flight.contentAnimation?.entering;
+  const enteringStyle = () => {
+    'worklet';
+    return entering && flight.enteringTarget.value === contentKey
+      ? entering.style(flight.contentIn.value)
+      : RESTING_CONTENT_STYLE;
+  };
   return (
-    <Animated.View style={[styles.fill, style, fadeStyle]}>
-      {children}
-    </Animated.View>
+    <ContentChildStyleContext.Provider value={enteringStyle}>
+      <View style={styles.fill}>{children}</View>
+    </ContentChildStyleContext.Provider>
   );
+}
+
+export function ContentChild({ children }: { children: React.ReactNode }) {
+  const contentChildStyle = useContext(ContentChildStyleContext);
+  const animatedStyle = useAnimatedStyle(contentChildStyle, [
+    contentChildStyle,
+  ]);
+  return <Animated.View style={animatedStyle}>{children}</Animated.View>;
 }
 
 interface FrameOutlineProps {
