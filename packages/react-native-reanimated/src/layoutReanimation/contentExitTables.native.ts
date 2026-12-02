@@ -209,20 +209,18 @@ type ExitSample = {
 
 function exitSampleOf(style: StyleProps): ExitSample {
   'worklet';
-  const sample = {
-    opacity: style.opacity ?? 1,
-    originX: style.originX ?? 0,
-    originY: style.originY ?? 0,
-    matrix: transformMatrix(style.transform ?? []),
-  };
-  if (
-    [sample.opacity, sample.originX, sample.originY].some(
-      (value) => finiteNumber(value) === undefined
-    )
-  ) {
+  const opacity = finiteNumber(style.opacity ?? 1);
+  const originX = finiteNumber(style.originX ?? 0);
+  const originY = finiteNumber(style.originY ?? 0);
+  if (opacity === undefined || originX === undefined || originY === undefined) {
     throw new Error('[Reanimated] A value is not a finite number.');
   }
-  return sample;
+  return {
+    opacity,
+    originX,
+    originY,
+    matrix: transformMatrix(style.transform ?? []),
+  };
 }
 
 function tableOf(
