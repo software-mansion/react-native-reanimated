@@ -33,7 +33,7 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics);
 
 } // namespace
 
-void installDiagnostics(jsi::Runtime &rnRuntime)
+id installDiagnostics(jsi::Runtime &rnRuntime)
 {
   auto diagnostics = [WorkletsAnimationFrameQueueDiagnostics new];
   setActiveDiagnostics(diagnostics);
@@ -55,11 +55,23 @@ void installDiagnostics(jsi::Runtime &rnRuntime)
       });
   jsi_utils::installJsiFunction(
       rnRuntime, "__stopAnimationFrameQueueTestProbe", [diagnostics]() { [diagnostics stop]; });
+  return diagnostics;
 }
 
-void invalidateDiagnostics()
+void invalidateDiagnostics(id diagnostics)
 {
-  setActiveDiagnostics(nil);
+  WorkletsAnimationFrameQueueDiagnostics *installedDiagnostics = diagnostics;
+  bool isActive;
+  {
+    std::lock_guard<std::mutex> lock(activeDiagnosticsMutex);
+    isActive = activeDiagnostics == installedDiagnostics;
+    if (isActive) {
+      activeDiagnostics = nil;
+    }
+  }
+  if (isActive) {
+    [installedDiagnostics invalidate];
+  }
 }
 
 void recordAnimationFrameQueueTick()
@@ -231,9 +243,8 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics)
                                currentCounter:referenceCounter_
                                         ticks:referenceTicks_];
   if (publicationOutcome) {
-    publicationOutcome->lock();
+    std::lock_guard outcomeLock(*publicationOutcome);
     publicationOutcome->setDirty(published ? 1.0 : -1.0);
-    publicationOutcome->unlock();
   }
 }
 
@@ -246,7 +257,7 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics)
     return false;
   }
   bool published = false;
-  counter->lock();
+  std::lock_guard counterLock(*counter);
   {
     std::lock_guard<std::mutex> lock(countersMutex_);
     if (generation == generation_ && counter == currentCounter) {
@@ -254,7 +265,6 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics)
       published = true;
     }
   }
-  counter->unlock();
   return published;
 }
 

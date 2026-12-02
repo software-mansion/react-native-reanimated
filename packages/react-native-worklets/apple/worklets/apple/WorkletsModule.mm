@@ -55,6 +55,9 @@ NSURL *getDownloadedBundleFileURL(RCTBundleManager *bundleManager)
   std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
   std::shared_ptr<WorkletsModuleProxyInitializer> initializer_;
   std::shared_ptr<WorkletsModuleProxy> workletsModuleProxy_;
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  id diagnostics_;
+#endif
 #ifndef NDEBUG
   SingleInstanceChecker<WorkletsModule> singleInstanceChecker_;
 #endif // NDEBUG
@@ -106,7 +109,7 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule : (BOOL)bundleModeEnab
   workletsModuleProxy_ =
       initializer_->finalize(rnRuntime, static_cast<bool>(bundleModeEnabled), [self makeBundleModeConfigLoader]);
 #ifdef IS_REANIMATED_EXAMPLE_APP
-  installDiagnostics(rnRuntime);
+  diagnostics_ = installDiagnostics(rnRuntime);
 #endif
   return @YES;
 }
@@ -129,7 +132,8 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
 
   [animationFrameQueue_ invalidate];
 #ifdef IS_REANIMATED_EXAMPLE_APP
-  invalidateDiagnostics();
+  invalidateDiagnostics(diagnostics_);
+  diagnostics_ = nil;
 #endif
 
   if (rnRuntimeStatus_) {

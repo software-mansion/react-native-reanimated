@@ -15,6 +15,10 @@ compilation_metadata_generation_flag = worklets_config[:is_reanimated_example_ap
 
 
 feature_flags = worklets_config[:feature_flags_flag]
+diagnostics_path = File.join(__dir__, 'apple/worklets/apple/Diagnostics.h')
+if worklets_config[:is_reanimated_example_app] && !File.exist?(diagnostics_path)
+  raise '[Worklets] IS_REANIMATED_EXAMPLE_APP is only supported by the repository example apps.'
+end
 example_flag = worklets_config[:is_reanimated_example_app] ? '-DIS_REANIMATED_EXAMPLE_APP' : ''
 version_flag = "-DWORKLETS_VERSION=#{package['version']}"
 worklets_profiling_flag = ENV['IS_WORKLETS_PROFILING'] ? '-DWORKLETS_PROFILING' : ''
