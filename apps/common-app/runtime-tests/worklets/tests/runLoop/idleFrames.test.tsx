@@ -150,6 +150,16 @@ describe('native frame requests of the UI Runtime', () => {
       } finally {
         referenceTicks.unlock();
       }
+
+      testGlobal.__startAnimationFrameQueueTestProbe(
+        displayLinkTicks,
+        referenceTicks
+      );
+      probeRunning = true;
+      const referenceAtRestart = referenceTicks.getBlocking();
+      await expectEventually(
+        () => referenceTicks.getBlocking() > referenceAtRestart
+      ).toBe(true);
     } finally {
       runOnUISync(() => {
         'worklet';
