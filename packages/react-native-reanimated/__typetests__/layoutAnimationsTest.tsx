@@ -17,6 +17,7 @@ import Animated, {
   LightSpeedInRight,
   LinearTransition,
   PinwheelIn,
+  PinwheelOut,
   RollInLeft,
   RotateInDownLeft,
   SequencedTransition,
@@ -509,6 +510,23 @@ function LayoutAnimationsTest() {
     // @ts-expect-error `entering` takes the values of the `entering` prop.
     SharedTransition.animateContent({ entering: 'fade' });
 
+    // `exiting` takes the values of the `exiting` prop.
+    const animateContentWithExiting = SharedTransition.animateContent({
+      entering: ZoomIn,
+      exiting: PinwheelOut.duration(300),
+    });
+    const animateContentWithExitingKeyframe = SharedTransition.animateContent({
+      exiting: new Keyframe({ 0: { opacity: 1 }, 100: { opacity: 0 } }),
+    });
+    const animateContentWithExitingFunction = SharedTransition.animateContent({
+      exiting: () => {
+        'worklet';
+        return { initialValues: { opacity: 1 }, animations: {} };
+      },
+    });
+    // @ts-expect-error `exiting` takes the values of the `exiting` prop.
+    SharedTransition.animateContent({ exiting: 'fade' });
+
     // @ts-expect-error Shared transitions don't support custom initial values.
     SharedTransition.springify(400).withInitialValues({ opacity: 0 });
     // @ts-expect-error Shared transitions don't support custom target values.
@@ -556,6 +574,18 @@ function LayoutAnimationsTest() {
         <Animated.View
           sharedTransitionTag="tag"
           sharedTransitionStyle={animateContentWithKeyframe}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentWithExiting}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentWithExitingKeyframe}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentWithExitingFunction}
         />
       </View>
     );

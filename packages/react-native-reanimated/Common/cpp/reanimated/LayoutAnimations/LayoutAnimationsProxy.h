@@ -1,6 +1,7 @@
 #pragma once
 
 #include <reanimated/Compat/WorkletsApi.h>
+#include <reanimated/LayoutAnimations/ContentExitTable.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsManager.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsUtils.h>
@@ -49,12 +50,17 @@ struct PendingNodeAnimation {
 struct MountedContent {
   ShadowView source;
   double ownOpacity;
-  double contentOpacity;
+  std::optional<double> progress;
   ShadowView view;
 };
 
 struct ContentChild {
   std::shared_ptr<LightNode> node;
+  std::shared_ptr<const ContentExitTable> table;
+  // The origin in the values of the exiting animation.
+  react::Point origin;
+  // The progress of the exit that the screen shows. It is empty while the child has its own style.
+  std::optional<double> mountedProgress;
   std::optional<MountedContent> mounted;
 };
 
@@ -64,12 +70,9 @@ struct PendingLayoutTransition {
   ShadowView before;
 };
 
-// The children of the carrier fade with the progress of the run. When the carrier lands, the children
-// of the target play the entering animation.
-struct ContentAnimation {
-  SharedTransitionContentAnimation options;
-  ContentOpacityRange range;
-  double mountedOpacity = 1;
+struct ContentExit {
+  std::shared_ptr<Serializable> buildTables;
+  ContentProgressRange range;
   std::unordered_map<Tag, ContentChild> children;
 };
 
@@ -143,7 +146,8 @@ struct SharedTransitionRun {
   bool followsTarget = false;
   SharedTransitionDriver driver = SharedTransitionDriver::TIME;
   SharedTransitionLifecycle lifecycle = SharedTransitionLifecycle::ACTIVE;
-  std::optional<ContentAnimation> contentAnimation;
+  std::optional<ContentExit> contentExit;
+  std::shared_ptr<Serializable> contentEntering;
   bool targetOffWindow = false;
   bool targetMovedByContainer = false;
   // UIKit can move a target in a presented view without a React commit. Such a run, and a run that has no sample yet,
@@ -357,6 +361,7 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   void filterSharedTransitionStarts(TransactionMeta &transaction, const PropsParserContext &propsParserContext) const;
   mutable std::unordered_map<Tag, std::shared_ptr<LightNode>> lightNodes_;
   mutable std::unordered_set<Tag> unmappedContentAnimationTags_;
+  mutable bool waitsForContentExitTables_ = false;
   // removed components whose views are still shown; their shared transition configs are released when they unmap
   mutable std::unordered_set<Tag> deferredSharedTransitionConfigReleases_;
   mutable std::vector<std::pair<ShadowTreeRevision::Number, ShadowViewMutationList>> pendingTransactions_;
@@ -409,30 +414,32 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
       const ShadowView &after,
       const Props::Shared &frameProps,
       const std::shared_ptr<Serializable> &config,
-      std::optional<ContentOpacityRange> contentOpacity,
+      std::optional<ContentProgressRange> contentProgress,
       std::optional<AncestorClipRange> clip = std::nullopt) const;
-  std::optional<ContentOpacityRange> restartContentExit(SharedTransitionRun &run) const;
-  double contentOpacityOnScreen(const SharedTransitionRun &run) const;
+  std::optional<ContentProgressRange> restartContentExit(SharedTransitionRun &run) const;
+  double contentProgressOnScreen(const SharedTransitionRun &run) const;
   std::vector<std::shared_ptr<LightNode>> contentChildren(
       const std::shared_ptr<LightNode> &node,
       const std::unordered_set<Tag> &hiddenTags) const;
-  ShadowView withContentOpacity(
-      const std::shared_ptr<LightNode> &child,
+  void buildContentExitTables() const override;
+  void addContentExitTables(ContentExit &exit, const std::vector<std::shared_ptr<LightNode>> &children) const;
+  ShadowView withContentStyle(
+      const ContentChild &child,
       const ShadowView &view,
-      double contentOpacity,
+      double ownOpacity,
+      std::optional<double> progress,
       const PropsParserContext &propsParserContext) const;
   double ownOpacity(const std::shared_ptr<LightNode> &node, const ShadowView &animatedView) const;
-  void applyContentOpacity(
+  void applyContentProgress(
       ContentChild &child,
-      double fromContentOpacity,
-      double toContentOpacity,
+      std::optional<double> progress,
       ShadowViewMutationList &mutations,
       const PropsParserContext &propsParserContext) const;
   std::vector<SharedTransitionRun *> contentExitRuns() const;
   void composeCarrierContent(ShadowViewMutationList &filteredMutations, const PropsParserContext &propsParserContext)
       const;
   void restoreContentChildren(
-      ContentAnimation &contentAnimation,
+      ContentExit &exit,
       const std::vector<std::shared_ptr<LightNode>> &keptChildren,
       const std::unordered_set<Tag> &hiddenTags,
       ShadowViewMutationList &mutations,

@@ -2,6 +2,7 @@ import { withSpring, withTiming } from '../src/animation';
 import { logger } from '../src/common';
 import type {
   EntryAnimationsValues,
+  ExitAnimationsValues,
   LayoutAnimationValues,
 } from '../src/commonTypes';
 import { SharedTransition } from '../src/layoutReanimation';
@@ -9,12 +10,19 @@ import { SharedTransition } from '../src/layoutReanimation';
 jest.mock('../src/animation', () => ({
   ...jest.requireActual('../src/animation'),
   withSpring: jest.fn(() => ({})),
-  withTiming: jest.fn(),
+  withTiming: jest.fn(() => ({})),
 }));
 
 function fadeInDuration(transition: SharedTransition) {
   jest.mocked(withTiming).mockClear();
   transition.buildContentAnimation()?.entering({} as EntryAnimationsValues);
+  return jest.mocked(withTiming).mock.lastCall?.[1]?.duration;
+}
+
+// Undefined when the fade-out ends with the move.
+function fadeOutDuration(transition: SharedTransition) {
+  jest.mocked(withTiming).mockClear();
+  transition.buildContentAnimation()?.exiting.exit({} as ExitAnimationsValues);
   return jest.mocked(withTiming).mock.lastCall?.[1]?.duration;
 }
 
@@ -30,10 +38,10 @@ describe('SharedTransition.fadeContent', () => {
   test.each([null, 'fast', []])(
     'warns and uses the defaults for the config %p',
     (config) => {
-      const contentAnimation = SharedTransition.fadeContent(
+      const transition = SharedTransition.fadeContent(
         config as unknown as undefined
-      ).buildContentAnimation();
-      expect(contentAnimation?.fadeOutEnd).toBe(1);
+      );
+      expect(fadeOutDuration(transition)).toBeUndefined();
       expect(logger.warnOnce).toHaveBeenCalledTimes(1);
     }
   );
@@ -41,10 +49,10 @@ describe('SharedTransition.fadeContent', () => {
   test.each(['fast', 42, [0.4]])(
     'warns and uses the default for the fadeOut options %p',
     (fadeOut) => {
-      const contentAnimation = SharedTransition.fadeContent({
+      const transition = SharedTransition.fadeContent({
         fadeOut: fadeOut as unknown as { end: number },
-      }).buildContentAnimation();
-      expect(contentAnimation?.fadeOutEnd).toBe(1);
+      });
+      expect(fadeOutDuration(transition)).toBeUndefined();
       expect(logger.warnOnce).toHaveBeenCalledTimes(1);
       expect(logger.warnOnce).toHaveBeenCalledWith(
         expect.stringContaining('fadeOut must be an object'),
@@ -75,28 +83,26 @@ describe('SharedTransition.fadeContent', () => {
   });
 
   test('fades out over the whole move by default', () => {
-    const contentAnimation = SharedTransition.duration(400)
-      .fadeContent()
-      .buildContentAnimation();
-    expect(contentAnimation?.fadeOutEnd).toBe(1);
+    const transition = SharedTransition.duration(400).fadeContent();
+    expect(fadeOutDuration(transition)).toBeUndefined();
     expect(logger.warnOnce).not.toHaveBeenCalled();
   });
 
-  test('passes a valid fadeOut.end', () => {
-    const contentAnimation = SharedTransition.fadeContent({
+  test('fades out until a valid fadeOut.end of the move', () => {
+    const transition = SharedTransition.duration(400).fadeContent({
       fadeOut: { end: 0.4 },
-    }).buildContentAnimation();
-    expect(contentAnimation?.fadeOutEnd).toBe(0.4);
+    });
+    expect(fadeOutDuration(transition)).toBe(160);
     expect(logger.warnOnce).not.toHaveBeenCalled();
   });
 
   test.each([0, -1, 1.5, Number.NaN, '0.5'])(
     'warns and uses the default for fadeOut.end %p',
     (end) => {
-      const contentAnimation = SharedTransition.fadeContent({
+      const transition = SharedTransition.fadeContent({
         fadeOut: { end: end as number },
-      }).buildContentAnimation();
-      expect(contentAnimation?.fadeOutEnd).toBe(1);
+      });
+      expect(fadeOutDuration(transition)).toBeUndefined();
       expect(logger.warnOnce).toHaveBeenCalledTimes(1);
     }
   );
@@ -188,16 +194,16 @@ describe('SharedTransition content fade builder', () => {
     );
   });
 
-  test('clamps only the content-opacity spring', () => {
+  test('clamps only the content progress spring', () => {
     const build = SharedTransition.springify(800)
       .dampingRatio(0.3)
       .fadeContent()
       .build();
     build({
       currentWidth: 60,
-      currentContentOpacity: 1,
+      currentContentProgress: 0,
       targetWidth: 150,
-      targetContentOpacity: 0,
+      targetContentProgress: 1,
     } as unknown as LayoutAnimationValues);
     expect(withSpring).toHaveBeenNthCalledWith(
       1,
@@ -206,7 +212,7 @@ describe('SharedTransition content fade builder', () => {
     );
     expect(withSpring).toHaveBeenNthCalledWith(
       2,
-      0,
+      1,
       expect.objectContaining({ overshootClamping: true, dampingRatio: 0.3 })
     );
   });

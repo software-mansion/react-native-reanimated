@@ -164,21 +164,6 @@ std::pair<UpdatesBatch, UpdatesBatch> partitionUpdates(UpdatesBatch &&updatesBat
   return {std::move(synchronousUpdatesBatch), std::move(shadowTreeUpdatesBatch)};
 }
 
-// A smaller end makes the fade-out target opacity too large for the animation math.
-constexpr double kMinFadeOutEnd = 1e-6;
-
-double fadeOutEnd(jsi::Runtime &rt, const jsi::Object &contentAnimation) {
-  const auto value = contentAnimation.getProperty(rt, "fadeOutEnd");
-  if (!value.isNumber()) {
-    return 1;
-  }
-  const auto end = value.asNumber();
-  if (!(end > 0 && end <= 1)) {
-    return 1;
-  }
-  return std::max(end, kMinFadeOutEnd);
-}
-
 } // namespace
 
 ReanimatedModuleProxy::ReanimatedModuleProxy(
@@ -555,7 +540,11 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
               contentAnimationObject.getProperty(rt, "entering"),
               "[Reanimated] Shared transition content entering animation must be an object.",
               Serializable::ValueType::ObjectType),
-          .fadeOutEnd = fadeOutEnd(rt, contentAnimationObject),
+          .buildExitTables = extractSerializable(
+              rt,
+              contentAnimationObject.getProperty(rt, "buildExitTables"),
+              "[Reanimated] Shared transition content exit tables must be built by a worklet.",
+              Serializable::ValueType::ObjectType),
       };
     }
     const auto followsTarget = item.getProperty(rt, "sharedTransitionFollowsTarget");

@@ -544,8 +544,8 @@ describe('SharedTransition followsTarget', () => {
 describe('SharedTransition with fadeContent', () => {
   const FADING_VALUES = {
     ...VALUES,
-    currentContentOpacity: 1,
-    targetContentOpacity: 0,
+    currentContentProgress: 0,
+    targetContentProgress: 1,
   } as unknown as SharedTransitionAnimationsValues;
   const fadingLayoutValues = FADING_VALUES as unknown as LayoutAnimationsValues;
 
@@ -556,30 +556,19 @@ describe('SharedTransition with fadeContent', () => {
     })
       .fadeContent()
       .build()(fadingLayoutValues);
-    expect(initialValues.contentOpacity).toBe(1);
-    expect(animations).toHaveProperty('contentOpacity');
+    expect(initialValues.contentProgress).toBe(0);
+    expect(animations).toHaveProperty('contentProgress');
   });
 
-  test('keeps the content opacity animation of a custom animation', () => {
-    const contentOpacity = withTiming(0.5);
-    const { animations } = SharedTransition.custom(() => {
-      'worklet';
-      return { contentOpacity };
-    })
-      .fadeContent()
-      .build()(fadingLayoutValues);
-    expect(animations.contentOpacity.toValue).toBe(0.5);
-  });
-
-  test('interpolates the content opacity of a custom progress animation', () => {
+  test('interpolates the content progress of a custom progress animation', () => {
     const style = SharedTransition.progressAnimation(() => {
       'worklet';
       return { opacity: 0.5 };
     }).getProgressAnimation()(FADING_VALUES, 0.25);
-    expect(style).toEqual({ opacity: 0.5, contentOpacity: 0.75 });
+    expect(style).toEqual({ opacity: 0.5, contentProgress: 0.25 });
   });
 
-  test('drives the content opacity in PROGRESS_ANIMATION', () => {
+  test('drives the content progress in PROGRESS_ANIMATION', () => {
     const { initialValues, animations } = SharedTransition.progressAnimation(
       () => {
         'worklet';
@@ -588,9 +577,9 @@ describe('SharedTransition with fadeContent', () => {
     )
       .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
       .build()(fadingLayoutValues);
-    expect(initialValues.contentOpacity).toBe(1);
+    expect(initialValues.contentProgress).toBe(0);
     expect(Object.keys(animations).sort()).toEqual([
-      'contentOpacity',
+      'contentProgress',
       'opacity',
     ]);
   });

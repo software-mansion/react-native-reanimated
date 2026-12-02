@@ -252,6 +252,7 @@
               {
                 "from": "file",
                 "name": [
+                  "FadeContentConfig",
                   "Layout",
                   "MakeShareableClone",
                   "ShareableRef",
@@ -270,6 +271,7 @@
                   "customQueue",
                   "enableLayoutAnimations",
                   "executeOnUIRuntimeSync",
+                  "fadeContent",
                   "isConfigured",
                   "isReanimated3",
                   "isShareableRef",
@@ -294,6 +296,7 @@
                 "from": "package",
                 "package": "react-native-reanimated",
                 "name": [
+                  "FadeContentConfig",
                   "Layout",
                   "MakeShareableClone",
                   "ShareableRef",
@@ -312,6 +315,7 @@
                   "customQueue",
                   "enableLayoutAnimations",
                   "executeOnUIRuntimeSync",
+                  "fadeContent",
                   "isConfigured",
                   "isReanimated3",
                   "isShareableRef",

@@ -111,20 +111,20 @@ describe('fresh shared transition geometry clocks', () => {
       .build()({
       currentOriginX: 10,
       targetOriginX: 10,
-      currentContentOpacity: 1,
-      targetContentOpacity: 0,
+      currentContentProgress: 0,
+      targetContentProgress: 1,
     } as never);
     expect(style.initialValues.sharedTransitionGeometryProgress).toBe(1);
     expect(style.animations.sharedTransitionGeometryProgress).toBe(1);
-    const fade = resolveAnimation(style.animations.contentOpacity);
+    const fade = resolveAnimation(style.animations.contentProgress);
     const previous = resolveAnimation(
-      withSpring(0, {
+      withSpring(1, {
         ...config,
         overshootClamping: true,
       })
     );
-    fade.onStart(fade, 1, 0, undefined!);
-    previous.onStart(previous, 1, 0, undefined!);
+    fade.onStart(fade, 0, 0, undefined!);
+    previous.onStart(previous, 0, 0, undefined!);
     let finished = false;
     for (let time = 16; time < 1000; time += 16) {
       finished = fade.onFrame(fade, time);
@@ -165,6 +165,27 @@ describe('fresh shared transition geometry clocks', () => {
     throw new Error('[Reanimated] The delayed geometry clock did not finish.');
   });
 
+  test('drives the exit of a custom animation with the clock of the builder', () => {
+    const style = SharedTransition.custom((values) => {
+      'worklet';
+      return { width: withSpring(values.targetWidth) };
+    })
+      .duration(800)
+      .easing(Easing.linear)
+      .animateContent()
+      .build()({
+      currentWidth: 10,
+      targetWidth: 20,
+      currentContentProgress: 0,
+      targetContentProgress: 1,
+    } as never);
+    const content = resolveAnimation(style.animations.contentProgress);
+    content.onStart(content, 0, 0, undefined!);
+    expect(content.onFrame(content, 400)).toBe(false);
+    expect(content.current).toBeCloseTo(0.5, 8);
+    expect(content.onFrame(content, 800)).toBe(true);
+  });
+
   test('ends a delayed fade-only spring with its fade', () => {
     const style = SharedTransition.springify()
       .damping(5)
@@ -175,19 +196,19 @@ describe('fresh shared transition geometry clocks', () => {
       .build()({
       currentOriginX: 10,
       targetOriginX: 10,
-      currentContentOpacity: 1,
-      targetContentOpacity: 0,
+      currentContentProgress: 0,
+      targetContentProgress: 1,
     } as never);
-    const fade = resolveAnimation(style.animations.contentOpacity);
+    const fade = resolveAnimation(style.animations.contentProgress);
     const progress = resolveAnimation(
       style.animations.sharedTransitionGeometryProgress
     );
-    fade.onStart(fade, 1, 0, undefined!);
+    fade.onStart(fade, 0, 0, undefined!);
     progress.onStart(progress, 0, 0, undefined!);
     for (let time = 16; time < 3000; time += 16) {
       const finished = fade.onFrame(fade, time);
       expect(progress.onFrame(progress, time)).toBe(finished);
-      expect(progress.current).toBeCloseTo(1 - (fade.current as number), 8);
+      expect(progress.current).toBeCloseTo(fade.current as number, 8);
       if (finished) return;
     }
     throw new Error('[Reanimated] The delayed fade did not finish.');

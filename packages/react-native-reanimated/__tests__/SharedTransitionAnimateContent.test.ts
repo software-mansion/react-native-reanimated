@@ -1,5 +1,9 @@
 import { ReduceMotion } from '../src/commonTypes';
-import type { LayoutAnimationValues } from '../src/commonTypes';
+import type {
+  ExitAnimationsValues,
+  LayoutAnimationValues,
+} from '../src/commonTypes';
+import { Easing } from '../src/Easing';
 import type { SharedTransitionContentAnimation } from '../src/layoutReanimation';
 import { FadeIn, Keyframe, SharedTransition } from '../src/layoutReanimation';
 
@@ -28,7 +32,6 @@ describe('SharedTransition.animateContent', () => {
       toValue: 0.4,
       config: expect.objectContaining({ duration: 200 }),
     });
-    expect(contentAnimation?.fadeOutEnd).toBe(1);
   });
 
   test.each([
@@ -83,7 +86,28 @@ describe('SharedTransition.animateContent', () => {
     })
       .animateContent({ entering: FadeIn })
       .buildContentAnimation();
-    expect(contentAnimation?.fadeOutEnd).toBe(1);
+    expect(contentAnimation?.exiting.declared).toEqual({
+      delay: 0,
+      duration: 300,
+      fitsMove: true,
+    });
+  });
+
+  test('fades out over the move without exiting', () => {
+    const contentAnimation = SharedTransition.duration(400)
+      .animateContent({ entering: FadeIn })
+      .buildContentAnimation();
+    expect(contentAnimation?.exiting).toMatchObject({
+      moveDuration: 400,
+      declared: { delay: 0, duration: 300, fitsMove: true },
+    });
+    expect(
+      contentAnimation?.exiting.exit({} as ExitAnimationsValues).animations
+        .opacity
+    ).toMatchObject({
+      toValue: 0,
+      config: { easing: Easing.linear },
+    });
   });
 });
 
