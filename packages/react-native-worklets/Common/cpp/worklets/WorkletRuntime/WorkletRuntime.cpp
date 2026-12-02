@@ -11,6 +11,7 @@
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 #include <worklets/WorkletRuntime/WorkletRuntimeDecorator.h>
 
+#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -105,6 +106,9 @@ WorkletRuntime::WorkletRuntime(
       (enableLocking || !enableEventLoop) &&
       "[Worklets] The Event Loop cannot be enabled on a Worklet Runtime with "
       "locking disabled.");
+  react_native_assert(
+      (queue_ || !enableEventLoop) &&
+      "[Worklets] The Event Loop cannot be enabled on a Worklet Runtime without a queue.");
 }
 
 WorkletRuntime::~WorkletRuntime() {
@@ -153,7 +157,7 @@ void WorkletRuntime::init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWork
   const auto nativeLoggingHook =
       bundleModeEnabled ? runtimeBindings->nativeLoggingHook : RuntimeBindings::NativeLoggingHook{};
 
-  if (enableEventLoop_) {
+  if (enableEventLoop_ && queue_) {
     eventLoop_ = std::make_shared<EventLoop>(name_, weak_from_this());
     eventLoop_->run();
   }
@@ -174,10 +178,15 @@ void WorkletRuntime::init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWork
     });
   }
 
-  if (bundleModeEnabled) {
-    bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
-  } else {
-    legacyModeInit(unpackerLoader);
+  try {
+    if (bundleModeEnabled) {
+      bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
+    } else {
+      legacyModeInit(unpackerLoader);
+    }
+  } catch (jsi::JSError &e) {
+    throw std::runtime_error(
+        std::string("[Worklets] Failed to load the bundle on the ") + name_ + " Runtime. Reason: " + e.getMessage());
   }
 
   try {
@@ -357,7 +366,23 @@ void WorkletRuntime::scheduleImpl(ScheduledJob job) const {
         if (strongThis->isAborted()) [[unlikely]] {
           return;
         }
+#ifndef NDEBUG
+        try {
+          job(*strongThis);
+        } catch (jsi::JSError &error) {
+          JSLogger::handleJSError(
+              strongThis->jsScheduler_, strongThis->getJSIRuntime(), strongThis->name_, error, std::nullopt);
+        } catch (std::exception &error) {
+          JSLogger::reportFatalErrorOnJS(
+              strongThis->jsScheduler_,
+              JSErrorData{
+                  .message = error.what(),
+                  .stack = JSLogger::joinStacks(error.what(), "", strongThis->name_, std::nullopt),
+                  .name = "WorkletsError"});
+        }
+#else
         job(*strongThis);
+#endif // NDEBUG
       },
       abortToken());
 }

@@ -53,6 +53,7 @@ function wrapWithReanimatedMetroConfig(config) {
       },
     },
     symbolicator: {
+      ...config.symbolicator,
       async customizeFrame(frame) {
         const customizations =
           (await config?.symbolicator?.customizeFrame?.(frame)) ?? {};

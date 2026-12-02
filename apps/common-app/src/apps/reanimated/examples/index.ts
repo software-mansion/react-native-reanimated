@@ -77,14 +77,6 @@ const CombinedTest: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/Combined').default as React.FC
   );
-const ComposedHandlerDifferentEventsExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerDifferentEventsExample').default
-  );
-const ComposedHandlerInternalMergingExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerInternalMergingExample').default
-  );
 const CustomLayoutAnimationScreen: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/CustomLayout').default as React.FC
@@ -101,8 +93,6 @@ const DetachAnimatedStylesExample: React.FC = () =>
   React.createElement(
     require('./DetachAnimatedStylesExample').default as React.FC
   );
-const DispatchCommandExample: React.FC = () =>
-  React.createElement(require('./DispatchCommandExample').default as React.FC);
 const DurationZeroExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/DurationZero').default as React.FC
@@ -537,11 +527,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     screen: StickyHeaderExample,
     disabledPlatforms: [REAPlatform.WEB],
   },
-  DispatchCommandExample: {
-    icon: '🫡',
-    title: 'Dispatch command',
-    screen: DispatchCommandExample,
-  },
   WidthExample: {
     icon: '🌲',
     title: 'Layout props',
@@ -612,16 +597,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Performance monitor',
     section: REGRESSIONS,
     screen: PerformanceMonitorExample,
-  },
-  ComposedHandlerDifferentEventsExample: {
-    icon: '📣',
-    title: 'Composed handler different events',
-    screen: ComposedHandlerDifferentEventsExample,
-  },
-  ComposedHandlerInternalMergingExample: {
-    icon: '🪢',
-    title: 'Composed handler internal merging',
-    screen: ComposedHandlerInternalMergingExample,
   },
   BBExample: {
     icon: '💀',
