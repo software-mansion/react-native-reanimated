@@ -1751,7 +1751,8 @@ var require_hermesBytecode = __commonJS({
       return (0, child_process_1.execFileSync)(hermesc, ["-g0", "-emit-binary", "-O", "-w", "-"], {
         input: source,
         maxBuffer: MAX_BYTECODE_BYTES,
-        stdio: ["pipe", "pipe", "pipe"]
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true
       });
     }
     function getErrorOutput(error) {
