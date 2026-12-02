@@ -1579,7 +1579,7 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       "setDynamicFeatureFlag",
       weak_from_this(),
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const std::string &name, bool value) {
-        return self.setDynamicFeatureFlag(rt, name, value);
+        self.setDynamicFeatureFlag(rt, name, value);
       });
 
   addMethod(
@@ -1610,7 +1610,7 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       "configureLayoutAnimationBatch",
       weak_from_this(),
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Array &layoutAnimationsBatch) {
-        return self.configureLayoutAnimationBatch(rt, layoutAnimationsBatch);
+        self.configureLayoutAnimationBatch(rt, layoutAnimationsBatch);
       });
 
   addMethod(
