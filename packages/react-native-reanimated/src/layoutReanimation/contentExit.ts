@@ -15,7 +15,7 @@ export const CUT_EXIT_WARNING =
  * own time. With `fitsMove`, the time after the delay fills the rest of the
  * move.
  */
-export type DeclaredExitTimeline = {
+type DeclaredExitTimeline = {
   delay: number;
   duration: number;
   fitsMove: boolean;
