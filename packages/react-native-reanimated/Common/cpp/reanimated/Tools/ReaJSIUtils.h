@@ -228,6 +228,19 @@ jsi::Value callWithArguments(jsi::Runtime &rt, const TFun &func, TModule &module
   }
 }
 
+template <typename TResult, typename TFun, typename TArguments>
+jsi::Value callWithArguments(jsi::Runtime &rt, const TFun &func, TArguments &&arguments) {
+  const auto call = [&](auto &&...values) -> TResult {
+    return func(rt, std::forward<decltype(values)>(values)...);
+  };
+  if constexpr (std::is_void_v<TResult>) {
+    std::apply(call, std::forward<TArguments>(arguments));
+    return jsi::Value::undefined();
+  } else {
+    return jsi::Value(std::apply(call, std::forward<TArguments>(arguments)));
+  }
+}
+
 inline void
 setHostFunction(jsi::Runtime &rt, jsi::Object &obj, const char *name, unsigned int length, jsi::HostFunctionType body) {
   obj.setProperty(
@@ -267,6 +280,29 @@ void addTypedModuleMethod(
         }
         return callWithArguments<TResult>(rt, func, *strongModule, readArguments<TParameters...>(rt, args, count));
       });
+}
+
+template <typename TFun, typename TClass, typename TResult, typename... TParameters>
+  requires(ConvertibleFromJsiValue<StoredParameter<TParameters>> && ...)
+void addTypedMethod(
+    jsi::Runtime &rt,
+    jsi::Object &obj,
+    const char *name,
+    TFun &&func,
+    TResult (TClass::*)(jsi::Runtime &, TParameters...) const) {
+  setHostFunction(
+      rt,
+      obj,
+      name,
+      sizeof...(TParameters),
+      [func = std::forward<TFun>(func)](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
+        return callWithArguments<TResult>(rt, func, readArguments<TParameters...>(rt, args, count));
+      });
+}
+
+template <typename TFun>
+void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func) {
+  addTypedMethod(rt, obj, name, std::forward<TFun>(func), &std::remove_cvref_t<TFun>::operator());
 }
 
 template <typename TModule, typename TFun>

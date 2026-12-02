@@ -1631,14 +1631,9 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
         self.setViewStyle(rt, viewTag, style);
       });
 
-  addMethod(
-      rt,
-      obj,
-      "createDetachedShadowNodeWrapper",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &, const jsi::Value &shadowNodeWrapper) {
-        return Bridging<std::shared_ptr<const ShadowNode>>::toJs(rt, shadowNodeFromValue(rt, shadowNodeWrapper));
-      });
+  addMethod(rt, obj, "createDetachedShadowNodeWrapper", [](jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
+    return Bridging<std::shared_ptr<const ShadowNode>>::toJs(rt, shadowNodeFromValue(rt, shadowNodeWrapper));
+  });
 
   addMethod(
       rt,
