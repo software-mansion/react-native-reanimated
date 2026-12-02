@@ -786,6 +786,14 @@ describe.each([
       expect(hashes[0]).not.toBe(hashes[1]);
     });
 
+    test('separates a recursive function from an object method calling a global of the same name', () => {
+      const hashes = workletHashes(
+        "const a = function parseInt(x) {\n  'worklet';\n  return x ? parseInt(x - 1) : 7;\n};\nconst o = {\n  parseInt(x) {\n    'worklet';\n    return x ? parseInt(x - 1) : 7;\n  },\n};\n"
+      );
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).not.toBe(hashes[1]);
+    });
+
     test('changes the hash when the body or a parameter changes', () => {
       const before = workletHash(worklet);
       expect(
@@ -854,7 +862,7 @@ describe.each([
       );
       expect(hashes).toHaveLength(2);
       expect(hashes[0]).not.toBe(hashes[1]);
-      expect(hashes[1]).toBe(9451864988108);
+      expect(hashes[1]).toBe(2051137924098);
     });
 
     test('includes a TypeScript this parameter in the hash', () => {
