@@ -7,7 +7,9 @@
 #import <worklets/apple/AnimationFrameQueue.h>
 #import <worklets/apple/AssertJavaScriptQueue.h>
 #import <worklets/apple/AssertTurboModuleManagerQueue.h>
+#ifdef IS_REANIMATED_EXAMPLE_APP
 #import <worklets/apple/Diagnostics.h>
+#endif
 #import <worklets/apple/IOSUIScheduler.h>
 #import <worklets/apple/Networking/AppleNetworkingBackend.h>
 #import <worklets/apple/ScriptLoader.h>

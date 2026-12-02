@@ -131,6 +131,8 @@
     "*.podspec",
     "react-native.config.js",
     "!apple/build",
+    "!apple/worklets/apple/Diagnostics.h",
+    "!apple/worklets/apple/Diagnostics.mm",
     "!android/build",
     "!android/gradle",
     "!android/gradlew",
