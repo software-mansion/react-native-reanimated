@@ -58,6 +58,7 @@ async function collectGarbage() {
 }
 
 const DESTRUCTION_TIMEOUT_MS = 5000;
+const createdRuntimeIds: number[] = [];
 const COLLECTION_RETRY_DELAY_MS = 20;
 
 type QueuelessConfig = 'queue: null' | 'useDefaultQueue: false';
@@ -71,7 +72,8 @@ const queuelessVariants: Record<
   }
 > = {
   'queue: null': {
-    createRuntime: (name) => createWorkletRuntime({ name, queue: null }),
+    createRuntime: (name) =>
+      trackRuntime(createWorkletRuntime({ name, queue: null })),
     loadWorklet: async () =>
       (
         await import('../../../../../fabric-example/runtime-tests/lazyQueuelessWorkletModuleNullQueue')
@@ -80,7 +82,7 @@ const queuelessVariants: Record<
   },
   'useDefaultQueue: false': {
     createRuntime: (name) =>
-      createWorkletRuntime({ name, useDefaultQueue: false }),
+      trackRuntime(createWorkletRuntime({ name, useDefaultQueue: false })),
     loadWorklet: async () =>
       (
         await import('../../../../../fabric-example/runtime-tests/lazyQueuelessWorkletModuleNoDefaultQueue')
@@ -92,7 +94,7 @@ const queuelessVariants: Record<
 const queuelessConfigs = Object.keys(queuelessVariants) as QueuelessConfig[];
 
 describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
-  afterEach(collectGarbage);
+  afterEach(destroyCreatedRuntimes);
 
   test.each([RuntimeKind.UI, RuntimeKind.Worker])(
     'runs the worklet on an existing runtime, runtime: **%s**',
@@ -113,9 +115,11 @@ describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
 
   test('runs the worklet on a Worker Runtime created after the chunk was loaded', async () => {
     const { describeRuntime } = await importLazyWorkletModule();
-    const workletRuntime = createWorkletRuntime({
-      name: 'lazy chunk test runtime',
-    });
+    const workletRuntime = trackRuntime(
+      createWorkletRuntime({
+        name: 'lazy chunk test runtime',
+      })
+    );
 
     const result = runOnRuntimeSync(workletRuntime, () => {
       'worklet';
@@ -127,10 +131,12 @@ describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
 
   test('runs an initializer defined in the chunk on a Worker Runtime created after the chunk was loaded', async () => {
     const { initializeLazyRuntime } = await importLazyWorkletModule();
-    const workletRuntime = createWorkletRuntime({
-      name: 'lazy chunk initializer test runtime',
-      initializer: initializeLazyRuntime,
-    });
+    const workletRuntime = trackRuntime(
+      createWorkletRuntime({
+        name: 'lazy chunk initializer test runtime',
+        initializer: initializeLazyRuntime,
+      })
+    );
 
     const initializerRanOn = runOnRuntimeSync(workletRuntime, () => {
       'worklet';
@@ -144,10 +150,12 @@ describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
   test('ignores the return value of an initializer defined in the chunk on a Worker Runtime created after the chunk was loaded', async () => {
     const { initializeLazyRuntimeWithUncloneableResult } =
       await importLazyWorkletModule();
-    const workletRuntime = createWorkletRuntime({
-      name: 'lazy chunk initializer with a result test runtime',
-      initializer: initializeLazyRuntimeWithUncloneableResult,
-    });
+    const workletRuntime = trackRuntime(
+      createWorkletRuntime({
+        name: 'lazy chunk initializer with a result test runtime',
+        initializer: initializeLazyRuntimeWithUncloneableResult,
+      })
+    );
 
     const initializerRanOn = runOnRuntimeSync(workletRuntime, () => {
       'worklet';
@@ -160,7 +168,7 @@ describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
 });
 
 describe('lazy chunks on a Worker Runtime without a queue', () => {
-  afterEach(collectGarbage);
+  afterEach(destroyCreatedRuntimes);
 
   test.each(queuelessConfigs)(
     'a runtime without a queue does not receive chunks loaded after it was created, config: **%s**',
@@ -202,13 +210,15 @@ describe('lazy chunks on a Worker Runtime without a queue', () => {
 });
 
 describe('lazy chunks on a Worker Runtime without locking', () => {
-  afterEach(collectGarbage);
+  afterEach(destroyCreatedRuntimes);
 
   test('a runtime without locking does not receive chunks loaded after it was created', async () => {
-    const workletRuntime = createWorkletRuntime({
-      name: 'runtime without locking created before the chunk',
-      enableLocking: false,
-    });
+    const workletRuntime = trackRuntime(
+      createWorkletRuntime({
+        name: 'runtime without locking created before the chunk',
+        enableLocking: false,
+      })
+    );
     const workletHash = getWorkletHash(
       (await importLazyNoLockingWorkletModule()).describeNoLockingRuntime
     );
@@ -228,10 +238,12 @@ describe('lazy chunks on a Worker Runtime without locking', () => {
   test('a runtime without locking evaluates chunks loaded before it was created', async () => {
     const { describeNoLockingRuntime } =
       await importLazyNoLockingWorkletModule();
-    const workletRuntime = createWorkletRuntime({
-      name: 'runtime without locking created after the chunk',
-      enableLocking: false,
-    });
+    const workletRuntime = trackRuntime(
+      createWorkletRuntime({
+        name: 'runtime without locking created after the chunk',
+        enableLocking: false,
+      })
+    );
     const notification = 'no_locking_runtime_after_chunk_done';
     const [result, setResult] = createTestValue<string>('not_run');
 
@@ -246,13 +258,15 @@ describe('lazy chunks on a Worker Runtime without locking', () => {
 });
 
 describe('lazy chunks and an aborted Worker Runtime', () => {
-  afterEach(collectGarbage);
+  afterEach(destroyCreatedRuntimes);
 
   test('import() resolves after a Worker Runtime registered for lazy chunks was aborted', async () => {
-    const workletRuntime = createWorkletRuntime({
-      name: 'aborted runtime registered for lazy chunks',
-      abortable: true,
-    });
+    const workletRuntime = trackRuntime(
+      createWorkletRuntime({
+        name: 'aborted runtime registered for lazy chunks',
+        abortable: true,
+      })
+    );
     expect(abortWorkletRuntime(workletRuntime.runtimeId)).toBe(true);
 
     const imported = await Promise.race([
@@ -278,7 +292,7 @@ describe('lazy chunks and an aborted Worker Runtime', () => {
 });
 
 describe('lazy chunks on a Worker Runtime created inside a worklet', () => {
-  afterEach(collectGarbage);
+  afterEach(destroyCreatedRuntimes);
 
   test('receives the chunks loaded before and after it was created', async () => {
     const runtimeId = runOnUISync(() => {
@@ -322,6 +336,19 @@ describe('lazy chunks on a Worker Runtime created inside a worklet', () => {
     }
   });
 });
+
+function trackRuntime(workletRuntime: WorkletRuntime): WorkletRuntime {
+  createdRuntimeIds.push(workletRuntime.runtimeId);
+  return workletRuntime;
+}
+
+async function destroyCreatedRuntimes() {
+  const runtimeIds = createdRuntimeIds.splice(0);
+  await collectGarbageOnRNAndUI();
+  for (const runtimeId of runtimeIds) {
+    expect(await waitUntilRuntimeIsDestroyed(runtimeId)).toBe(true);
+  }
+}
 
 async function waitUntilRuntimeIsDestroyed(runtimeId: number) {
   const deadline = Date.now() + DESTRUCTION_TIMEOUT_MS;
