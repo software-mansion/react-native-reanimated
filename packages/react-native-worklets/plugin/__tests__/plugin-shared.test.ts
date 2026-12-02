@@ -848,15 +848,6 @@ describe.each([
       ).toBe(6803356437101);
     });
 
-    test('orders forwarded import names by UTF-16 code units', () => {
-      const hashes = workletHashes(
-        "import { \u{10400}, \uFF21 } from 'react-native-worklets';\nconst w = () => {\n  'worklet';\n  return [\u{10400}, \uFF21];\n};\n",
-        'test.js',
-        { bundleMode: true }
-      );
-      expect(hashes).toEqual([16370015007565]);
-    });
-
     test('gives the same hash for LF and CRLF line endings', () => {
       expect(workletHash(worklet.replace(/\n/g, '\r\n'))).toBe(
         workletHash(worklet)

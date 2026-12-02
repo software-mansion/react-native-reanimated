@@ -236,7 +236,7 @@ fn raw_function_text(
         params.push(slice(rest.span));
     }
     let mut import_names: Vec<&str> = imports.iter().map(|import| import.local.as_str()).collect();
-    import_names.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    import_names.sort_unstable();
     import_names.dedup();
     let imports = if import_names.is_empty() {
         String::new()
