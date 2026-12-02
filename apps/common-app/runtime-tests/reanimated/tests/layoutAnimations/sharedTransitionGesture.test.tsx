@@ -45,6 +45,7 @@ function Screens({
   tagged = true,
   sourceTag = 'gesture-retained-source',
   targetScreenClips = false,
+  targetKey = 'target',
 }: {
   transitionStyle?: SharedTransition;
   sourceMounted?: boolean;
@@ -59,6 +60,7 @@ function Screens({
   tagged?: boolean;
   sourceTag?: string;
   targetScreenClips?: boolean;
+  targetKey?: string;
 }) {
   const sourceScreen = useTestRef('gestureSourceScreen');
   const targetScreen = useTestRef('gestureTargetScreen');
@@ -76,6 +78,7 @@ function Screens({
         <SharedTransitionBoundary
           isActive={!sourceScreenMounted || !sourceActive}>
           <Animated.View
+            key={targetKey}
             ref={target}
             sharedTransitionTag={tagged ? 'gesture-retained-source' : undefined}
             sharedTransitionStyle={transitionStyle}
@@ -1484,6 +1487,43 @@ describe('Target moved during native Screen progress', () => {
     );
     await expectEventually(
       async () => (await observer().observeTransform(tags.source))?.translateX
+    ).toBe(50, ComparisonMode.PIXEL);
+
+    await observer().emitScreenTransitionProgress(
+      tags.targetScreen,
+      1,
+      false,
+      false
+    );
+    await expectTargetOpacity(1);
+  });
+});
+
+describe('Target replaced during native Screen progress', () => {
+  const gestureTest = Platform.OS === 'ios' ? test : test.skip;
+
+  gestureTest('moves the carrier toward the new target view', async () => {
+    const tags = await startGesture();
+    await observer().emitScreenTransitionProgress(
+      tags.targetScreen,
+      0.5,
+      false,
+      false
+    );
+    await expectCarrier(tags.source, 105);
+    const before = await carrierY(tags.source);
+    const oldTarget = getTestComponent('gestureTarget').getTag();
+
+    await render(<Screens targetKey="replaced" targetOffset={100} />);
+    await expectEventually(() => isViewMountedNatively(oldTarget)).toBe(false);
+    await observer().emitScreenTransitionProgress(
+      tags.targetScreen,
+      0.5,
+      false,
+      false
+    );
+    await expectEventually(
+      async () => (await carrierY(tags.source))! - before!
     ).toBe(50, ComparisonMode.PIXEL);
 
     await observer().emitScreenTransitionProgress(

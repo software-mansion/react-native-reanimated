@@ -251,6 +251,7 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
     }
   } else if (transition_ || uncommittedScreenPop_) {
     updateLightTree(propsParserContext, mutations, transaction);
+    takeReplacedProgressTargets(transaction, propsParserContext);
     resolveTransitionLifecycle(transaction, mutations, propsParserContext);
     hideInsertedSharedViewsBesideTheirTag(transaction, propsParserContext);
     if (transition_ && !mutations.empty()) {

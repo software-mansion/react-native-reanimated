@@ -3780,6 +3780,57 @@ void LayoutAnimationsProxy::followOffWindowTargets(
   }
 }
 
+// React can replace the target of a back gesture with a new view, for example after a key change.
+void LayoutAnimationsProxy::takeReplacedProgressTargets(
+    TransactionMeta &transaction,
+    const PropsParserContext &propsParserContext) const {
+  if (!transition_) {
+    return;
+  }
+  for (auto &run : activeSharedTransitionRuns()) {
+    if (run.driver != SharedTransitionDriver::GESTURE || hasLiveTarget(run)) {
+      continue;
+    }
+    const auto replacement = viewOfSharedTagIn(run.sharedTag, findRevealedBoundary(transition_->targetScreen));
+    if (!replacement) {
+      continue;
+    }
+    transaction.restoreRequests.push_back({run.sharedTag, run.target});
+    for (auto &endpoint : transition_->endpoints) {
+      if (endpoint.sharedTag == run.sharedTag) {
+        endpoint.target = replacement;
+      }
+    }
+    run.target = replacement;
+    std::erase_if(transaction.insertedSharedViews, [&](const auto &inserted) { return inserted.node == replacement; });
+    hideInSharedElement(run.sharedTag, replacement);
+    transaction.filteredMutations.push_back(createPropsUpdate(
+        replacement->current,
+        cloneViewWithoutOpacity(replacement->current, propsParserContext),
+        replacement->parent.lock()->current.tag,
+        propsParserContext));
+  }
+}
+
+std::shared_ptr<LightNode> LayoutAnimationsProxy::viewOfSharedTagIn(
+    const SharedTag &sharedTag,
+    const std::shared_ptr<LightNode> &boundary) const {
+  auto lock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
+  const auto &nameToTags = sharedTransitionManager_->nameToTags_;
+  const auto tagsIt = nameToTags.find(sharedTag);
+  if (!boundary || tagsIt == nameToTags.end()) {
+    return nullptr;
+  }
+  for (const auto tag : tagsIt->second) {
+    const auto nodeIt = lightNodes_.find(tag);
+    if (nodeIt != lightNodes_.end() && isViewKind(nodeIt->second->current) && !nodeIt->second->isExiting() &&
+        !nodeIt->second->isCarrier() && isInSubtree(nodeIt->second, boundary)) {
+      return nodeIt->second;
+    }
+  }
+  return nullptr;
+}
+
 // A covered screen can get its native header frame after the gesture that uncovers it has started.
 void LayoutAnimationsProxy::followProgressTargets(const PropsParserContext &propsParserContext) const {
   for (auto &run : activeSharedTransitionRuns()) {

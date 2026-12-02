@@ -738,6 +738,9 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   void waitForContainerTransitions() const;
 #endif
   void followOffWindowTargets(TransactionMeta &transaction, const PropsParserContext &propsParserContext) const;
+  void takeReplacedProgressTargets(TransactionMeta &transaction, const PropsParserContext &propsParserContext) const;
+  std::shared_ptr<LightNode> viewOfSharedTagIn(const SharedTag &sharedTag, const std::shared_ptr<LightNode> &boundary)
+      const;
   void followProgressTargets(const PropsParserContext &propsParserContext) const;
   const LayoutAnimation &carrierAnimation(const SharedTransitionRun &run) const;
   const ShadowView &carrierViewOnScreen(const SharedTransitionRun &run) const;
