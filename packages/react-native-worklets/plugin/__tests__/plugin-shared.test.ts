@@ -182,6 +182,42 @@ describe.each([
       expect(text).toMatch(/_f\.__closure = \[f\]/);
     });
 
+    test('does not bind the name of a class method worklet in its body', () => {
+      const input = html`<script>
+        class C {
+          parseInt(x) {
+            'worklet';
+            return x ? parseInt(x - 1) : 7;
+          }
+        }
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _parseInt = function\s*\(x\)/);
+      expect(text).toMatch(/parseInt\(x - 1\)/);
+      expect(text).not.toMatch(/function parseInt\s*\(/);
+    });
+
+    test('keeps static and computed class method worklets static and computed', () => {
+      const input = html`<script>
+        const bar = 'k';
+        class C {
+          static foo(x) {
+            'worklet';
+            return x;
+          }
+          [bar](x) {
+            'worklet';
+            return x;
+          }
+        }
+      </script>`;
+
+      const { code } = runPlugin(input, { bundleMode });
+      expect(code).toMatch(/static foo =/);
+      expect(code).toMatch(/\[bar\] =/);
+    });
+
     test('renames an object method worklet named e without colliding with the stack details', () => {
       const input = html`<script>
         const e = (x) => x + 1;
@@ -749,9 +785,9 @@ describe.each([
           : undefined,
       });
       const output = [code, ...files.map((file) => file.content)].join('\n');
-      return [
-        ...output.matchAll(/__workletHash\s*=\s*(0x[\da-f]+|\d+)/gi),
-      ].map((match) => Number(match[1]));
+      return [...output.matchAll(/__workletHash\s*=\s*(0x[\da-f]+|\d+)/gi)].map(
+        (match) => Number(match[1])
+      );
     }
 
     function workletHash(input: string, filename = 'test.js') {
@@ -792,6 +828,13 @@ describe.each([
       );
       expect(hashes).toHaveLength(2);
       expect(hashes[0]).not.toBe(hashes[1]);
+    });
+
+    test('gives class method worklets the same hashes in both plugins', () => {
+      const hashes = workletHashes(
+        "const bar = 'k';\nclass C {\n  parseInt(x) {\n    'worklet';\n    return x ? parseInt(x - 1) : 7;\n  }\n  static foo(x) {\n    'worklet';\n    return x;\n  }\n  [bar](x) {\n    'worklet';\n    return x;\n  }\n}\n"
+      );
+      expect(hashes).toEqual([9907725056628, 10580324566725, 10592212450029]);
     });
 
     test('changes the hash when the body or a parameter changes', () => {
