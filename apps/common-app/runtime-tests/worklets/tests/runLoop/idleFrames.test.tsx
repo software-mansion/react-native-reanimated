@@ -138,6 +138,7 @@ describe('native frame requests of the UI Runtime', () => {
       expect(lastFlushTick.getBlocking()).toBe(pausedAt + 1);
       expect(flushCount.getBlocking()).toBe(2);
 
+      const referenceBeforeStop = referenceTicks.getBlocking();
       referenceTicks.lock();
       try {
         const lockedUntil = performance.now() + SETTLE_MS;
@@ -157,6 +158,7 @@ describe('native frame requests of the UI Runtime', () => {
       );
       probeRunning = true;
       const referenceAtRestart = referenceTicks.getBlocking();
+      expect(referenceAtRestart < referenceBeforeStop).toBe(true);
       await expectEventually(
         () => referenceTicks.getBlocking() > referenceAtRestart
       ).toBe(true);
