@@ -17,42 +17,30 @@ namespace reanimated::jsi_utils {
 
 // `get` functions take a pointer to `jsi::Value` and
 // call an appropriate method to cast to the native type
-template <typename TNative>
-TNative get(jsi::Runtime &rt, const jsi::Value *value) = delete;
+template <typename T>
+inline T get(jsi::Runtime &rt, const jsi::Value *value);
 
 template <>
 inline double get<double>(jsi::Runtime &, const jsi::Value *value) {
-  return value->getNumber();
+  return value->asNumber();
 }
 
 template <>
 inline int get<int>(jsi::Runtime &, const jsi::Value *value) {
-  return value->getNumber();
+  return value->asNumber();
 }
 
 template <>
 inline bool get<bool>(jsi::Runtime &, const jsi::Value *value) {
+  if (!value->isBool()) {
+    throw jsi::JSINativeException("[Reanimated] Expected a boolean.");
+  }
   return value->getBool();
 }
 
 template <>
 inline jsi::Object get<jsi::Object>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->getObject(rt);
-}
-
-template <>
-inline std::string get<std::string>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->getString(rt).utf8(rt);
-}
-
-template <>
-inline jsi::Array get<jsi::Array>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->getObject(rt).getArray(rt);
-}
-
-template <>
-inline jsi::Function get<jsi::Function>(jsi::Runtime &rt, const jsi::Value *value) {
-  return value->getObject(rt).getFunction(rt);
+  return value->asObject(rt);
 }
 
 template <>
@@ -185,8 +173,51 @@ jsi::Array convertStringToArray(jsi::Runtime &rt, const std::string &value, cons
 jsi::Object optimizedFromHostObject(jsi::Runtime &rt, std::shared_ptr<jsi::HostObject> &&hostObject);
 
 template <typename TNative>
+TNative read(jsi::Runtime &rt, const jsi::Value *value) = delete;
+
+template <>
+inline double read<double>(jsi::Runtime &, const jsi::Value *value) {
+  return value->getNumber();
+}
+
+template <>
+inline int read<int>(jsi::Runtime &, const jsi::Value *value) {
+  return value->getNumber();
+}
+
+template <>
+inline bool read<bool>(jsi::Runtime &, const jsi::Value *value) {
+  return value->getBool();
+}
+
+template <>
+inline jsi::Object read<jsi::Object>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getObject(rt);
+}
+
+template <>
+inline std::string read<std::string>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getString(rt).utf8(rt);
+}
+
+template <>
+inline jsi::Array read<jsi::Array>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getObject(rt).getArray(rt);
+}
+
+template <>
+inline jsi::Function read<jsi::Function>(jsi::Runtime &rt, const jsi::Value *value) {
+  return value->getObject(rt).getFunction(rt);
+}
+
+template <>
+inline jsi::Value const &read<jsi::Value const &>(jsi::Runtime &, const jsi::Value *value) {
+  return *value;
+}
+
+template <typename TNative>
 concept ConvertibleFromJsiValue = requires(jsi::Runtime &rt, const jsi::Value *value) {
-  { get<TNative>(rt, value) } -> std::same_as<TNative>;
+  { read<TNative>(rt, value) } -> std::same_as<TNative>;
 };
 
 template <typename TParameter>
@@ -196,7 +227,7 @@ using StoredParameter =
 template <typename... TParameters, size_t... TIndices>
 std::tuple<StoredParameter<TParameters>...>
 readArgumentsAt(jsi::Runtime &rt, const jsi::Value *args, std::index_sequence<TIndices...>) {
-  return std::tuple<StoredParameter<TParameters>...>{get<StoredParameter<TParameters>>(rt, &args[TIndices])...};
+  return std::tuple<StoredParameter<TParameters>...>{read<StoredParameter<TParameters>>(rt, &args[TIndices])...};
 }
 
 template <typename... TParameters>
@@ -212,7 +243,7 @@ std::tuple<StoredParameter<TParameters>...> readArguments(jsi::Runtime &rt, cons
     padded[index] = index < count ? &args[index] : &undefined;
   }
   [[maybe_unused]] size_t index = 0;
-  return std::tuple<StoredParameter<TParameters>...>{get<StoredParameter<TParameters>>(rt, padded[index++])...};
+  return std::tuple<StoredParameter<TParameters>...>{read<StoredParameter<TParameters>>(rt, padded[index++])...};
 }
 
 template <typename TResult, typename TFun, typename TModule, typename TArguments>
