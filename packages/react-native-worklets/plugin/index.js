@@ -1512,12 +1512,16 @@ var require_closure = __commonJS({
       const moduleBindingsToImport = /* @__PURE__ */ new Set();
       const relativeBindingsToImport = /* @__PURE__ */ new Set();
       let recrawled = false;
+      const computedKeyPath = funPath.isObjectMethod() && funPath.node.computed ? funPath.get("key") : null;
       funPath.traverse({
         "TSType|TSTypeAliasDeclaration|TSInterfaceDeclaration"(typePath) {
           typePath.skip();
         },
         ReferencedIdentifier(idPath) {
           if (idPath.isJSXIdentifier() && !state.opts.bundleMode) {
+            return;
+          }
+          if (computedKeyPath && (idPath === computedKeyPath || idPath.isDescendant(computedKeyPath))) {
             return;
           }
           const name = idPath.node.name;

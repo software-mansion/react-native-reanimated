@@ -822,6 +822,14 @@ describe.each([
       expect(hashes[0]).not.toBe(hashes[1]);
     });
 
+    test('gives the same hash for an object method with a computed key in both plugins', () => {
+      expect(
+        workletHash(
+          "const foo = 'k';\nconst o = {\n  [foo](x) {\n    'worklet';\n    return x;\n  },\n};\n"
+        )
+      ).toBe(10592212450029);
+    });
+
     test('separates a recursive function from an object method calling a global of the same name', () => {
       const hashes = workletHashes(
         "const a = function parseInt(x) {\n  'worklet';\n  return x ? parseInt(x - 1) : 7;\n};\nconst o = {\n  parseInt(x) {\n    'worklet';\n    return x ? parseInt(x - 1) : 7;\n  },\n};\n"
