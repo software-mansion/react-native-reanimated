@@ -142,14 +142,16 @@ export function safeMergeConfigs<TConfig extends object>(
     return defaults;
   }
 
-  const filtered = Object.fromEntries(
-    Object.entries(userConfig).filter(([, v]) => v !== undefined)
-  ) as Partial<TConfig>;
-
-  return {
-    ...defaults,
-    ...filtered,
-  };
+  const merged = { ...defaults };
+  const keys = Object.keys(userConfig) as (keyof TConfig)[];
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    const value = userConfig[key];
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return merged;
 }
 
 export function decorateAnimation<
