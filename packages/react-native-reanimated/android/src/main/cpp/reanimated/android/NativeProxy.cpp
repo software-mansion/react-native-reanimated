@@ -131,19 +131,26 @@ bool NativeProxy::isAnyHandlerWaitingForEvent(const std::string &eventName, cons
   return reanimatedModuleProxy_->isAnyHandlerWaitingForEvent(eventName, emitterReactTag);
 }
 
-void NativeProxy::performOperations(jboolean hasDeferredLayoutOperations) {
-  if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
-    // The backend flushes in its own loop.
-    if (hasDeferredLayoutOperations) {
-      reanimatedModuleProxy_->flushDeferredEventUpdates();
-    }
-  } else {
+void NativeProxy::performOperations() {
+  if constexpr (!StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     reanimatedModuleProxy_->performOperations();
   }
 }
 
 bool NativeProxy::performNonLayoutOperations() {
   return reanimatedModuleProxy_->performNonLayoutOperations();
+}
+
+void NativeProxy::flushDeferredOperations() {
+  if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+    reanimatedModuleProxy_->flushDeferredEventUpdates();
+  } else {
+    reanimatedModuleProxy_->performOperations();
+  }
+}
+
+bool NativeProxy::isAnimationBackendEnabled() {
+  return StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND");
 }
 
 bool NativeProxy::hasSynchronousWritesTracker() {
@@ -170,6 +177,8 @@ void NativeProxy::registerNatives() {
        makeNativeMethod("isAnyHandlerWaitingForEventCpp", NativeProxy::isAnyHandlerWaitingForEvent),
        makeNativeMethod("performOperationsCpp", NativeProxy::performOperations),
        makeNativeMethod("performNonLayoutOperationsCpp", NativeProxy::performNonLayoutOperations),
+       makeNativeMethod("flushDeferredOperationsCpp", NativeProxy::flushDeferredOperations),
+       makeNativeMethod("isAnimationBackendEnabled", NativeProxy::isAnimationBackendEnabled),
        makeNativeMethod("hasSynchronousWritesTracker", NativeProxy::hasSynchronousWritesTracker),
        makeNativeMethod("rewriteSynchronousProps", NativeProxy::rewriteSynchronousProps),
        makeNativeMethod("invalidateCpp", NativeProxy::invalidateCpp),
@@ -392,9 +401,21 @@ void NativeProxy::handleEvent(
         emitterReactTag,
         payload,
         isInsideEventDispatch ? GrandCallbackSource::EventInAndroidDispatch : GrandCallbackSource::Event);
+    if (isInsideEventDispatch) {
+      deferPendingEventUpdates();
+    }
   } else {
     reanimatedModuleProxy_->handleEvent(eventName->toString(), emitterReactTag, payload, getAnimationTimestamp());
   }
+}
+
+void NativeProxy::deferPendingEventUpdates() {
+  if (!reanimatedModuleProxy_->hasPendingEventUpdates()) {
+    return;
+  }
+  reanimatedModuleProxy_->startBackendIfNeeded();
+  static const auto method = getJniMethod<void()>("deferLayoutOperations");
+  method(javaPart_.get());
 }
 
 PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {

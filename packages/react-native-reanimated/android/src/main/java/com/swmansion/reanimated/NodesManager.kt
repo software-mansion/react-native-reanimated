@@ -37,6 +37,7 @@ class NodesManager(
     private val mDrawPassObserver: DrawPassObserver
     private var mHasDeferredLayoutOperations = false
     private var mIsInsideEventDispatch = false
+    private val mUsesAnimationBackend: Boolean
 
     private var mNativeProxy: NativeProxy? = null
 
@@ -55,7 +56,9 @@ class NodesManager(
                 }
             }
 
-        mNativeProxy = NativeProxy(context, this)
+        val nativeProxy = NativeProxy(context, this)
+        mUsesAnimationBackend = nativeProxy.usesAnimationBackend
+        mNativeProxy = nativeProxy
         mFabricUIManager.eventDispatcher.addListener(this)
     }
 
@@ -105,9 +108,11 @@ class NodesManager(
 
     fun performOperations() {
         UiThreadUtil.assertOnUiThread()
-        val hasDeferredLayoutOperations = mHasDeferredLayoutOperations
+        if (mUsesAnimationBackend) {
+            return
+        }
         mHasDeferredLayoutOperations = false
-        mNativeProxy?.performOperations(hasDeferredLayoutOperations)
+        mNativeProxy?.performOperations()
     }
 
     internal fun performOperationsRespectingDrawPass() {
@@ -126,16 +131,23 @@ class NodesManager(
 
     private fun performNonLayoutOperationsAndDeferTheRest() {
         UiThreadUtil.assertOnUiThread()
-        if (mNativeProxy?.performNonLayoutOperations() == true && !mHasDeferredLayoutOperations) {
-            mHasDeferredLayoutOperations = true
+        if (mNativeProxy?.performNonLayoutOperations() == true) {
             startUpdatingOnAnimationFrame()
+            deferLayoutOperations()
+        }
+    }
+
+    internal fun deferLayoutOperations() {
+        if (!mHasDeferredLayoutOperations) {
+            mHasDeferredLayoutOperations = true
             mDrawPassObserver.requestDrawPass()
         }
     }
 
     private fun performDeferredLayoutOperations() {
         if (mHasDeferredLayoutOperations) {
-            performOperations()
+            mHasDeferredLayoutOperations = false
+            mNativeProxy?.flushDeferredOperations()
         }
     }
 
@@ -180,8 +192,10 @@ class NodesManager(
             }
 
             mCallbackPosted.set(false)
-            if (mFrameCallbacks.isNotEmpty() || !mEventQueue.isEmpty() || mHasDeferredLayoutOperations) {
-                // enqueue next frame
+            if (mFrameCallbacks.isNotEmpty() ||
+                !mEventQueue.isEmpty() ||
+                (!mUsesAnimationBackend && mHasDeferredLayoutOperations)
+            ) {
                 startUpdatingOnAnimationFrame()
             }
         } finally {
@@ -214,8 +228,10 @@ class NodesManager(
                 } finally {
                     mIsInsideEventDispatch = wasInsideEventDispatch
                 }
-                // The sender can still be walking its view tree, so the layout operations wait.
-                performNonLayoutOperationsAndDeferTheRest()
+                if (!mUsesAnimationBackend) {
+                    // The sender can still be walking its view tree, so the layout operations wait.
+                    performNonLayoutOperationsAndDeferTheRest()
+                }
             } else {
                 val eventName = resolveCustomEventName(event.eventName)
                 val viewTag = event.viewTag

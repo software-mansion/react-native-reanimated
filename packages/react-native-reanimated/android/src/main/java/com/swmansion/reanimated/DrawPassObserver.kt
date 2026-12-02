@@ -19,6 +19,7 @@ internal class DrawPassObserver(
     private val mClearRunnable = Runnable { mIsInDrawPass = false }
     private var mIsInDrawPass = false
     private var mDecorView: View? = null
+    private var mDecorObserver: ViewTreeObserver? = null
     private val mPreDrawObservers: MutableSet<ViewTreeObserver> = Collections.newSetFromMap(WeakHashMap())
 
     private val mOnPreDrawListener =
@@ -41,14 +42,19 @@ internal class DrawPassObserver(
         val activity = mContext.currentActivity ?: return
 
         val decorView = activity.window.decorView
-        if (decorView === mDecorView || !decorView.isAttachedToWindow) {
+        if (!decorView.isAttachedToWindow) {
+            return
+        }
+
+        val observer = decorView.viewTreeObserver
+        if (decorView === mDecorView && observer === mDecorObserver) {
             return
         }
 
         stopObservingDecorView()
 
-        val observer = decorView.viewTreeObserver
         mDecorView = decorView
+        mDecorObserver = observer
         observer.addOnDrawListener(mOnDrawListener)
         observePreDraw(observer)
     }
@@ -102,12 +108,14 @@ internal class DrawPassObserver(
     }
 
     private fun stopObservingDecorView() {
-        mDecorView?.let { view ->
-            val observer = view.viewTreeObserver
+        mDecorObserver?.let { observer ->
             if (observer.isAlive) {
                 observer.removeOnDrawListener(mOnDrawListener)
+                observer.removeOnPreDrawListener(mOnPreDrawListener)
             }
-            mDecorView = null
+            mPreDrawObservers.remove(observer)
         }
+        mDecorView = null
+        mDecorObserver = null
     }
 }

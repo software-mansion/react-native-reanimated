@@ -957,10 +957,6 @@ void ReanimatedModuleProxy::performOperations() {
 bool ReanimatedModuleProxy::performNonLayoutOperations() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::performNonLayoutOperations");
 
-  if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
-    return hasPendingEventUpdates();
-  }
-
   UpdatesBatch updatesBatch;
   {
     auto lock = updatesRegistryManager_->lock();
@@ -968,7 +964,7 @@ bool ReanimatedModuleProxy::performNonLayoutOperations() {
   }
   const bool hasPendingUpdates = !updatesBatch.empty();
   applySynchronousUpdates(partitionUpdates(std::move(updatesBatch), true).first);
-  return hasPendingUpdates;
+  return hasPendingUpdates || !layoutAnimationFlushRequests_.empty();
 }
 
 void ReanimatedModuleProxy::flushDeferredEventUpdates() {
@@ -977,6 +973,11 @@ void ReanimatedModuleProxy::flushDeferredEventUpdates() {
   }
   getAnimationBackend()->pushAnimationMutations(
       [this](AnimationTimestamp timestamp) { return runGrandCallback(timestamp, GrandCallbackSource::Event); });
+
+  auto lock = updatesRegistryManager_->lock();
+  if (isAnimationRunning_) {
+    stopBackendIfIdle(false);
+  }
 }
 
 bool ReanimatedModuleProxy::hasPendingEventUpdates() {

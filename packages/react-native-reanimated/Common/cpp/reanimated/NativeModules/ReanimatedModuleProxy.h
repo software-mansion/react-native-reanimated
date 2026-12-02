@@ -108,6 +108,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   void performOperations();
   bool performNonLayoutOperations();
   void flushDeferredEventUpdates();
+  bool hasPendingEventUpdates();
   bool hasSynchronousWritesTracker() const;
   void rewriteSynchronousProps();
   void flushLayoutAnimationOperations();
@@ -222,7 +223,6 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   AnimationMutations executeOperationsAndCollectUpdates(AnimationTimestamp timestamp);
   AnimationMutations collectEventUpdates();
   AnimationMutations collectUpdatesWithoutLayout();
-  bool hasPendingEventUpdates();
   AnimationMutations mutationsFromAnimatedPropsBatch(UpdatesBatchAnimatedProps &&animatedPropsBatch);
 
   const bool isReducedMotion_;
