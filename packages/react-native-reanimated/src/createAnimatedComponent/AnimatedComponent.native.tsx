@@ -39,6 +39,8 @@ const FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS =
   getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
   !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
+const nativeIdConfigOwners = new FinalizationRegistry(releaseNativeIdConfigs);
+
 export type Options<P> = {
   setNativeProps?: (ref: AnimatedComponentRef, props: P) => void;
   jsProps?: string[];
@@ -101,6 +103,12 @@ export default class AnimatedComponent
       );
     }
     this._configureEnteringAnimation(context);
+    if (
+      this.props.nativeID == null &&
+      (this._sharedTransitionTag || this.props.entering)
+    ) {
+      nativeIdConfigOwners.register(this, this.reanimatedID);
+    }
   }
 
   componentDidMount() {
@@ -602,4 +610,20 @@ function filterOutAnimatedStyles(
       }
       return styleElement;
     });
+}
+
+function releaseNativeIdConfigs(reanimatedID: number) {
+  updateLayoutAnimations(reanimatedID, LayoutAnimationType.ENTERING, undefined);
+  updateLayoutAnimations(
+    reanimatedID,
+    LayoutAnimationType.SHARED_ELEMENT_TRANSITION_NATIVE_ID,
+    undefined
+  );
+  if (!IS_ANDROID) {
+    updateLayoutAnimations(
+      reanimatedID,
+      LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID,
+      undefined
+    );
+  }
 }
