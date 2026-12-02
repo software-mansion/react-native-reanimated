@@ -89,10 +89,9 @@ void NetworkingInstaller::install(
   const auto weakNetworking = std::weak_ptr<Networking>(networking);
 
   auto networkingObject = jsi::Object(rt);
+  jsi_utils::MethodRegistrar methods(rt, networkingObject);
 
-  jsi_utils::addMethod(
-      rt,
-      networkingObject,
+  methods.addMethod(
       "sendRequest",
       [weakNetworking](jsi::Runtime &rt, const jsi::Object &config, jsi::Function onEvent) -> jsi::Value {
         const auto networking = weakNetworking.lock();
@@ -103,7 +102,7 @@ void NetworkingInstaller::install(
         return {static_cast<double>(requestId)};
       });
 
-  jsi_utils::addMethod(rt, networkingObject, "abortRequest", [weakNetworking](jsi::Runtime &rt, double requestId) {
+  methods.addMethod("abortRequest", [weakNetworking](jsi::Runtime &rt, double requestId) {
     if (!std::isfinite(requestId) || requestId < 1 || requestId >= 18446744073709551616.0 ||
         std::trunc(requestId) != requestId) {
       return;
@@ -113,9 +112,7 @@ void NetworkingInstaller::install(
     }
   });
 
-  jsi_utils::addMethod(
-      rt,
-      networkingObject,
+  methods.addMethod(
       "decodeText",
       [weakNetworking](
           jsi::Runtime &rt,
@@ -128,9 +125,7 @@ void NetworkingInstaller::install(
         return decodeText(rt, networking, buffer, encoding);
       });
 
-  jsi_utils::addMethod(
-      rt,
-      networkingObject,
+  methods.addMethod(
       "connectWebSocket",
       [weakNetworking](jsi::Runtime &rt, const jsi::Object &config, jsi::Function onEvent) -> jsi::Value {
         const auto networking = weakNetworking.lock();
@@ -141,9 +136,7 @@ void NetworkingInstaller::install(
         return {static_cast<double>(socketId)};
       });
 
-  jsi_utils::addMethod(
-      rt,
-      networkingObject,
+  methods.addMethod(
       "sendWebSocketMessage",
       [weakNetworking](jsi::Runtime &rt, const jsi::Value &socketIdValue, const jsi::Value &message) {
         const auto socketId = toSocketId(socketIdValue);
@@ -170,9 +163,7 @@ void NetworkingInstaller::install(
         networking->sendWebSocketBinary(rt, *socketId, std::vector<uint8_t>(data, data + arrayBuffer.size(rt)));
       });
 
-  jsi_utils::addMethod(
-      rt,
-      networkingObject,
+  methods.addMethod(
       "closeWebSocket",
       [weakNetworking](
           jsi::Runtime &rt, const jsi::Value &socketIdValue, const jsi::Value &codeValue, const jsi::Value &reason) {
