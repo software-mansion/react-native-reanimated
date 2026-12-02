@@ -15,7 +15,9 @@ import {
 export type { UseHandlerContext } from './useHandlerCommon';
 
 function isBabelPluginEnabled(handlers: UnknownRecord): boolean {
-  const handlerFunctions = Object.values(handlers);
+  const handlerFunctions = Object.values(handlers).filter(
+    (handler) => handler !== undefined
+  );
   // If there is no function provided, we assume that the Babel plugin is enabled.
   return (
     handlerFunctions.length === 0 || handlerFunctions.some(isWorkletFunction)
