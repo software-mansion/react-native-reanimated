@@ -114,7 +114,6 @@
     "Common",
     "compatibility.json",
     "bundleMode/index.js",
-    "bundleMode/lazyBundleSerializer.js",
     "bundleMode/index.d.ts",
     "bundleMode/polyfills/*.js",
     "scripts/worklets_utils.rb",
