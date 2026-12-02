@@ -377,7 +377,6 @@ function evaluateOnWorkletRuntime(
           evaluateLazyBundleJob(bundlePathAndQuery, body, onEvaluated);
         }),
         undefined,
-        undefined,
         createSerializable(onEvaluated),
         createSerializable(onDropped)
       );

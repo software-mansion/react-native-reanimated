@@ -275,6 +275,8 @@ export function scheduleOnRuntime<Args extends unknown[], ReturnValue>(
     workletRuntime,
     createSerializable(worklet),
     createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -347,6 +349,8 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
     runtimeId,
     createSerializable(worklet),
     createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -543,9 +547,9 @@ export function runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
       workletRuntime,
       createSerializable(runAsyncRuntimeJob),
       createSerializable([worklet, args, resolve, reject]),
-      scheduleStack,
       serializableResolve,
-      serializableReject
+      serializableReject,
+      scheduleStack
     );
   });
 }
@@ -605,9 +609,9 @@ export function runOnRuntimeAsyncWithId<Args extends unknown[], ReturnValue>(
       runtimeId,
       createSerializable(runAsyncRuntimeJob),
       createSerializable([worklet, args, resolve, reject]),
-      scheduleStack,
       serializableResolve,
-      serializableReject
+      serializableReject,
+      scheduleStack
     );
   });
 }

@@ -57,8 +57,8 @@ export function createShareable<
     hostRuntimeId,
     createSerializable(initial),
     !!initSynchronously,
-    createSerializable(hostDecorator),
-    createSerializable(guestDecorator)
+    hostDecorator ? createSerializable(hostDecorator) : undefined,
+    guestDecorator ? createSerializable(guestDecorator) : undefined
   );
 
   return globalThis.__shareableGuestUnpacker(

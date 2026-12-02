@@ -950,7 +950,11 @@ function cloneRegExp(value: RegExp): SerializableRef<RegExp> {
 
 function cloneError(value: Error): SerializableRef<Error> {
   const { name, message, stack } = value;
-  const clone = WorkletsModule.createSerializableError(name, message, stack);
+  const clone = WorkletsModule.createSerializableError(
+    name,
+    message,
+    typeof stack === 'string' ? stack : undefined
+  );
   serializableMappingEntries.set(value, clone);
   serializableMappingEntries.set(clone, serializableMappingFlag);
   return clone;
@@ -1131,7 +1135,7 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
         return globalThis.__workletsModuleProxy.createSerializableError(
           name,
           message,
-          stack
+          typeof stack === 'string' ? stack : undefined
         ) as FlatSerializableRef<TValue>;
       }
       if (value instanceof RegExp) {
