@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
+  LinearTransition,
   SharedTransition,
   SharedTransitionBoundary,
   SlideInLeft,
@@ -119,6 +120,92 @@ describe('Shared transition with animateContent', () => {
     await waitForFrames(3);
     await expectSlideCallbacks(0);
   });
+
+  test.each([
+    { name: 'FadeIn', fade: fadeTransition, endFactor: 1 },
+    { name: 'a fade to 0.5', fade: halfFadeTransition, endFactor: 0.5 },
+  ])(
+    'multiplies the opacity of the child with ${name} and gives it back at the end',
+    async ({ fade, endFactor }) => {
+      await landWithFadingChild({ fade });
+
+      const opacities: number[] = [];
+      for (let step = 1; step < FADE_STEPS; step++) {
+        await advanceAnimationTimer(FADE_MS / FADE_STEPS);
+        opacities.push(await childOpacity());
+      }
+      const middle = (OWN_OPACITY * endFactor) / 2;
+      expect(opacities[FADE_STEPS / 2 - 1]).toBeWithinRange(
+        middle - 0.05,
+        middle + 0.05
+      );
+      expect(Math.max(...opacities)).toBeWithinRange(
+        0,
+        OWN_OPACITY * endFactor + 0.01
+      );
+      await advanceAnimationTimer(FADE_MS / FADE_STEPS);
+      await expectOpacity('fadingChild', OWN_OPACITY);
+    }
+  );
+
+  test('uses an opacity that React gives the child during the fade', async () => {
+    await landWithFadingChild({ fade: fadeTransition });
+    await advanceAnimationTimer(FADE_MS / 2);
+    await render(
+      <FadingChildScreens
+        showTarget
+        fade={fadeTransition}
+        childOpacity={NEW_OPACITY}
+      />
+    );
+    await waitForFrames(3);
+
+    await advanceAnimationTimer(FADE_MS / 4);
+    expect(await childOpacity()).toBeWithinRange(
+      NEW_OPACITY * 0.75 - 0.05,
+      NEW_OPACITY * 0.75 + 0.05
+    );
+    await advanceAnimationTimer(FADE_MS / 4);
+    await expectOpacity('fadingChild', NEW_OPACITY);
+  });
+
+  test('keeps the fade and the opacity rule when a layout animation replaces the fade', async () => {
+    await landWithFadingChild({ fade: fadeTransition });
+    await advanceAnimationTimer(FADE_MS / 2);
+    await render(<FadingChildScreens showTarget fade={fadeTransition} wide />);
+    await waitForFrames(3);
+    expect(await childOpacity()).toBeWithinRange(
+      OWN_OPACITY / 2 - 0.05,
+      OWN_OPACITY / 2 + 0.05
+    );
+
+    await render(
+      <FadingChildScreens
+        showTarget
+        fade={fadeTransition}
+        wide
+        childOpacity={NEW_OPACITY}
+      />
+    );
+    await waitForFrames(3);
+    await advanceAnimationTimer(FADE_MS / 4);
+    expect(await childOpacity()).toBeWithinRange(
+      NEW_OPACITY * 0.75 - 0.05,
+      NEW_OPACITY * 0.75 + 0.05
+    );
+    await advanceAnimationTimer(FADE_MS);
+    await expectOpacity('fadingChild', NEW_OPACITY);
+  });
+
+  test('does not multiply the opacity of the own entering animation of a child', async () => {
+    await landWithFadingChild({ fade: fadeTransition, ownEntering: true });
+
+    await advanceAnimationTimer((FADE_MS * 3) / 4);
+    await expectEventually(async () => {
+      const opacity = await childOpacity();
+      return Math.abs(opacity - 0.75) < 0.05;
+    }).toBe(true);
+  });
 });
 
 const MOVE_MS = 1000;
@@ -127,6 +214,10 @@ const OWN_FADE_MS = 300;
 const CHILD_OPACITY = 0.8;
 const SOURCE_WIDTH = 60;
 const TARGET_WIDTH = 150;
+const FADE_MS = 400;
+const FADE_STEPS = 8;
+const OWN_OPACITY = 0.4;
+const NEW_OPACITY = 0.8;
 
 const SLIDE_FINISHED = 'animate-content-slide-finished';
 const SLIDE_CANCELLED = 'animate-content-slide-cancelled';
@@ -141,6 +232,16 @@ const slideIn = SlideInLeft.duration(SLIDE_MS)
 const transition = SharedTransition.duration(MOVE_MS).animateContent({
   entering: slideIn,
 });
+const linearFade = FadeIn.duration(FADE_MS).easing(Easing.linear);
+const fadeTransition = SharedTransition.duration(MOVE_MS).animateContent({
+  entering: linearFade,
+});
+const halfFadeTransition = SharedTransition.duration(MOVE_MS).animateContent({
+  entering: FadeIn.duration(FADE_MS)
+    .easing(Easing.linear)
+    .withTargetValues({ opacity: 0.5 }),
+});
+const childLayout = LinearTransition.duration(FADE_MS).easing(Easing.linear);
 const ownFade = FadeIn.duration(OWN_FADE_MS).withCallback((finished) => {
   'worklet';
   if (finished) {
@@ -196,6 +297,76 @@ function SecondChild({ entering }: { entering?: typeof ownFade }) {
   );
 }
 
+type FadingChildProps = {
+  fade: SharedTransition;
+  ownEntering?: boolean;
+  childOpacity?: number;
+  wide?: boolean;
+};
+
+function FadingChildScreens({
+  showTarget,
+  fade,
+  ...childProps
+}: FadingChildProps & { showTarget: boolean }) {
+  const target = useTestRef('target');
+  return (
+    <View style={styles.container}>
+      <SharedTransitionBoundary isActive={!showTarget}>
+        <Animated.View
+          sharedTransitionTag="animateContentOpacity"
+          sharedTransitionStyle={fade}
+          style={styles.source}
+        />
+      </SharedTransitionBoundary>
+      <SharedTransitionBoundary isActive={showTarget}>
+        <Animated.View
+          ref={target}
+          sharedTransitionTag="animateContentOpacity"
+          sharedTransitionStyle={fade}
+          style={styles.target}>
+          {showTarget && <FadingChild {...childProps} />}
+        </Animated.View>
+      </SharedTransitionBoundary>
+    </View>
+  );
+}
+
+function FadingChild({
+  ownEntering = false,
+  childOpacity = OWN_OPACITY,
+  wide = false,
+}: Omit<FadingChildProps, 'fade'>) {
+  const ref = useTestRef('fadingChild');
+  return (
+    <Animated.View
+      ref={ref}
+      entering={ownEntering ? linearFade : undefined}
+      layout={childLayout}
+      style={[
+        styles.fadingChild,
+        { opacity: childOpacity, width: wide ? 40 : 20 },
+      ]}
+    />
+  );
+}
+
+async function landWithFadingChild(props: FadingChildProps) {
+  await mockAnimationTimer({ autoAdvance: false });
+  await render(<FadingChildScreens showTarget={false} {...props} />);
+  await waitForFrames();
+
+  await render(<FadingChildScreens showTarget {...props} />);
+  await waitForFrames(3);
+  await advanceAnimationTimer(MOVE_MS);
+  await expectOpacity('target', 1);
+  await waitForFrames(5);
+}
+
+async function childOpacity() {
+  return (await mountedProps('fadingChild'))?.opacity ?? Number.NaN;
+}
+
 async function expectOpacity(name: string, opacity: number) {
   await expectEventually(async () => {
     const view = await mountedProps(name);
@@ -241,4 +412,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   ownEnteringChild: { width: 20, height: 15, backgroundColor: '#ffffff' },
+  fadingChild: { height: 15, backgroundColor: '#ffffff' },
 });

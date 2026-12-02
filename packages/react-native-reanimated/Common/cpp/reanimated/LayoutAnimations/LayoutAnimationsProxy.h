@@ -77,6 +77,7 @@ struct LayoutAnimation {
   Props::Shared frameProps;
   Tag parentTag;
   std::optional<double> opacity;
+  bool multipliesOwnOpacity = false;
   LayoutAnimationType type;
   std::shared_ptr<Serializable> config;
   react::Point frameOffset;
@@ -123,8 +124,7 @@ struct ManagedLayoutAnimationStart {
   std::shared_ptr<Serializable> config;
   std::optional<ContentProgressRange> contentProgress;
   std::optional<AncestorClipRange> clip;
-  // The entering animation of shared transition content gets the target opacity of the view.
-  bool isContentEntering = false;
+  bool multipliesOwnOpacity = false;
 };
 
 struct ProgressLayoutAnimationStart {
@@ -578,7 +578,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void startEnteringAnimation(
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
-      bool isContentEntering = false) const;
+      bool multipliesOwnOpacity = false) const;
   void startExitingAnimation(const std::shared_ptr<LightNode> &node, const std::shared_ptr<Serializable> &config) const;
   void startLayoutAnimation(
       const std::shared_ptr<LightNode> &node,
@@ -1233,6 +1233,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   };
 #endif
 
+  std::optional<double> frameOpacity(const LayoutAnimation &animation, const jsi::Object &style) const;
   std::optional<SurfaceId> progressSharedTransitionGeometry(Tag tag, const jsi::Object &newStyle) const;
   void writeFrame(Tag tag, LayoutAnimation &animation, folly::dynamic props, const Frame &frame) const;
   UpdateValues frameValues(
@@ -1255,6 +1256,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       const Props::Shared &frameProps,
       Tag parentTag,
       std::optional<double> opacity,
+      bool multipliesOwnOpacity,
       LayoutAnimationType type,
       const std::shared_ptr<Serializable> &config) const;
 #ifdef ANDROID
