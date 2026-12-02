@@ -3788,7 +3788,8 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
     return;
   }
   for (auto &run : activeSharedTransitionRuns()) {
-    if (run.driver != SharedTransitionDriver::GESTURE || hasLiveTarget(run)) {
+    const bool targetGone = !isLightNodeMapped(run.target) || run.target->isExiting();
+    if (run.driver != SharedTransitionDriver::GESTURE || !targetGone) {
       continue;
     }
     const auto replacement = viewOfSharedTagIn(run.sharedTag, findRevealedBoundary(transition_->targetScreen));
@@ -3804,9 +3805,11 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
     run.target = replacement;
     std::erase_if(transaction.insertedSharedViews, [&](const auto &inserted) { return inserted.node == replacement; });
     hideInSharedElement(run.sharedTag, replacement);
+    resolveLightNodeProps(replacement);
+    const auto &view = viewOnScreen(replacement);
     transaction.filteredMutations.push_back(createPropsUpdate(
-        replacement->current,
-        cloneViewWithoutOpacity(replacement->current, propsParserContext),
+        view,
+        cloneViewWithoutOpacity(view, propsParserContext),
         replacement->parent.lock()->current.tag,
         propsParserContext));
   }
@@ -3815,16 +3818,19 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
 std::shared_ptr<LightNode> LayoutAnimationsProxy::viewOfSharedTagIn(
     const SharedTag &sharedTag,
     const std::shared_ptr<LightNode> &boundary) const {
+  if (!boundary) {
+    return nullptr;
+  }
   auto lock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
   const auto &nameToTags = sharedTransitionManager_->nameToTags_;
   const auto tagsIt = nameToTags.find(sharedTag);
-  if (!boundary || tagsIt == nameToTags.end()) {
+  if (tagsIt == nameToTags.end()) {
     return nullptr;
   }
   for (const auto tag : tagsIt->second) {
     const auto nodeIt = lightNodes_.find(tag);
-    if (nodeIt != lightNodes_.end() && isViewKind(nodeIt->second->current) && !nodeIt->second->isExiting() &&
-        !nodeIt->second->isCarrier() && isInSubtree(nodeIt->second, boundary)) {
+    if (nodeIt != lightNodes_.end() && isViewKind(nodeIt->second->current) && !nodeIt->second->isCarrier() &&
+        childPositionsFrom(boundary, nodeIt->second)) {
       return nodeIt->second;
     }
   }
