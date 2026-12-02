@@ -159,10 +159,8 @@ declare global {
           },
           onEvent: (type: string, payload: unknown) => void
         ): number;
-        sendWebSocketMessage(
-          socketId: number,
-          message: string | ArrayBuffer
-        ): void;
+        sendWebSocketText(socketId: number, text: string): void;
+        sendWebSocketBinary(socketId: number, data: ArrayBuffer): void;
         closeWebSocket(socketId: number, code: number, reason: string): void;
       }
     | undefined;

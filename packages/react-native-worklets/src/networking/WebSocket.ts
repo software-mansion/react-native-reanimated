@@ -152,10 +152,17 @@ export class WebSocket extends EventTargetLite {
     if (this.readyState !== OPEN || this.socketId === undefined) {
       return;
     }
-    globalThis.__workletsNetworking!.sendWebSocketMessage(
-      this.socketId,
-      payload
-    );
+    if (typeof payload === 'string') {
+      globalThis.__workletsNetworking!.sendWebSocketText(
+        this.socketId,
+        payload
+      );
+    } else {
+      globalThis.__workletsNetworking!.sendWebSocketBinary(
+        this.socketId,
+        payload
+      );
+    }
   }
 
   close(code?: number, reason?: string) {
@@ -169,7 +176,7 @@ export class WebSocket extends EventTargetLite {
         'InvalidAccessError'
       );
     }
-    const encodedReason = reason === undefined ? '' : reason;
+    const encodedReason = reason === undefined ? '' : String(reason);
     if (utf8Encode(encodedReason).length > 123) {
       throw new DOMException(
         "[Worklets] Failed to execute 'close' on 'WebSocket': the reason must not be longer than 123 bytes.",

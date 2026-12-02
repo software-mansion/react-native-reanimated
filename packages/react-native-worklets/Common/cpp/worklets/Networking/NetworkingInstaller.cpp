@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace worklets {
@@ -59,11 +60,7 @@ std::string decodeWithLabel(
   return text::decodeUtf8(data, size);
 }
 
-std::optional<uint64_t> toSocketId(const jsi::Value &value) {
-  if (!value.isNumber()) {
-    return std::nullopt;
-  }
-  const auto id = value.getNumber();
+std::optional<uint64_t> toSocketId(double id) {
   if (!std::isfinite(id) || id < 1 || id >= 18446744073709551616.0 || std::trunc(id) != id) {
     return std::nullopt;
   }
@@ -136,45 +133,35 @@ void NetworkingInstaller::install(
         return {static_cast<double>(socketId)};
       });
 
+  methods.addMethod("sendWebSocketText", [weakNetworking](jsi::Runtime &rt, double socketIdValue, std::string text) {
+    const auto socketId = toSocketId(socketIdValue);
+    if (!socketId) {
+      return;
+    }
+    if (const auto networking = weakNetworking.lock()) {
+      networking->sendWebSocketText(rt, *socketId, std::move(text));
+    }
+  });
+
   methods.addMethod(
-      "sendWebSocketMessage",
-      [weakNetworking](jsi::Runtime &rt, const jsi::Value &socketIdValue, const jsi::Value &message) {
+      "sendWebSocketBinary",
+      [weakNetworking](jsi::Runtime &rt, double socketIdValue, const jsi::ArrayBuffer &arrayBuffer) {
         const auto socketId = toSocketId(socketIdValue);
         if (!socketId) {
           return;
         }
-        const auto networking = weakNetworking.lock();
-        if (!networking) {
-          return;
+        if (const auto networking = weakNetworking.lock()) {
+          const auto *data = arrayBuffer.data(rt);
+          networking->sendWebSocketBinary(rt, *socketId, std::vector<uint8_t>(data, data + arrayBuffer.size(rt)));
         }
-        if (message.isString()) {
-          networking->sendWebSocketText(rt, *socketId, message.getString(rt).utf8(rt));
-          return;
-        }
-        if (!message.isObject()) {
-          throw jsi::JSError(rt, "[Worklets] A WebSocket message must be a string or an ArrayBuffer.");
-        }
-        auto messageObject = message.getObject(rt);
-        if (!messageObject.isArrayBuffer(rt)) {
-          throw jsi::JSError(rt, "[Worklets] A WebSocket message must be a string or an ArrayBuffer.");
-        }
-        auto arrayBuffer = messageObject.getArrayBuffer(rt);
-        const auto *data = arrayBuffer.data(rt);
-        networking->sendWebSocketBinary(rt, *socketId, std::vector<uint8_t>(data, data + arrayBuffer.size(rt)));
       });
 
   methods.addMethod(
-      "closeWebSocket",
-      [weakNetworking](
-          jsi::Runtime &rt, const jsi::Value &socketIdValue, const jsi::Value &codeValue, const jsi::Value &reason) {
+      "closeWebSocket", [weakNetworking](jsi::Runtime &rt, double socketIdValue, double code, std::string reason) {
         const auto socketId = toSocketId(socketIdValue);
         if (!socketId) {
           return;
         }
-        if (!codeValue.isNumber() || !reason.isString()) {
-          return;
-        }
-        const auto code = codeValue.getNumber();
         if (!std::isfinite(code) || std::trunc(code) != code || code < 1000 || code > 4999) {
           return;
         }
@@ -190,7 +177,7 @@ void NetworkingInstaller::install(
           return;
         }
         if (const auto networking = weakNetworking.lock()) {
-          networking->closeWebSocket(rt, *socketId, static_cast<uint16_t>(code), reason.getString(rt).utf8(rt));
+          networking->closeWebSocket(rt, *socketId, static_cast<uint16_t>(code), std::move(reason));
         }
       });
 
