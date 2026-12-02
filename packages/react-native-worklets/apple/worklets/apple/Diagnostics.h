@@ -4,10 +4,10 @@
 
 #import <jsi/jsi.h>
 
-@class AnimationFrameQueue;
-
 namespace worklets {
-void installDiagnostics(facebook::jsi::Runtime &rnRuntime, AnimationFrameQueue *animationFrameQueue);
-}
+void installDiagnostics(facebook::jsi::Runtime &rnRuntime);
+void invalidateDiagnostics();
+void recordAnimationFrameQueueTick();
+} // namespace worklets
 
 #endif

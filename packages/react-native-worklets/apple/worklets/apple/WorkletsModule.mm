@@ -106,7 +106,7 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule : (BOOL)bundleModeEnab
   workletsModuleProxy_ =
       initializer_->finalize(rnRuntime, static_cast<bool>(bundleModeEnabled), [self makeBundleModeConfigLoader]);
 #ifdef IS_REANIMATED_EXAMPLE_APP
-  installDiagnostics(rnRuntime, animationFrameQueue_);
+  installDiagnostics(rnRuntime);
 #endif
   return @YES;
 }
@@ -128,6 +128,9 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
   AssertTurboModuleManagerQueue();
 
   [animationFrameQueue_ invalidate];
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  invalidateDiagnostics();
+#endif
 
   if (rnRuntimeStatus_) {
     rnRuntimeStatus_->setDead();
