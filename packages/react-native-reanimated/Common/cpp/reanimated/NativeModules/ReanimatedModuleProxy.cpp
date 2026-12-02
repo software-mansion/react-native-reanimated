@@ -191,8 +191,8 @@ std::pair<UpdatesBatch, UpdatesBatch> partitionUpdates(UpdatesBatch &&updatesBat
 // A smaller end makes the fade-out target opacity too large for the animation math.
 constexpr double kMinFadeOutEnd = 1e-6;
 
-double fadeOutEnd(jsi::Runtime &rt, const jsi::Object &contentFade) {
-  const auto value = contentFade.getProperty(rt, "fadeOutEnd");
+double fadeOutEnd(jsi::Runtime &rt, const jsi::Object &contentAnimation) {
+  const auto value = contentAnimation.getProperty(rt, "fadeOutEnd");
   if (!value.isNumber()) {
     return 1;
   }
@@ -577,15 +577,16 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
       }
       batchItem.sharedTransitionTag = sharedTag.getString(rt).utf8(rt);
     }
-    if (const auto contentFade = item.getProperty(rt, "sharedTransitionContentFade"); contentFade.isObject()) {
-      const auto contentFadeObject = contentFade.getObject(rt);
-      batchItem.sharedTransitionContentFade = SharedTransitionContentFade{
+    if (const auto contentAnimation = item.getProperty(rt, "sharedTransitionContentAnimation");
+        contentAnimation.isObject()) {
+      const auto contentAnimationObject = contentAnimation.getObject(rt);
+      batchItem.sharedTransitionContentAnimation = SharedTransitionContentAnimation{
           .entering = extractSerializable(
               rt,
-              contentFadeObject.getProperty(rt, "entering"),
+              contentAnimationObject.getProperty(rt, "entering"),
               "[Reanimated] Shared transition content entering animation must be an object.",
               Serializable::ValueType::ObjectType),
-          .fadeOutEnd = fadeOutEnd(rt, contentFadeObject),
+          .fadeOutEnd = fadeOutEnd(rt, contentAnimationObject),
       };
     }
     const auto followsTarget = item.getProperty(rt, "sharedTransitionFollowsTarget");

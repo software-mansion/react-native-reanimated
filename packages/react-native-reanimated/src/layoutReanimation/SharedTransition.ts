@@ -53,7 +53,7 @@ export type AnimateContentConfig = {
   entering?: EntryOrExitLayoutType;
 };
 
-export type SharedTransitionContentFade = {
+export type SharedTransitionContentAnimation = {
   entering: LayoutAnimationFunction;
   fadeOutEnd: number;
 };
@@ -367,7 +367,7 @@ function withProcessedBoxShadow(style: StyleProps): StyleProps {
   return processed;
 }
 
-// Only `fadeContent()` adds the content opacity to the values.
+// Only a content animation adds the content opacity to the values.
 function getContentOpacityChange(values: SharedTransitionAnimationsValues) {
   'worklet';
   const record = values as unknown as Record<string, unknown>;
@@ -562,7 +562,7 @@ export class SharedTransition
     return this;
   }
 
-  buildContentFade(): SharedTransitionContentFade | undefined {
+  buildContentAnimation(): SharedTransitionContentAnimation | undefined {
     if (!this.contentAnimationV) {
       return undefined;
     }

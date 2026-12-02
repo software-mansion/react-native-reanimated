@@ -14,7 +14,7 @@ jest.mock('../src/animation', () => ({
 
 function fadeInDuration(transition: SharedTransition) {
   jest.mocked(withTiming).mockClear();
-  transition.buildContentFade()?.entering({} as EntryAnimationsValues);
+  transition.buildContentAnimation()?.entering({} as EntryAnimationsValues);
   return jest.mocked(withTiming).mock.lastCall?.[1]?.duration;
 }
 
@@ -30,10 +30,10 @@ describe('SharedTransition.fadeContent', () => {
   test.each([null, 'fast', []])(
     'warns and uses the defaults for the config %p',
     (config) => {
-      const contentFade = SharedTransition.fadeContent(
+      const contentAnimation = SharedTransition.fadeContent(
         config as unknown as undefined
-      ).buildContentFade();
-      expect(contentFade?.fadeOutEnd).toBe(1);
+      ).buildContentAnimation();
+      expect(contentAnimation?.fadeOutEnd).toBe(1);
       expect(logger.warnOnce).toHaveBeenCalledTimes(1);
     }
   );
@@ -41,10 +41,10 @@ describe('SharedTransition.fadeContent', () => {
   test.each(['fast', 42, [0.4]])(
     'warns and uses the default for the fadeOut options %p',
     (fadeOut) => {
-      const contentFade = SharedTransition.fadeContent({
+      const contentAnimation = SharedTransition.fadeContent({
         fadeOut: fadeOut as unknown as { end: number },
-      }).buildContentFade();
-      expect(contentFade?.fadeOutEnd).toBe(1);
+      }).buildContentAnimation();
+      expect(contentAnimation?.fadeOutEnd).toBe(1);
       expect(logger.warnOnce).toHaveBeenCalledTimes(1);
       expect(logger.warnOnce).toHaveBeenCalledWith(
         expect.stringContaining('fadeOut must be an object'),
@@ -69,32 +69,34 @@ describe('SharedTransition.fadeContent', () => {
   );
 
   test('has no content fade without fadeContent()', () => {
-    expect(SharedTransition.duration(400).buildContentFade()).toBeUndefined();
+    expect(
+      SharedTransition.duration(400).buildContentAnimation()
+    ).toBeUndefined();
   });
 
   test('fades out over the whole move by default', () => {
-    const contentFade = SharedTransition.duration(400)
+    const contentAnimation = SharedTransition.duration(400)
       .fadeContent()
-      .buildContentFade();
-    expect(contentFade?.fadeOutEnd).toBe(1);
+      .buildContentAnimation();
+    expect(contentAnimation?.fadeOutEnd).toBe(1);
     expect(logger.warnOnce).not.toHaveBeenCalled();
   });
 
   test('passes a valid fadeOut.end', () => {
-    const contentFade = SharedTransition.fadeContent({
+    const contentAnimation = SharedTransition.fadeContent({
       fadeOut: { end: 0.4 },
-    }).buildContentFade();
-    expect(contentFade?.fadeOutEnd).toBe(0.4);
+    }).buildContentAnimation();
+    expect(contentAnimation?.fadeOutEnd).toBe(0.4);
     expect(logger.warnOnce).not.toHaveBeenCalled();
   });
 
   test.each([0, -1, 1.5, Number.NaN, '0.5'])(
     'warns and uses the default for fadeOut.end %p',
     (end) => {
-      const contentFade = SharedTransition.fadeContent({
+      const contentAnimation = SharedTransition.fadeContent({
         fadeOut: { end: end as number },
-      }).buildContentFade();
-      expect(contentFade?.fadeOutEnd).toBe(1);
+      }).buildContentAnimation();
+      expect(contentAnimation?.fadeOutEnd).toBe(1);
       expect(logger.warnOnce).toHaveBeenCalledTimes(1);
     }
   );
@@ -165,7 +167,7 @@ describe('SharedTransition content fade builder', () => {
     (create) => {
       const transition = create();
       expect(transition).toBeInstanceOf(SharedTransition);
-      transition.buildContentFade()?.entering({
+      transition.buildContentAnimation()?.entering({
         targetOpacity: 0.4,
       } as EntryAnimationsValues);
       expect(withTiming).toHaveBeenCalledWith(
@@ -178,7 +180,7 @@ describe('SharedTransition content fade builder', () => {
   test('uses the default spring fade-in duration', () => {
     SharedTransition.springify()
       .fadeContent()
-      .buildContentFade()
+      .buildContentAnimation()
       ?.entering({} as EntryAnimationsValues);
     expect(withTiming).toHaveBeenCalledWith(
       1,
