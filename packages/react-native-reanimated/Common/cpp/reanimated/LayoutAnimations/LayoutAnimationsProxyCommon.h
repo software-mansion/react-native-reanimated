@@ -110,8 +110,8 @@ struct ManagedLayoutAnimationStart {
   std::shared_ptr<Serializable> config;
   std::optional<ContentOpacityRange> contentOpacity;
   std::optional<AncestorClipRange> clip;
-  // A shared transition content fade-in gets the target opacity of the view.
-  bool isContentFadeIn = false;
+  // The entering animation of shared transition content gets the target opacity of the view.
+  bool isContentEntering = false;
 };
 
 struct ProgressLayoutAnimationStart {

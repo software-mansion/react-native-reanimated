@@ -717,7 +717,7 @@ void LayoutAnimationsProxyCommon::flushLayoutAnimationOperationsLocked() const {
         values.setProperty(uiRuntime_, "currentWidth", current.width);
         values.setProperty(uiRuntime_, "currentHeight", current.height);
       }
-      if (start.isContentFadeIn && start.opacity) {
+      if (start.isContentEntering && start.opacity) {
         values.setProperty(uiRuntime_, "targetOpacity", *start.opacity);
       }
       if (start.type != LayoutAnimationType::EXITING) {

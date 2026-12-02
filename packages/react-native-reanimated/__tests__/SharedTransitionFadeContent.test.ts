@@ -14,7 +14,7 @@ jest.mock('../src/animation', () => ({
 
 function fadeInDuration(transition: SharedTransition) {
   jest.mocked(withTiming).mockClear();
-  transition.buildContentFade()?.fadeIn({} as EntryAnimationsValues);
+  transition.buildContentFade()?.entering({} as EntryAnimationsValues);
   return jest.mocked(withTiming).mock.lastCall?.[1]?.duration;
 }
 
@@ -165,7 +165,7 @@ describe('SharedTransition content fade builder', () => {
     (create) => {
       const transition = create();
       expect(transition).toBeInstanceOf(SharedTransition);
-      transition.buildContentFade()?.fadeIn({
+      transition.buildContentFade()?.entering({
         targetOpacity: 0.4,
       } as EntryAnimationsValues);
       expect(withTiming).toHaveBeenCalledWith(
@@ -179,7 +179,7 @@ describe('SharedTransition content fade builder', () => {
     SharedTransition.springify()
       .fadeContent()
       .buildContentFade()
-      ?.fadeIn({} as EntryAnimationsValues);
+      ?.entering({} as EntryAnimationsValues);
     expect(withTiming).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ duration: 250 })

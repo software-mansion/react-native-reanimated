@@ -316,6 +316,7 @@ export declare class ReanimatedKeyframe {
   delay(delayMs: number): ReanimatedKeyframe;
   reduceMotion(reduceMotionV: ReduceMotion): ReanimatedKeyframe;
   withCallback(callback: (finished: boolean) => void): ReanimatedKeyframe;
+  build: () => EntryExitAnimationFunction;
 }
 
 export const Keyframe = InnerKeyframe as typeof ReanimatedKeyframe;
