@@ -1365,7 +1365,7 @@ void LayoutAnimationsProxy::addOngoingAnimations(TransactionMeta &transaction) c
     if (isSharedTransition(layoutAnimation.type)) {
       updateCarrierClip(tag, layoutAnimation, mutations, {surfaceId_, *contextContainer_});
     }
-    if (layoutAnimation.opacity &&
+    if (layoutAnimation.opacity && !layoutAnimation.multipliesOwnOpacity &&
         (updateValues.animatesOpacity ||
          getViewProps(layoutAnimation.currentView).opacity == *layoutAnimation.opacity)) {
       layoutAnimation.opacity.reset();
@@ -1853,7 +1853,7 @@ bool LayoutAnimationsProxy::defersLayoutAnimationStart(const Tag tag) const {
 void LayoutAnimationsProxy::startEnteringAnimation(
     const std::shared_ptr<LightNode> &node,
     const std::shared_ptr<Serializable> &config,
-    const bool isContentEntering) const {
+    const bool multipliesOwnOpacity) const {
   resolveLightNodeProps(node);
   const auto &newChildShadowView = node->current;
   const auto opacity = getViewProps(newChildShadowView).opacity;
@@ -1868,7 +1868,7 @@ void LayoutAnimationsProxy::startEnteringAnimation(
       .parentTag = parent->current.tag,
       .opacity = opacity,
       .config = config,
-      .isContentEntering = isContentEntering,
+      .multipliesOwnOpacity = multipliesOwnOpacity,
   });
 }
 

@@ -402,7 +402,7 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   void startEnteringAnimation(
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
-      bool isContentEntering = false) const;
+      bool multipliesOwnOpacity = false) const;
   void startExitingAnimation(const std::shared_ptr<LightNode> &node, const std::shared_ptr<Serializable> &config) const;
   void startLayoutAnimation(
       const std::shared_ptr<LightNode> &node,
