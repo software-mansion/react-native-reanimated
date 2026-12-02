@@ -21,6 +21,7 @@ interface FixtureProxy {
   twoArguments(first: number, second?: string): string;
   typedArguments(first: number, second: Map<number, string>): void;
   moduleArguments(first: number): void;
+  registrarModuleArguments(first: number): void;
   debugOnly?(): void;
   requiredDebugOnly(): void;
   handleArguments(

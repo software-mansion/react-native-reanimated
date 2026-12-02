@@ -17,6 +17,7 @@ export type JsiObject = {
   global: string;
   globals: string;
   tsConfig: string;
+  registrarModule?: string;
 };
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '..');
@@ -33,6 +34,13 @@ const JSI_OBJECTS: JsiObject[] = [
     global: '__workletsNetworking',
     globals: 'packages/react-native-worklets/src/privateGlobals.d.ts',
     tsConfig: 'packages/react-native-worklets/tsconfig.native.json',
+  },
+  {
+    cpp: 'packages/react-native-reanimated/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp',
+    global: '__reanimatedModuleProxy',
+    globals: 'packages/react-native-reanimated/src/privateGlobals.d.ts',
+    tsConfig: 'packages/react-native-reanimated/tsconfig.native.json',
+    registrarModule: 'ReanimatedModuleProxy',
   },
 ];
 
@@ -223,7 +231,10 @@ export function compareRegistrationsWithTsTypes(
   return jsiObjects.flatMap((jsiObject) =>
     findProblems(
       jsiObject,
-      readRegisteredMethods(path.join(rootDir, jsiObject.cpp)),
+      readRegisteredMethods(
+        path.join(rootDir, jsiObject.cpp),
+        jsiObject.registrarModule
+      ),
       readTsMethods(
         jsiObject.global,
         path.join(rootDir, jsiObject.globals),
@@ -233,7 +244,10 @@ export function compareRegistrationsWithTsTypes(
   );
 }
 
-function readRegisteredMethods(cppFilePath: string): CppMethods {
+function readRegisteredMethods(
+  cppFilePath: string,
+  registrarModule: string | undefined
+): CppMethods {
   const source = fs.readFileSync(cppFilePath, 'utf8');
   const fail = (offset: number, message: string): never => {
     const line = source.slice(0, offset).split('\n').length;
@@ -255,13 +269,22 @@ function readRegisteredMethods(cppFilePath: string): CppMethods {
     registrations.set(name!, [
       ...(registrations.get(name!) ?? []),
       {
-        parameters: parameters!.map(cppType),
+        parameters: withoutModule(parameters!.map(cppType), registrarModule),
         returnsValue: lambdaReturnsValue(lambda!),
         conditions: conditionsAt(index),
       },
     ]);
   }
   return { registrations, blocks };
+}
+
+function withoutModule(
+  parameters: string[],
+  registrarModule: string | undefined
+): string[] {
+  return registrarModule !== undefined && parameters[0] === registrarModule
+    ? parameters.slice(1)
+    : parameters;
 }
 
 function readAddMethodCalls(source: string): {
