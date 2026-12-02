@@ -694,6 +694,15 @@ describe.each([
         expected: 1,
       },
       {
+        name: 'custom animation after animateContent',
+        input: html`<script>
+          SharedTransition.animateContent({
+            entering: FadeIn.duration(200),
+          }).custom((values) => ({ width: withTiming(values.targetWidth) }));
+        </script>`,
+        expected: 1,
+      },
+      {
         name: 'custom animation and withCallback',
         input: html`<script>
           SharedTransition.custom((values) => ({

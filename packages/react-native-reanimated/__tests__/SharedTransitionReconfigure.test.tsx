@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { LayoutAnimationType, ReduceMotion } from '../src/commonTypes';
 import AnimatedComponent from '../src/createAnimatedComponent/AnimatedComponent.native';
 import { createAnimatedComponent } from '../src/createAnimatedComponent/createAnimatedComponent';
-import { SharedTransition } from '../src/layoutReanimation';
+import { SharedTransition, ZoomIn } from '../src/layoutReanimation';
 import { ReducedMotionManager } from '../src/ReducedMotion';
 import { updateLayoutAnimations } from '../src/UpdateLayoutAnimations';
 
@@ -160,6 +160,16 @@ describe('Shared transition registration', () => {
     const component = mountWith(SharedTransition.duration(400));
     component._configureSharedTransition(true);
     expect(sharedTransitionRegistrations()).toHaveLength(1);
+  });
+
+  test('registers the entering animation of animateContent()', () => {
+    const entering = ZoomIn.duration(150);
+    const build = jest.spyOn(entering, 'build');
+    mountWith(SharedTransition.animateContent({ entering }));
+    expect(sharedTransitionRegistrations()[0][5]).toEqual({
+      entering: build.mock.results[0].value,
+      fadeOutEnd: 1,
+    });
   });
 
   test('registers again only for a new builder', () => {

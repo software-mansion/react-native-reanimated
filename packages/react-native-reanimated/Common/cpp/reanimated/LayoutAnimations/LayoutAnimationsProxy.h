@@ -121,8 +121,8 @@ struct ManagedLayoutAnimationStart {
   std::shared_ptr<Serializable> config;
   std::optional<ContentOpacityRange> contentOpacity;
   std::optional<AncestorClipRange> clip;
-  // A shared transition content fade-in gets the target opacity of the view.
-  bool isContentFadeIn = false;
+  // The entering animation of shared transition content gets the target opacity of the view.
+  bool isContentEntering = false;
 };
 
 struct ProgressLayoutAnimationStart {
@@ -207,7 +207,7 @@ struct PendingLayoutTransition {
 };
 
 // The children of the carrier fade with the progress of the run. When the carrier lands, the children
-// of the target fade in.
+// of the target play the entering animation.
 struct ContentFade {
   SharedTransitionContentFade options;
   ContentOpacityRange range;
@@ -571,7 +571,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void startEnteringAnimation(
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
-      bool isContentFadeIn = false) const;
+      bool isContentEntering = false) const;
   void startExitingAnimation(const std::shared_ptr<LightNode> &node, const std::shared_ptr<Serializable> &config) const;
   void startLayoutAnimation(
       const std::shared_ptr<LightNode> &node,
@@ -612,12 +612,12 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       ShadowViewMutationList &mutations,
       const PropsParserContext &propsParserContext) const;
   void holdTargetEntering(TransactionMeta &transaction, const PropsParserContext &propsParserContext) const;
-  std::unordered_set<std::shared_ptr<LightNode>> fadingTargetContent() const;
+  std::unordered_set<std::shared_ptr<LightNode>> enteringTargetContent() const;
   void startHeldEntering(
       const PendingNodeAnimation &held,
       TransactionMeta &transaction,
       const PropsParserContext &propsParserContext) const;
-  void fadeInTargetContent(
+  void startTargetContentEntering(
       const SharedTransitionRun &run,
       TransactionMeta &transaction,
       const PropsParserContext &propsParserContext) const;

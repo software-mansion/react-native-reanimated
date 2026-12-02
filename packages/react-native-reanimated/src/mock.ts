@@ -395,6 +395,10 @@ class BaseAnimationMock {
 }
 
 class SharedTransitionMock extends BaseAnimationMock {
+  animateContent() {
+    return this;
+  }
+
   fadeContent() {
     return this;
   }
