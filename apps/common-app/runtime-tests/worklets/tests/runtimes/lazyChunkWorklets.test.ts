@@ -3,6 +3,7 @@ import {
   createWorkletRuntime,
   RuntimeKind,
   runOnRuntimeSync,
+  runOnUISync,
   scheduleOnRuntime,
 } from 'react-native-worklets';
 import type { WorkletRuntime } from 'react-native-worklets';
@@ -55,6 +56,9 @@ async function collectGarbage() {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }
+
+const DESTRUCTION_TIMEOUT_MS = 5000;
+const COLLECTION_RETRY_DELAY_MS = 20;
 
 type QueuelessConfig = 'queue: null' | 'useDefaultQueue: false';
 
@@ -277,35 +281,74 @@ describe('lazy chunks on a Worker Runtime created inside a worklet', () => {
   afterEach(collectGarbage);
 
   test('receives the chunks loaded before and after it was created', async () => {
-    const outerRuntime = createWorkletRuntime({
-      name: 'outer runtime for a nested runtime',
-    });
-    runOnRuntimeSync(outerRuntime, () => {
+    const runtimeId = runOnUISync(() => {
       'worklet';
-      (globalThis as Record<string, unknown>).__nestedLazyRuntime =
-        createWorkletRuntime({ name: 'nested runtime created in a worklet' });
-    });
-
-    const { describeNestedRuntimeChunk } =
-      await import('../../../../../fabric-example/runtime-tests/lazyNestedRuntimeWorkletModule');
-    const { describeRuntime } = await importLazyWorkletModule();
-
-    const result = runOnRuntimeSync(outerRuntime, () => {
-      'worklet';
-      const nestedRuntime = (globalThis as Record<string, unknown>)
-        .__nestedLazyRuntime as WorkletRuntime;
-      return runOnRuntimeSync(nestedRuntime, () => {
-        'worklet';
-        try {
-          return `${describeRuntime('before')}|${describeNestedRuntimeChunk('after')}`;
-        } catch (error) {
-          return (error as Error).message;
-        }
+      const nestedRuntime = createWorkletRuntime({
+        name: 'nested runtime created in a worklet',
       });
+      (globalThis as Record<string, unknown>).__nestedLazyRuntime =
+        nestedRuntime;
+      return nestedRuntime.runtimeId;
     });
 
-    expect(result).toBe(
-      `before:${RuntimeKind.Worker}|after:nested-runtime-chunk:${RuntimeKind.Worker}`
-    );
+    try {
+      const { describeNestedRuntimeChunk } =
+        await import('../../../../../fabric-example/runtime-tests/lazyNestedRuntimeWorkletModule');
+      const { describeRuntime } = await importLazyWorkletModule();
+
+      const result = runOnUISync(() => {
+        'worklet';
+        const nestedRuntime = (globalThis as Record<string, unknown>)
+          .__nestedLazyRuntime as WorkletRuntime;
+        return runOnRuntimeSync(nestedRuntime, () => {
+          'worklet';
+          try {
+            return `${describeRuntime('before')}|${describeNestedRuntimeChunk('after')}`;
+          } catch (error) {
+            return (error as Error).message;
+          }
+        });
+      });
+
+      expect(result).toBe(
+        `before:${RuntimeKind.Worker}|after:nested-runtime-chunk:${RuntimeKind.Worker}`
+      );
+    } finally {
+      runOnUISync(() => {
+        'worklet';
+        delete (globalThis as Record<string, unknown>).__nestedLazyRuntime;
+      });
+    }
+
+    expect(await waitUntilRuntimeIsDestroyed(runtimeId)).toBe(true);
   });
 });
+
+async function waitUntilRuntimeIsDestroyed(runtimeId: number) {
+  const deadline = Date.now() + DESTRUCTION_TIMEOUT_MS;
+  for (;;) {
+    await collectGarbageOnRNAndUI();
+    if (!isRuntimeAlive(runtimeId)) {
+      return true;
+    }
+    if (Date.now() >= deadline) {
+      return false;
+    }
+    await wait(COLLECTION_RETRY_DELAY_MS);
+  }
+}
+
+async function collectGarbageOnRNAndUI() {
+  await collectGarbage();
+  runOnUISync(() => {
+    'worklet';
+    globalThis.gc?.();
+  });
+}
+
+function isRuntimeAlive(runtimeId: number) {
+  const isAlive = globalThis.__workletsModuleProxy.isRuntimeAlive as (
+    runtimeId: number
+  ) => boolean;
+  return isAlive(runtimeId);
+}
