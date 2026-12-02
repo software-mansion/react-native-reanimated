@@ -3793,7 +3793,7 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
       continue;
     }
     const auto replacement = viewOfSharedTagIn(run.sharedTag, findRevealedBoundary(transition_->targetScreen));
-    if (!replacement) {
+    if (!replacement || isInOtherWindow(replacement) || layoutRootOf(replacement) != layoutRootOf(run.carrier)) {
       continue;
     }
     transaction.restoreRequests.push_back({run.sharedTag, run.target});
