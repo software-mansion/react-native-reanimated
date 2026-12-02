@@ -13,6 +13,10 @@ const AmountExample: React.FC = () =>
   React.createElement(require('./AmountExample').default as React.FC);
 const AndroidDrawPassExample: React.FC = () =>
   React.createElement(require('./AndroidDrawPassExample').default as React.FC);
+const AnimateContentExample: React.FC = () =>
+  React.createElement(
+    require('./SharedElementTransitions/AnimateContent').default
+  );
 const AnimatedPropsExample: React.FC = () =>
   React.createElement(require('./AnimatedPropsExample').default as React.FC);
 const AnimatedSensorExample: React.FC = () =>
@@ -113,10 +117,6 @@ const EmojiWaterfallExample: React.FC = () =>
   React.createElement(require('./EmojiWaterfallExample').default as React.FC);
 const EmptyExample: React.FC = () =>
   React.createElement(require('./EmptyExample').default as React.FC);
-const FadeContentExample: React.FC = () =>
-  React.createElement(
-    require('./SharedElementTransitions/FadeContent').default
-  );
 const SettledPropsLeakExample: React.FC = () =>
   React.createElement(require('./SettledPropsLeakExample').default as React.FC);
 const InlineStylesAndPropsExample: React.FC = () =>
@@ -943,9 +943,9 @@ const ALL_EXAMPLES: Record<string, Example> = {
       android: true,
     },
   },
-  FadeContentExample: {
-    title: '[SET] Fade content',
-    screen: FadeContentExample,
+  AnimateContentExample: {
+    title: '[SET] Animate content',
+    screen: AnimateContentExample,
     disabledPlatforms: [REAPlatform.WEB],
     shouldWork: {
       ios: true,
