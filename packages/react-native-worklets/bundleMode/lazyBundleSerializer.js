@@ -50,11 +50,11 @@ function cleanLazyBundleUrl(url) {
   if (!url) {
     return { url, requested: false };
   }
-  const normalUrl = url.replace('//&', '?');
-  const hashIndex = normalUrl.indexOf('#');
-  const fragment = hashIndex < 0 ? '' : normalUrl.slice(hashIndex);
-  const pathAndQuery =
-    hashIndex < 0 ? normalUrl : normalUrl.slice(0, hashIndex);
+  const hashIndex = url.indexOf('#');
+  const fragment = hashIndex < 0 ? '' : url.slice(hashIndex);
+  const originalPathAndQuery = hashIndex < 0 ? url : url.slice(0, hashIndex);
+  const pathAndQuery = originalPathAndQuery.replace('//&', '?');
+  const separator = pathAndQuery === originalPathAndQuery ? '?' : '//&';
   const queryIndex = pathAndQuery.indexOf('?');
   if (queryIndex < 0) {
     return { url, requested: false };
@@ -68,7 +68,9 @@ function cleanLazyBundleUrl(url) {
   const query = params.toString();
   return {
     url:
-      pathAndQuery.slice(0, queryIndex) + (query ? `?${query}` : '') + fragment,
+      pathAndQuery.slice(0, queryIndex) +
+      (query ? `${separator}${query}` : '') +
+      fragment,
     requested,
   };
 }

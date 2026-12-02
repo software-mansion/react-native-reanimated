@@ -69,7 +69,7 @@ describe('lazy bundle serializer', () => {
       [],
       {},
       expect.objectContaining({
-        sourceUrl: 'http://localhost/chunk.bundle?dev=true&lazy=true',
+        sourceUrl: 'http://localhost/chunk.bundle//&dev=true&lazy=true',
         sourceMapUrl: 'http://localhost/chunk.map?dev=true&lazy=true',
       })
     );
@@ -97,6 +97,14 @@ describe('lazy bundle serializer', () => {
   });
 
   test.each([
+    [
+      'chunk.map//&dev=true&workletsLazyModules=true#map',
+      'chunk.map//&dev=true#map',
+    ],
+    [
+      'chunk.map?dev=true&workletsLazyModules=true#//&map',
+      'chunk.map?dev=true#//&map',
+    ],
     ['/chunk.map?dev=true', '/chunk.map?dev=true'],
     [
       'chunk.map?workletsLazyModules=true&dev=true#map',
