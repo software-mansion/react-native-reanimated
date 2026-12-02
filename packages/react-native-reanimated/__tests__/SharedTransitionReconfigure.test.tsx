@@ -162,10 +162,18 @@ describe('Shared transition registration', () => {
     expect(sharedTransitionRegistrations()).toHaveLength(1);
   });
 
-  test('registers again when fadeContent() changes the same transition', () => {
+  test('registers again only for a new builder', () => {
     const transition = SharedTransition.duration(400);
     const component = mountWith(transition);
     transition.fadeContent();
+    component._configureSharedTransition(true);
+    expect(sharedTransitionRegistrations()).toHaveLength(1);
+    Object.assign(component, {
+      props: {
+        sharedTransitionTag: 'tag',
+        sharedTransitionStyle: SharedTransition.duration(400).fadeContent(),
+      },
+    });
     component._configureSharedTransition(true);
     const registrations = sharedTransitionRegistrations();
     expect(registrations).toHaveLength(2);
