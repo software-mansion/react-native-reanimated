@@ -482,7 +482,7 @@ exports[`babel plugin for class worklets workletizes static method 1`] = `
   sourceMap: "\\"mock source map\\""
 };
 class Foo {
-  bar = function bar_null1Factory([_worklet_1_init_data]) {
+  static bar = function bar_null1Factory([_worklet_1_init_data]) {
     var _e = [new global.Error(), 1, -27];
     var bar = function (x) {
       "use no memo";
