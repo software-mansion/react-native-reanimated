@@ -3171,11 +3171,33 @@ void LayoutAnimationsProxy::restoreContentChildren(
     if (std::ranges::find(keptChildren, contentChild.node) != keptChildren.end()) {
       return false;
     }
-    if (isLightNodeMapped(contentChild.node) && !hiddenTags.contains(tag)) {
+    if (!isLightNodeMapped(contentChild.node)) {
+      return true;
+    }
+    if (hiddenTags.contains(tag)) {
+      restoreHiddenContentTransform(contentChild, mutations, propsParserContext);
+    } else {
       applyContentProgress(contentChild, std::nullopt, mutations, propsParserContext);
     }
     return true;
   });
+}
+
+// A hidden endpoint keeps opacity 0 until its reveal, and on Android the reveal sends only the opacity.
+void LayoutAnimationsProxy::restoreHiddenContentTransform(
+    const ContentChild &contentChild,
+    ShadowViewMutationList &mutations,
+    const PropsParserContext &propsParserContext) const {
+  if (!contentChild.mountedProgress || !contentChild.table || !contentChild.table->hasGeometry()) {
+    return;
+  }
+  const auto &view = mountedView(contentChild.node);
+  const auto parent = contentChild.node->parent.lock();
+  mutations.push_back(createPropsUpdate(
+      withContentStyle(contentChild, view, 0, contentChild.mountedProgress, propsParserContext),
+      cloneViewWithOpacity(view, 0, propsParserContext),
+      parent ? parent->current.tag : surfaceId_,
+      propsParserContext));
 }
 
 void LayoutAnimationsProxy::holdTargetEntering(

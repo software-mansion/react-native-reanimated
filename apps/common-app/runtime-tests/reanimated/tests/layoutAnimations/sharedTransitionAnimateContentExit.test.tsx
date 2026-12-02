@@ -191,6 +191,38 @@ describe('Shared transition with animateContent({ exiting })', () => {
   );
 
   observedTest(
+    'gives back the own transform of a child that becomes a hidden endpoint',
+    async () => {
+      const transition = pinwheel();
+      await startMove(transition, { taggedChild: true });
+      await advanceAnimationTimer(MOVE_MS / 2);
+      await expectHalfPinwheel('exitTaggedChild', IDENTITY);
+
+      await render(
+        <Screens
+          transition={transition}
+          active="target"
+          taggedChild
+          taggedPartner
+        />
+      );
+      await waitForFrames(10);
+      await render(
+        <Screens
+          transition={transition}
+          active="source"
+          taggedChild
+          taggedPartner
+        />
+      );
+      await waitForFrames(10);
+      await advanceAnimationTimer(MOVE_MS * 2);
+      await expectOpacity('exitTaggedChild', OWN_OPACITY);
+      await expectTransform('exitTaggedChild', IDENTITY);
+    }
+  );
+
+  observedTest(
     'keeps the running exit when the run continues from a new source',
     async () => {
       const transition = pinwheel();
@@ -307,6 +339,8 @@ type ScreensProps = {
   active: 'source' | 'target' | 'third';
   ownX?: number;
   recolorEachFrame?: boolean;
+  taggedChild?: boolean;
+  taggedPartner?: boolean;
 };
 
 async function startMove(
@@ -336,6 +370,8 @@ function Screens({
   active,
   ownX = OWN_X,
   recolorEachFrame = false,
+  taggedChild = false,
+  taggedPartner = false,
 }: ScreensProps) {
   const source = useTestRef('exitSource');
   const target = useTestRef('exitTarget');
@@ -365,6 +401,7 @@ function Screens({
               },
             ]}
           />
+          {taggedChild && <TaggedChild />}
         </Animated.View>
       </SharedTransitionBoundary>
       <SharedTransitionBoundary isActive={active === 'target'}>
@@ -375,6 +412,12 @@ function Screens({
           style={styles.target}>
           <View collapsable={false} style={styles.child} />
         </Animated.View>
+        {taggedPartner && (
+          <Animated.View
+            sharedTransitionTag="exitTaggedChild"
+            style={styles.third}
+          />
+        )}
       </SharedTransitionBoundary>
       <SharedTransitionBoundary isActive={active === 'third'}>
         <Animated.View
@@ -384,6 +427,17 @@ function Screens({
         />
       </SharedTransitionBoundary>
     </View>
+  );
+}
+
+function TaggedChild() {
+  const ref = useTestRef('exitTaggedChild');
+  return (
+    <Animated.View
+      ref={ref}
+      sharedTransitionTag="exitTaggedChild"
+      style={styles.child}
+    />
   );
 }
 
