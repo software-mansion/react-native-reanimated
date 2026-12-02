@@ -438,6 +438,10 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   std::vector<SharedTransitionRun *> contentExitRuns() const;
   void composeCarrierContent(ShadowViewMutationList &filteredMutations, const PropsParserContext &propsParserContext)
       const;
+  void restoreHiddenContentTransform(
+      const ContentChild &contentChild,
+      ShadowViewMutationList &mutations,
+      const PropsParserContext &propsParserContext) const;
   void restoreContentChildren(
       ContentExit &exit,
       const std::vector<std::shared_ptr<LightNode>> &keptChildren,
