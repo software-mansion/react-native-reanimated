@@ -120,6 +120,11 @@ inline SynchronizableFixedValue get<SynchronizableFixedValue>(
   if (value->isBool()) {
     return value->getBool();
   }
+#ifndef NDEBUG
+  if (!value->isNumber()) {
+    throw std::runtime_error("[Worklets] Expected a number or boolean for a fixed-type Synchronizable.");
+  }
+#endif // NDEBUG
   return value->getNumber();
 }
 

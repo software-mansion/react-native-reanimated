@@ -383,6 +383,22 @@ describe('Test fixed-type Synchronizable writes', () => {
 
     expect(synchronizable.getDirty()).toBe(2);
   });
+
+  const unsupportedSetDirtyValueTest = __DEV__ ? test : test.skip;
+
+  unsupportedSetDirtyValueTest(
+    'setDirty with an unsupported value throws in dev',
+    async () => {
+      const synchronizable = createSynchronizable(0, { fixedType: true });
+
+      await expect(() => {
+        synchronizable.setDirty('1' as unknown as number);
+      }).toThrow(
+        '[Worklets] Expected a number or boolean for a fixed-type Synchronizable.'
+      );
+      expect(synchronizable.getDirty()).toBe(0);
+    }
+  );
 });
 
 describe('Test fixed-type Synchronizable serialization', () => {
