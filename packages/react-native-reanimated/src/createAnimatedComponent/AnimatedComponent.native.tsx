@@ -40,16 +40,11 @@ const FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS =
   getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
   !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
-const NATIVE_ID_TYPES = IS_ANDROID
-  ? [
-      LayoutAnimationType.ENTERING,
-      LayoutAnimationType.SHARED_ELEMENT_TRANSITION_NATIVE_ID,
-    ]
-  : [
-      LayoutAnimationType.ENTERING,
-      LayoutAnimationType.SHARED_ELEMENT_TRANSITION_NATIVE_ID,
-      LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID,
-    ];
+const NATIVE_ID_TYPES = [
+  LayoutAnimationType.ENTERING,
+  LayoutAnimationType.SHARED_ELEMENT_TRANSITION_NATIVE_ID,
+  LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID,
+];
 
 const nativeIdConfigOwners =
   typeof FinalizationRegistry === 'undefined'
@@ -60,16 +55,6 @@ export type Options<P> = {
   setNativeProps?: (ref: AnimatedComponentRef, props: P) => void;
   jsProps?: string[];
 };
-
-function releaseNativeIdConfigs(reanimatedID: number) {
-  configureLayoutAnimationBatch(
-    NATIVE_ID_TYPES.map((type) => ({
-      viewTag: reanimatedID,
-      type,
-      config: undefined,
-    }))
-  );
-}
 
 export default class AnimatedComponent
   extends ReanimatedAnimatedComponent<
@@ -120,6 +105,12 @@ export default class AnimatedComponent
       this.jestAnimatedProps = { value: {} };
     }
     if (this.props.nativeID == null) {
+      if (
+        this.props.sharedTransitionTag ||
+        (this.props.entering && !context?.current)
+      ) {
+        nativeIdConfigOwners?.register(this, this.reanimatedID);
+      }
       this._configureSharedTransition(true);
     }
     if (__DEV__ && this.props.entering && this.props.nativeID != null) {
@@ -128,12 +119,6 @@ export default class AnimatedComponent
       );
     }
     this._configureEnteringAnimation(context);
-    if (
-      this.props.nativeID == null &&
-      (this._sharedTransitionTag || (this.props.entering && !context?.current))
-    ) {
-      nativeIdConfigOwners?.register(this, this.reanimatedID);
-    }
   }
 
   componentDidMount() {
@@ -635,4 +620,14 @@ function filterOutAnimatedStyles(
       }
       return styleElement;
     });
+}
+
+function releaseNativeIdConfigs(reanimatedID: number) {
+  configureLayoutAnimationBatch(
+    NATIVE_ID_TYPES.map((type) => ({
+      viewTag: reanimatedID,
+      type,
+      config: undefined,
+    }))
+  );
 }
