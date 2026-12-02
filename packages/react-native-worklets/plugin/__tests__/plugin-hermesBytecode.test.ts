@@ -79,6 +79,7 @@ describe('worklets babel plugin - hermesBytecode', () => {
       expect.arrayContaining(['-emit-binary', '-']),
       expect.objectContaining({
         input: expect.stringContaining('function foo'),
+        windowsHide: true,
       })
     );
     expect(warnSpy).not.toHaveBeenCalled();
