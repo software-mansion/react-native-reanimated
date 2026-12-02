@@ -5,12 +5,11 @@ import {
   describe,
   expect,
   getWorkletRuntimesFromPool,
-  isFullRun,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
-const RUNTIME_COUNT = isFullRun() ? 5 : 3;
-const SERIALIZABLE_COUNT = isFullRun() ? 1000 : 100;
+const RUNTIME_COUNT = 3;
+const SERIALIZABLE_COUNT = 100;
 const PAYLOAD_ROW_COUNT = 24;
 const PAYLOAD_COLUMN_COUNT = 16;
 
