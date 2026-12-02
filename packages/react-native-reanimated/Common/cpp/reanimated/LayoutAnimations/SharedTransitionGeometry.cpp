@@ -1,4 +1,3 @@
-#include <reanimated/CSS/common/transforms/TransformMatrix3D.h>
 #include <reanimated/Compat/ReactNativeView.h>
 #include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 
@@ -17,10 +16,6 @@ using css::TransformMatrix3D;
 
 Frame interpolateFrame(const ShadowView &start, const ShadowView &target, double progress);
 TransformMatrix3D::MatrixArray resolvedMatrix(const ShadowView &view);
-TransformMatrix3D interpolateMatrix(
-    const TransformMatrix3D::MatrixArray &start,
-    const TransformMatrix3D::MatrixArray &target,
-    double progress);
 std::array<double, 3> transformOriginInPoints(const ShadowView &view);
 double interpolate(double from, double to, double progress);
 #if REACT_NATIVE_VERSION_MINOR >= 89
@@ -36,7 +31,7 @@ SharedTransitionGeometry interpolateSharedTransitionGeometry(
     const ShadowView &target,
     const double progress,
     const Float baseOpacity) {
-  const auto matrix = interpolateMatrix(resolvedMatrix(start), resolvedMatrix(target), progress);
+  const auto matrix = interpolateSharedTransitionMatrix(resolvedMatrix(start), resolvedMatrix(target), progress);
   const auto startOrigin = transformOriginInPoints(start);
   const auto targetOrigin = transformOriginInPoints(target);
   auto origin = folly::dynamic::array();
@@ -52,6 +47,29 @@ SharedTransitionGeometry interpolateSharedTransitionGeometry(
     props["opacity"] = std::clamp(interpolate(startOpacity, targetOpacity, progress), 0.0, 1.0);
   }
   return {.frame = interpolateFrame(start, target, progress), .props = std::move(props)};
+}
+
+TransformMatrix3D interpolateSharedTransitionMatrix(
+    const TransformMatrix3D::MatrixArray &start,
+    const TransformMatrix3D::MatrixArray &target,
+    const double progress) {
+  if (progress == 0) {
+    return TransformMatrix3D(start);
+  }
+  if (progress == 1 || start == target) {
+    return TransformMatrix3D(target);
+  }
+  const auto from = TransformMatrix3D(start).decompose();
+  const auto to = TransformMatrix3D(target).decompose();
+  // A singular matrix, for example a scale of 0, has no decomposition.
+  if (!from || !to) {
+    TransformMatrix3D::MatrixArray cells{};
+    for (size_t i = 0; i < cells.size(); ++i) {
+      cells[i] = interpolate(start[i], target[i], progress);
+    }
+    return TransformMatrix3D(cells);
+  }
+  return TransformMatrix3D::recompose(from->interpolate(progress, *to));
 }
 
 #if REACT_NATIVE_VERSION_MINOR >= 89
@@ -216,30 +234,6 @@ TransformMatrix3D::MatrixArray resolvedMatrix(const ShadowView &view) {
   TransformMatrix3D::MatrixArray cells{};
   std::ranges::copy(transform.matrix, cells.begin());
   return cells;
-}
-
-// A singular matrix, for example a scale of 0, has no decomposition. Its cells are interpolated, as in
-// interpolateMatrix of the gesture path.
-TransformMatrix3D interpolateMatrix(
-    const TransformMatrix3D::MatrixArray &start,
-    const TransformMatrix3D::MatrixArray &target,
-    const double progress) {
-  if (progress == 0) {
-    return TransformMatrix3D(start);
-  }
-  if (progress == 1 || start == target) {
-    return TransformMatrix3D(target);
-  }
-  const auto from = TransformMatrix3D(start).decompose();
-  const auto to = TransformMatrix3D(target).decompose();
-  if (!from || !to) {
-    TransformMatrix3D::MatrixArray cells{};
-    for (size_t i = 0; i < cells.size(); ++i) {
-      cells[i] = interpolate(start[i], target[i], progress);
-    }
-    return TransformMatrix3D(cells);
-  }
-  return TransformMatrix3D::recompose(from->interpolate(progress, *to));
 }
 
 // An unset transform origin is the center of the view, as in CSS.

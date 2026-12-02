@@ -1,5 +1,7 @@
 import { Platform, StyleSheet, View } from 'react-native';
+import type { ViewStyle } from 'react-native';
 import Animated, {
+  Easing,
   ReduceMotion,
   SharedTransition,
   SharedTransitionBoundary,
@@ -27,6 +29,7 @@ import { ComparisonMode } from '../../../ReJest/types';
 import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const transition = SharedTransition.duration(30000);
+const linearTransition = SharedTransition.duration(30000).easing(Easing.linear);
 
 function Screens({
   transitionStyle = transition,
@@ -34,6 +37,8 @@ function Screens({
   sourceScreenMounted = true,
   targetOffset = 0,
   targetTranslateX = 0,
+  sourceTransform = [],
+  targetTransform = [],
   targetColor = styles.target.backgroundColor,
   sourceColor = styles.source.backgroundColor,
   sourceActive = true,
@@ -46,6 +51,8 @@ function Screens({
   sourceScreenMounted?: boolean;
   targetOffset?: number;
   targetTranslateX?: number;
+  sourceTransform?: Transform;
+  targetTransform?: Transform;
   targetColor?: string;
   sourceColor?: string;
   sourceActive?: boolean;
@@ -76,7 +83,10 @@ function Screens({
               styles.target,
               {
                 marginTop: targetOffset,
-                transform: [{ translateX: targetTranslateX }],
+                transform: [
+                  { translateX: targetTranslateX },
+                  ...targetTransform,
+                ],
                 backgroundColor: targetColor,
               },
             ]}
@@ -96,7 +106,10 @@ function Screens({
                 ref={source}
                 sharedTransitionTag={tagged ? sourceTag : undefined}
                 sharedTransitionStyle={transitionStyle}
-                style={[styles.source, { backgroundColor: sourceColor }]}>
+                style={[
+                  styles.source,
+                  { backgroundColor: sourceColor, transform: sourceTransform },
+                ]}>
                 <View ref={child} collapsable={false} style={styles.child} />
               </Animated.View>
             )}
@@ -1505,6 +1518,133 @@ describe('Clip of a native Screen gesture', () => {
   });
 });
 
+describe('Matrix of a native Screen gesture', () => {
+  const gestureTest = Platform.OS === 'ios' ? test : test.skip;
+
+  gestureTest.each(Object.keys(MATRIX_PAIRS) as (keyof typeof MATRIX_PAIRS)[])(
+    'interpolates the matrix like a timed transition, matrices: %s',
+    async (name) => {
+      const pair = MATRIX_PAIRS[name];
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(<TimedMatrixPair active={false} pair={pair} />);
+      await waitForFrames();
+      await render(<TimedMatrixPair active pair={pair} />);
+      await waitForFrames(3);
+      await advanceAnimationTimer(15000);
+      const timed = await matrixAtWidth(
+        getTestComponent('timedSource').getTag(),
+        105
+      );
+      await advanceAnimationTimer(15000);
+      await waitForFrames(3);
+
+      const tags = await startGesture(linearTransition, false, pair);
+      await observer().emitScreenTransitionProgress(
+        tags.targetScreen,
+        0.5,
+        false,
+        false
+      );
+      const swiped = await matrixAtWidth(tags.source, 105);
+      NON_TRANSLATION_CELLS.forEach((index) => {
+        expect(swiped[index]).toBeWithinRange(
+          timed[index] - 1e-3,
+          timed[index] + 1e-3
+        );
+      });
+    }
+  );
+});
+
+describe('Matrix interpolation of the UI runtime', () => {
+  test.each([
+    ['to a zero scale', IDENTITY, ZERO_SCALE],
+    ['from a zero scale', ZERO_SCALE, IDENTITY],
+    ['to a perspective', IDENTITY, PERSPECTIVE],
+  ] as const)('interpolates the cells ${0}', async ([, start, target]) => {
+    for (const progress of [0, 0.25, 0.5, 1]) {
+      const matrix = await runOnUIBlocking(() => {
+        'worklet';
+        return global._interpolateSharedTransitionMatrix(
+          start,
+          target,
+          progress
+        );
+      });
+      expect(matrix.length).toBe(16);
+      matrix.forEach((cell, i) => {
+        const expected = start[i] + progress * (target[i] - start[i]);
+        expect(cell).toBeWithinRange(expected - 1e-6, expected + 1e-6);
+      });
+    }
+  });
+});
+
+declare global {
+  var _interpolateSharedTransitionMatrix: (
+    start: readonly number[],
+    target: readonly number[],
+    progress: number
+  ) => number[];
+}
+
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const;
+const ZERO_SCALE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const;
+const PERSPECTIVE = [
+  1, 0, 0, -0.002, 0, 1, 0, -0.002, 0, 0, 1, -0.002, 0, 0, 0, 1,
+] as const;
+
+type Transform = Exclude<ViewStyle['transform'], string | undefined>;
+type MatrixPair = readonly [Transform, Transform];
+
+const MATRIX_PAIRS = {
+  skew: [[{ skewX: '30deg' }], [{ rotate: '20deg' }, { skewY: '-25deg' }]],
+  rotation3d: [[{ rotateX: '50deg' }], [{ rotateY: '60deg' }]],
+  reflection: [[{ scaleX: -1 }], [{ rotate: '30deg' }]],
+  overHalfTurn: [[{ rotate: '-100deg' }], [{ rotate: '100deg' }]],
+} satisfies Record<string, MatrixPair>;
+
+// The translation depends on the frame and on the transform origin.
+const NON_TRANSLATION_CELLS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15];
+
+function TimedMatrixPair({
+  active,
+  pair,
+}: {
+  active: boolean;
+  pair: MatrixPair;
+}) {
+  const source = useTestRef('timedSource');
+  return (
+    <View style={styles.container}>
+      <SharedTransitionBoundary isActive={!active}>
+        <Animated.View
+          ref={source}
+          sharedTransitionTag="timed-matrix"
+          sharedTransitionStyle={linearTransition}
+          style={[styles.source, { transform: pair[0] }]}
+        />
+      </SharedTransitionBoundary>
+      {active && (
+        <SharedTransitionBoundary isActive>
+          <Animated.View
+            sharedTransitionTag="timed-matrix"
+            sharedTransitionStyle={linearTransition}
+            style={[styles.target, { transform: pair[1] }]}
+          />
+        </SharedTransitionBoundary>
+      )}
+    </View>
+  );
+}
+
+async function matrixAtWidth(tag: number, width: number) {
+  await expectEventually(
+    async () => (await observer().observeTransform(tag))?.width
+  ).toBe(width, ComparisonMode.PIXEL);
+  return (await observer().observeTransform(tag))!.matrix;
+}
+
 async function carrierClipY(carrier: number) {
   const content = await observer().observeParent(carrier);
   const clip = await observer().observeParent(content ?? -1);
@@ -1513,12 +1653,15 @@ async function carrierClipY(carrier: number) {
 
 async function startGesture(
   transitionStyle = transition,
-  targetScreenClips = false
+  targetScreenClips = false,
+  [sourceTransform, targetTransform]: MatrixPair = [[], []]
 ) {
   await render(
     <Screens
       transitionStyle={transitionStyle}
       targetScreenClips={targetScreenClips}
+      sourceTransform={sourceTransform}
+      targetTransform={targetTransform}
     />
   );
   await waitForNotification('gesture-source-appeared');
