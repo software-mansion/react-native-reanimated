@@ -186,9 +186,16 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     );
   }
 
-  createSerializableWorklet(worklet: object, shouldPersistRemote: boolean) {
+  createSerializableWorklet(
+    workletHash: number,
+    closure: SerializableRef | undefined,
+    initData: SerializableRef | undefined,
+    shouldPersistRemote: boolean
+  ) {
     return this.#workletsModuleProxy.createSerializableWorklet(
-      worklet,
+      workletHash,
+      closure,
+      initData,
       shouldPersistRemote
     );
   }
