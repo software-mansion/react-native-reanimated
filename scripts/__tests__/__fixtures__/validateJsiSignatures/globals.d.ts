@@ -1,13 +1,16 @@
+// oxlint-disable-next-line typescript/no-empty-object-type
 interface Empty {}
 
 type SerializableRef<TValue = unknown> = { __serializableRef: TValue };
 
 type WorkletRuntime = { __workletRuntime: true };
 
+// oxlint-disable-next-line typescript/no-empty-object-type
 type EmptyAlias = {};
 
 interface FixtureProxy {
   noArguments(): void;
+  // oxlint-disable-next-line typescript/no-empty-object-type
   emptyObjectArgument(value: {}): void;
   namedEmptyArguments(first: Empty, second: EmptyAlias): void;
   literalArguments(first: number): boolean;
