@@ -38,14 +38,14 @@ export interface AnimatedState {
   isAnimationCancelled: boolean;
 }
 
-export interface AnimatedUpdaterData {
+export interface AnimatedUpdaterData<TRemoteState = AnimatedState> {
   initial: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     value: AnimatedStyle<any>;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     updater: () => AnimatedStyle<any>;
   };
-  remoteState: AnimatedState;
+  remoteState: TRemoteState;
   viewDescriptors: ViewDescriptorsSet;
   styleUpdaterContainer: StyleUpdaterContainer;
 }

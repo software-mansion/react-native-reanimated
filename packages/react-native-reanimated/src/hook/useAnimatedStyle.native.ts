@@ -1,6 +1,7 @@
 'use strict';
 import { useEffect, useRef } from 'react';
-import type { WorkletFunction } from 'react-native-worklets';
+import type { Shareable, WorkletFunction } from 'react-native-worklets';
+import { createShareable, UIRuntimeId } from 'react-native-worklets';
 
 import { initialUpdaterRun } from '../animation';
 import { logger } from '../common';
@@ -13,8 +14,10 @@ import type {
   DefaultStyle,
   DependencyList,
 } from './commonTypes';
-import { makePersistentUIObject } from './persistentUIObject';
-import type { AnimatedUpdaterData } from './useAnimatedStyleCommon';
+import type {
+  AnimatedState,
+  AnimatedUpdaterData,
+} from './useAnimatedStyleCommon';
 import {
   buildWorkletsHash,
   checkSharedValueUsage,
@@ -54,7 +57,9 @@ export function useAnimatedStyle<Style extends DefaultStyle | AnimatedProps>(
     );
   }
 
-  const animatedUpdaterData = useRef<AnimatedUpdaterData | null>(null);
+  const animatedUpdaterData = useRef<AnimatedUpdaterData<
+    Shareable<AnimatedState>
+  > | null>(null);
   const inputs = updater.__closure ?? [];
   const adaptersArray = adapters
     ? Array.isArray(adapters)
@@ -80,7 +85,7 @@ export function useAnimatedStyle<Style extends DefaultStyle | AnimatedProps>(
         value: initialStyle,
         updater,
       },
-      remoteState: makePersistentUIObject({
+      remoteState: createShareable<AnimatedState>(UIRuntimeId, {
         last: initialStyle,
         animations: {},
         isAnimationCancelled: false,
@@ -114,7 +119,7 @@ export function useAnimatedStyle<Style extends DefaultStyle | AnimatedProps>(
       styleUpdater(
         shareableViewDescriptors,
         updaterFn,
-        remoteState,
+        remoteState.value as AnimatedState,
         areAnimationsActive,
         isAnimatedProps,
         forceUpdate
