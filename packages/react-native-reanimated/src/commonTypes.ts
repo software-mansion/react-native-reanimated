@@ -69,6 +69,7 @@ export type MaybeInvalidKeyframeProps = Record<number, KeyframeProps> & {
 export type LayoutAnimation = {
   initialValues: StyleProps;
   animations: StyleProps;
+  frameStyle?: (frame: StyleProps) => StyleProps;
   callback?: (finished: boolean) => void;
 };
 
