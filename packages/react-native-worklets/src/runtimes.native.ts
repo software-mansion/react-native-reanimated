@@ -11,11 +11,12 @@ import {
 import { getStaticFeatureFlag } from './featureFlags/featureFlags';
 import {
   getMemorySafeCapturableConsole,
+  setupAnonymousRuntimeCounter,
   setupConsoleForwarding,
   setupSerializer,
 } from './initializers/initializers';
 import { createSerializable } from './memory/serializable';
-import type { SerializableRef } from './memory/types';
+import type { FixedSynchronizable, SerializableRef } from './memory/types';
 import { setupRunLoop } from './runLoop/workletRuntime';
 import { RuntimeKind } from './runtimeKind';
 import type {
@@ -68,8 +69,6 @@ function runAsyncRuntimeJob<Args extends unknown[], ReturnValue>(
  */
 export const UIRuntimeId = RuntimeKind.UI as 2;
 
-let anonymousRuntimeCount = 0;
-
 /**
  * Lets you create a new JS runtime which can be used to run worklets possibly
  * on different threads than JS or UI thread.
@@ -86,7 +85,9 @@ export function createWorkletRuntime(
     ? getMemorySafeCapturableConsole()
     : null;
 
-  const name = config?.name ?? `anonymous-${++anonymousRuntimeCount}`;
+  const anonymousRuntimeCounter = globalThis.__anonymousRuntimeCounter;
+  const name =
+    config?.name ?? nextAnonymousRuntimeName(anonymousRuntimeCounter);
   const initializerFn = config?.initializer;
   const queue = config?.queue !== undefined ? config.queue : 'default';
   const animationQueuePollingRate = Math.round(
@@ -131,6 +132,7 @@ export function createWorkletRuntime(
     createSerializable(() => {
       'worklet';
       setupSerializer();
+      setupAnonymousRuntimeCounter(anonymousRuntimeCounter);
       if (__DEV__) {
         setupConsoleForwarding(runtimeBoundCapturableConsole!);
         installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
@@ -172,6 +174,15 @@ export function createWorkletRuntime(
   }
 
   return workletRuntime;
+}
+
+function nextAnonymousRuntimeName(counter: FixedSynchronizable<number>) {
+  let id = 0;
+  counter.setBlocking((previous) => {
+    id = previous + 1;
+    return id;
+  });
+  return `anonymous-${id}`;
 }
 
 /**

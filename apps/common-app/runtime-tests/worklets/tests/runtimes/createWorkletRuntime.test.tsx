@@ -1,5 +1,6 @@
 import {
   createWorkletRuntime,
+  runOnRuntimeSync,
   scheduleOnRN,
   scheduleOnRuntime,
 } from 'react-native-worklets';
@@ -52,6 +53,28 @@ describe('createWorkletRuntime', () => {
     expect(initializerCalled).toBe(true);
     expect(runtime.name).toBe('test');
     expect(runtime.toString()).toBe('[WorkletRuntime "test"]');
+  });
+
+  test('should give unique names to anonymous runtimes created on different runtimes', () => {
+    // Arrange
+    const workerRuntime = createWorkletRuntime();
+
+    // Act
+    const nestedNames = runOnRuntimeSync(workerRuntime, () => {
+      'worklet';
+      return [createWorkletRuntime().name, createWorkletRuntime().name];
+    });
+    const names = [
+      workerRuntime.name,
+      ...nestedNames,
+      createWorkletRuntime().name,
+    ];
+
+    // Assert
+    expect(new Set(names).size).toBe(names.length);
+    names.forEach((name) => {
+      expect(name.startsWith('anonymous-')).toBe(true);
+    });
   });
 
   test('should not provide the event loop when enableEventLoop is false', async () => {

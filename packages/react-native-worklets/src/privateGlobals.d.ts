@@ -13,7 +13,10 @@ import type { createSerializable } from './memory/serializable';
 import type { ShareableGuestUnpacker } from './memory/shareableGuestUnpacker';
 import type { ShareableHostUnpacker } from './memory/shareableHostUnpacker';
 import type { SynchronizableUnpacker } from './memory/synchronizableUnpacker';
-import type { CustomSerializationRegistry } from './memory/types';
+import type {
+  CustomSerializationRegistry,
+  FixedSynchronizable,
+} from './memory/types';
 import type { Queue } from './runLoop/workletRuntime/taskQueue';
 import type { ValueUnpacker } from './types';
 import type { WorkletsModuleProxy } from './WorkletsModule/workletsModuleProxy';
@@ -74,6 +77,7 @@ declare global {
   var __reportFatalRemoteError: typeof reportFatalRemoteError | undefined;
   var __valueUnpacker: ValueUnpacker;
   var __synchronizableUnpacker: SynchronizableUnpacker;
+  var __anonymousRuntimeCounter: FixedSynchronizable<number>;
   var __customSerializationRegistry: CustomSerializationRegistry;
   var __customSerializableUnpacker: CustomSerializableUnpacker;
   var __remoteFunctionUnpacker: RemoteFunctionUnpacker;
