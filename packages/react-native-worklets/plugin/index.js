@@ -911,15 +911,16 @@ var require_classMethod = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.processIfWorkletMethod = processIfWorkletMethod;
     var types_12 = require("@babel/types");
-    var assert_1 = require("assert");
     function processIfWorkletMethod(path) {
       if (path.node.kind !== "method") {
         return;
       }
       if (path.node.body.directives.some((d) => d.value.value === "worklet")) {
-        (0, assert_1.strict)((0, types_12.isIdentifier)(path.node.key), "ClassMethod key must be an Identifier");
-        const methodIdentifier = path.node.key;
-        path.replaceWith((0, types_12.classProperty)((0, types_12.cloneNode)(methodIdentifier, true), (0, types_12.functionExpression)((0, types_12.cloneNode)(methodIdentifier, true), path.node.params.filter((p) => (0, types_12.isFunctionParameter)(p)).map((p) => (0, types_12.cloneNode)(p, true)), (0, types_12.cloneNode)(path.node.body, true), path.node.generator, path.node.async)));
+        const method = (0, types_12.functionExpression)(null, path.node.params.filter((p) => (0, types_12.isFunctionParameter)(p)), path.node.body, path.node.generator, path.node.async);
+        if (!path.node.computed && (0, types_12.isIdentifier)(path.node.key)) {
+          method.extra = Object.assign(Object.assign({}, method.extra), { workletsMethodName: path.node.key.name });
+        }
+        path.replaceWith((0, types_12.classProperty)((0, types_12.cloneNode)(path.node.key, true), method, null, null, path.node.computed, path.node.static));
       }
     }
   }
@@ -2244,8 +2245,9 @@ var require_workletFactory = __commonJS({
       return `${source}:${workletSelfName(fun)}[${closureNames.join(",")}]${imports}${prefix}(${parts.join(",")})${arrow}${body}`.replace(/\r\n?/g, "\n");
     }
     function workletSelfName(fun) {
-      if ((0, types_12.isObjectMethod)(fun.node) && !fun.node.computed && (0, types_12.isIdentifier)(fun.node.key)) {
-        return fun.node.key.name;
+      const methodName = workletMethodName(fun);
+      if (methodName !== null) {
+        return `.${methodName}`;
       }
       if (((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id)) {
         return fun.node.id.name;
@@ -2302,8 +2304,9 @@ var require_workletFactory = __commonJS({
       }
       const suffix = `${source}${state.workletNumber++}`;
       let reactName = "";
-      if ((0, types_12.isObjectMethod)(fun.node) && (0, types_12.isIdentifier)(fun.node.key)) {
-        reactName = fun.node.key.name;
+      const methodName = workletMethodName(fun);
+      if (methodName !== null) {
+        reactName = methodName;
       } else if (((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id)) {
         reactName = fun.node.id.name;
       }
@@ -2324,6 +2327,14 @@ var require_workletFactory = __commonJS({
         { loose: true }
       ]
     ];
+    function workletMethodName(fun) {
+      var _a;
+      if ((0, types_12.isObjectMethod)(fun.node) && !fun.node.computed && (0, types_12.isIdentifier)(fun.node.key)) {
+        return fun.node.key.name;
+      }
+      const name = (_a = fun.node.extra) === null || _a === void 0 ? void 0 : _a.workletsMethodName;
+      return typeof name === "string" ? name : null;
+    }
   }
 });
 
