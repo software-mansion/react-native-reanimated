@@ -1,6 +1,6 @@
 import { ReduceMotion } from '../src/commonTypes';
 import type { LayoutAnimationValues } from '../src/commonTypes';
-import type { SharedTransitionContentFade } from '../src/layoutReanimation';
+import type { SharedTransitionContentAnimation } from '../src/layoutReanimation';
 import { FadeIn, Keyframe, SharedTransition } from '../src/layoutReanimation';
 
 jest.mock('../src/animation', () => ({
@@ -23,12 +23,12 @@ describe('SharedTransition.animateContent', () => {
     () => SharedTransition.duration(400).animateContent(),
     () => SharedTransition.animateContent({}).duration(400),
   ])('fades in over half of the transition without entering', (create) => {
-    const contentFade = create().buildContentFade();
-    expect(opacityAnimation(contentFade, { targetOpacity: 0.4 })).toEqual({
+    const contentAnimation = create().buildContentAnimation();
+    expect(opacityAnimation(contentAnimation, { targetOpacity: 0.4 })).toEqual({
       toValue: 0.4,
       config: expect.objectContaining({ duration: 200 }),
     });
-    expect(contentFade?.fadeOutEnd).toBe(1);
+    expect(contentAnimation?.fadeOutEnd).toBe(1);
   });
 
   test.each([
@@ -40,22 +40,22 @@ describe('SharedTransition.animateContent', () => {
         .delay(50),
     ],
   ])('keeps the duration and the delay of %s', (_name, entering) => {
-    const contentFade = SharedTransition.duration(1000)
+    const contentAnimation = SharedTransition.duration(1000)
       .animateContent({ entering })
-      .buildContentFade();
-    expect(opacityAnimation(contentFade)).toMatchObject({
+      .buildContentAnimation();
+    expect(opacityAnimation(contentAnimation)).toMatchObject({
       delayMs: 50,
       animation: { toValue: 1, config: { duration: 150 } },
     });
   });
 
   test('keeps the reduced motion setting of the entering builder only', () => {
-    const contentFade = SharedTransition.reduceMotion(ReduceMotion.Always)
+    const contentAnimation = SharedTransition.reduceMotion(ReduceMotion.Always)
       .animateContent({
         entering: FadeIn.delay(50).reduceMotion(ReduceMotion.Never),
       })
-      .buildContentFade();
-    expect(opacityAnimation(contentFade)).toMatchObject({
+      .buildContentAnimation();
+    expect(opacityAnimation(contentAnimation)).toMatchObject({
       reduceMotion: ReduceMotion.Never,
     });
   });
@@ -69,7 +69,7 @@ describe('SharedTransition.animateContent', () => {
       };
     };
     const animation = SharedTransition.animateContent({ entering })
-      .buildContentFade()
+      .buildContentAnimation()
       ?.entering({ targetOriginX: 30 } as LayoutAnimationValues);
     expect(animation).toEqual({
       initialValues: { originX: -70 },
@@ -78,17 +78,19 @@ describe('SharedTransition.animateContent', () => {
   });
 
   test('replaces the content config of an earlier fadeContent()', () => {
-    const contentFade = SharedTransition.fadeContent({ fadeOut: { end: 0.5 } })
+    const contentAnimation = SharedTransition.fadeContent({
+      fadeOut: { end: 0.5 },
+    })
       .animateContent({ entering: FadeIn })
-      .buildContentFade();
-    expect(contentFade?.fadeOutEnd).toBe(1);
+      .buildContentAnimation();
+    expect(contentAnimation?.fadeOutEnd).toBe(1);
   });
 });
 
 function opacityAnimation(
-  contentFade: SharedTransitionContentFade | undefined,
+  contentAnimation: SharedTransitionContentAnimation | undefined,
   values: object = {}
 ) {
-  return contentFade?.entering(values as LayoutAnimationValues).animations
+  return contentAnimation?.entering(values as LayoutAnimationValues).animations
     .opacity;
 }

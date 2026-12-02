@@ -85,14 +85,14 @@ struct SharedTransitionManager {
 
 // The children of the carrier fade out until fadeOutEnd of the move. The children of the target play the entering
 // animation after the landing.
-struct SharedTransitionContentFade {
+struct SharedTransitionContentAnimation {
   std::shared_ptr<Serializable> entering;
   double fadeOutEnd = 1;
 };
 
 struct SharedTransitionConfig {
   std::shared_ptr<Serializable> animation;
-  std::optional<SharedTransitionContentFade> contentFade;
+  std::optional<SharedTransitionContentAnimation> contentAnimation;
   std::shared_ptr<Serializable> callback;
   // The animation aims at the current geometry of its target in each frame.
   bool followsTarget = false;
@@ -103,7 +103,7 @@ struct LayoutAnimationConfig {
   LayoutAnimationType type;
   std::shared_ptr<Serializable> config;
   std::string sharedTransitionTag;
-  std::optional<SharedTransitionContentFade> sharedTransitionContentFade;
+  std::optional<SharedTransitionContentAnimation> sharedTransitionContentAnimation;
   std::shared_ptr<Serializable> sharedTransitionCallback;
   bool sharedTransitionFollowsTarget = false;
 };
@@ -130,7 +130,7 @@ class LayoutAnimationsManager {
       const std::shared_ptr<Serializable> &config);
   void clearLayoutAnimationConfig(const int tag);
   void clearSharedTransitionConfigs(const std::vector<Tag> &tags);
-  void clearSharedTransitionContentFade(int tag);
+  void clearSharedTransitionContentAnimation(int tag);
   void cancelLayoutAnimation(jsi::Runtime &rt, const int tag) const;
   void transferConfigFromNativeID(const int nativeId, const int tag);
   std::shared_ptr<SharedTransitionManager> getSharedTransitionManager();
