@@ -22,6 +22,9 @@ class SerializableObject : public Serializable {
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
  protected:
+  explicit SerializableObject(std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data)
+      : Serializable(ValueType::ObjectType), data_(std::move(data)) {}
+
   std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data_;
   std::shared_ptr<facebook::jsi::NativeState> nativeState_;
 };

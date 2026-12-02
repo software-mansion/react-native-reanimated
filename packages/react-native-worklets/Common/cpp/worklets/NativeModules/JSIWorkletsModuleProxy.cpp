@@ -614,9 +614,18 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         return makeSerializableArrayBuffer(rt, arrayBuffer, ArrayBufferMetadata{typeName, byteOffset, length});
       });
 
-  jsi_utils::addMethod<2>(
-      rt, obj, "createSerializableWorklet", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        return makeSerializableWorklet(rt, at<0>(args).getObject(rt), at<1>(args).getBool());
+  jsi_utils::addMethod<5>(
+      rt, obj, "createSerializableWorklet", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[5]) {
+        const auto &closure = at<1>(args);
+        const auto &initData = at<2>(args);
+        const auto &pluginVersion = at<3>(args);
+        return makeSerializableWorklet(
+            rt,
+            at<0>(args).getNumber(),
+            closure.isUndefined() ? nullptr : extractSerializableOrThrow(rt, closure),
+            initData.isUndefined() ? nullptr : extractSerializableOrThrow(rt, initData),
+            pluginVersion.isString() ? std::optional<std::string>(pluginVersion.getString(rt).utf8(rt)) : std::nullopt,
+            at<4>(args).getBool());
       });
 
   jsi_utils::addMethod<1>(

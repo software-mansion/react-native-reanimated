@@ -790,8 +790,9 @@ function cloneWorklet<TValue extends WorkletFunction>(
   }
   const buildClone = (): SerializableRef<TValue> => {
     const seen = functionsSeen;
-    const clonedProps: Record<string, unknown> = cloneObjectProperties(
-      value,
+    const closure = cloneWorkletProperty(
+      '__closure',
+      value.__closure,
       shouldPersistRemote,
       depth
     );
@@ -800,14 +801,18 @@ function cloneWorklet<TValue extends WorkletFunction>(
     // that the __initData field that contains long strings representing the
     // worklet code, source map, and location, will always be
     // serialized/deserialized once.
-    clonedProps.__initData = __DEV__
-      ? withPathSegment('["__initData"]', () =>
-          createSerializable(value.__initData, true, depth + 1)
-        )
-      : createSerializable(value.__initData, true, depth + 1);
+    const initData = cloneWorkletProperty(
+      '__initData',
+      value.__initData,
+      true,
+      depth
+    );
 
     const clone = WorkletsModule.createSerializableWorklet(
-      clonedProps,
+      value.__workletHash,
+      closure,
+      initData,
+      value.__pluginVersion,
       // TODO: Check after refactor if we can remove shouldPersistRemote parameter (imho it's redundant here since worklets are always persistent)
       // retain all worklets
       true
@@ -821,6 +826,22 @@ function cloneWorklet<TValue extends WorkletFunction>(
   return __DEV__
     ? withPathSegment(`<worklet ${value.name || 'anonymous'}>`, buildClone)
     : buildClone();
+}
+
+function cloneWorkletProperty(
+  key: string,
+  property: unknown,
+  shouldPersistRemote: boolean,
+  depth: number
+): SerializableRef | undefined {
+  if (property === undefined) {
+    return undefined;
+  }
+  return __DEV__
+    ? withPathSegment(`[${JSON.stringify(key)}]`, () =>
+        createSerializable(property, shouldPersistRemote, depth + 1)
+      )
+    : createSerializable(property, shouldPersistRemote, depth + 1);
 }
 
 /**

@@ -115,7 +115,10 @@ export interface WorkletsModuleProxy {
   ): SerializableRef<(...args: TArgs) => TReturn>;
 
   createSerializableWorklet(
-    worklet: object,
+    workletHash: number,
+    closure: SerializableRef | undefined,
+    initData: SerializableRef | undefined,
+    pluginVersion: string | undefined,
     shouldPersistRemote: boolean
   ): SerializableRef<object>;
 
