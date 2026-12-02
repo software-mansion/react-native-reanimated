@@ -1499,55 +1499,35 @@ void ReanimatedModuleProxy::toggleSlowAnimationsOnUIRuntime() const {
 }
 
 jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
-  using jsi_utils::addMethod;
-
   auto obj = jsi::Object(rt);
+  jsi_utils::MethodRegistrar methods(rt, obj, weak_from_this());
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "registerEventHandler",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const jsi::Value &worklet,
          const std::string &eventName,
          int emitterReactTag) { return self.registerEventHandler(rt, worklet, eventName, emitterReactTag); });
 
-  addMethod(
-      rt,
-      obj,
-      "unregisterEventHandler",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double registrationId) {
-        self.unregisterEventHandler(rt, registrationId);
-      });
+  methods.addMethod("unregisterEventHandler", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double registrationId) {
+    self.unregisterEventHandler(rt, registrationId);
+  });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "getViewProp",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const jsi::Value &shadowNodeWrapper,
          const std::string &propName,
          jsi::Function callback) { return self.getViewProp(rt, shadowNodeWrapper, propName, std::move(callback)); });
 
-  addMethod(
-      rt,
-      obj,
-      "isSensorAvailable",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double sensorType) {
-        return self.isSensorAvailable(rt, sensorType);
-      });
+  methods.addMethod("isSensorAvailable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double sensorType) {
+    return self.isSensorAvailable(rt, sensorType);
+  });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "registerSensor",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          double sensorType,
@@ -1557,36 +1537,21 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
         return self.registerSensor(rt, sensorType, interval, iosReferenceFrame, handler);
       });
 
-  addMethod(
-      rt,
-      obj,
-      "unregisterSensor",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double sensorId) { self.unregisterSensor(rt, sensorId); });
+  methods.addMethod("unregisterSensor", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double sensorId) {
+    self.unregisterSensor(rt, sensorId);
+  });
 
-  addMethod(
-      rt,
-      obj,
-      "getStaticFeatureFlag",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const std::string &name) {
-        return self.getStaticFeatureFlag(rt, name);
-      });
+  methods.addMethod("getStaticFeatureFlag", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const std::string &name) {
+    return self.getStaticFeatureFlag(rt, name);
+  });
 
-  addMethod(
-      rt,
-      obj,
-      "setDynamicFeatureFlag",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const std::string &name, bool value) {
+  methods.addMethod(
+      "setDynamicFeatureFlag", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const std::string &name, bool value) {
         self.setDynamicFeatureFlag(rt, name, value);
       });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "subscribeForKeyboardEvents",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const jsi::Value &handler,
@@ -1595,67 +1560,43 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
         return self.subscribeForKeyboardEvents(rt, handler, isStatusBarTranslucent, isNavigationBarTranslucent);
       });
 
-  addMethod(
-      rt,
-      obj,
-      "unsubscribeFromKeyboardEvents",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double listenerId) {
+  methods.addMethod(
+      "unsubscribeFromKeyboardEvents", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double listenerId) {
         self.unsubscribeFromKeyboardEvents(rt, listenerId);
       });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "configureLayoutAnimationBatch",
-      weak_from_this(),
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Array &layoutAnimationsBatch) {
         self.configureLayoutAnimationBatch(rt, layoutAnimationsBatch);
       });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "setShouldAnimateExitingForTag",
-      weak_from_this(),
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag, bool shouldAnimate) {
         self.setShouldAnimateExiting(rt, viewTag, shouldAnimate);
       });
 
-  addMethod(
-      rt,
-      obj,
-      "setViewStyle",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag, const jsi::Value &style) {
+  methods.addMethod(
+      "setViewStyle", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag, const jsi::Value &style) {
         self.setViewStyle(rt, viewTag, style);
       });
 
-  addMethod(rt, obj, "createDetachedShadowNodeWrapper", [](jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
+  methods.addMethod("createDetachedShadowNodeWrapper", [](jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
     return Bridging<std::shared_ptr<const ShadowNode>>::toJs(rt, shadowNodeFromValue(rt, shadowNodeWrapper));
   });
 
-  addMethod(
-      rt,
-      obj,
-      "markNodeAsRemovable",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper) {
+  methods.addMethod(
+      "markNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper) {
         self.markNodeAsRemovable(rt, shadowNodeWrapper);
       });
 
-  addMethod(
-      rt,
-      obj,
-      "unmarkNodeAsRemovable",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) { self.unmarkNodeAsRemovable(rt, viewTag); });
+  methods.addMethod("unmarkNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unmarkNodeAsRemovable(rt, viewTag);
+  });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "registerCSSKeyframes",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const std::string &animationName,
@@ -1664,11 +1605,8 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
         self.registerCSSKeyframes(rt, animationName, compoundComponentName, keyframesConfig);
       });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "unregisterCSSKeyframes",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const std::string &animationName,
@@ -1676,11 +1614,8 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
         self.unregisterCSSKeyframes(rt, animationName, compoundComponentName);
       });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "applyCSSAnimations",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const jsi::Value &shadowNodeWrapper,
@@ -1689,74 +1624,47 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
         self.applyCSSAnimations(rt, shadowNodeWrapper, compoundComponentName, animationUpdates);
       });
 
-  addMethod(
-      rt,
-      obj,
-      "setCSSEventHandler",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, jsi::Function handler) {
-        self.setCSSEventHandler(rt, std::move(handler));
-      });
+  methods.addMethod("setCSSEventHandler", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, jsi::Function handler) {
+    self.setCSSEventHandler(rt, std::move(handler));
+  });
 
-  addMethod(
-      rt,
-      obj,
-      "unregisterCSSAnimations",
-      weak_from_this(),
-      [](jsi::Runtime &, ReanimatedModuleProxy &self, Tag viewTag) { self.unregisterCSSAnimations(viewTag); });
+  methods.addMethod("unregisterCSSAnimations", [](jsi::Runtime &, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unregisterCSSAnimations(viewTag);
+  });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "runCSSTransition",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const jsi::Value &shadowNodeWrapper,
          const jsi::Value &transitionConfig,
          double eventMask) { self.runCSSTransition(rt, shadowNodeWrapper, transitionConfig, eventMask); });
 
-  addMethod(
-      rt,
-      obj,
-      "unregisterCSSTransition",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) { self.unregisterCSSTransition(rt, viewTag); });
+  methods.addMethod("unregisterCSSTransition", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unregisterCSSTransition(rt, viewTag);
+  });
 
-  addMethod(
-      rt,
-      obj,
-      "getSettledUpdates",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Function &isViewRegistered) {
+  methods.addMethod(
+      "getSettledUpdates", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Function &isViewRegistered) {
         return self.getSettledUpdates(rt, isViewRegistered);
       });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "hasPendingSettledUpdates",
-      weak_from_this(),
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Function &isViewRegistered) {
         return self.hasPendingSettledUpdates(rt, isViewRegistered);
       });
 
-  addMethod(
-      rt,
-      obj,
+  methods.addMethod(
       "registerPseudoStyles",
-      weak_from_this(),
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
          const jsi::Value &shadowNodeWrapper,
          const jsi::Object &config) { self.registerPseudoStyles(rt, shadowNodeWrapper, config); });
 
-  addMethod(
-      rt,
-      obj,
-      "unregisterPseudoStyles",
-      weak_from_this(),
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) { self.unregisterPseudoStyles(rt, viewTag); });
+  methods.addMethod("unregisterPseudoStyles", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unregisterPseudoStyles(rt, viewTag);
+  });
 
   return obj;
 }

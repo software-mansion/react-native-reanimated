@@ -20,6 +20,7 @@ function proxy(cpp: string): JsiObject {
     global: '__proxy',
     globals: 'globals.d.ts',
     tsConfig: 'tsconfig.json',
+    registrarModule: 'Module',
   };
 }
 
@@ -53,6 +54,7 @@ describe('validate-jsi-signatures', () => {
         '__proxy.optionalArguments: argument 1 (first) is `std::string` in C++, but TS allows undefined. Take `jsi_utils::OptionalArgument<std::string>` in C++ or change the TS type.',
         '__proxy.optionalArguments: argument 2 (second) is `jsi_utils::OptionalArgument<bool>` in C++, but TS allows number. Take `jsi_utils::OptionalArgument<double>` in C++ or change the TS type.',
         '__proxy.registrarArguments: argument 1 (first) is `bool` in C++, but TS allows number. Take `double` in C++ or change the TS type.',
+        '__proxy.registrarModuleArguments: argument 1 (first) is `bool` in C++, but TS allows number. Take `double` in C++ or change the TS type.',
         '__proxy.requiredDebugOnly: mismatched.cpp registers it only inside `#if` blocks, so it can be missing at runtime. Declare it optional (`requiredDebugOnly?`) in globals.d.ts.',
         '__proxy.scalarArguments: argument 1 (first) is `bool` in C++, but TS allows number. Take `double` in C++ or change the TS type.',
         '__proxy.scalarArguments: argument 2 (second) is `double` in C++, but TS allows string. Take `std::string` in C++ or change the TS type.',

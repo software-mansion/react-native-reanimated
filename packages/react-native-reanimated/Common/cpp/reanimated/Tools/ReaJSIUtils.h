@@ -342,4 +342,31 @@ void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, std::weak_p
       rt, obj, name, std::move(weakModule), std::forward<TFun>(func), &std::remove_cvref_t<TFun>::operator());
 }
 
+template <typename TMember, typename TModule>
+struct TakesModule : std::false_type {};
+
+template <typename TClass, typename TResult, typename TModule, typename... TParameters>
+struct TakesModule<TResult (TClass::*)(jsi::Runtime &, TModule &, TParameters...) const, TModule> : std::true_type {};
+
+template <typename TModule>
+class MethodRegistrar {
+ public:
+  MethodRegistrar(jsi::Runtime &rt, jsi::Object &obj, std::weak_ptr<TModule> module)
+      : rt_(rt), obj_(obj), module_(std::move(module)) {}
+
+  template <typename TFun>
+  void addMethod(const char *name, TFun &&func) {
+    if constexpr (TakesModule<decltype(&std::remove_cvref_t<TFun>::operator()), TModule>::value) {
+      jsi_utils::addMethod(rt_, obj_, name, module_, std::forward<TFun>(func));
+    } else {
+      jsi_utils::addMethod(rt_, obj_, name, std::forward<TFun>(func));
+    }
+  }
+
+ private:
+  jsi::Runtime &rt_;
+  jsi::Object &obj_;
+  std::weak_ptr<TModule> module_;
+};
+
 } // namespace reanimated::jsi_utils

@@ -11,6 +11,7 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
   jsi_utils::addMethod(rt, obj, "noArguments", [](jsi::Runtime &) {});
   jsi_utils::MethodRegistrar methods(rt, obj);
   methods.addMethod("registrarArguments", [](double first, const std::string &second) {});
+  methods.addMethod("registrarModuleArguments", [](jsi::Runtime &, Module &self, double first) {});
   jsi_utils::addMethod(
       rt,
       obj,
