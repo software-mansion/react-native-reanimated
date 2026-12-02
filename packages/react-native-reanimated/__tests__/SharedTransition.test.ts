@@ -488,13 +488,14 @@ describe('SharedTransition', () => {
       animation: FrameStyleLayoutAnimation,
       progress: number
     ) {
-      return animation.frameStyle!({ progress });
+      return animation.frameStyle!({ sharedTransitionProgress: progress });
     }
 
     test('drives one progress value from 0 to 1', () => {
       const { initialValues, animations } = runLayoutAnimation(transition);
-      expect(initialValues).toEqual({ progress: 0 });
-      const definition = animations.progress as
+      expect(initialValues).toEqual({ sharedTransitionProgress: 0 });
+      expect(Object.keys(animations)).toEqual(['sharedTransitionProgress']);
+      const definition = animations.sharedTransitionProgress as
         | AnimationObject
         | (() => AnimationObject);
       const progress =
@@ -622,13 +623,14 @@ describe('SharedTransition with fadeContent', () => {
   });
 
   test('drives the content opacity in PROGRESS_ANIMATION', () => {
-    const { frameStyle } = SharedTransition.progressAnimation(() => {
-      'worklet';
-      return { opacity: 0.5 };
-    })
-      .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
-      .build()(fadingLayoutValues);
-    expect(frameStyle!({ progress: 0.25 })).toEqual({
+    const { frameStyle }: FrameStyleLayoutAnimation =
+      SharedTransition.progressAnimation(() => {
+        'worklet';
+        return { opacity: 0.5 };
+      })
+        .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
+        .build()(fadingLayoutValues);
+    expect(frameStyle!({ sharedTransitionProgress: 0.25 })).toEqual({
       opacity: 0.5,
       contentOpacity: 0.75,
     });
@@ -657,10 +659,10 @@ describe('SharedTransition with a clip', () => {
   });
 
   test('moves the clip with the progress in the default timed progress animation', () => {
-    const { frameStyle } = new SharedTransition()
+    const { frameStyle }: FrameStyleLayoutAnimation = new SharedTransition()
       .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
       .build()(clippedLayoutValues);
-    const style = frameStyle!({ progress: 0.25 });
+    const style = frameStyle!({ sharedTransitionProgress: 0.25 });
     expect(style.sharedTransitionClipProgress).toBe(0.25);
     expect(style).not.toHaveProperty('clipOriginX');
   });

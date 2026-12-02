@@ -11,7 +11,7 @@ import type {
   FrameStyleLayoutAnimation,
   ILayoutAnimationBuilder,
   LayoutAnimationAndConfig,
-  LayoutAnimationValues,
+  LayoutAnimationFunction,
   StyleProps,
   Timestamp,
 } from '../commonTypes';
@@ -680,9 +680,7 @@ export class SharedTransition
     return [animation, config];
   }
 
-  build = (): ((
-    targetValues: LayoutAnimationValues
-  ) => FrameStyleLayoutAnimation) => {
+  build = (): LayoutAnimationFunction => {
     const delayFunction = this.getDelayFunction();
     const [animation, config] = this.getAnimationAndConfig();
     const delay = this.getDelay();
@@ -701,27 +699,28 @@ export class SharedTransition
         'worklet';
         const values =
           layoutAnimationValues as unknown as SharedTransitionAnimationsValues;
-        const initialValues = { progress: 0 };
-        return {
+        const initialValues = { sharedTransitionProgress: 0 };
+        const timedProgress: FrameStyleLayoutAnimation = {
           initialValues,
           animations: progressDrivenAnimations(
             values,
             initialValues,
             (_values, progress) => {
               'worklet';
-              return { progress };
+              return { sharedTransitionProgress: progress };
             },
             () => delayFunction(delay, animation(1, config))
           ),
           frameStyle: (frame) => {
             'worklet';
-            const progress = frame.progress as number;
+            const progress = frame.sharedTransitionProgress as number;
             const style = progressAnimation(values, progress);
             return values.currentClipOriginX === undefined
               ? style
               : { ...style, [CLIP_PROGRESS_KEY]: progress };
           },
         };
+        return timedProgress;
       };
     }
 
