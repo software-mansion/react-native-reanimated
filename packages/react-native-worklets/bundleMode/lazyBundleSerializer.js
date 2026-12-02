@@ -1,23 +1,26 @@
 function wrapLazyBundleSerializer(serializer) {
   return (entryPoint, preModules, graph, options) => {
-    const sourceMapUrl = options.sourceMapUrl;
+    const sourceUrl = cleanLazyBundleUrl(options.sourceUrl);
+    const sourceMapUrl = cleanLazyBundleUrl(options.sourceMapUrl);
     const splitModules =
       options.dev &&
       options.modulesOnly &&
       !options.runModule &&
-      sourceMapUrl &&
-      new URL(sourceMapUrl).searchParams.get('workletsLazyModules') === 'true';
+      (sourceUrl.requested || sourceMapUrl.requested);
+
+    if (
+      sourceUrl.url !== options.sourceUrl ||
+      sourceMapUrl.url !== options.sourceMapUrl
+    ) {
+      options = {
+        ...options,
+        sourceUrl: sourceUrl.url,
+        sourceMapUrl: sourceMapUrl.url,
+      };
+    }
 
     if (serializer) {
       return serializer(entryPoint, preModules, graph, options);
-    }
-
-    if (splitModules) {
-      options = {
-        ...options,
-        sourceUrl: withoutLazyModules(options.sourceUrl),
-        sourceMapUrl: withoutLazyModules(sourceMapUrl),
-      };
     }
 
     const baseJSBundle = requireMetro(
@@ -43,13 +46,31 @@ function wrapLazyBundleSerializer(serializer) {
   };
 }
 
-function withoutLazyModules(url) {
+function cleanLazyBundleUrl(url) {
   if (!url) {
-    return url;
+    return { url, requested: false };
   }
-  const parsed = new URL(url.replace('//&', '?'));
-  parsed.searchParams.delete('workletsLazyModules');
-  return parsed.toString();
+  const normalUrl = url.replace('//&', '?');
+  const hashIndex = normalUrl.indexOf('#');
+  const fragment = hashIndex < 0 ? '' : normalUrl.slice(hashIndex);
+  const pathAndQuery =
+    hashIndex < 0 ? normalUrl : normalUrl.slice(0, hashIndex);
+  const queryIndex = pathAndQuery.indexOf('?');
+  if (queryIndex < 0) {
+    return { url, requested: false };
+  }
+  const params = new URLSearchParams(pathAndQuery.slice(queryIndex + 1));
+  if (!params.has('workletsLazyModules')) {
+    return { url, requested: false };
+  }
+  const requested = params.getAll('workletsLazyModules').includes('true');
+  params.delete('workletsLazyModules');
+  const query = params.toString();
+  return {
+    url:
+      pathAndQuery.slice(0, queryIndex) + (query ? `?${query}` : '') + fragment,
+    requested,
+  };
 }
 
 function requireMetro(moduleName) {
