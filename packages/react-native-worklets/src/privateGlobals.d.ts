@@ -74,10 +74,6 @@ declare global {
   var _createSerializableHostObject: <T extends object>(
     value: T
   ) => FlatSerializableRef<T>;
-  var _createSerializableWorklet: (
-    value: object,
-    shouldPersistRemote: boolean
-  ) => FlatSerializableRef<object>;
   var _createSerializableArray: (
     value: unknown[]
   ) => FlatSerializableRef<unknown[]>;
