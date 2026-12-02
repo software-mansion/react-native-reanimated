@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { wrapLazyBundleSerializer } = require('./lazyBundleSerializer');
 
 const workletsPackageParentDir = path.resolve(__dirname, '../..');
 const prepareBundleModePolyfillPath = path.join(
@@ -68,6 +69,7 @@ function bundleModeCustomizeFrame(/** @type {any} */ frame) {
 /** @deprecated Use `getBundleModeMetroConfig` instead. */
 const bundleModeMetroConfig = {
   serializer: {
+    customSerializer: wrapLazyBundleSerializer(),
     createModuleIdFactory: bundleModeCreateModuleIdFactory,
     polyfillModuleNames: [prepareBundleModePolyfillPath],
   },
@@ -93,6 +95,9 @@ const bundleModeMetroConfig = {
 // eslint-disable-next-line jsdoc/require-param, jsdoc/require-returns
 /** Apply to your Metro config, in React Native Community and Expo projects. */
 function getBundleModeMetroConfig(/** @type {any} */ config) {
+  config.serializer.customSerializer = wrapLazyBundleSerializer(
+    config.serializer.customSerializer
+  );
   config.serializer.createModuleIdFactory = bundleModeCreateModuleIdFactory;
   config.serializer.polyfillModuleNames = [
     ...(config.serializer.polyfillModuleNames ?? []),

@@ -224,7 +224,7 @@ function loadBundleFromServer(bundlePathAndQuery: string): Promise<void> {
     return pendingLoad;
   }
 
-  const load = fetch(requestUrl)
+  const load = fetch(withLazyModules(requestUrl))
     .then(async (response) => {
       const body = await response.text();
       if (response.headers.get('Content-Type')?.includes('application/json')) {
@@ -310,7 +310,7 @@ async function fetchLazyBundleOnRN(bundlePathAndQuery: string) {
     serverUrl.replace(/\/+$/, '') +
     '/' +
     bundlePathAndQuery.replace(/^\/+/, '');
-  const response = await fetch(requestUrl);
+  const response = await fetch(withLazyModules(requestUrl));
   const body = await response.text();
   if (
     !response.ok ||
@@ -424,6 +424,24 @@ function registerLazyBundle(requestUrl: string) {
 }
 
 function evaluateBundle(body: string, requestUrl: string): number[] {
+  if (body.startsWith('{"workletsModules":')) {
+    const { workletsModules } = JSON.parse(body) as {
+      workletsModules: [number, string, number][];
+    };
+    const modules = getMetroModules();
+    let source = '';
+    let line = 0;
+    for (const [moduleId, code, moduleLine] of workletsModules) {
+      if (!modules.has(moduleId)) {
+        source += '\n'.repeat(moduleLine - line) + code;
+        line = moduleLine + code.split('\n').length - 1;
+      }
+    }
+    if (source) {
+      evaluateBundle(source, requestUrl);
+    }
+    return workletsModules.map(([moduleId]) => moduleId);
+  }
   const moduleIds: number[] = [];
   definedModuleIds = moduleIds;
   try {
@@ -437,6 +455,10 @@ function evaluateBundle(body: string, requestUrl: string): number[] {
     definedModuleIds = null;
   }
   return moduleIds;
+}
+
+function withLazyModules(requestUrl: string) {
+  return `${requestUrl}${requestUrl.includes('?') ? '&' : '?'}workletsLazyModules=true`;
 }
 
 /**
