@@ -190,14 +190,12 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     workletHash: number,
     closure: SerializableRef | undefined,
     initData: SerializableRef | undefined,
-    pluginVersion: string | undefined,
     shouldPersistRemote: boolean
   ) {
     return this.#workletsModuleProxy.createSerializableWorklet(
       workletHash,
       closure,
       initData,
-      pluginVersion,
       shouldPersistRemote
     );
   }

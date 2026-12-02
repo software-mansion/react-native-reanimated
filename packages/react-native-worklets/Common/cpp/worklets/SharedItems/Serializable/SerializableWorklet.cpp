@@ -2,12 +2,10 @@
 #include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/SharedItems/Serializable/RetainingSerializable.h>
 #include <worklets/SharedItems/Serializable/SerializableScalar.h>
-#include <worklets/SharedItems/Serializable/SerializableString.h>
 #include <worklets/SharedItems/Serializable/SerializableWorklet.h>
 
 #include <algorithm>
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,19 +37,15 @@ jsi::Value makeSerializableWorklet(
     double workletHash,
     const std::shared_ptr<Serializable> &closure,
     const std::shared_ptr<Serializable> &initData,
-    const std::optional<std::string> &pluginVersion,
     bool shouldRetainRemote) {
   std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> properties;
-  properties.reserve(4);
+  properties.reserve(3);
   properties.emplace_back("__workletHash", std::make_shared<SerializableScalar>(workletHash));
   if (closure) {
     properties.emplace_back("__closure", closure);
   }
   if (initData) {
     properties.emplace_back("__initData", initData);
-  }
-  if (pluginVersion) {
-    properties.emplace_back("__pluginVersion", std::make_shared<SerializableString>(*pluginVersion));
   }
   std::shared_ptr<Serializable> serializable;
   if (shouldRetainRemote) {

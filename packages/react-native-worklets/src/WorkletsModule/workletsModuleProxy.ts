@@ -118,7 +118,6 @@ export interface WorkletsModuleProxy {
     workletHash: number,
     closure: SerializableRef | undefined,
     initData: SerializableRef | undefined,
-    pluginVersion: string | undefined,
     shouldPersistRemote: boolean
   ): SerializableRef<object>;
 

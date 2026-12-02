@@ -4,7 +4,6 @@
 #include <worklets/SharedItems/Serializable/SerializableObject.h>
 
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,7 +37,6 @@ facebook::jsi::Value makeSerializableWorklet(
     double workletHash,
     const std::shared_ptr<Serializable> &closure,
     const std::shared_ptr<Serializable> &initData,
-    const std::optional<std::string> &pluginVersion,
     bool shouldRetainRemote);
 
 } // namespace worklets

@@ -333,10 +333,8 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          double workletHash,
          const jsi_utils::DefaultArgument<std::shared_ptr<Serializable>, nullptr> &closure,
          const jsi_utils::DefaultArgument<std::shared_ptr<Serializable>, nullptr> &initData,
-         const jsi_utils::OptionalArgument<std::string> &pluginVersion,
          bool shouldPersistRemote) {
-        return makeSerializableWorklet(
-            rt, workletHash, closure.value(), initData.value(), pluginVersion.toOptional(rt), shouldPersistRemote);
+        return makeSerializableWorklet(rt, workletHash, closure.value(), initData.value(), shouldPersistRemote);
       });
 
   methods.addMethod("makeWeakSerializableRef", [](jsi::Runtime &rt, const std::shared_ptr<Serializable> &serializable) {

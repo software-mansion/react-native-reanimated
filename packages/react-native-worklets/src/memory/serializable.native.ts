@@ -812,7 +812,6 @@ function cloneWorklet<TValue extends WorkletFunction>(
       value.__workletHash,
       closure,
       initData,
-      value.__pluginVersion,
       // TODO: Check after refactor if we can remove shouldPersistRemote parameter (imho it's redundant here since worklets are always persistent)
       // retain all worklets
       true
