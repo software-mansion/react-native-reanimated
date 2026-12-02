@@ -7,6 +7,7 @@
 #import <worklets/apple/AnimationFrameQueue.h>
 #import <worklets/apple/AssertJavaScriptQueue.h>
 #import <worklets/apple/AssertTurboModuleManagerQueue.h>
+#import <worklets/apple/Diagnostics.h>
 #import <worklets/apple/IOSUIScheduler.h>
 #import <worklets/apple/Networking/AppleNetworkingBackend.h>
 #import <worklets/apple/ScriptLoader.h>
@@ -102,6 +103,9 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule : (BOOL)bundleModeEnab
   jsi::Runtime &rnRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
   workletsModuleProxy_ =
       initializer_->finalize(rnRuntime, static_cast<bool>(bundleModeEnabled), [self makeBundleModeConfigLoader]);
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  installDiagnostics(rnRuntime, animationFrameQueue_);
+#endif
   return @YES;
 }
 

@@ -1,4 +1,7 @@
 #import <worklets/Tools/FeatureFlags.h>
+#ifdef IS_REANIMATED_EXAMPLE_APP
+#import <worklets/SharedItems/SynchronizableFixed.h>
+#endif
 #import <worklets/apple/AnimationFrameQueue.h>
 #import <worklets/apple/AssertJavaScriptQueue.h>
 #import <worklets/apple/AssertTurboModuleManagerQueue.h>
@@ -34,6 +37,14 @@ const auto POOR = CAFrameRateRangeMake(10, 24, 24);
   std::chrono::duration<double, std::milli> timeDeltas_[TIME_SAMPLES_AMOUNT];
   int timeDeltaIndex_;
   CAFrameRateRange currentFrameRate_;
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  WorkletsDisplayLink *testReferenceDisplayLink_;
+  std::shared_ptr<worklets::SynchronizableFixed> testDisplayLinkCounter_;
+  std::shared_ptr<worklets::SynchronizableFixed> testReferenceCounter_;
+  double testDisplayLinkTicks_;
+  double testReferenceTicks_;
+  size_t testProbeGeneration_;
+#endif
 }
 
 typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
@@ -65,6 +76,16 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 #endif // TARGET_OS_OSX
   [displayLink_ setPaused:TRUE];
   [displayLink_ addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  testProbeGeneration_ = 0;
+  testReferenceDisplayLink_ = [WorkletsDisplayLink displayLinkWithTarget:self
+                                                                selector:@selector(updateTestReferenceCounter:)];
+#if !TARGET_OS_OSX
+  testReferenceDisplayLink_.preferredFramesPerSecond = 120;
+#endif
+  [testReferenceDisplayLink_ setPaused:TRUE];
+  [testReferenceDisplayLink_ addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+#endif
   return self;
 }
 
@@ -81,7 +102,47 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 {
   AssertTurboModuleManagerQueue();
   [displayLink_ invalidate];
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  [testReferenceDisplayLink_ invalidate];
+#endif
 }
+
+#ifdef IS_REANIMATED_EXAMPLE_APP
+- (void)startTestProbe:(std::shared_ptr<worklets::SynchronizableFixed>)displayLinkCounter
+      referenceCounter:(std::shared_ptr<worklets::SynchronizableFixed>)referenceCounter
+{
+  size_t generation;
+  {
+    std::lock_guard<std::mutex> lock(callbacksMutex_);
+    generation = ++testProbeGeneration_;
+    [testReferenceDisplayLink_ setPaused:TRUE];
+    testDisplayLinkCounter_.reset();
+    testReferenceCounter_.reset();
+  }
+
+  displayLinkCounter->setDirty(0.0);
+  referenceCounter->setDirty(0.0);
+
+  std::lock_guard<std::mutex> lock(callbacksMutex_);
+  if (generation != testProbeGeneration_) {
+    return;
+  }
+  testDisplayLinkTicks_ = 0;
+  testReferenceTicks_ = 0;
+  testDisplayLinkCounter_ = std::move(displayLinkCounter);
+  testReferenceCounter_ = std::move(referenceCounter);
+  [testReferenceDisplayLink_ setPaused:FALSE];
+}
+
+- (void)stopTestProbe
+{
+  std::lock_guard<std::mutex> lock(callbacksMutex_);
+  ++testProbeGeneration_;
+  [testReferenceDisplayLink_ setPaused:TRUE];
+  testDisplayLinkCounter_.reset();
+  testReferenceCounter_.reset();
+}
+#endif
 
 #pragma mark-- private
 
@@ -146,8 +207,57 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 - (std::vector<std::function<void(double)>>)pullCallbacks
 {
   RCTAssertMainQueue();
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  std::shared_ptr<worklets::SynchronizableFixed> testCounter;
+  size_t testProbeGeneration;
+  {
+    std::lock_guard<std::mutex> lock(callbacksMutex_);
+    testCounter = testDisplayLinkCounter_;
+    testProbeGeneration = testProbeGeneration_;
+  }
+  [self publishTestCounter:std::move(testCounter)
+                generation:testProbeGeneration
+            currentCounter:testDisplayLinkCounter_
+                     ticks:testDisplayLinkTicks_];
+#endif
   std::lock_guard<std::mutex> lock(callbacksMutex_);
   return std::move(frameCallbacks_);
 }
+
+#ifdef IS_REANIMATED_EXAMPLE_APP
+- (void)updateTestReferenceCounter:(WorkletsDisplayLink *)displayLink
+{
+  RCTAssertMainQueue();
+  std::shared_ptr<worklets::SynchronizableFixed> testCounter;
+  size_t testProbeGeneration;
+  {
+    std::lock_guard<std::mutex> lock(callbacksMutex_);
+    testCounter = testReferenceCounter_;
+    testProbeGeneration = testProbeGeneration_;
+  }
+  [self publishTestCounter:std::move(testCounter)
+                generation:testProbeGeneration
+            currentCounter:testReferenceCounter_
+                     ticks:testReferenceTicks_];
+}
+
+- (void)publishTestCounter:(std::shared_ptr<worklets::SynchronizableFixed>)counter
+                generation:(size_t)generation
+            currentCounter:(std::shared_ptr<worklets::SynchronizableFixed> &)currentCounter
+                     ticks:(double &)ticks
+{
+  if (!counter) {
+    return;
+  }
+  counter->lock();
+  {
+    std::lock_guard<std::mutex> lock(callbacksMutex_);
+    if (generation == testProbeGeneration_ && counter == currentCounter) {
+      counter->setDirty(++ticks);
+    }
+  }
+  counter->unlock();
+}
+#endif
 
 @end

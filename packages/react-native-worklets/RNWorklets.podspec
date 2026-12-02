@@ -15,6 +15,7 @@ compilation_metadata_generation_flag = worklets_config[:is_reanimated_example_ap
 
 
 feature_flags = worklets_config[:feature_flags_flag]
+example_flag = worklets_config[:is_reanimated_example_app] ? '-DIS_REANIMATED_EXAMPLE_APP' : ''
 version_flag = "-DWORKLETS_VERSION=#{package['version']}"
 worklets_profiling_flag = ENV['IS_WORKLETS_PROFILING'] ? '-DWORKLETS_PROFILING' : ''
 hermes_v1_flag = ENV['RCT_HERMES_V1_ENABLED'] == '1' ? '-DHERMES_V1_ENABLED' : ''
@@ -77,7 +78,7 @@ Pod::Spec.new do |s|
     "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
     "GCC_PREPROCESSOR_DEFINITIONS[config=*Debug*]" => "$(inherited) RN_ALLOW_FRAMEWORKS=1 #{hermes_debug_hidden_flags}",
     "GCC_PREPROCESSOR_DEFINITIONS[config=*Release*]" => "$(inherited) RN_ALLOW_FRAMEWORKS=1",
-    "OTHER_CFLAGS" => "$(inherited) #{feature_flags} #{version_flag} #{compilation_metadata_generation_flag} #{worklets_profiling_flag} #{hermes_v1_flag}",
+    "OTHER_CFLAGS" => "$(inherited) #{example_flag} #{feature_flags} #{version_flag} #{compilation_metadata_generation_flag} #{worklets_profiling_flag} #{hermes_v1_flag}",
   }
   s.compiler_flags = "#{deprecation_flag} " \
     '-DWORKLETS_STABLE_API_TARGET=\"0.14.0\"'
