@@ -272,7 +272,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
            ? RuntimeIdentity::forRNRuntime(rnRuntimeStatus_)
            : RuntimeIdentity::forWorkletRuntime(runtimeManager_, hostRuntimeId_)](
           jsi::Runtime &rt,
-          const jsi::Function &fun,
+          jsi::Function fun,
           const jsi_utils::DefaultArgument<std::string, jsi_utils::FixedString("")> &functionName) {
         const auto &name = functionName.value();
         if (fun.isHostFunction(rt)) {
@@ -280,7 +280,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
               rt, fun.getHostFunction(rt), name, fun.getProperty(rt, "length").getNumber());
         }
         return makeSerializableRemoteFunction(
-            rt, name, fun, hostIdentity, hostIdentity.isRNRuntime() ? jsScheduler : nullptr);
+            rt, name, std::move(fun), hostIdentity, hostIdentity.isRNRuntime() ? jsScheduler : nullptr);
       });
 
   methods.addMethod(

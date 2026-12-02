@@ -431,68 +431,6 @@ void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func
   addTypedMethod(rt, obj, name, std::forward<TFun>(func), &std::remove_cvref_t<TFun>::operator());
 }
 
-template <size_t TIndex, size_t TLength>
-  requires(TIndex < TLength)
-constexpr const jsi::Value &at(const jsi::Value (&args)[TLength]) noexcept {
-  return args[TIndex];
-}
-
-template <size_t TLength, typename TFun>
-  requires(TLength > 0) &&
-    std::is_invocable_v<TFun &&, jsi::Runtime &, const jsi::Value &, const jsi::Value (&)[TLength]>
-void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func) {
-  obj.setProperty(
-      rt,
-      name,
-      jsi::Function::createFromHostFunction(
-          rt,
-          jsi::PropNameID::forAscii(rt, name),
-          TLength,
-          [func = std::forward<TFun>(func)](
-              jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args, size_t count) mutable -> jsi::Value {
-            using TReturn =
-                std::invoke_result_t<TFun &, jsi::Runtime &, const jsi::Value &, const jsi::Value(&)[TLength]>;
-            auto invoke = [&](const jsi::Value(&typed)[TLength]) -> jsi::Value {
-              if constexpr (std::is_void_v<TReturn>) {
-                func(rt, thisVal, typed);
-                return jsi::Value::undefined();
-              } else {
-                return func(rt, thisVal, typed);
-              }
-            };
-            if (count < TLength) {
-              jsi::Value padded[TLength];
-              for (size_t i = 0; i < count; ++i) {
-                padded[i] = jsi::Value(rt, args[i]);
-              }
-              return invoke(padded);
-            }
-            return invoke(*reinterpret_cast<const jsi::Value(*)[TLength]>(args));
-          }));
-}
-
-template <size_t TLength, typename TFun>
-  requires(TLength == 0) && std::is_invocable_v<TFun &&, jsi::Runtime &, const jsi::Value &>
-void addMethod(jsi::Runtime &rt, jsi::Object &obj, const char *name, TFun &&func) {
-  obj.setProperty(
-      rt,
-      name,
-      jsi::Function::createFromHostFunction(
-          rt,
-          jsi::PropNameID::forAscii(rt, name),
-          0,
-          [func = std::forward<TFun>(func)](
-              jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *, size_t) mutable -> jsi::Value {
-            using TReturn = std::invoke_result_t<TFun &, jsi::Runtime &, const jsi::Value &>;
-            if constexpr (std::is_void_v<TReturn>) {
-              func(rt, thisVal);
-              return jsi::Value::undefined();
-            } else {
-              return func(rt, thisVal);
-            }
-          }));
-}
-
 class MethodRegistrar {
  public:
   MethodRegistrar(jsi::Runtime &rt, jsi::Object &obj) : rt_(rt), obj_(obj) {}
@@ -500,11 +438,6 @@ class MethodRegistrar {
   template <typename TFun>
   void addMethod(const char *name, TFun &&func) {
     jsi_utils::addMethod(rt_, obj_, name, std::forward<TFun>(func));
-  }
-
-  template <size_t TLength, typename TFun>
-  void addMethod(const char *name, TFun &&func) {
-    jsi_utils::addMethod<TLength>(rt_, obj_, name, std::forward<TFun>(func));
   }
 
  private:
