@@ -64,7 +64,7 @@ struct PendingLayoutTransition {
 };
 
 // The children of the carrier fade with the progress of the run. When the carrier lands, the children
-// of the target fade in.
+// of the target play the entering animation.
 struct ContentFade {
   SharedTransitionContentFade options;
   ContentOpacityRange range;
@@ -396,7 +396,7 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   void startEnteringAnimation(
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
-      bool isContentFadeIn = false) const;
+      bool isContentEntering = false) const;
   void startExitingAnimation(const std::shared_ptr<LightNode> &node, const std::shared_ptr<Serializable> &config) const;
   void startLayoutAnimation(
       const std::shared_ptr<LightNode> &node,
@@ -437,12 +437,12 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
       ShadowViewMutationList &mutations,
       const PropsParserContext &propsParserContext) const;
   void holdTargetEntering(TransactionMeta &transaction, const PropsParserContext &propsParserContext) const;
-  std::unordered_set<std::shared_ptr<LightNode>> fadingTargetContent() const;
+  std::unordered_set<std::shared_ptr<LightNode>> enteringTargetContent() const;
   void startHeldEntering(
       const PendingNodeAnimation &held,
       TransactionMeta &transaction,
       const PropsParserContext &propsParserContext) const;
-  void fadeInTargetContent(
+  void startTargetContentEntering(
       const SharedTransitionRun &run,
       TransactionMeta &transaction,
       const PropsParserContext &propsParserContext) const;

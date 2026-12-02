@@ -5,6 +5,7 @@ import {
   interpolateMatrix,
   prepareMatrixInterpolation,
 } from '../animation/transformationMatrix/matrixUtils';
+import { maybeBuild } from '../animationBuilder';
 import { convertToRGBA, isColor, rgbaArrayToRGBAColor } from '../Colors';
 import { logger, processBoxShadow, processColorsInProps } from '../common';
 import type {
@@ -19,6 +20,7 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import { Easing } from '../Easing';
+import type { EntryOrExitLayoutType } from '../helperTypes';
 import { interpolateColor } from '../interpolateColor';
 import type { BaseAnimationBuilder } from './animationBuilder';
 import { AnimationConfigBuilder } from './animationBuilder';
@@ -40,9 +42,26 @@ export type FadeContentConfig = {
   fadeIn?: { duration?: number };
 };
 
+export type AnimateContentConfig = {
+  /**
+   * The entering animation of each direct child of the target view. It starts
+   * when the move lands. It takes the same values as the `entering` prop. A
+   * child that mounts with the target view and has its own `entering` prop
+   * plays that one. Defaults to a fade-in over half of the transition duration,
+   * or 250 ms when the transition has no duration.
+   */
+  entering?: EntryOrExitLayoutType;
+};
+
 export type SharedTransitionContentFade = {
-  fadeIn: EntryExitAnimationFunction;
+  entering: LayoutAnimationFunction;
   fadeOutEnd: number;
+};
+
+type ContentAnimation = {
+  entering?: EntryOrExitLayoutType;
+  fadeInDuration?: number;
+  fadeOutEnd?: number;
 };
 
 /**
@@ -480,7 +499,7 @@ export class SharedTransition
 {
   static presetName = 'SharedTransition';
 
-  fadeContentV?: FadeContentConfig;
+  private contentAnimationV?: ContentAnimation;
 
   private customAnimationFactory?: CustomSharedTransitionAnimation;
   private progressAnimationFactory?: ProgressSharedTransitionAnimation;
@@ -490,6 +509,29 @@ export class SharedTransition
     this: T
   ): InstanceType<T> {
     return new SharedTransition() as InstanceType<T>;
+  }
+
+  /**
+   * Fades the children of the shared view out while it moves, and plays an
+   * entering animation on each direct child of the target view when it lands.
+   * The shared view itself stays visible. Use it when the two views have
+   * different children. Can be chained alongside other [layout animation
+   * modifiers](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#layout-animation-modifier).
+   *
+   * @param config - The entering animation of the children of the target view.
+   *   Without it, they fade in.
+   */
+  static animateContent<T extends typeof SharedTransition>(
+    this: T,
+    config?: AnimateContentConfig
+  ): InstanceType<T> {
+    const instance = this.createInstance();
+    return instance.animateContent(config);
+  }
+
+  animateContent(config: AnimateContentConfig = {}): this {
+    this.contentAnimationV = { entering: config.entering };
+    return this;
   }
 
   /**
@@ -511,25 +553,27 @@ export class SharedTransition
 
   fadeContent(config: FadeContentConfig = {}): this {
     const { fadeOut, fadeIn } = validFadeContentConfig(config);
-    this.fadeContentV = {
-      fadeOut: { end: validFadeOutEnd(validOptions('fadeOut', fadeOut)?.end) },
-      fadeIn: {
-        duration: validFadeInDuration(validOptions('fadeIn', fadeIn)?.duration),
-      },
+    this.contentAnimationV = {
+      fadeInDuration: validFadeInDuration(
+        validOptions('fadeIn', fadeIn)?.duration
+      ),
+      fadeOutEnd: validFadeOutEnd(validOptions('fadeOut', fadeOut)?.end),
     };
     return this;
   }
 
   buildContentFade(): SharedTransitionContentFade | undefined {
-    if (!this.fadeContentV) {
+    if (!this.contentAnimationV) {
       return undefined;
     }
-    const { fadeOut, fadeIn } = this.fadeContentV;
+    const { entering, fadeInDuration, fadeOutEnd } = this.contentAnimationV;
     return {
-      fadeIn: this.buildContentFadeIn(
-        fadeIn?.duration ?? (this.durationV ?? DEFAULT_DURATION) / 2
-      ),
-      fadeOutEnd: fadeOut?.end ?? 1,
+      entering: entering
+        ? maybeBuild(entering)
+        : this.buildContentFadeIn(
+            fadeInDuration ?? (this.durationV ?? DEFAULT_DURATION) / 2
+          ),
+      fadeOutEnd: fadeOutEnd ?? 1,
     };
   }
 

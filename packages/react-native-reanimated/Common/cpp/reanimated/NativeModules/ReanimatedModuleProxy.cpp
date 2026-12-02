@@ -549,10 +549,10 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
     if (const auto contentFade = item.getProperty(rt, "sharedTransitionContentFade"); contentFade.isObject()) {
       const auto contentFadeObject = contentFade.asObject(rt);
       batchItem.sharedTransitionContentFade = SharedTransitionContentFade{
-          .fadeIn = extractSerializable(
+          .entering = extractSerializable(
               rt,
-              contentFadeObject.getProperty(rt, "fadeIn"),
-              "[Reanimated] Shared transition content fade-in must be an object.",
+              contentFadeObject.getProperty(rt, "entering"),
+              "[Reanimated] Shared transition content entering animation must be an object.",
               Serializable::ValueType::ObjectType),
           .fadeOutEnd = fadeOutEnd(rt, contentFadeObject),
       };
