@@ -34,7 +34,7 @@ void assertUpdatesRegistryUnlocked() {
 }
 
 namespace {
-constexpr auto kContentOpacity = "contentOpacity";
+constexpr auto kContentProgress = "contentProgress";
 constexpr auto kGeometryProgress = "sharedTransitionGeometryProgress";
 constexpr auto kClipProgress = "sharedTransitionClipProgress";
 struct ClipKey {
@@ -78,7 +78,7 @@ bool readClip(jsi::Runtime &runtime, const jsi::Object &style, LayoutAnimation &
 }
 
 bool isCarrierKey(const std::string &name) {
-  return name == kContentOpacity || name == kClipProgress ||
+  return name == kContentProgress || name == kClipProgress ||
       std::ranges::find(kClipKeys, name, &ClipKey::name) != kClipKeys.end();
 }
 
@@ -136,6 +136,15 @@ jsi::Object withoutCarrierKeys(jsi::Runtime &runtime, const jsi::Object &object)
 void setClipValues(jsi::Runtime &runtime, const jsi::Object &values, const AncestorClipRange &clip) {
   setClip(runtime, values, "current", clip.from);
   setClip(runtime, values, "target", clip.to);
+}
+
+void setCurrentValues(jsi::Runtime &runtime, const jsi::Object &values, const Snapshot &current) {
+  values.setProperty(runtime, "currentOriginX", current.x);
+  values.setProperty(runtime, "currentGlobalOriginX", current.x);
+  values.setProperty(runtime, "currentOriginY", current.y);
+  values.setProperty(runtime, "currentGlobalOriginY", current.y);
+  values.setProperty(runtime, "currentWidth", current.width);
+  values.setProperty(runtime, "currentHeight", current.height);
 }
 
 #ifdef ANDROID
@@ -202,16 +211,18 @@ std::optional<SurfaceId> LayoutAnimationsProxy::progressLayoutAnimation(const in
 
   auto &layoutAnimation = layoutAnimationIt->second;
   const bool animatesOpacity = newStyle.hasProperty(uiRuntime_, "opacity");
-  const bool animatesContentOpacity = newStyle.hasProperty(uiRuntime_, kContentOpacity);
-  if (animatesContentOpacity) {
-    layoutAnimation.contentOpacity = std::clamp(newStyle.getProperty(uiRuntime_, kContentOpacity).asNumber(), 0.0, 1.0);
+  const bool animatesContentProgress = newStyle.hasProperty(uiRuntime_, kContentProgress);
+  if (animatesContentProgress) {
+    layoutAnimation.contentProgress =
+        std::clamp(newStyle.getProperty(uiRuntime_, kContentProgress).asNumber(), 0.0, 1.0);
   }
   if (newStyle.hasProperty(uiRuntime_, "fontSize")) {
     layoutAnimation.fontSize = newStyle.getProperty(uiRuntime_, "fontSize").asNumber();
   }
   const bool animatesClip = isSharedTransition(layoutAnimation.type) && readClip(uiRuntime_, newStyle, layoutAnimation);
-  const auto viewStyle = animatesContentOpacity || animatesClip ? withoutCarrierKeys(uiRuntime_, newStyle)
-                                                                : jsi::Value(uiRuntime_, newStyle).asObject(uiRuntime_);
+  const auto viewStyle = animatesContentProgress || animatesClip
+      ? withoutCarrierKeys(uiRuntime_, newStyle)
+      : jsi::Value(uiRuntime_, newStyle).asObject(uiRuntime_);
 
 #ifdef ANDROID
   auto style = jsi::dynamicFromValue(uiRuntime_, jsi::Value(uiRuntime_, viewStyle));
@@ -256,9 +267,9 @@ std::optional<SurfaceId> LayoutAnimationsProxy::progressSharedTransitionGeometry
   auto style = jsi::dynamicFromValue(uiRuntime_, jsi::Value(uiRuntime_, newStyle));
   animation->geometryProgress = style[kGeometryProgress].asDouble();
   style.erase(kGeometryProgress);
-  if (const auto contentOpacity = style.find(kContentOpacity); contentOpacity != style.items().end()) {
-    animation->contentOpacity = std::clamp(contentOpacity->second.asDouble(), 0.0, 1.0);
-    style.erase(contentOpacity);
+  if (const auto contentProgress = style.find(kContentProgress); contentProgress != style.items().end()) {
+    animation->contentProgress = std::clamp(contentProgress->second.asDouble(), 0.0, 1.0);
+    style.erase(contentProgress);
   }
   const bool animatesOpacity = style.count("opacity") > 0;
   if (animation->opacity && !animatesOpacity) {
@@ -647,9 +658,9 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
     jsi::Object values(uiRuntime_);
     if (start.type == LayoutAnimationType::SHARED_ELEMENT_TRANSITION) {
       values = SharedTransitionValuesFactory(uiRuntime_).create(start.before, start.after);
-      if (start.contentOpacity) {
-        values.setProperty(uiRuntime_, "currentContentOpacity", start.contentOpacity->from);
-        values.setProperty(uiRuntime_, "targetContentOpacity", start.contentOpacity->to);
+      if (start.contentProgress) {
+        values.setProperty(uiRuntime_, "currentContentProgress", start.contentProgress->from);
+        values.setProperty(uiRuntime_, "targetContentProgress", start.contentProgress->to);
       }
       if (start.clip) {
         setClipValues(uiRuntime_, values, *start.clip);
@@ -658,12 +669,7 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
       const Snapshot current(start.before, window);
       const Snapshot target(start.after, window);
       if (start.type != LayoutAnimationType::ENTERING) {
-        values.setProperty(uiRuntime_, "currentOriginX", current.x);
-        values.setProperty(uiRuntime_, "currentGlobalOriginX", current.x);
-        values.setProperty(uiRuntime_, "currentOriginY", current.y);
-        values.setProperty(uiRuntime_, "currentGlobalOriginY", current.y);
-        values.setProperty(uiRuntime_, "currentWidth", current.width);
-        values.setProperty(uiRuntime_, "currentHeight", current.height);
+        setCurrentValues(uiRuntime_, values, current);
       }
       if (start.isContentEntering && start.opacity) {
         values.setProperty(uiRuntime_, "targetOpacity", *start.opacity);
@@ -733,6 +739,7 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperations() const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   flushLayoutAnimationOperationsLocked();
   followTargetsPlacedNatively();
+  buildContentExitTables();
 }
 
 void LayoutAnimationsProxy::cancelLayoutAnimation(const Tag tag) const {
@@ -808,7 +815,7 @@ void LayoutAnimationsProxy::updateLayoutAnimationTarget(
     const ShadowView &finalView,
     const Props::Shared &frameProps,
     const std::shared_ptr<Serializable> &config,
-    const std::optional<ContentOpacityRange> contentOpacity,
+    const std::optional<ContentProgressRange> contentProgress,
     const std::optional<AncestorClipRange> clip) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
@@ -823,8 +830,8 @@ void LayoutAnimationsProxy::updateLayoutAnimationTarget(
       if (config) {
         managedStart->config = config;
       }
-      if (contentOpacity) {
-        managedStart->contentOpacity = contentOpacity;
+      if (contentProgress) {
+        managedStart->contentProgress = contentProgress;
       }
       if (clip) {
         managedStart->clip = clip;
@@ -1092,13 +1099,19 @@ ShadowView LayoutAnimationsProxy::cloneViewWithOpacity(
     const ShadowView &shadowView,
     const double opacity,
     const PropsParserContext &propsParserContext) const {
+  return cloneViewWithProps(shadowView, folly::dynamic::object("opacity", opacity), propsParserContext);
+}
+
+ShadowView LayoutAnimationsProxy::cloneViewWithProps(
+    const ShadowView &shadowView,
+    folly::dynamic props,
+    const PropsParserContext &propsParserContext) const {
   auto newView = shadowView;
-  folly::dynamic opacityProps = folly::dynamic::object("opacity", opacity);
 #ifdef ANDROID
-  opacityProps = folly::dynamic::merge(shadowView.props->rawProps, opacityProps);
+  props = folly::dynamic::merge(shadowView.props->rawProps, props);
 #endif
   newView.props = componentDescriptorRegistry_->at(newView.componentHandle)
-                      .cloneProps(propsParserContext, newView.props, RawProps(opacityProps));
+                      .cloneProps(propsParserContext, newView.props, RawProps(std::move(props)));
   return newView;
 }
 

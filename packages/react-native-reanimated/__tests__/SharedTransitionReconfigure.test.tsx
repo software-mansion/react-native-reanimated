@@ -168,7 +168,7 @@ describe('Shared transition registration', () => {
     mountWith(SharedTransition.animateContent({ entering }));
     expect(sharedTransitionRegistrations()[0][5]).toEqual({
       entering: build.mock.results[0].value,
-      fadeOutEnd: 1,
+      exiting: expect.objectContaining({ moveDuration: 500 }),
     });
   });
 

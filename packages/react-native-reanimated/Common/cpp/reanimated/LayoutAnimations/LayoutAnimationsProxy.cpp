@@ -1928,7 +1928,7 @@ void LayoutAnimationsProxy::startSharedTransition(
     const ShadowView &after,
     const Props::Shared &frameProps,
     const std::shared_ptr<Serializable> &config,
-    const std::optional<ContentOpacityRange> contentOpacity,
+    const std::optional<ContentProgressRange> contentProgress,
     const std::optional<AncestorClipRange> clip) const {
   const auto &carrier = run.carrier;
   takeTargetScroll(run);
@@ -1940,7 +1940,7 @@ void LayoutAnimationsProxy::startSharedTransition(
       .frameProps = frameProps,
       .parentTag = carrierParentTag(carrier),
       .config = config,
-      .contentOpacity = contentOpacity,
+      .contentProgress = contentProgress,
       .clip = clip,
   });
 }

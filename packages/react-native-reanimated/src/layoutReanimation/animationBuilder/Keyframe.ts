@@ -20,6 +20,8 @@ import { ReduceMotion } from '../../commonTypes';
 import type { EasingFunctionFactory } from '../../Easing';
 import { Easing } from '../../Easing';
 
+export const DEFAULT_KEYFRAME_DURATION = 500;
+
 interface KeyframePoint {
   duration: number;
   value: number | string;
@@ -101,7 +103,9 @@ class InnerKeyframe implements IEntryExitAnimationBuilder {
       }
     });
 
-    const duration: number = this.durationV ? this.durationV : 500;
+    const duration: number = this.durationV
+      ? this.durationV
+      : DEFAULT_KEYFRAME_DURATION;
     const animationKeyPoints: Array<number> = Array.from(
       Object.keys(this.definitions)
     ).map(Number);

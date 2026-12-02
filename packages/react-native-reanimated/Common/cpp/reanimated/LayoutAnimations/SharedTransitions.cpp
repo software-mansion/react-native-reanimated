@@ -11,8 +11,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <iterator>
+#include <limits>
 #include <ranges>
+#include <string>
 #include <unordered_set>
 #include <utility>
 
@@ -63,9 +66,60 @@ constexpr std::array kAnimatedStyleProps{
 #endif
 
 namespace {
-double fadeLength(const ContentAnimation &contentAnimation) {
-  const auto &[from, to] = contentAnimation.range;
-  return to < from ? contentAnimation.options.fadeOutEnd : 1;
+double exitEndProgress(const ContentExit &exit) {
+  double end = 0;
+  for (const auto &[_, child] : exit.children) {
+    end = std::max(end, child.table ? child.table->endProgress() : 0);
+  }
+  return exit.children.empty() ? 1 : end;
+}
+
+// A progress after the end of the table shows the last sample, so it keeps the mounted style.
+std::optional<double> exitProgressOf(const ContentChild &child, const double progress) {
+  if (!child.table) {
+    return std::nullopt;
+  }
+  return std::min(progress, child.table->endProgress());
+}
+
+std::shared_ptr<const ContentExitTable>
+readContentExitTable(jsi::Runtime &rt, const jsi::Object &table, const std::size_t intervals) {
+  auto buffer = table.getPropertyAsObject(rt, "samples").getPropertyAsObject(rt, "buffer").getArrayBuffer(rt);
+  const auto *samples = reinterpret_cast<const double *>(buffer.data(rt));
+  return ContentExitTable::create(
+      std::vector<double>(samples, samples + buffer.size(rt) / sizeof(double)),
+      ContentExitTableLayout{
+          .hasGeometry = table.getProperty(rt, "hasGeometry").getBool(),
+          .hasOriginX = table.getProperty(rt, "hasOriginX").getBool(),
+          .hasOriginY = table.getProperty(rt, "hasOriginY").getBool(),
+          .intervals = intervals,
+          .endProgress = table.getProperty(rt, "endProgress").asNumber(),
+      });
+}
+
+std::vector<std::shared_ptr<const ContentExitTable>> readContentExitTables(jsi::Runtime &rt, const jsi::Value &value) {
+  const auto result = value.asObject(rt);
+  const auto intervalCount = result.getProperty(rt, "intervals").asNumber();
+  if (!(intervalCount >= 1 && intervalCount <= std::numeric_limits<std::uint32_t>::max())) {
+    return {};
+  }
+  const auto intervals = static_cast<std::size_t>(intervalCount);
+  const auto tablesArray = result.getPropertyAsObject(rt, "tables").asArray(rt);
+  const auto tableCount = tablesArray.size(rt);
+  std::vector<std::shared_ptr<const ContentExitTable>> tables;
+  tables.reserve(tableCount);
+  for (std::size_t i = 0; i < tableCount; i++) {
+    tables.push_back(readContentExitTable(rt, tablesArray.getValueAtIndex(rt, i).asObject(rt), intervals));
+  }
+  const auto indices = result.getPropertyAsObject(rt, "tableOfChild").asArray(rt);
+  std::vector<std::shared_ptr<const ContentExitTable>> tableOfChild(indices.size(rt));
+  for (std::size_t i = 0; i < tableOfChild.size(); i++) {
+    const auto index = indices.getValueAtIndex(rt, i).asNumber();
+    if (index >= 0 && index < static_cast<double>(tableCount)) {
+      tableOfChild[i] = tables[static_cast<std::size_t>(index)];
+    }
+  }
+  return tableOfChild;
 }
 
 bool isQueuedOrRunning(const LayoutAnimationPhase phase) {
@@ -515,10 +569,9 @@ void LayoutAnimationsProxy::applyProgressAnimations() {
       continue;
     }
     auto &layoutAnimation = layoutAnimationIt->second;
-    if (const auto &contentAnimation = run.contentAnimation) {
-      const auto &[from, to] = contentAnimation->range;
-      const auto fadeProgress = std::clamp(transition_->progress / fadeLength(*contentAnimation), 0.0, 1.0);
-      layoutAnimation.contentOpacity = from + fadeProgress * (to - from);
+    if (const auto &contentExit = run.contentExit) {
+      const auto &[from, to] = contentExit->range;
+      layoutAnimation.contentProgress = from + transition_->progress * (to - from);
     }
     if (run.clip) {
       layoutAnimation.clipProgress = transition_->progress;
@@ -1154,7 +1207,7 @@ SharedTransitionRun &LayoutAnimationsProxy::startSharedTransitionRun(
       run->clip = createCarrierClip(*clip, before, propsParserContext);
     }
     if (contentAnimation) {
-      run->contentAnimation = ContentAnimation{.options = *contentAnimation, .range = {1, 1}};
+      run->contentExit = ContentExit{.buildTables = contentAnimation->buildExitTables, .range = {0, 0}};
     }
     const bool nested = keepsNesting(carrier, nodes[AFTER]);
     detachCarrier(
@@ -1175,6 +1228,7 @@ SharedTransitionRun &LayoutAnimationsProxy::startSharedTransitionRun(
   run->configFollowsTarget = false;
   run->followsTarget = false;
   run->callback = std::move(callback);
+  run->contentEntering = contentAnimation ? contentAnimation->entering : nullptr;
   run->driver = driver;
   run->targetOffWindow = false;
   if (run->carrier->placement() == CarrierPlacement::NESTED && !keepsNesting(run->carrier, run->target)) {
@@ -1441,8 +1495,8 @@ void LayoutAnimationsProxy::attachCarrier(
   if (!node->isExiting()) {
     hideInSharedElement(run.sharedTag, node);
   }
-  if (run.contentAnimation) {
-    restoreContentChildren(*run.contentAnimation, {}, hiddenViewTags(), mutations, propsParserContext);
+  if (run.contentExit) {
+    restoreContentChildren(*run.contentExit, {}, hiddenViewTags(), mutations, propsParserContext);
   }
 }
 
@@ -2756,14 +2810,13 @@ void LayoutAnimationsProxy::finishSharedTransition(
   restoreEndsOf(run, transaction);
   if (run.lifecycle != SharedTransitionLifecycle::FINISHED) {
     attachCarrier(run, transaction.filteredMutations, propsParserContext);
-  } else if (run.contentAnimation) {
-    restoreContentChildren(
-        *run.contentAnimation, {}, hiddenViewTags(), transaction.filteredMutations, propsParserContext);
+  } else if (run.contentExit) {
+    restoreContentChildren(*run.contentExit, {}, hiddenViewTags(), transaction.filteredMutations, propsParserContext);
   }
   if (run.restoreCarrierOnFinish) {
     transaction.restoreRequests.push_back({run.sharedTag, run.carrier});
   }
-  if (landed && !targetGone && run.contentAnimation && run.carrier != run.target) {
+  if (landed && !targetGone && run.contentEntering && run.carrier != run.target) {
     startTargetContentEntering(run, transaction, propsParserContext);
   }
   run.lifecycle = SharedTransitionLifecycle::FINISHED;
@@ -2794,26 +2847,29 @@ void LayoutAnimationsProxy::finishNestedSharedTransitions(
 
 // MARK: Content Animation
 
-// The animation aims past the end of a fade-out that ends before the move, and the frames clamp it.
-std::optional<ContentOpacityRange> LayoutAnimationsProxy::restartContentExit(SharedTransitionRun &run) const {
-  if (!run.contentAnimation) {
+// A reversed run plays the exit back from the point where it ended, so that the children of an exit that ended
+// before the move come back at once.
+std::optional<ContentProgressRange> LayoutAnimationsProxy::restartContentExit(SharedTransitionRun &run) const {
+  if (!run.contentExit) {
     return std::nullopt;
   }
-  auto &contentAnimation = *run.contentAnimation;
-  contentAnimation.range = {contentOpacityOnScreen(run), run.carrier == run.target ? 1.0 : 0.0};
-  const auto &[from, to] = contentAnimation.range;
-  return ContentOpacityRange{.from = from, .to = from + (to - from) / fadeLength(contentAnimation)};
+  auto &exit = *run.contentExit;
+  const auto onScreen = contentProgressOnScreen(run);
+  exit.range = run.carrier == run.target
+      ? ContentProgressRange{.from = std::min(onScreen, exitEndProgress(exit)), .to = 0}
+      : ContentProgressRange{.from = onScreen, .to = 1};
+  return exit.range;
 }
 
-double LayoutAnimationsProxy::contentOpacityOnScreen(const SharedTransitionRun &run) const {
+double LayoutAnimationsProxy::contentProgressOnScreen(const SharedTransitionRun &run) const {
   const auto tag = run.carrier->current.tag;
   std::optional<double> animated;
   if (const auto it = layoutAnimations_.find(tag); it != layoutAnimations_.end()) {
-    animated = it->second.contentOpacity;
+    animated = it->second.contentProgress;
   } else if (const auto it = completedAnimations_.find(tag); it != completedAnimations_.end()) {
-    animated = it->second.animation.contentOpacity;
+    animated = it->second.animation.contentProgress;
   }
-  return animated.value_or(run.contentAnimation->range.from);
+  return animated.value_or(run.contentExit->range.from);
 }
 
 // Nested carriers and hidden endpoints keep their own opacity. A view that holds one does not animate, its other
@@ -2860,12 +2916,98 @@ std::vector<std::shared_ptr<LightNode>> LayoutAnimationsProxy::contentChildren(
   return children;
 }
 
-ShadowView LayoutAnimationsProxy::withContentOpacity(
-    const std::shared_ptr<LightNode> &child,
+// A pull can run off the UI thread and must not call worklets, so the tables are built before the pulls of the frame.
+void LayoutAnimationsProxy::buildContentExitTables() const {
+  if (!std::exchange(waitsForContentExitTables_, false)) {
+    return;
+  }
+  std::optional<std::unordered_set<Tag>> hiddenTags;
+  for (auto *run : contentExitRuns()) {
+    if (!hiddenTags) {
+      hiddenTags = hiddenViewTags();
+    }
+    auto &exit = *run->contentExit;
+    std::vector<std::shared_ptr<LightNode>> children;
+    std::ranges::copy_if(
+        contentChildren(run->carrier, *hiddenTags), std::back_inserter(children), [&exit](const auto &child) {
+          return !exit.children.contains(child->current.tag);
+        });
+    if (!children.empty()) {
+      addContentExitTables(exit, children);
+      schedulePullOnNextFrame();
+    }
+  }
+}
+
+void LayoutAnimationsProxy::addContentExitTables(
+    ContentExit &exit,
+    const std::vector<std::shared_ptr<LightNode>> &children) const {
+  std::vector<Snapshot> snapshots;
+  jsi::Array valuesList(uiRuntime_, children.size());
+  for (std::size_t i = 0; i < children.size(); i++) {
+    const auto &snapshot = snapshots.emplace_back(mountedView(children[i]), window_);
+    jsi::Object values(uiRuntime_);
+    setCurrentValues(uiRuntime_, values, snapshot);
+    values.setProperty(uiRuntime_, "windowWidth", snapshot.windowWidth);
+    values.setProperty(uiRuntime_, "windowHeight", snapshot.windowHeight);
+    valuesList.setValueAtIndex(uiRuntime_, i, values);
+  }
+  std::vector<std::shared_ptr<const ContentExitTable>> tableOfChild;
+  // The worklet catches the error of each exit. An error here comes from a broken result, and no child gets a table.
+  LayoutAnimationsManager::runGuardedOnUIRuntime(uiRuntime_, "contentExitTables", [&](jsi::Runtime &rt) {
+    try {
+      tableOfChild =
+          readContentExitTables(rt, exit.buildTables->toJSValue(rt).asObject(rt).asFunction(rt).call(rt, valuesList));
+    } catch (const std::exception &error) {
+      rt.global()
+          .getPropertyAsObject(rt, "console")
+          .getPropertyAsFunction(rt, "error")
+          .call(
+              rt,
+              jsi::String::createFromUtf8(
+                  rt, std::string("[Reanimated] animateContent: the exit tables of a run failed: ") + error.what()));
+    }
+  });
+  tableOfChild.resize(children.size());
+  for (std::size_t i = 0; i < children.size(); i++) {
+    exit.children.insert_or_assign(
+        children[i]->current.tag,
+        ContentChild{
+            .node = children[i],
+            .table = tableOfChild[i],
+            .origin = {static_cast<Float>(snapshots[i].x), static_cast<Float>(snapshots[i].y)},
+        });
+  }
+}
+
+// The exit adds to the own style of the child. The transform is [translate(origin change), ...own, ...exit], so that
+// a child turns where its own transform puts it.
+ShadowView LayoutAnimationsProxy::withContentStyle(
+    const ContentChild &child,
     const ShadowView &view,
-    const double contentOpacity,
+    const double ownOpacity,
+    const std::optional<double> progress,
     const PropsParserContext &propsParserContext) const {
-  return cloneViewWithOpacity(view, ownOpacity(child, view) * contentOpacity, propsParserContext);
+  if (!progress || !child.table) {
+    return cloneViewWithOpacity(view, ownOpacity, propsParserContext);
+  }
+  const auto sample = child.table->at(*progress);
+  if (!child.table->hasGeometry()) {
+    return cloneViewWithOpacity(view, ownOpacity * sample.opacity, propsParserContext);
+  }
+  const auto originChange = Transform::Translate(
+      sample.originX ? *sample.originX - child.origin.x : 0, sample.originY ? *sample.originY - child.origin.y : 0, 0);
+  const auto own =
+      BaseViewProps::resolveTransform(view.layoutMetrics.frame.size, getViewProps(view).transform, TransformOrigin{});
+  auto matrix = folly::dynamic::array();
+  for (const auto value : (originChange * own * sample.transform).matrix) {
+    matrix.push_back(value);
+  }
+  return cloneViewWithProps(
+      view,
+      folly::dynamic::object("opacity", ownOpacity * sample.opacity)(
+          "transform", folly::dynamic::array(folly::dynamic::object("matrix", std::move(matrix)))),
+      propsParserContext);
 }
 
 // The light tree does not take synchronous writes, so a view without a layout animation gets its newest
@@ -2882,14 +3024,19 @@ double LayoutAnimationsProxy::ownOpacity(const std::shared_ptr<LightNode> &node,
 
 // Synchronous writes skip pullTransaction. Only pull mutations change the opacity of a hidden view, because a pull
 // can hide a carrier before the mutations that move it mount. A child of a carrier with content animation gets the
-// content opacity.
+// opacity of its exit.
 void LayoutAnimationsProxy::composeSynchronousProps(UpdatesBatch &updatesBatch) const {
   const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto hiddenTags = viewTagsKeptHidden();
   std::unordered_map<Tag, double> factors;
   for (const auto *run : contentExitRuns()) {
+    const auto &exitChildren = run->contentExit->children;
     for (const auto &child : contentChildren(run->carrier, hiddenTags)) {
-      factors[child->current.tag] = run->contentAnimation->mountedOpacity;
+      const auto tag = child->current.tag;
+      if (const auto it = exitChildren.find(tag);
+          it != exitChildren.end() && it->second.table && it->second.mountedProgress) {
+        factors[tag] = it->second.table->at(*it->second.mountedProgress).opacity;
+      }
     }
   }
   if (hiddenTags.empty() && factors.empty()) {
@@ -2912,15 +3059,19 @@ void LayoutAnimationsProxy::composeSynchronousProps(UpdatesBatch &updatesBatch) 
   std::erase_if(updatesBatch, [](const auto &update) { return update.second.empty(); });
 }
 
-void LayoutAnimationsProxy::applyContentOpacity(
+void LayoutAnimationsProxy::applyContentProgress(
     ContentChild &contentChild,
-    const double fromContentOpacity,
-    const double toContentOpacity,
+    const std::optional<double> progress,
     ShadowViewMutationList &mutations,
     const PropsParserContext &propsParserContext) const {
   const auto &child = contentChild.node;
   const auto tag = child->current.tag;
-  auto mountedContentOpacity = fromContentOpacity;
+  const auto fromProgress = contentChild.mountedProgress;
+  auto mountedProgress = fromProgress;
+  contentChild.mountedProgress = progress;
+  // A React Update has no `transform` that removes the exit matrix, so the restore of a table with geometry sends
+  // its own Update.
+  const bool restoresGeometry = !progress && contentChild.table && contentChild.table->hasGeometry();
   for (auto &mutation : mutations) {
     if ((mutation.type != ShadowViewMutation::Update && mutation.type != ShadowViewMutation::Insert) ||
         mutation.newChildShadowView.tag != tag) {
@@ -2930,34 +3081,35 @@ void LayoutAnimationsProxy::applyContentOpacity(
     if (mutation.type == ShadowViewMutation::Update) {
       const auto &oldView = mutation.oldChildShadowView;
       mutation.oldChildShadowView =
-          cloneViewWithOpacity(oldView, getViewProps(oldView).opacity * mountedContentOpacity, propsParserContext);
+          withContentStyle(contentChild, oldView, getViewProps(oldView).opacity, mountedProgress, propsParserContext);
     }
+    const auto &newView = mutation.newChildShadowView;
     mutation.newChildShadowView =
-        withContentOpacity(child, mutation.newChildShadowView, toContentOpacity, propsParserContext);
+        withContentStyle(contentChild, newView, ownOpacity(child, newView), progress, propsParserContext);
     // Android does not apply the props of an Insert to a view that exists or that a Create made.
-    if (mutation.type == ShadowViewMutation::Update) {
-      mountedContentOpacity = toContentOpacity;
+    if (mutation.type == ShadowViewMutation::Update && !restoresGeometry) {
+      mountedProgress = progress;
     }
   }
-  if (mountedContentOpacity == toContentOpacity) {
+  if (mountedProgress == progress) {
     return;
   }
   const auto &view = mountedView(child);
   const auto opacity = ownOpacity(child, view);
   const auto &mounted = contentChild.mounted;
-  const bool isMountedContentCurrent = mounted && mounted->source == view && mounted->ownOpacity == opacity &&
-      mounted->contentOpacity == fromContentOpacity;
+  const bool isMountedContentCurrent =
+      mounted && mounted->source == view && mounted->ownOpacity == opacity && mounted->progress == fromProgress;
   const auto oldView = isMountedContentCurrent
       ? mounted->view
-      : cloneViewWithOpacity(view, opacity * fromContentOpacity, propsParserContext);
-  auto newView = cloneViewWithOpacity(view, opacity * toContentOpacity, propsParserContext);
+      : withContentStyle(contentChild, view, opacity, fromProgress, propsParserContext);
+  auto newView = withContentStyle(contentChild, view, opacity, progress, propsParserContext);
   const auto parent = child->parent.lock();
   mutations.push_back(
       createPropsUpdate(oldView, newView, parent ? parent->current.tag : surfaceId_, propsParserContext));
   contentChild.mounted = MountedContent{
       .source = view,
       .ownOpacity = opacity,
-      .contentOpacity = toContentOpacity,
+      .progress = progress,
       .view = std::move(newView),
   };
 }
@@ -2968,7 +3120,7 @@ std::vector<SharedTransitionRun *> LayoutAnimationsProxy::contentExitRuns() cons
   for (auto &[_, run] : sharedTransitionRuns_) {
     const bool animates =
         run.lifecycle == SharedTransitionLifecycle::ACTIVE || run.lifecycle == SharedTransitionLifecycle::RETIRING;
-    if (animates && run.contentAnimation) {
+    if (animates && run.contentExit) {
       runs.push_back(&run);
     }
   }
@@ -2987,36 +3139,40 @@ void LayoutAnimationsProxy::composeCarrierContent(
       hiddenTags = hiddenViewTags();
     }
     auto children = contentChildren(run->carrier, *hiddenTags);
-    restoreContentChildren(*run->contentAnimation, children, *hiddenTags, filteredMutations, propsParserContext);
+    restoreContentChildren(*run->contentExit, children, *hiddenTags, filteredMutations, propsParserContext);
     animatedRuns.emplace_back(run, std::move(children));
   }
   for (const auto &[run, children] : animatedRuns) {
-    auto &contentAnimation = *run->contentAnimation;
-    const auto opacity = contentOpacityOnScreen(*run);
+    auto &exit = *run->contentExit;
+    const auto progress = contentProgressOnScreen(*run);
     for (const auto &child : children) {
-      const auto [entry, isNew] = contentAnimation.children.try_emplace(child->current.tag);
-      auto &contentChild = entry->second;
-      contentChild.node = child;
-      applyContentOpacity(
-          contentChild, isNew ? 1.0 : contentAnimation.mountedOpacity, opacity, filteredMutations, propsParserContext);
+      const auto it = exit.children.find(child->current.tag);
+      if (it == exit.children.end()) {
+        waitsForContentExitTables_ = true;
+        continue;
+      }
+      it->second.node = child;
+      applyContentProgress(it->second, exitProgressOf(it->second, progress), filteredMutations, propsParserContext);
     }
-    contentAnimation.mountedOpacity = opacity;
+  }
+  if (waitsForContentExitTables_) {
+    schedulePullOnNextFrame();
   }
 }
 
 void LayoutAnimationsProxy::restoreContentChildren(
-    ContentAnimation &contentAnimation,
+    ContentExit &exit,
     const std::vector<std::shared_ptr<LightNode>> &keptChildren,
     const std::unordered_set<Tag> &hiddenTags,
     ShadowViewMutationList &mutations,
     const PropsParserContext &propsParserContext) const {
-  std::erase_if(contentAnimation.children, [&](auto &entry) {
+  std::erase_if(exit.children, [&](auto &entry) {
     auto &[tag, contentChild] = entry;
     if (std::ranges::find(keptChildren, contentChild.node) != keptChildren.end()) {
       return false;
     }
     if (isLightNodeMapped(contentChild.node) && !hiddenTags.contains(tag)) {
-      applyContentOpacity(contentChild, contentAnimation.mountedOpacity, 1, mutations, propsParserContext);
+      applyContentProgress(contentChild, std::nullopt, mutations, propsParserContext);
     }
     return true;
   });
@@ -3060,7 +3216,7 @@ std::unordered_set<std::shared_ptr<LightNode>> LayoutAnimationsProxy::enteringTa
   std::unordered_set<std::shared_ptr<LightNode>> content;
   std::optional<std::unordered_set<Tag>> hiddenTags;
   for (const auto &run : activeSharedTransitionRuns()) {
-    if (!run.contentAnimation || run.carrier == run.target) {
+    if (!run.contentEntering || run.carrier == run.target) {
       continue;
     }
     if (!hiddenTags) {
@@ -3123,7 +3279,7 @@ void LayoutAnimationsProxy::startTargetContentEntering(
         cloneViewWithOpacity(view, 0, propsParserContext),
         child->parent.lock()->current.tag,
         propsParserContext));
-    startEnteringAnimation(child, run.contentAnimation->options.entering, true);
+    startEnteringAnimation(child, run.contentEntering, true);
   }
   schedulePullOnNextFrame();
 }

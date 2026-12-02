@@ -181,7 +181,7 @@ export interface LayoutAnimationBatchItem {
   sharedTransitionCallback?: SerializableRef;
   sharedTransitionContentAnimation?: {
     entering: SerializableRef<LayoutAnimationFunction>;
-    fadeOutEnd: number;
+    buildExitTables: SerializableRef;
   };
   sharedTransitionFollowsTarget?: boolean;
 }
