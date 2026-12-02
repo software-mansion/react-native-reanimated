@@ -532,8 +532,9 @@ function makeWorkletHashKey(
 }
 
 function workletSelfName(fun: NodePath<WorkletizableFunction>): string {
-  if (isObjectMethod(fun.node) && isIdentifier(fun.node.key)) {
-    return `.${fun.node.key.name}`;
+  const methodName = workletMethodName(fun);
+  if (methodName !== null) {
+    return `.${methodName}`;
   }
   if (
     (isFunctionDeclaration(fun.node) || isFunctionExpression(fun.node)) &&
@@ -613,8 +614,9 @@ function makeWorkletName(
   const suffix = `${source}${state.workletNumber++}`;
   let reactName = '';
 
-  if (isObjectMethod(fun.node) && isIdentifier(fun.node.key)) {
-    reactName = fun.node.key.name;
+  const methodName = workletMethodName(fun);
+  if (methodName !== null) {
+    reactName = methodName;
   } else if (
     (isFunctionDeclaration(fun.node) || isFunctionExpression(fun.node)) &&
     isIdentifier(fun.node.id)
@@ -646,3 +648,17 @@ const extraPlugins = [
     { loose: true },
   ],
 ];
+
+function workletMethodName(
+  fun: NodePath<WorkletizableFunction>
+): string | null {
+  if (
+    isObjectMethod(fun.node) &&
+    !fun.node.computed &&
+    isIdentifier(fun.node.key)
+  ) {
+    return fun.node.key.name;
+  }
+  const name: unknown = fun.node.extra?.workletsMethodName;
+  return typeof name === 'string' ? name : null;
+}
