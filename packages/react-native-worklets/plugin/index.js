@@ -1511,12 +1511,16 @@ var require_closure = __commonJS({
       const moduleBindingsToImport = /* @__PURE__ */ new Set();
       const relativeBindingsToImport = /* @__PURE__ */ new Set();
       let recrawled = false;
+      const computedKeyPath = funPath.isObjectMethod() && funPath.node.computed ? funPath.get("key") : null;
       funPath.traverse({
         "TSType|TSTypeAliasDeclaration|TSInterfaceDeclaration"(typePath) {
           typePath.skip();
         },
         ReferencedIdentifier(idPath) {
           if (idPath.isJSXIdentifier() && !state.opts.bundleMode) {
+            return;
+          }
+          if (computedKeyPath && (idPath === computedKeyPath || idPath.isDescendant(computedKeyPath))) {
             return;
           }
           const name = idPath.node.name;
@@ -2240,7 +2244,7 @@ var require_workletFactory = __commonJS({
       return `${source}:${workletSelfName(fun)}[${closureNames.join(",")}]${imports}${prefix}(${parts.join(",")})${arrow}${body}`.replace(/\r\n?/g, "\n");
     }
     function workletSelfName(fun) {
-      if ((0, types_12.isObjectMethod)(fun.node) && (0, types_12.isIdentifier)(fun.node.key)) {
+      if ((0, types_12.isObjectMethod)(fun.node) && !fun.node.computed && (0, types_12.isIdentifier)(fun.node.key)) {
         return fun.node.key.name;
       }
       if (((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id)) {

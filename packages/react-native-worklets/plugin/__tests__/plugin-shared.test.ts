@@ -749,9 +749,9 @@ describe.each([
           : undefined,
       });
       const output = [code, ...files.map((file) => file.content)].join('\n');
-      return [
-        ...output.matchAll(/__workletHash\s*=\s*(0x[\da-f]+|\d+)/gi),
-      ].map((match) => Number(match[1]));
+      return [...output.matchAll(/__workletHash\s*=\s*(0x[\da-f]+|\d+)/gi)].map(
+        (match) => Number(match[1])
+      );
     }
 
     function workletHash(input: string, filename = 'test.js') {
@@ -784,6 +784,14 @@ describe.each([
       );
       expect(hashes).toHaveLength(2);
       expect(hashes[0]).not.toBe(hashes[1]);
+    });
+
+    test('gives the same hash for an object method with a computed key in both plugins', () => {
+      expect(
+        workletHash(
+          "const foo = 'k';\nconst o = {\n  [foo](x) {\n    'worklet';\n    return x;\n  },\n};\n"
+        )
+      ).toBe(10592212450029);
     });
 
     test('changes the hash when the body or a parameter changes', () => {

@@ -532,7 +532,11 @@ function makeWorkletHashKey(
 }
 
 function workletSelfName(fun: NodePath<WorkletizableFunction>): string {
-  if (isObjectMethod(fun.node) && isIdentifier(fun.node.key)) {
+  if (
+    isObjectMethod(fun.node) &&
+    !fun.node.computed &&
+    isIdentifier(fun.node.key)
+  ) {
     return fun.node.key.name;
   }
   if (

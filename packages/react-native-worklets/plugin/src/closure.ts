@@ -33,6 +33,10 @@ export function getClosure(
   const moduleBindingsToImport = new Set<Binding>();
   const relativeBindingsToImport = new Set<Binding>();
   let recrawled = false;
+  const computedKeyPath =
+    funPath.isObjectMethod() && funPath.node.computed
+      ? funPath.get('key')
+      : null;
 
   funPath.traverse(
     {
@@ -41,6 +45,13 @@ export function getClosure(
       },
       ReferencedIdentifier(idPath) {
         if (idPath.isJSXIdentifier() && !state.opts.bundleMode) {
+          return;
+        }
+
+        if (
+          computedKeyPath &&
+          (idPath === computedKeyPath || idPath.isDescendant(computedKeyPath))
+        ) {
           return;
         }
 
