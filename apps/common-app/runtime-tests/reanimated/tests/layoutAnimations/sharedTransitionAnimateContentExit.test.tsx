@@ -325,6 +325,9 @@ async function startMove(
   await expectEventually(
     async () => (await RuntimeTestObserver!.observeParent(source)) !== home
   ).toBe(true);
+  // The pull moves the carrier, and a later flush starts its animation. Nothing on screen shows that start while the
+  // clock is frozen.
+  await waitForFrames(10);
 }
 
 function Screens({
