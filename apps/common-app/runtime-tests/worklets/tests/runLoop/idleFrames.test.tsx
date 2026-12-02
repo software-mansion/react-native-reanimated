@@ -29,7 +29,8 @@ type AnimationFrameQueueTestGlobal = typeof globalThis & {
     displayLinkCounter: object,
     referenceCounter: object,
     publicationCounter: object,
-    publicationGate: object
+    publicationGate: object,
+    publicationOutcome: object
   ) => void;
   __stopAnimationFrameQueueTestProbe: () => void;
   __testOriginalNativeRequestAnimationFrame?: typeof globalThis.__nativeRequestAnimationFrame;
@@ -82,6 +83,7 @@ describe('native frame requests of the UI Runtime', () => {
     const referenceTicks = createSynchronizable(0, { fixedType: true });
     const publicationAttempts = createSynchronizable(0, { fixedType: true });
     const publicationGate = createSynchronizable(0, { fixedType: true });
+    const publicationOutcome = createSynchronizable(0, { fixedType: true });
     const lastFlushTick = createSynchronizable(0, { fixedType: true });
     const flushCount = createSynchronizable(0, { fixedType: true });
     const testGlobal = globalThis as AnimationFrameQueueTestGlobal;
@@ -89,7 +91,8 @@ describe('native frame requests of the UI Runtime', () => {
       displayLinkTicks,
       referenceTicks,
       publicationAttempts,
-      publicationGate
+      publicationGate,
+      publicationOutcome
     );
     let probeRunning = true;
 
@@ -161,24 +164,29 @@ describe('native frame requests of the UI Runtime', () => {
         displayLinkTicks,
         referenceTicks,
         publicationAttempts,
-        publicationGate
+        publicationGate,
+        publicationOutcome
       );
       probeRunning = true;
       await expectEventually(() => referenceTicks.getBlocking() > 0).toBe(true);
 
       testGlobal.__stopAnimationFrameQueueTestProbe();
       probeRunning = false;
-      runOnUISync(() => {
-        'worklet';
-      });
 
+      const stalePublicationOutcome = createSynchronizable(0, {
+        fixedType: true,
+      });
+      const restartedPublicationOutcome = createSynchronizable(0, {
+        fixedType: true,
+      });
       publicationGate.lock();
       try {
         testGlobal.__startAnimationFrameQueueTestProbe(
           displayLinkTicks,
           referenceTicks,
           publicationAttempts,
-          publicationGate
+          publicationGate,
+          stalePublicationOutcome
         );
         probeRunning = true;
         await expectEventually(
@@ -191,17 +199,17 @@ describe('native frame requests of the UI Runtime', () => {
           displayLinkTicks,
           referenceTicks,
           publicationAttempts,
-          publicationGate
+          publicationGate,
+          restartedPublicationOutcome
         );
         probeRunning = true;
       } finally {
         publicationGate.unlock();
       }
 
-      runOnUISync(() => {
-        'worklet';
-      });
-      expect(referenceTicks.getBlocking()).toBe(0);
+      await expectEventually(() => stalePublicationOutcome.getBlocking()).toBe(
+        -1
+      );
       await expectEventually(() => referenceTicks.getBlocking() > 0).toBe(true);
     } finally {
       runOnUISync(() => {
