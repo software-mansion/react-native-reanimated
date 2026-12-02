@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -389,6 +390,29 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
    * Scheduled jobs must use the unlocked implementation methods.
    */
   void scheduleImpl(ScheduledJob job) const;
+
+#ifndef NDEBUG
+  /**
+   * Runs a scheduled job and reports an exception it throws to the RN Runtime,
+   * so that the exception does not escape into native code without a JS
+   * caller.
+   */
+  template <typename TJob>
+  void runReportingErrors(const std::optional<std::string> &scheduleStack, TJob &&job) const {
+    try {
+      std::forward<TJob>(job)();
+    } catch (jsi::JSError &error) {
+      JSLogger::handleJSError(jsScheduler_, getJSIRuntime(), name_, error, scheduleStack);
+    } catch (std::exception &error) {
+      JSLogger::reportFatalErrorOnJS(
+          jsScheduler_,
+          JSErrorData{
+              .message = error.what(),
+              .stack = JSLogger::joinStacks(error.what(), "\n    at (native)", name_, scheduleStack),
+              .name = "WorkletsError"});
+    }
+  }
+#endif // NDEBUG
 
   /**
    * Assumes the caller acquired the runtime lock.
