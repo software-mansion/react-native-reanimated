@@ -234,8 +234,8 @@ Frame interpolateFrame(const react::Rect &from, const react::Rect &to, const dou
   return {
       interpolate(from.origin.x, to.origin.x, progress),
       interpolate(from.origin.y, to.origin.y, progress),
-      interpolate(from.size.width, to.size.width, progress),
-      interpolate(from.size.height, to.size.height, progress)};
+      std::max(interpolate(from.size.width, to.size.width, progress), 0.0),
+      std::max(interpolate(from.size.height, to.size.height, progress), 0.0)};
 }
 
 // Resolving the operations against the frame turns percent translates into points. The platform applies the
