@@ -1302,9 +1302,8 @@ describe('native layout entering in new ancestors', () => {
 
   /**
    * Both boxes are frame-driven, and the native route made no build: each frame
-   * of the two boxes is on the declared timeline, and each callback comes no
-   * more than one display frame before the declared end, from the computed
-   * start of its box.
+   * of the two boxes is on the declared timeline, and each callback runs in the
+   * first frame at or after the computed end of the frame record of its box.
    */
   async function expectFrameDrivenPair(
     entered: Entered,
@@ -1333,8 +1332,13 @@ describe('native layout entering in new ancestors', () => {
     expect(await waitForCallbacks(['frame:true', 'native:true'])).toBe('');
     for (const track of tracks) {
       const { native, frame } = await readTrackPair(entered, track);
-      expect(isNear(native.model, track.to, endToleranceOf(track))).toBe(true);
-      expect(isNear(frame.model, track.to, endToleranceOf(track))).toBe(true);
+      for (const [box, { model }] of Object.entries({ native, frame })) {
+        expect(
+          isNear(model, track.to, endToleranceOf(track))
+            ? ''
+            : `end model of ${track.traceTarget} of the ${box} box: ${model}, not ${track.to}`
+        ).toBe('');
+      }
       expect(native.keys).toBe(0);
     }
     const events = await takeTraceOfPair(entered);
@@ -1348,10 +1352,7 @@ describe('native layout entering in new ancestors', () => {
       builtKeysOf(enteringCase, { durationMs, delayMs: timing.delayMs })
     );
     for (const box of boxes) {
-      expect(
-        callbackTimeOf(box).emittedMs - frameStartOf(residuals, box) >
-          delayMs + durationMs - FRAME_MS
-      ).toBe(true);
+      expect(callbackFrameFaultOf(box, frameEndOf(residuals, box))).toBe('');
     }
   }
 
