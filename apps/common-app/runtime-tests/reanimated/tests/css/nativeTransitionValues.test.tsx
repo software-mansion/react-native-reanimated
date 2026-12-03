@@ -1242,13 +1242,14 @@ function registerValueCases() {
   });
 
   test('a scalar reversal at 50 % continues from the drawn value and ends early', async () => {
-    let reversedAtMs = 0;
+    let reversal: RenderInterval = { earliestMs: 0, latestMs: 0 };
     const { samples, started, frameCallbacks } = await play(
       { propertyCase: OPACITY },
       async () => {
         await waitClock(DURATION / 2);
-        reversedAtMs = await uptimeMs();
-        await render(<ValueBox propertyCase={OPACITY} value={1} />);
+        reversal = await renderTimed(
+          <ValueBox propertyCase={OPACITY} value={1} />
+        );
         await waitClock(DURATION + SETTLE_MS);
       }
     );
@@ -1258,20 +1259,20 @@ function registerValueCases() {
       frameCallbacks,
     });
     expect(
-      jumpsAfter(samples, 'opacity', reversedAtMs, maxStepOf(OPACITY))
+      jumpsAfter(samples, 'opacity', reversal.earliestMs, maxStepOf(OPACITY))
     ).toBe('');
     expect(lastValueOf(samples)).toBe(1);
     const ended = firstSampleOf(
       samples,
       'the end of the reversal',
       ({ timeMs, values }) =>
-        timeMs > reversedAtMs + FRAME_MS && values[0] === 1
+        timeMs > reversal.earliestMs + FRAME_MS && values[0] === 1
     );
     // The reversal of a half-done linear transition takes half of the duration.
     const reversalMs = (DURATION / 2) * clockScale();
-    expect(ended.timeMs - reversedAtMs).toBeWithinRange(
-      reversalMs - 3 * FRAME_MS,
-      reversalMs + START_APPLY_MS + clockScale()
+    expect(ended.timeMs).toBeWithinRange(
+      reversal.earliestMs + reversalMs - 3 * FRAME_MS,
+      reversal.latestMs + reversalMs + START_APPLY_MS + clockScale()
     );
   });
 
