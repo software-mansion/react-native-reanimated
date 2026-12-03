@@ -28,6 +28,7 @@ import {
 } from 'react-native-reanimated/src/animation/transformationMatrix/matrixUtils';
 
 import RuntimeTestObserver from '../../../ReJest/native/NativeRuntimeTestObserver';
+import RuntimeTestContentOriginView from '../../../ReJest/RuntimeTestContentOriginViewNativeComponent';
 import {
   advanceAnimationTimer,
   describe,
@@ -395,6 +396,25 @@ describe('Shared transition live target geometry', () => {
       target(100).y,
       ComparisonMode.PIXEL
     );
+  });
+
+  test('flies to a target that its container moves by the offset in its state', async () => {
+    const state = counters();
+    const transition = countedTransition(1200, state);
+    await mockAnimationTimer({ autoAdvance: false });
+    await render(
+      <ContentOriginScreens active={false} transition={transition} />
+    );
+    await waitForFrames();
+    const source = await geometryOf('source');
+    const target = await geometryOf('target');
+    await render(<ContentOriginScreens active transition={transition} />);
+    await waitForFrames(3);
+    await advanceAnimationTimer(600);
+    await expectCarrierBetween(source, target, 0.5);
+    await advanceAnimationTimer(600);
+    await expectEventually(() => state.value.success).toBe(1);
+    expect(state.value.failure).toBe(0);
   });
 
   test.each([
@@ -784,6 +804,37 @@ function NativeParentScreens({
           </SharedTransitionBoundary>
         </View>
       </View>
+    </View>
+  );
+}
+
+function ContentOriginScreens({
+  active,
+  transition,
+}: {
+  active: boolean;
+  transition: SharedTransition;
+}) {
+  return (
+    <View style={styles.root}>
+      <SharedTransitionBoundary isActive={!active}>
+        <Animated.View
+          ref={useTestRef('source')}
+          sharedTransitionTag="content-origin"
+          sharedTransitionStyle={transition}
+          style={styles.source}
+        />
+      </SharedTransitionBoundary>
+      <RuntimeTestContentOriginView style={styles.contentOriginHost}>
+        <SharedTransitionBoundary isActive={active}>
+          <Animated.View
+            ref={useTestRef('target')}
+            sharedTransitionTag="content-origin"
+            sharedTransitionStyle={transition}
+            style={styles.target}
+          />
+        </SharedTransitionBoundary>
+      </RuntimeTestContentOriginView>
     </View>
   );
 }
@@ -1221,6 +1272,12 @@ const styles = StyleSheet.create({
   scrollContent: { paddingTop: 200, paddingBottom: 800, paddingLeft: 120 },
   row: { width: 120, height: 120 },
   clipped: { overflow: 'hidden' },
+  contentOriginHost: {
+    marginTop: 40,
+    marginLeft: 120,
+    width: 200,
+    height: 300,
+  },
   nativeParentHost: {
     marginTop: 40,
     marginLeft: 120,

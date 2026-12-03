@@ -102,6 +102,11 @@ enum class ContentOriginOffsets : std::uint8_t {
   IGNORED,
 };
 
+// A library registers the reader of a component in the context container with the key
+// `ContentOriginOffsetReader/<component name>`, from its component descriptor. The reader returns the offset of the
+// children in the layout of the component, before transforms, as `getContentOriginOffset(false)` returns it.
+using ContentOriginOffsetReader = react::Point (*)(const State &state);
+
 struct ContentOriginOffset {
   Tag tag;
   react::Point position;
@@ -151,7 +156,7 @@ struct SharedTransitionRun {
   std::chrono::steady_clock::time_point targetWindowDeadline;
   bool restoreCarrierOnFinish = false;
   std::optional<CarrierClip> clip;
-  // The content origin offsets on the path of the target that the end of the run includes.
+  // The end of the animation already includes these content origin offsets on the path of the target.
   std::vector<ContentOriginOffset> targetContentOriginOffsets;
   bool sourceDrawsWithinFrame = false;
   // The opacity of the ancestors of the target that the end of the run has. A built-in run follows its changes.
@@ -385,6 +390,7 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   NativeViewPlacementFunction nativeViewPlacement_;
   IsMovedByContainerTransitionFunction isMovedByContainerTransition_;
 #endif
+  mutable std::unordered_map<ComponentHandle, ContentOriginOffsetReader> contentOriginOffsetReaders_;
   mutable StaleSynchronousPropsTracker staleSynchronousProps_;
   // It starts above the initial LightNode::followedInSynchronousBatch, so a view that no batch marked never matches.
   mutable uint64_t synchronousBatch_ = 1;
@@ -879,6 +885,12 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
       const std::shared_ptr<LightNode> &node,
       bool useViewsOnScreen,
       ContentOriginOffsets contentOriginOffsets = ContentOriginOffsets::APPLIED) const;
+  react::Point contentOriginOffset(
+      const std::shared_ptr<LightNode> &pathNode,
+      const std::shared_ptr<LightNode> &node,
+      ContentOriginOffsets contentOriginOffsets) const;
+  ContentOriginOffsetReader contentOriginOffsetReaderOf(const ShadowView &view) const;
+  ContentOriginOffsetReader registeredContentOriginOffsetReaderOf(const ShadowView &view) const;
   NativePathPlacement
   placeNatively(std::vector<Ancestor> &ancestors, std::vector<react::Point> &absolutePositions, bool settled) const;
   void adjustForNativePlacement(CollectedTransition &collectedTransition, BeforeOrAfter index) const;
