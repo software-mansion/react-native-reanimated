@@ -241,7 +241,37 @@ describe('Shared transition live target geometry', () => {
     }
   });
 
-  test('keeps the config of its source when a commit moves the target', async () => {
+  test('keeps its clock and its frame when the layout of the target changes', async () => {
+    const state = counters();
+    const offset = makeMutable(0);
+    const transition = countedTransition(1200, state);
+    await mockAnimationTimer({ autoAdvance: false });
+    await render(<Screens active={false} {...{ transition, offset }} />);
+    await waitForFrames();
+    const stop = await recordStarts(state);
+    try {
+      await render(<Screens active {...{ transition, offset }} />);
+      await waitForFrames(3);
+      await advanceAnimationTimer(300);
+      expect((await props('source'))?.width).toBe(45, ComparisonMode.PIXEL);
+      await render(
+        <Screens active targetWidth={150} {...{ transition, offset }} />
+      );
+      await waitForFrames(3);
+      expect((await props('source'))?.width).toBe(45, ComparisonMode.PIXEL);
+      await advanceAnimationTimer(600);
+      expect((await props('source'))?.width).toBe(115, ComparisonMode.PIXEL);
+      await advanceAnimationTimer(300);
+      await expectEventually(() => state.value.success).toBe(1);
+      await expectEndpoint(150);
+      expect(state.value.starts).toBe(1);
+      expect(state.value.failure).toBe(0);
+    } finally {
+      await stop();
+    }
+  });
+
+  test('keeps the config of its source when a late commit moves the target', async () => {
     const state = counters();
     const offset = makeMutable(0);
     const transition = countedTransition(1200, state);
@@ -256,7 +286,7 @@ describe('Shared transition live target geometry', () => {
     try {
       await render(<Screens active {...screens} />);
       await waitForFrames(3);
-      await advanceAnimationTimer(300);
+      await advanceAnimationTimer(1020);
       await render(<Screens active targetWidth={150} {...screens} />);
       await waitForFrames(3);
       expect(state.value.starts).toBe(2);

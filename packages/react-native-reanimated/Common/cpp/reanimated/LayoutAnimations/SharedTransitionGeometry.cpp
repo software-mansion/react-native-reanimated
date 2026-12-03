@@ -14,7 +14,7 @@ namespace reanimated {
 namespace {
 using css::TransformMatrix3D;
 
-Frame interpolateFrame(const ShadowView &start, const ShadowView &target, double progress);
+Frame interpolateFrame(const react::Rect &from, const react::Rect &to, double progress);
 TransformMatrix3D::MatrixArray resolvedMatrix(const ShadowView &view);
 std::array<double, 3> transformOriginInPoints(const ShadowView &view);
 double interpolate(double from, double to, double progress);
@@ -28,6 +28,7 @@ Float drawnFontSize(const ShadowView &text);
 
 SharedTransitionGeometry interpolateSharedTransitionGeometry(
     const ShadowView &start,
+    const react::Rect &startFrame,
     const ShadowView &target,
     const double progress,
     const Float baseOpacity) {
@@ -46,7 +47,18 @@ SharedTransitionGeometry interpolateSharedTransitionGeometry(
   if (startOpacity != targetOpacity || baseOpacity != targetOpacity) {
     props["opacity"] = std::clamp(interpolate(startOpacity, targetOpacity, progress), 0.0, 1.0);
   }
-  return {.frame = interpolateFrame(start, target, progress), .props = std::move(props)};
+  return {.frame = interpolateFrame(startFrame, target.layoutMetrics.frame, progress), .props = std::move(props)};
+}
+
+double startChangeAt(const double progress, const double endChange) {
+  return -endChange * progress / (1 - progress);
+}
+
+void keepFrameAt(react::Rect &start, const react::Rect &previousEnd, const react::Rect &end, const double progress) {
+  start.origin.x += startChangeAt(progress, end.origin.x - previousEnd.origin.x);
+  start.origin.y += startChangeAt(progress, end.origin.y - previousEnd.origin.y);
+  start.size.width += startChangeAt(progress, end.size.width - previousEnd.size.width);
+  start.size.height += startChangeAt(progress, end.size.height - previousEnd.size.height);
 }
 
 TransformMatrix3D interpolateSharedTransitionMatrix(
@@ -216,9 +228,7 @@ State::Shared textStateBetween(const ShadowView &start, const ShadowView &target
 #endif
 
 namespace {
-Frame interpolateFrame(const ShadowView &start, const ShadowView &target, const double progress) {
-  const auto &from = start.layoutMetrics.frame;
-  const auto &to = target.layoutMetrics.frame;
+Frame interpolateFrame(const react::Rect &from, const react::Rect &to, const double progress) {
   return {
       interpolate(from.origin.x, to.origin.x, progress),
       interpolate(from.origin.y, to.origin.y, progress),

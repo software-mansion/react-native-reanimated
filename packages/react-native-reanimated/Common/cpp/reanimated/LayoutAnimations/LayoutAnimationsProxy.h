@@ -462,6 +462,8 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   void moveWithScrolledTargets() const;
   void moveWithScrolledTarget(SharedTransitionRun &run, LayoutAnimation &animation) const;
   bool followsWithoutRestart(const SharedTransitionRun &run, const ShadowView &carrierTarget) const;
+  bool keepsClockOnLayoutChange(const SharedTransitionRun &run, const ShadowView &carrierTarget) const;
+  void followTargetLayout(SharedTransitionRun &run, const PropsParserContext &propsParserContext) const;
   bool hasLiveTarget(const SharedTransitionRun &run) const;
   void markViewsFollowedBySharedTransitions() const;
   bool isFollowedBySharedTransition(const LightNode &node) const;
@@ -759,6 +761,7 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
       const std::shared_ptr<LightNode> &carrier,
       const PropsParserContext &propsParserContext) const;
   bool targetEndChanged(const SharedTransitionRun &run, const ShadowView &carrierTarget, bool layoutKept) const;
+  bool restylesUnderCoveringRun(const SharedTransitionRun &run, const ShadowView &carrierTarget) const;
   TargetLayout targetLayoutOf(const std::shared_ptr<LightNode> &target) const;
   TargetAncestry ancestryOf(const SharedTransitionRun &run) const;
   void takeTargetScroll(SharedTransitionRun &run) const;

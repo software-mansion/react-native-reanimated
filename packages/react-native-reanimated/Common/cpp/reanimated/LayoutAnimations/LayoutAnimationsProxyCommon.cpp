@@ -113,8 +113,13 @@ State::Shared textStateOf(const LayoutAnimation &animation, const Frame &frame) 
 
 SharedTransitionGeometry interpolateGeometryOf(const LayoutAnimation &animation) {
   const auto baseOpacity = std::static_pointer_cast<const ViewProps>(animation.framePropsBase())->opacity;
+  const auto &start = animation.startView.layoutMetrics.frame;
+  const auto &shift = animation.frameStartShift;
+  const react::Rect startFrame{
+      .origin = start.origin + shift.origin,
+      .size = {.width = start.size.width + shift.size.width, .height = start.size.height + shift.size.height}};
   return interpolateSharedTransitionGeometry(
-      animation.startView, animation.finalView, *animation.geometryProgress, baseOpacity);
+      animation.startView, startFrame, animation.finalView, *animation.geometryProgress, baseOpacity);
 }
 
 jsi::Object withoutCarrierKeys(jsi::Runtime &runtime, const jsi::Object &object) {
