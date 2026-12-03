@@ -769,7 +769,7 @@ bool LayoutAnimationsProxy::keepsClockOnLayoutChange(
       it->second.geometryProgress && *it->second.geometryProgress <= kLastProgressThatKeepsClock &&
       hasLiveTarget(run) &&
       !SharedTransitionValuesFactory::hasAnimatedChanges(
-             getViewProps(it->second.finalView), getViewProps(carrierTarget), false);
+             getViewProps(it->second.finalView), getViewProps(carrierTarget));
 }
 
 void LayoutAnimationsProxy::followTargetLayoutFromFrameOnScreen(

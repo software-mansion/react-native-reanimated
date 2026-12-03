@@ -271,6 +271,36 @@ describe('Shared transition live target geometry', () => {
     }
   });
 
+  test('starts a new move when the transform of the target changes with its layout', async () => {
+    const state = counters();
+    const offset = makeMutable(0);
+    const transition = countedTransition(1200, state);
+    await mockAnimationTimer({ autoAdvance: false });
+    await render(<Screens active={false} {...{ transition, offset }} />);
+    await waitForFrames();
+    const stop = await recordStarts(state);
+    try {
+      await render(<Screens active {...{ transition, offset }} />);
+      await waitForFrames(3);
+      await advanceAnimationTimer(300);
+      await render(
+        <Screens
+          active
+          targetWidth={150}
+          targetRotation="30deg"
+          {...{ transition, offset }}
+        />
+      );
+      await waitForFrames(3);
+      expect(state.value.starts).toBe(2);
+      await advanceAnimationTimer(1200);
+      await expectEventually(() => state.value.success).toBe(1);
+      expect(state.value.failure).toBe(0);
+    } finally {
+      await stop();
+    }
+  });
+
   test('keeps the config of its source when a late commit moves the target', async () => {
     const state = counters();
     const offset = makeMutable(0);
@@ -924,6 +954,7 @@ function Screens({
   nested = false,
   sameGeometry = false,
   targetWidth = 90,
+  targetRotation,
 }: {
   active: boolean;
   transition: SharedTransition;
@@ -932,8 +963,15 @@ function Screens({
   nested?: boolean;
   sameGeometry?: boolean;
   targetWidth?: number;
+  targetRotation?: string;
 }) {
-  const sideProps = { offset, nested, sameGeometry, targetWidth };
+  const sideProps = {
+    offset,
+    nested,
+    sameGeometry,
+    targetWidth,
+    targetRotation,
+  };
   return (
     <View style={styles.root}>
       <SharedTransitionBoundary isActive={!active}>
@@ -957,6 +995,7 @@ function Side({
   nested,
   sameGeometry,
   targetWidth = 90,
+  targetRotation,
 }: {
   name: 'source' | 'target';
   transition: SharedTransition;
@@ -964,6 +1003,7 @@ function Side({
   nested: boolean;
   sameGeometry: boolean;
   targetWidth?: number;
+  targetRotation?: string;
 }) {
   const outer = useTestRef(`${name}Outer`);
   const child = useTestRef(name);
@@ -988,6 +1028,9 @@ function Side({
               ? [
                   styles.target,
                   sameGeometry ? styles.sameGeometry : { width: targetWidth },
+                  targetRotation !== undefined && {
+                    transform: [{ rotate: targetRotation }],
+                  },
                 ]
               : styles.source
           }
