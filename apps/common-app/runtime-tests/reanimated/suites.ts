@@ -12,6 +12,11 @@ const SETTLED_PROPS_SYNC_ENABLED =
 
 const SUITES: RuntimeTestSuite[] = [
   {
+    testSuiteName: 'queued layout removal',
+    importTest: () =>
+      require('./tests/layoutAnimations/queuedLayoutRemoval.test'),
+  },
+  {
     testSuiteName: 'matrixInterpolation',
     importTest: () =>
       require('./tests/animations/withTiming/transformMatrices.test'),
