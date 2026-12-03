@@ -22,8 +22,8 @@ namespace reanimated {
 namespace {
 // A screen that UIKit presents enters the window in less time than this.
 constexpr auto kTargetWindowWait = std::chrono::milliseconds(500);
-// A spring can pass the end of its progress and come back. After this progress, a layout change of the target starts a
-// new move.
+// Near the end of the progress, the start shift grows without limit, and a spring can pass the end. After this
+// progress, a layout change of the target starts a new move.
 constexpr double kLastProgressThatKeepsClock = 0.8;
 } // namespace
 
@@ -760,17 +760,19 @@ bool LayoutAnimationsProxy::followsWithoutRestart(const SharedTransitionRun &run
              getViewProps(carrierAnimation(run).finalView), getViewProps(carrierTarget), false);
 }
 
-bool LayoutAnimationsProxy::keepsClockOnLayoutChange(const SharedTransitionRun &run, const ShadowView &carrierTarget)
-    const {
+bool LayoutAnimationsProxy::keepsClockOnLayoutChange(
+    const SharedTransitionRun &run,
+    const ShadowView &carrierTarget,
+    const std::shared_ptr<Serializable> &config) const {
   const auto it = layoutAnimations_.find(run.carrier->current.tag);
-  return run.driver == SharedTransitionDriver::TIME && it != layoutAnimations_.end() &&
+  return run.driver == SharedTransitionDriver::TIME && it != layoutAnimations_.end() && it->second.config == config &&
       it->second.geometryProgress && *it->second.geometryProgress <= kLastProgressThatKeepsClock &&
       hasLiveTarget(run) && !restylesUnderCoveringRun(run, carrierTarget);
 }
 
-// The start moves, so that the carrier stays where it is on screen and lands on time.
-void LayoutAnimationsProxy::followTargetLayout(SharedTransitionRun &run, const PropsParserContext &propsParserContext)
-    const {
+void LayoutAnimationsProxy::followTargetLayoutFromFrameOnScreen(
+    SharedTransitionRun &run,
+    const PropsParserContext &propsParserContext) const {
   const auto tag = run.carrier->current.tag;
   auto &animation = layoutAnimations_.at(tag);
   const auto previousEnd = animation.finalView.layoutMetrics.frame;
@@ -2407,7 +2409,6 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
       const auto targetLayout = targetLayoutOf(afterNode);
       const bool layoutKept = !targetChanged && run.targetLayout == targetLayout;
       run.targetLayout = targetLayout;
-      const bool configKept = animation == run.config;
       if (phase != LayoutAnimationPhase::QUEUED || targetChanged) {
         run.config = animation;
         run.configFollowsTarget = followsTarget;
@@ -2437,9 +2438,9 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
       } else if (!targetChanged && !leavesMovingParent && followsWithoutRestart(run, carrierAfter)) {
         followSharedTransitionTarget(run, propsParserContext);
       } else if (
-          !targetChanged && configKept && !leavesMovingParent && !layoutKept &&
-          keepsClockOnLayoutChange(run, carrierAfter)) {
-        followTargetLayout(run, propsParserContext);
+          !targetChanged && !leavesMovingParent && !layoutKept &&
+          keepsClockOnLayoutChange(run, carrierAfter, animation)) {
+        followTargetLayoutFromFrameOnScreen(run, propsParserContext);
       } else if (
           (leavesMovingParent && restartsAtRoot(run)) || targetEndChanged(run, carrierAfter, layoutKept) ||
           (!layoutKept && !followsClipTarget(run, clipAfter))) {

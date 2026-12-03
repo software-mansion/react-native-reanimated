@@ -17,7 +17,6 @@ struct SharedTransitionGeometry {
   folly::dynamic props;
 };
 
-// The frame starts at startFrame. The other values start at start.
 SharedTransitionGeometry interpolateSharedTransitionGeometry(
     const ShadowView &start,
     const react::Rect &startFrame,
@@ -25,11 +24,11 @@ SharedTransitionGeometry interpolateSharedTransitionGeometry(
     double progress,
     Float baseOpacity);
 
-// The change of a start that keeps the value at progress when its end changes by endChange. The progress must not be 1.
-double startChangeAt(double progress, double endChange);
-
 // Moves start so that the frame at progress stays when the end changes from previousEnd to end.
 void keepFrameAt(react::Rect &start, const react::Rect &previousEnd, const react::Rect &end, double progress);
+
+// The change of a start that keeps the value at progress when its end changes by endChange.
+double startChangeAt(double progress, double endChange);
 
 css::TransformMatrix3D interpolateSharedTransitionMatrix(
     const css::TransformMatrix3D::MatrixArray &start,

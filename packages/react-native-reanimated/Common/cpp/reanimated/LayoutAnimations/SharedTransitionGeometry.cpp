@@ -1,3 +1,4 @@
+#include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/Compat/ReactNativeView.h>
 #include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 
@@ -50,15 +51,16 @@ SharedTransitionGeometry interpolateSharedTransitionGeometry(
   return {.frame = interpolateFrame(startFrame, target.layoutMetrics.frame, progress), .props = std::move(props)};
 }
 
-double startChangeAt(const double progress, const double endChange) {
-  return -endChange * progress / (1 - progress);
-}
-
 void keepFrameAt(react::Rect &start, const react::Rect &previousEnd, const react::Rect &end, const double progress) {
   start.origin.x += startChangeAt(progress, end.origin.x - previousEnd.origin.x);
   start.origin.y += startChangeAt(progress, end.origin.y - previousEnd.origin.y);
   start.size.width += startChangeAt(progress, end.size.width - previousEnd.size.width);
   start.size.height += startChangeAt(progress, end.size.height - previousEnd.size.height);
+}
+
+double startChangeAt(const double progress, const double endChange) {
+  react_native_assert(progress < 1 && "No start keeps the value at the end of the progress");
+  return -endChange * progress / (1 - progress);
 }
 
 TransformMatrix3D interpolateSharedTransitionMatrix(
