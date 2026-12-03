@@ -424,49 +424,32 @@ function mapAnimations(
   return result;
 }
 
-function progressDrivenAnimations(
-  values: SharedTransitionAnimationsValues,
-  initialStyle: StyleProps,
-  progressAnimation: ProgressSharedTransitionAnimation,
-  createDriver: () => AnimationObject
-): StyleProps {
+function progressClock(createDriver: () => AnimationObject): AnimationObject {
   'worklet';
-  const frame = { timestamp: -1, style: initialStyle };
-  const styleAt = (timestamp: Timestamp, progress: number) => {
-    if (frame.timestamp !== timestamp) {
-      frame.timestamp = timestamp;
-      frame.style = progressAnimation(values, progress);
-    }
-    return frame.style;
-  };
-  const animations: Record<string, unknown> = {};
-  for (const key in initialStyle) {
-    animations[key] = defineAnimation(0, () => {
-      'worklet';
-      const driver = createDriver() as Animation<AnimationObject>;
-      return {
-        isHigherOrder: true,
-        onStart: (
-          animation: Animation<AnimationObject>,
-          _value: unknown,
-          timestamp: Timestamp
-        ) => {
-          driver.onStart(driver, 0, timestamp, undefined!);
-          animation.current = initialStyle[key];
-        },
-        onFrame: (
-          animation: Animation<AnimationObject>,
-          timestamp: Timestamp
-        ) => {
-          const finished = driver.onFrame(driver, timestamp);
-          animation.current = styleAt(timestamp, driver.current as number)[key];
-          return finished;
-        },
-        current: initialStyle[key],
-      } as unknown as AnimationObject;
-    });
-  }
-  return animations;
+  return defineAnimation(0, () => {
+    'worklet';
+    const driver = createDriver() as Animation<AnimationObject>;
+    return {
+      isHigherOrder: true,
+      onStart: (
+        animation: Animation<AnimationObject>,
+        _value: unknown,
+        timestamp: Timestamp
+      ) => {
+        driver.onStart(driver, 0, timestamp, undefined!);
+        animation.current = 0;
+      },
+      onFrame: (
+        animation: Animation<AnimationObject>,
+        timestamp: Timestamp
+      ) => {
+        const finished = driver.onFrame(driver, timestamp);
+        animation.current = driver.current;
+        return finished;
+      },
+      current: 0,
+    } as unknown as AnimationObject;
+  });
 }
 
 export class SharedTransition
@@ -699,18 +682,13 @@ export class SharedTransition
         'worklet';
         const values =
           layoutAnimationValues as unknown as SharedTransitionAnimationsValues;
-        const initialValues = { sharedTransitionProgress: 0 };
         const timedProgress: FrameStyleLayoutAnimation = {
-          initialValues,
-          animations: progressDrivenAnimations(
-            values,
-            initialValues,
-            (_values, progress) => {
-              'worklet';
-              return { sharedTransitionProgress: progress };
-            },
-            () => delayFunction(delay, animation(1, config))
-          ),
+          initialValues: { sharedTransitionProgress: 0 },
+          animations: {
+            sharedTransitionProgress: progressClock(() =>
+              delayFunction(delay, animation(1, config))
+            ),
+          },
           frameStyle: (frame) => {
             'worklet';
             const progress = frame.sharedTransitionProgress as number;
@@ -746,20 +724,9 @@ export class SharedTransition
           const clipClock = changedClipKeysOf(values).some(
             (key) => delayedAnimations[key] === undefined
           );
-          Object.assign(
-            delayedAnimations,
-            clipClock
-              ? progressDrivenAnimations(
-                  values,
-                  { [CLIP_PROGRESS_KEY]: 0 },
-                  (_values, progress) => {
-                    'worklet';
-                    return { [CLIP_PROGRESS_KEY]: progress };
-                  },
-                  () => delayFunction(delay, animation(1, config))
-                )
-              : { [CLIP_PROGRESS_KEY]: 1 }
-          );
+          delayedAnimations[CLIP_PROGRESS_KEY] = clipClock
+            ? progressClock(() => delayFunction(delay, animation(1, config)))
+            : 1;
           initialValues[CLIP_PROGRESS_KEY] = clipClock ? 0 : 1;
         }
         return { initialValues, animations: delayedAnimations };
@@ -807,17 +774,11 @@ export class SharedTransition
                 )
               )
           : undefined;
-      const animations: Record<string, unknown> = geometryClock
-        ? progressDrivenAnimations(
-            values,
-            { sharedTransitionGeometryProgress: 0 },
-            (_values, progress) => {
-              'worklet';
-              return { sharedTransitionGeometryProgress: progress };
-            },
-            geometryClock
-          )
-        : { sharedTransitionGeometryProgress: 1 };
+      const animations: Record<string, unknown> = {
+        sharedTransitionGeometryProgress: geometryClock
+          ? progressClock(geometryClock)
+          : 1,
+      };
       for (const { key, target } of nonGeometry) {
         if (key === 'contentOpacity') {
           animations[key] = fadeContentOpacity(target as number);
