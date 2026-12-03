@@ -353,7 +353,7 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     if (commits) {
       followSharedTransitionTargets(propsParserContext, false);
-      moveWithScrolledTargets();
+      moveWithTargetContentOrigins();
     }
   }
   addOngoingAnimations(transaction);
@@ -1921,7 +1921,7 @@ void LayoutAnimationsProxy::startSharedTransition(
     const std::optional<ContentOpacityRange> contentOpacity,
     const std::optional<AncestorClipRange> clip) const {
   const auto &carrier = run.carrier;
-  takeTargetScroll(run);
+  takeTargetContentOriginOffsets(run);
   enqueueLayoutAnimation(ManagedLayoutAnimationStart{
       .tag = carrier->current.tag,
       .type = LayoutAnimationType::SHARED_ELEMENT_TRANSITION,

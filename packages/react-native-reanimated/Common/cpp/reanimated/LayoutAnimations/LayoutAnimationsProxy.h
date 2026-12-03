@@ -97,19 +97,19 @@ struct CarrierClip {
   AncestorClipRange range;
 };
 
-enum class ScrollOffsets : std::uint8_t {
+enum class ContentOriginOffsets : std::uint8_t {
   APPLIED,
   IGNORED,
 };
 
-struct ScrollPosition {
+struct ContentOriginOffset {
   Tag tag;
   react::Point position;
 
-  bool operator==(const ScrollPosition &other) const = default;
+  bool operator==(const ContentOriginOffset &other) const = default;
 };
 
-// The frame and the clip that the layout gives a target, without the offsets of the scroll views around it.
+// The frame and the clip that the layout gives a target, without the content origin offsets of the views around it.
 struct TargetLayout {
   react::Rect frame;
   AncestorClip clip;
@@ -128,8 +128,8 @@ struct SharedTransitionRun {
   ShadowView carrierStartView;
   std::shared_ptr<LightNode> source;
   std::shared_ptr<LightNode> target;
-  // Only a change of this layout starts a new move. A scroll or a transform of a parent moves the target on screen, but
-  // keeps this layout.
+  // Only a change of this layout starts a new move. A content origin offset or a transform of a parent moves the target
+  // on screen, but keeps this layout.
   std::optional<TargetLayout> targetLayout;
   // The source can be released while the run follows its target, which releases the configs of the source.
   std::shared_ptr<Serializable> config;
@@ -151,8 +151,8 @@ struct SharedTransitionRun {
   std::chrono::steady_clock::time_point targetWindowDeadline;
   bool restoreCarrierOnFinish = false;
   std::optional<CarrierClip> clip;
-  // The scroll positions on the path of the target that the end of the run includes.
-  std::vector<ScrollPosition> targetScroll;
+  // The content origin offsets on the path of the target that the end of the run includes.
+  std::vector<ContentOriginOffset> targetContentOriginOffsets;
   bool sourceDrawsWithinFrame = false;
   // The opacity of the ancestors of the target that the end of the run has. A built-in run follows its changes.
   Float targetAncestorOpacity = 1;
@@ -161,7 +161,7 @@ struct SharedTransitionRun {
     return targetOffWindow && !followsTarget;
   }
 
-  bool movesPathWithScroll() const {
+  bool movesPathWithContentOrigins() const {
     return driver == SharedTransitionDriver::TIME && !followsTarget;
   }
 };
@@ -236,7 +236,7 @@ struct UncommittedScreenPop {
 // A node on the path from a shared element up to the root, as it was when the element was collected.
 struct Ancestor {
   Tag tag;
-  react::Point scrollPosition;
+  react::Point contentOriginOffset;
   Transform transform;
   TransformOrigin origin;
   react::Size ownSize;
@@ -459,8 +459,8 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   void followTargetsPlacedNatively() const override;
   LayoutAnimation *liveGeometryAnimation(const SharedTransitionRun &run) const;
   LayoutAnimation *timedAnimation(const SharedTransitionRun &run) const;
-  void moveWithScrolledTargets() const;
-  void moveWithScrolledTarget(SharedTransitionRun &run, LayoutAnimation &animation) const;
+  void moveWithTargetContentOrigins() const;
+  void moveWithTargetContentOrigin(SharedTransitionRun &run, LayoutAnimation &animation) const;
   bool followsWithoutRestart(const SharedTransitionRun &run, const ShadowView &carrierTarget) const;
   bool keepsClockOnLayoutChange(
       const SharedTransitionRun &run,
@@ -767,10 +767,12 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   bool targetEndChanged(const SharedTransitionRun &run, const ShadowView &carrierTarget, bool layoutKept) const;
   TargetLayout targetLayoutOf(const std::shared_ptr<LightNode> &target) const;
   TargetAncestry ancestryOf(const SharedTransitionRun &run) const;
-  void takeTargetScroll(SharedTransitionRun &run) const;
-  std::vector<ScrollPosition> scrollPositionsOf(const std::shared_ptr<LightNode> &target) const;
-  react::Point scrolledDistance(const SharedTransitionRun &run, const TargetAncestry &ancestry) const;
-  static TargetAncestry withScrollPositions(TargetAncestry ancestry, const std::vector<ScrollPosition> &positions);
+  void takeTargetContentOriginOffsets(SharedTransitionRun &run) const;
+  std::vector<ContentOriginOffset> contentOriginOffsetsOf(const std::shared_ptr<LightNode> &target) const;
+  react::Point contentOriginShift(const SharedTransitionRun &run, const TargetAncestry &ancestry) const;
+  static TargetAncestry withContentOriginOffsets(
+      TargetAncestry ancestry,
+      const std::vector<ContentOriginOffset> &positions);
   react::Point translationOnScreen(const TargetAncestry &ancestry) const;
   AncestorClip targetClipOf(const SharedTransitionRun &run, const TargetAncestry &ancestry) const;
   ShadowView ownCarrierView(
@@ -872,11 +874,11 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   std::vector<react::Point> getAbsolutePositionsForRootPathView(
       const std::shared_ptr<LightNode> &node,
       bool useViewsOnScreen,
-      ScrollOffsets scrollOffsets = ScrollOffsets::APPLIED) const;
+      ContentOriginOffsets contentOriginOffsets = ContentOriginOffsets::APPLIED) const;
   std::vector<Ancestor> collectAncestors(
       const std::shared_ptr<LightNode> &node,
       bool useViewsOnScreen,
-      ScrollOffsets scrollOffsets = ScrollOffsets::APPLIED) const;
+      ContentOriginOffsets contentOriginOffsets = ContentOriginOffsets::APPLIED) const;
   NativePathPlacement
   placeNatively(std::vector<Ancestor> &ancestors, std::vector<react::Point> &absolutePositions, bool settled) const;
   void adjustForNativePlacement(CollectedTransition &collectedTransition, BeforeOrAfter index) const;
