@@ -3787,6 +3787,7 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
   if (!transition_) {
     return;
   }
+  std::vector<SharedTransitionRun *> replacedRuns;
   for (auto &run : activeSharedTransitionRuns()) {
     const bool targetGone = !isLightNodeMapped(run.target) || run.target->isExiting();
     if (run.driver != SharedTransitionDriver::GESTURE || !targetGone) {
@@ -3812,6 +3813,13 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
         cloneViewWithoutOpacity(view, propsParserContext),
         replacement->parent.lock()->current.tag,
         propsParserContext));
+    replacedRuns.push_back(&run);
+  }
+  // The run of a parent carrier can take its new target after the runs that it carries.
+  for (auto *run : replacedRuns) {
+    if (run->carrier->placement() == CarrierPlacement::NESTED && !keepsNesting(run->carrier, run->target)) {
+      moveNestedCarrierToRoot(*run, transaction.filteredMutations, propsParserContext);
+    }
   }
 }
 
