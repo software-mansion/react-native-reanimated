@@ -132,16 +132,25 @@ bool NativeProxy::isAnyHandlerWaitingForEvent(const std::string &eventName, cons
 }
 
 void NativeProxy::performOperations() {
+  if constexpr (!StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+    reanimatedModuleProxy_->performOperations();
+  }
+}
+
+bool NativeProxy::performNonLayoutOperations() {
+  return reanimatedModuleProxy_->performNonLayoutOperations();
+}
+
+void NativeProxy::flushDeferredOperations() {
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
-    // We don't use performOperations in the backend path,
-    // but we don't have access to the feature flags in Kotlin, so we gate it here
+    reanimatedModuleProxy_->flushDeferredEventUpdates();
   } else {
     reanimatedModuleProxy_->performOperations();
   }
 }
 
-void NativeProxy::performNonLayoutOperations() {
-  reanimatedModuleProxy_->performNonLayoutOperations();
+bool NativeProxy::isAnimationBackendEnabled() {
+  return StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND");
 }
 
 bool NativeProxy::hasSynchronousWritesTracker() {
@@ -168,6 +177,8 @@ void NativeProxy::registerNatives() {
        makeNativeMethod("isAnyHandlerWaitingForEventCpp", NativeProxy::isAnyHandlerWaitingForEvent),
        makeNativeMethod("performOperationsCpp", NativeProxy::performOperations),
        makeNativeMethod("performNonLayoutOperationsCpp", NativeProxy::performNonLayoutOperations),
+       makeNativeMethod("flushDeferredOperationsCpp", NativeProxy::flushDeferredOperations),
+       makeNativeMethod("isAnimationBackendEnabled", NativeProxy::isAnimationBackendEnabled),
        makeNativeMethod("hasSynchronousWritesTracker", NativeProxy::hasSynchronousWritesTracker),
        makeNativeMethod("rewriteSynchronousProps", NativeProxy::rewriteSynchronousProps),
        makeNativeMethod("invalidateCpp", NativeProxy::invalidateCpp),
@@ -353,7 +364,7 @@ void NativeProxy::handleEvent(
     jni::alias_ref<JString> eventName,
     jint emitterReactTag,
     jni::alias_ref<react::WritableMap> event,
-    jboolean isInDrawPass) {
+    jboolean isInsideEventDispatch) {
   // handles RCTEvents from RNGestureHandler
   if (event.get() == nullptr) {
     // Ignore events with null payload.
@@ -389,10 +400,22 @@ void NativeProxy::handleEvent(
         eventName->toString(),
         emitterReactTag,
         payload,
-        isInDrawPass ? GrandCallbackSource::EventInAndroidDraw : GrandCallbackSource::Event);
+        isInsideEventDispatch ? GrandCallbackSource::EventInAndroidDispatch : GrandCallbackSource::Event);
+    if (isInsideEventDispatch) {
+      deferPendingEventUpdates();
+    }
   } else {
     reanimatedModuleProxy_->handleEvent(eventName->toString(), emitterReactTag, payload, getAnimationTimestamp());
   }
+}
+
+void NativeProxy::deferPendingEventUpdates() {
+  if (!reanimatedModuleProxy_->hasPendingEventUpdates()) {
+    return;
+  }
+  reanimatedModuleProxy_->startBackendIfNeeded();
+  static const auto method = getJniMethod<void()>("deferLayoutOperations");
+  method(javaPart_.get());
 }
 
 PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
