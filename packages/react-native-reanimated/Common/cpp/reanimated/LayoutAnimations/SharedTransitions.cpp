@@ -767,7 +767,9 @@ bool LayoutAnimationsProxy::keepsClockOnLayoutChange(
   const auto it = layoutAnimations_.find(run.carrier->current.tag);
   return run.driver == SharedTransitionDriver::TIME && it != layoutAnimations_.end() && it->second.config == config &&
       it->second.geometryProgress && *it->second.geometryProgress <= kLastProgressThatKeepsClock &&
-      hasLiveTarget(run) && !restylesUnderCoveringRun(run, carrierTarget);
+      hasLiveTarget(run) &&
+      !SharedTransitionValuesFactory::hasAnimatedChanges(
+             getViewProps(it->second.finalView), getViewProps(carrierTarget), false);
 }
 
 void LayoutAnimationsProxy::followTargetLayoutFromFrameOnScreen(
@@ -1244,18 +1246,14 @@ bool LayoutAnimationsProxy::targetEndChanged(
     const ShadowView &carrierTarget,
     const bool layoutKept) const {
   const auto &animation = carrierAnimation(run);
-  if (!layoutKept && animation.finalView.layoutMetrics != carrierTarget.layoutMetrics &&
-      !(animation.geometryProgress && completedAnimations_.contains(run.carrier->current.tag))) {
+  const auto &previousTarget = animation.finalView;
+  const bool followsGeometry = animation.geometryProgress.has_value();
+  if (!layoutKept && previousTarget.layoutMetrics != carrierTarget.layoutMetrics &&
+      !(followsGeometry && completedAnimations_.contains(run.carrier->current.tag))) {
     return true;
   }
-  return restylesUnderCoveringRun(run, carrierTarget);
-}
-
-bool LayoutAnimationsProxy::restylesUnderCoveringRun(const SharedTransitionRun &run, const ShadowView &carrierTarget)
-    const {
-  const auto &animation = carrierAnimation(run);
   return SharedTransitionValuesFactory::hasAnimatedChanges(
-             getViewProps(animation.finalView), getViewProps(carrierTarget), !animation.geometryProgress.has_value()) &&
+             getViewProps(previousTarget), getViewProps(carrierTarget), !followsGeometry) &&
       waitsForCoveringRun(run, viewsHiddenByContinuingRuns());
 }
 

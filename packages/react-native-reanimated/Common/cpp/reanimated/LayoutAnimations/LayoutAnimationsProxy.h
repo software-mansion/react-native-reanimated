@@ -765,7 +765,6 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
       const std::shared_ptr<LightNode> &carrier,
       const PropsParserContext &propsParserContext) const;
   bool targetEndChanged(const SharedTransitionRun &run, const ShadowView &carrierTarget, bool layoutKept) const;
-  bool restylesUnderCoveringRun(const SharedTransitionRun &run, const ShadowView &carrierTarget) const;
   TargetLayout targetLayoutOf(const std::shared_ptr<LightNode> &target) const;
   TargetAncestry ancestryOf(const SharedTransitionRun &run) const;
   void takeTargetScroll(SharedTransitionRun &run) const;
