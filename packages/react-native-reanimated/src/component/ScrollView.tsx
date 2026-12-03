@@ -8,8 +8,8 @@ import {
   type AnimatedComponentType,
   createAnimatedComponent,
 } from '../createAnimatedComponent';
-import type { AnimatedRef } from '../hook';
 import { useAnimatedRef, useScrollOffset } from '../hook';
+import { mergeRefs } from '../reactUtils';
 
 // Since createAnimatedComponent return type is ComponentClass that has the props of the argument,
 // but not things like NativeMethods, etc. we need to add them manually by extending the type.
@@ -34,15 +34,14 @@ export function AnimatedScrollView({
   ref,
   ...restProps
 }: AnimatedScrollViewProps) {
-  const animatedRef =
-    ref === null
-      ? // eslint-disable-next-line react-hooks/rules-of-hooks
-        useAnimatedRef<ScrollView>()
-      : (ref as AnimatedRef<ScrollView>);
+  const offsetRef = scrollViewOffset
+    ? // eslint-disable-next-line react-hooks/rules-of-hooks
+      useAnimatedRef<ScrollView>()
+    : null;
 
   if (scrollViewOffset) {
     // eslint-disable-next-line react-hooks/rules-of-hooks
-    useScrollOffset(animatedRef, scrollViewOffset);
+    useScrollOffset(offsetRef, scrollViewOffset);
   }
 
   // Set default scrollEventThrottle, because user expects
@@ -53,7 +52,12 @@ export function AnimatedScrollView({
     restProps.scrollEventThrottle = 1;
   }
 
-  return <AnimatedScrollViewComponent ref={animatedRef} {...restProps} />;
+  return (
+    <AnimatedScrollViewComponent
+      ref={offsetRef ? mergeRefs(ref, offsetRef) : ref}
+      {...restProps}
+    />
+  );
 }
 
 export type AnimatedScrollView = AnimatedScrollViewComplement &
