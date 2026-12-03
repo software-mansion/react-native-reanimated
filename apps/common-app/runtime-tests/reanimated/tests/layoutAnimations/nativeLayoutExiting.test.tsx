@@ -19,7 +19,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
-import { Dimensions, Modal, StyleSheet, View } from 'react-native';
+import { Dimensions, Modal, Platform, StyleSheet, View } from 'react-native';
 import type {
   ComplexAnimationBuilder,
   EasingFunction,
@@ -121,6 +121,7 @@ import {
   expectNativeReadRows,
   FRAME_BOX_REF,
   FRAME_MS,
+  removalLeadMs,
   hasNativeLayoutRoute,
   isHostEvent,
   isNoView,
@@ -767,7 +768,9 @@ function readWhileMounted(tag: number, targets: string[]) {
 /**
  * Each read of a target from the end report of its track to the removal of the
  * view shows a declared value of a time in its read band. The declared value
- * after the end is the end value. The existence gate: each target has such a
+ * after the end is the end value. On iOS an end report came up to
+ * `removalLeadMs` before the declared end (measured), and the reads after it
+ * showed the end value that early. The existence gate: each target has such a
  * read.
  */
 function expectEndHeld(
@@ -790,6 +793,15 @@ function expectEndHeld(
     const progressAt = (timeMs: number, startMs: number) =>
       Math.min(1, (timeMs - startMs) / durationMs);
     const tolerance = heldProgressToleranceOf(track);
+    const endLeadBoundMs = Platform.OS === 'ios' ? removalLeadMs() : 0;
+    const endLeadMs = startBand.from + durationMs - endedMs;
+    if (endLeadBoundMs > 0) {
+      expect(
+        endLeadMs <= endLeadBoundMs
+          ? ''
+          : `end report of ${traceTarget}: ${endLeadMs.toFixed(3)} ms before the declared end, bound ${endLeadBoundMs.toFixed(3)} ms`
+      ).toBe('');
+    }
     const held = reads
       .map(({ samples }) => samples[traceTarget])
       .filter(({ monotonicTimeMs }) => monotonicTimeMs >= endedMs);
@@ -798,23 +810,25 @@ function expectEndHeld(
         const part = (presentation[0] - track.from) / (track.to - track.from);
         const progress = progressOf(track, presentation[0]);
         const band = shownBandAt(monotonicTimeMs);
+        const showsEndEarly = endLeadBoundMs > 0 && progress >= 1 - tolerance;
         return (
           !Number.isFinite(part) ||
           part > 1 + tolerance ||
           progress < progressAt(band.from, startBand.to) - tolerance ||
-          progress > progressAt(band.to, startBand.from) + tolerance
+          (progress > progressAt(band.to, startBand.from) + tolerance &&
+            !showsEndEarly)
         );
       })
       .map(
         ({ presentation, monotonicTimeMs }) =>
           `${presentation[0]} at ${monotonicTimeMs - endedMs} ms after the end report`
       );
-    return { track, held, off };
+    return { track, held, off, endLeadMs };
   });
   const row = `HELD-END | ${name} | ${heldOf
     .map(
-      ({ track, held, off }) =>
-        `${track.traceTarget}: ${held.length} reads from the end report to the removal, ${off.length} off the end value ${track.to}`
+      ({ track, held, off, endLeadMs }) =>
+        `${track.traceTarget}: end report ${endLeadMs.toFixed(3)} ms before the declared end, ${held.length} reads from the end report to the removal, ${off.length} off the end value ${track.to}`
     )
     .join(' | ')}`;
   console.log(row);

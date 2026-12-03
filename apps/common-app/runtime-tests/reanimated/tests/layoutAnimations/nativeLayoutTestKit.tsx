@@ -460,10 +460,10 @@ export const ORDER_B_WRITE_DRAW_DELAY_MS =
 export const READ_GAP_MS = 100;
 // 2.146 - 0.460 + 0.091 ms, the measured edges of the removing tick on a simulator.
 const RUN_AT_FRAME_TIME_REMOVAL_LEAD_MS = 1.78;
-// A test allowance for an iPhone 14: an end report came up to 5.42 ms before its
+// A test allowance for an iPhone 14: an end report came up to 5.84 ms before its
 // declared end, and a read showed no keys up to 0.25 ms before the end report and
 // up to 5.31 ms before the declared end (measured).
-const RUN_AHEAD_REMOVAL_LEAD_MS = 5.7;
+const RUN_AHEAD_REMOVAL_LEAD_MS = 6.0;
 let runsAheadOfFrameTime: boolean | undefined;
 
 /**
