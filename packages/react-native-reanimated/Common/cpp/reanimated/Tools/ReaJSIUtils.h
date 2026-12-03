@@ -2,6 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <reanimated/Compat/ReactNativeDebug.h>
+#include <reanimated/Compat/WorkletsApi.h>
 
 #include <array>
 #include <concepts>
@@ -213,6 +214,16 @@ inline jsi::Function read<jsi::Function>(jsi::Runtime &rt, const jsi::Value *val
 template <>
 inline jsi::Value const &read<jsi::Value const &>(jsi::Runtime &, const jsi::Value *value) {
   return *value;
+}
+
+struct SerializableWorkletArgument {
+  std::shared_ptr<worklets::Serializable> serializable;
+};
+
+template <>
+inline SerializableWorkletArgument read<SerializableWorkletArgument>(jsi::Runtime &rt, const jsi::Value *value) {
+  return SerializableWorkletArgument{worklets::extractSerializable(
+      rt, *value, "[Reanimated] Expected a worklet.", worklets::Serializable::ValueType::WorkletType)};
 }
 
 template <typename TNative>

@@ -81,8 +81,11 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   [[nodiscard]]
   jsi::Object toOptimizedObject(jsi::Runtime &rt);
 
-  jsi::Value
-  registerEventHandler(jsi::Runtime &rt, const jsi::Value &worklet, const std::string &eventName, int emitterReactTag);
+  jsi::Value registerEventHandler(
+      jsi::Runtime &rt,
+      const std::shared_ptr<worklets::Serializable> &handlerSerializable,
+      const std::string &eventName,
+      int emitterReactTag);
   void unregisterEventHandler(jsi::Runtime &rt, double registrationId);
 
   jsi::Value getViewProp(
@@ -180,14 +183,14 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
       double sensorType,
       double interval,
       double iosReferenceFrame,
-      const jsi::Value &sensorDataContainer);
+      const std::shared_ptr<worklets::Serializable> &sensorDataHandler);
   void unregisterSensor(jsi::Runtime &rt, double sensorId);
 
   void cleanupSensors();
 
   jsi::Value subscribeForKeyboardEvents(
       jsi::Runtime &rt,
-      const jsi::Value &keyboardEventContainer,
+      const std::shared_ptr<worklets::Serializable> &serializableHandler,
       bool isStatusBarTranslucent,
       bool isNavigationBarTranslucent);
   void unsubscribeFromKeyboardEvents(jsi::Runtime &rt, double listenerId);

@@ -430,14 +430,12 @@ ReanimatedModuleProxy::~ReanimatedModuleProxy() {
 
 jsi::Value ReanimatedModuleProxy::registerEventHandler(
     jsi::Runtime &rt,
-    const jsi::Value &worklet,
+    const std::shared_ptr<Serializable> &handlerSerializable,
     const std::string &eventName,
     int emitterReactTag) {
   static uint64_t NEXT_EVENT_HANDLER_ID = 1;
 
   uint64_t newRegistrationId = NEXT_EVENT_HANDLER_ID++;
-  auto handlerSerializable = extractSerializable(
-      rt, worklet, "[Reanimated] Event handler must be a serializable worklet.", Serializable::ValueType::WorkletType);
 
   scheduleOnUI(uiScheduler_, [=, weakThis = weak_from_this()]() {
     auto strongThis = weakThis.lock();
@@ -586,7 +584,7 @@ jsi::Value ReanimatedModuleProxy::registerSensor(
     double sensorType,
     double interval,
     double iosReferenceFrame,
-    const jsi::Value &sensorDataHandler) {
+    const std::shared_ptr<Serializable> &sensorDataHandler) {
   return animatedSensorModule_.registerSensor(
       rt, uiRuntime_, sensorType, interval, iosReferenceFrame, sensorDataHandler);
 }
@@ -1463,14 +1461,9 @@ std::function<std::string()> ReanimatedModuleProxy::createRegistriesLeakCheck() 
 
 jsi::Value ReanimatedModuleProxy::subscribeForKeyboardEvents(
     jsi::Runtime &rt,
-    const jsi::Value &handlerWorklet,
+    const std::shared_ptr<Serializable> &serializableHandler,
     bool isStatusBarTranslucent,
     bool isNavigationBarTranslucent) {
-  auto serializableHandler = extractSerializable(
-      rt,
-      handlerWorklet,
-      "[Reanimated] Keyboard event handler must be a worklet.",
-      Serializable::ValueType::WorkletType);
   return subscribeForKeyboardEventsFunction_(
       [=, weakThis = weak_from_this()](int keyboardState, int height) {
         auto strongThis = weakThis.lock();
@@ -1506,9 +1499,11 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       "registerEventHandler",
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
-         const jsi::Value &worklet,
+         const jsi_utils::SerializableWorkletArgument &worklet,
          const std::string &eventName,
-         int emitterReactTag) { return self.registerEventHandler(rt, worklet, eventName, emitterReactTag); });
+         int emitterReactTag) {
+        return self.registerEventHandler(rt, worklet.serializable, eventName, emitterReactTag);
+      });
 
   methods.addMethod("unregisterEventHandler", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double registrationId) {
     self.unregisterEventHandler(rt, registrationId);
@@ -1533,8 +1528,8 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
          double sensorType,
          double interval,
          double iosReferenceFrame,
-         const jsi::Value &handler) {
-        return self.registerSensor(rt, sensorType, interval, iosReferenceFrame, handler);
+         const jsi_utils::SerializableWorkletArgument &handler) {
+        return self.registerSensor(rt, sensorType, interval, iosReferenceFrame, handler.serializable);
       });
 
   methods.addMethod("unregisterSensor", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double sensorId) {
@@ -1554,10 +1549,11 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       "subscribeForKeyboardEvents",
       [](jsi::Runtime &rt,
          ReanimatedModuleProxy &self,
-         const jsi::Value &handler,
+         const jsi_utils::SerializableWorkletArgument &handler,
          bool isStatusBarTranslucent,
          bool isNavigationBarTranslucent) {
-        return self.subscribeForKeyboardEvents(rt, handler, isStatusBarTranslucent, isNavigationBarTranslucent);
+        return self.subscribeForKeyboardEvents(
+            rt, handler.serializable, isStatusBarTranslucent, isNavigationBarTranslucent);
       });
 
   methods.addMethod(
