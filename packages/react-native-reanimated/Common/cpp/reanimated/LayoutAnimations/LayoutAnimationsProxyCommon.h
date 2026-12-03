@@ -73,7 +73,6 @@ struct LayoutAnimation {
   std::optional<Float> fontSize;
   // A built-in timed shared transition interpolates the frame and the transform from startView to finalView.
   std::optional<double> geometryProgress;
-  // The frame starts at the frame of startView moved by this shift.
   react::Rect frameStartShift;
 #ifdef ANDROID
   std::optional<SentFrame> sentFrame;
