@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   runOnRuntimeSyncWithId,
   scheduleOnRN,
@@ -10,7 +11,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -34,7 +35,11 @@ describe('scheduleOnRuntimeWithId', () => {
     notify(FAIL_NOTIFICATION);
   };
 
-  const [workletRuntime1, workletRuntime2] = getWorkletRuntimesFromPool(2);
+  let workletRuntime1!: WorkletRuntime;
+  let workletRuntime2!: WorkletRuntime;
+  useWorkletRuntimes(2, (runtimes) => {
+    [workletRuntime1, workletRuntime2] = runtimes;
+  });
 
   beforeEach(() => {
     value = 0;

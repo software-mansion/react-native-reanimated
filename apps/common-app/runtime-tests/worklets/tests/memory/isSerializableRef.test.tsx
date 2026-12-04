@@ -4,7 +4,7 @@ import { isSerializableRef, createSerializable } from 'react-native-worklets';
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  getWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
@@ -158,7 +158,7 @@ describe('Test isSerializableRef', () => {
   });
 
   test('check if createSerializable<host object> returns serializable ref', () => {
-    const [hostObjectValue] = getWorkletRuntimesFromPool(1);
+    const [hostObjectValue] = getWorkletRuntimes(1);
     const serializableRef = createSerializable(hostObjectValue);
 
     expect(isSerializableRef(serializableRef)).toBe(true);

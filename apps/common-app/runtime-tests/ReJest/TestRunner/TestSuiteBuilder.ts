@@ -1,3 +1,5 @@
+import type { WorkletRuntime } from 'react-native-worklets';
+
 import type { MaybeAsync, TestCase, TestSuite } from '../types';
 import { DescribeDecorator, TestDecorator } from '../types';
 import { applyMarkdown, formatTestName } from '../utils/stringFormatUtils';
@@ -55,6 +57,8 @@ export class TestSuiteBuilder {
 
     this._testSuites.splice(index, 0, {
       name: applyMarkdown(name),
+      parent: this._currentTestSuite,
+      workletRuntimeUsers: [],
       buildSuite,
       testCases: [],
       nestingLevel: (this._currentTestSuite?.nestingLevel || 0) + 1,
@@ -114,6 +118,14 @@ export class TestSuiteBuilder {
     }
 
     this._setSkipFlags();
+  }
+
+  public useWorkletRuntimes(
+    count: number,
+    assign: (runtimes: WorkletRuntime[]) => void
+  ) {
+    assertTestSuite(this._currentTestSuite);
+    this._currentTestSuite.workletRuntimeUsers.push({ count, assign });
   }
 
   public beforeAll(job: MaybeAsync<void>) {

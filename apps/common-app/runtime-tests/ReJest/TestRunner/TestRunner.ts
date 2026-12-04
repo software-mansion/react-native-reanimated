@@ -1,6 +1,7 @@
 import type { Component, ReactElement, RefObject } from 'react';
 import { useRef } from 'react';
 import { findNodeHandle } from 'react-native';
+import type { WorkletRuntime } from 'react-native-worklets';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ValueGetter } from '../matchers/EventualMatchers';
@@ -30,7 +31,7 @@ import { TestSuiteBuilder } from './TestSuiteBuilder';
 import { TestSummaryLogger } from './TestSummaryLogger';
 import { ValueRegistry } from './ValueRegistry';
 import { WindowDimensionsMocker } from './WindowDimensionsMocker';
-import { WorkletRuntimePool } from './WorkletRuntimePool';
+import { WorkletRuntimeTracker } from './WorkletRuntimeTracker';
 
 export { Presets } from '../Presets';
 
@@ -52,7 +53,8 @@ export class TestRunner {
   private _valueRegistry = new ValueRegistry();
   private _callTrackerRegistry = new CallTrackerRegistry();
   private _notificationRegistry = new NotificationRegistry();
-  private _workletRuntimePool = new WorkletRuntimePool();
+  private _workletRuntimeTracker = new WorkletRuntimeTracker();
+  private _sharedTestWorkletRuntime: WorkletRuntime | null = null;
   private _progressHook: ((progress: TestProgress) => void) | null = null;
   private _suiteFinishedHook: ((suiteName: string) => void) | null = null;
   private _reloadHook: TestConfiguration['onReloadRequested'] | null = null;
@@ -81,8 +83,18 @@ export class TestRunner {
     return this._notificationRegistry;
   }
 
-  public getWorkletRuntimePool() {
-    return this._workletRuntimePool;
+  public getSharedTestWorkletRuntime() {
+    if (this._sharedTestWorkletRuntime === null) {
+      [this._sharedTestWorkletRuntime] = this.getWorkletRuntimes(1);
+    }
+    return this._sharedTestWorkletRuntime;
+  }
+
+  public getWorkletRuntimes(count: number) {
+    return this._workletRuntimeTracker.createRuntimes(
+      count,
+      this._currentTestCase?.name ?? 'test'
+    );
   }
 
   public getTestSuiteBuilder() {
@@ -330,7 +342,15 @@ export class TestRunner {
       currentName: testCase.name,
     });
 
+    this._workletRuntimeTracker.startTracking();
+    const workletRuntimeUsers = collectWorkletRuntimeUsers(testSuite);
+
     try {
+      for (const user of workletRuntimeUsers) {
+        user.assign(
+          this._workletRuntimeTracker.createRuntimes(user.count, testCase.name)
+        );
+      }
       if (testSuite.beforeEach) {
         await testSuite.beforeEach();
       }
@@ -366,6 +386,18 @@ export class TestRunner {
 
       this._currentTestCase = null;
       await this.render(null);
+
+      for (const user of workletRuntimeUsers) {
+        user.assign([]);
+      }
+      this._sharedTestWorkletRuntime = null;
+      const aliveRuntimes =
+        await this._workletRuntimeTracker.stopTrackingAndFindAlive();
+      for (const { name, runtimeId } of aliveRuntimes) {
+        testCase.errors.push(
+          `[leaked runtime] Worklet Runtime "${name}" (id ${runtimeId}) is still alive after the test.`
+        );
+      }
     } catch (error) {
       reportCleanupError(error);
     } finally {
@@ -431,4 +463,12 @@ export class TestRunner {
     assertTestCase(this._currentTestCase);
     return new EventualMatchers(getValue, this._currentTestCase, timeout);
   }
+}
+
+function collectWorkletRuntimeUsers(testSuite: TestSuite) {
+  const suites: TestSuite[] = [];
+  for (let suite: TestSuite | null = testSuite; suite; suite = suite.parent) {
+    suites.unshift(suite);
+  }
+  return suites.flatMap((suite) => suite.workletRuntimeUsers);
 }

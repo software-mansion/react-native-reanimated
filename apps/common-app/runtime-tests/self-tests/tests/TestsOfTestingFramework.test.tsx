@@ -23,7 +23,7 @@ import {
   expectSharedValue,
   getTestComponent,
   getTrackerCallCount,
-  getWorkletRuntimesFromPool,
+  getWorkletRuntimes,
   notify,
   Presets,
   registerValue,
@@ -610,7 +610,7 @@ describe('Tests of Test Framework', () => {
 
       const [state3, setState3] = createTestValue('not_ok');
       const notification3 = 'notification3';
-      const [rt] = getWorkletRuntimesFromPool(1);
+      const [rt] = getWorkletRuntimes(1);
       scheduleOnRuntime(rt, () => {
         'worklet';
         setState3('ok', notification3);
@@ -640,6 +640,8 @@ function makeTestSuite(
 ): TestSuite {
   return {
     name: runtimeTestSuiteName,
+    parent: null,
+    workletRuntimeUsers: [],
     buildSuite: () => {},
     nestingLevel: 1,
     runtimeTestSuiteName,

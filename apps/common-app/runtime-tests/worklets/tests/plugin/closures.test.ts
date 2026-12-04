@@ -1,14 +1,18 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import { runOnRuntimeSync, runOnUISync } from 'react-native-worklets';
 
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
 describe('Worklet closures', () => {
-  const [runtime] = getWorkletRuntimesFromPool(1);
+  let runtime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [runtime] = runtimes;
+  });
 
   test('preserves capture order, undefined entries and independent instances', () => {
     function make(z: { value: number }, missing: undefined, a: string) {

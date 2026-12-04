@@ -6,9 +6,11 @@ import {
   runOnRuntimeAsync,
   runOnRuntimeAsyncWithId,
   runOnRuntimeSync,
+  runOnRuntimeSyncWithId,
   runOnUI,
   scheduleOnRN,
   scheduleOnRuntime,
+  scheduleOnRuntimeWithId,
   UIRuntimeId,
 } from 'react-native-worklets';
 
@@ -90,6 +92,7 @@ describe('abortWorkletRuntime', () => {
       name: 'abort-reschedule',
       abortable: true,
     });
+    const runtimeId = runtime.runtimeId;
     const release = createSynchronizable(false);
     const finished = createSynchronizable(false);
     const rescheduledRan = createSynchronizable(false);
@@ -99,7 +102,7 @@ describe('abortWorkletRuntime', () => {
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
-      scheduleOnRuntime(runtime, () => {
+      scheduleOnRuntimeWithId(runtimeId, () => {
         'worklet';
         rescheduledRan.setBlocking(true);
       });
@@ -159,6 +162,7 @@ describe('abortWorkletRuntime', () => {
         name: 'abort-sync-self',
         abortable: true,
       });
+      const runtimeId = runtime.runtimeId;
       const release = createSynchronizable(false);
       const syncResult = createSynchronizable(0);
       scheduleOnRuntime(runtime, () => {
@@ -168,7 +172,7 @@ describe('abortWorkletRuntime', () => {
           // Wait until the test releases the job.
         }
         syncResult.setBlocking(
-          runOnRuntimeSync(runtime, () => {
+          runOnRuntimeSyncWithId(runtimeId, () => {
             'worklet';
             return 42;
           })
@@ -363,10 +367,11 @@ describe('abortWorkletRuntime', () => {
         name: 'abort-self-queued',
         abortable: true,
       });
+      const runtimeId = runtime.runtimeId;
       const release = createSynchronizable(false);
       scheduleOnRuntime(runtime, () => {
         'worklet';
-        runOnRuntimeAsync(runtime, () => {
+        runOnRuntimeAsyncWithId(runtimeId, () => {
           'worklet';
           return 1;
         }).catch(() => {});

@@ -15,14 +15,18 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
 
 const NOTIFICATION = 'NOTIFICATION';
-const [workletRuntime] = getWorkletRuntimesFromPool(1);
+let workletRuntime!: WorkletRuntime;
+const useSynchronizableTestRuntime = () =>
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
 type VariantName = 'dynamic' | 'fixed';
 
@@ -143,6 +147,7 @@ async function runDispatched(
 
 for (const { variantName, config } of VARIANTS) {
   describe(`Test Synchronizable creation and serialization (${variantName})`, () => {
+    useSynchronizableTestRuntime();
     test('createSynchronizable returns Synchronizable', () => {
       const synchronizable = createSynchronizable(0, config);
 
@@ -215,6 +220,7 @@ for (const { variantName, config } of VARIANTS) {
   });
 
   describe(`Test Synchronizable access (${variantName})`, () => {
+    useSynchronizableTestRuntime();
     // The three runtimes can complete their loops without overlapping,
     // keeping every update.
     const intermediateUpperBound = targetValue * 3;
@@ -261,6 +267,7 @@ for (const { variantName, config } of VARIANTS) {
   });
 
   describe(`Test Synchronizable serialization (${variantName})`, () => {
+    useSynchronizableTestRuntime();
     test('Synchronizable accepts primitives', () => {
       const synchronizable = createSynchronizable(0, config);
 
@@ -294,6 +301,7 @@ for (const { variantName, config } of VARIANTS) {
 }
 
 describe('Test dynamic Synchronizable serialization', () => {
+  useSynchronizableTestRuntime();
   test('Synchronizable accepts objects', () => {
     const synchronizable = createSynchronizable({ a: 0 });
 
@@ -324,6 +332,7 @@ describe('Test dynamic Synchronizable serialization', () => {
 });
 
 describe('Test fixed-type Synchronizable creation', () => {
+  useSynchronizableTestRuntime();
   test('createSynchronizable with fixedType returns FixedSynchronizable', () => {
     const synchronizable = createSynchronizable(0, { fixedType: true });
 
@@ -367,6 +376,7 @@ describe('Test fixed-type Synchronizable creation', () => {
 });
 
 describe('Test fixed-type Synchronizable writes', () => {
+  useSynchronizableTestRuntime();
   test('setDirty is visible through getDirty and getBlocking', () => {
     const synchronizable = createSynchronizable(0, { fixedType: true });
 
@@ -402,6 +412,7 @@ describe('Test fixed-type Synchronizable writes', () => {
 });
 
 describe('Test fixed-type Synchronizable serialization', () => {
+  useSynchronizableTestRuntime();
   test('fixed Synchronizable works across RN, UI and Worker Runtimes', () => {
     const synchronizable = createSynchronizable(0, { fixedType: true });
 
@@ -484,6 +495,7 @@ describe('Test fixed-type Synchronizable serialization', () => {
 });
 
 describe('Test fixed-type Synchronizable access', () => {
+  useSynchronizableTestRuntime();
   test('concurrent setDirty never yields torn values', async () => {
     const synchronizable = createSynchronizable(0, { fixedType: true });
     const evenValue = 2;
@@ -588,6 +600,7 @@ describe('Test fixed-type Synchronizable access', () => {
 });
 
 describe('Test Synchronizable error handling', () => {
+  useSynchronizableTestRuntime();
   const lockReleaseTest = __DEV__ ? test : test.skip;
 
   for (const { variantName, config } of VARIANTS) {
