@@ -2763,7 +2763,7 @@ void LayoutAnimationsProxy::finishSharedTransition(
     transaction.restoreRequests.push_back({run.sharedTag, run.carrier});
   }
   if (landed && !targetGone && run.contentFade && run.carrier != run.target) {
-    fadeInTargetContent(run, transaction, propsParserContext);
+    startTargetContentEntering(run, transaction, propsParserContext);
   }
   run.lifecycle = SharedTransitionLifecycle::FINISHED;
   if (!heldEnterings_.empty()) {
@@ -3033,7 +3033,7 @@ void LayoutAnimationsProxy::holdTargetEntering(
     });
   };
   std::erase_if(transaction.entering, isRunTarget);
-  const auto targetContent = fadingTargetContent();
+  const auto targetContent = enteringTargetContent();
   std::erase_if(heldEnterings_, [&](const PendingNodeAnimation &held) {
     if (!isLightNodeMapped(held.node) || isRunTarget(held)) {
       return true;
@@ -3054,7 +3054,7 @@ void LayoutAnimationsProxy::holdTargetEntering(
   });
 }
 
-std::unordered_set<std::shared_ptr<LightNode>> LayoutAnimationsProxy::fadingTargetContent() const {
+std::unordered_set<std::shared_ptr<LightNode>> LayoutAnimationsProxy::enteringTargetContent() const {
   std::unordered_set<std::shared_ptr<LightNode>> content;
   std::optional<std::unordered_set<Tag>> hiddenTags;
   for (const auto &run : activeSharedTransitionRuns()) {
@@ -3097,7 +3097,7 @@ void LayoutAnimationsProxy::startHeldEntering(
   startEnteringAnimation(node, held.config);
 }
 
-void LayoutAnimationsProxy::fadeInTargetContent(
+void LayoutAnimationsProxy::startTargetContentEntering(
     const SharedTransitionRun &run,
     TransactionMeta &transaction,
     const PropsParserContext &propsParserContext) const {
@@ -3121,7 +3121,7 @@ void LayoutAnimationsProxy::fadeInTargetContent(
         cloneViewWithOpacity(view, 0, propsParserContext),
         child->parent.lock()->current.tag,
         propsParserContext));
-    startEnteringAnimation(child, run.contentFade->options.fadeIn, true);
+    startEnteringAnimation(child, run.contentFade->options.entering, true);
   }
   schedulePullOnNextFrame();
 }

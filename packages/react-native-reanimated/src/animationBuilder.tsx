@@ -104,7 +104,7 @@ export function maybeBuild(
     | ILayoutAnimationBuilder
     | LayoutAnimationFunction
     | ReanimatedKeyframe
-): LayoutAnimationFunction | ReanimatedKeyframe {
+): LayoutAnimationFunction {
   if (isAnimationBuilder(layoutAnimationOrBuilder)) {
     const animationFactory = layoutAnimationOrBuilder.build();
     return animationFactory;

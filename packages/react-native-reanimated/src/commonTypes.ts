@@ -180,7 +180,7 @@ export interface LayoutAnimationBatchItem {
   sharedTransitionTag?: string;
   sharedTransitionCallback?: SerializableRef;
   sharedTransitionContentFade?: {
-    fadeIn: SerializableRef<EntryExitAnimationFunction>;
+    entering: SerializableRef<LayoutAnimationFunction>;
     fadeOutEnd: number;
   };
   sharedTransitionFollowsTarget?: boolean;

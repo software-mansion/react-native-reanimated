@@ -62,6 +62,7 @@ const LAYOUT_ANIMATION_CHAIN_METHODS: &[&str] = &[
     "entering",
     "exiting",
     "reverse",
+    "animateContent",
     "fadeContent",
     "custom",
     "progressAnimation",
