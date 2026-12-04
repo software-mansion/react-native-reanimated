@@ -336,20 +336,42 @@ async function evaluateOnWorkletRuntimes(
   bundlePathAndQuery: string,
   body: string
 ) {
-  const workerRuntimeIds =
-    getLazyBundleRegistry()?.workerRuntimeIds.getBlocking() ?? [];
-  const runtimeIds = [RuntimeKind.UI as number, ...workerRuntimeIds];
+  const runtimeIds = [
+    RuntimeKind.UI as number,
+    ...pruneDestroyedWorkerRuntimes(),
+  ];
+  const job = createSerializable(
+    (onEvaluated: (errorMessage?: string) => void) => {
+      'worklet';
+      evaluateLazyBundleJob(bundlePathAndQuery, body, onEvaluated);
+    }
+  );
   await Promise.all(
     runtimeIds.map((runtimeId) =>
-      evaluateOnWorkletRuntime(runtimeId, bundlePathAndQuery, body)
+      evaluateOnWorkletRuntime(runtimeId, bundlePathAndQuery, job)
     )
   );
+}
+
+function pruneDestroyedWorkerRuntimes(): number[] {
+  const registry = getLazyBundleRegistry();
+  if (!registry) {
+    return [];
+  }
+  let aliveRuntimeIds: number[] = [];
+  registry.workerRuntimeIds.setBlocking((runtimeIds) => {
+    aliveRuntimeIds = runtimeIds.filter((runtimeId) =>
+      WorkletsModule.isRuntimeAlive(runtimeId)
+    );
+    return aliveRuntimeIds;
+  });
+  return aliveRuntimeIds;
 }
 
 function evaluateOnWorkletRuntime(
   runtimeId: number,
   bundlePathAndQuery: string,
-  body: string
+  job: SerializableRef<(onEvaluated: (errorMessage?: string) => void) => void>
 ) {
   return new Promise<void>((resolve, reject) => {
     const onEvaluated = (errorMessage?: string) => {
@@ -372,11 +394,8 @@ function evaluateOnWorkletRuntime(
     try {
       WorkletsModule.scheduleOnRuntimeWithId(
         runtimeId,
-        createSerializable(() => {
-          'worklet';
-          evaluateLazyBundleJob(bundlePathAndQuery, body, onEvaluated);
-        }),
-        undefined,
+        job,
+        createSerializable([onEvaluated]),
         createSerializable(onEvaluated),
         createSerializable(onDropped)
       );
