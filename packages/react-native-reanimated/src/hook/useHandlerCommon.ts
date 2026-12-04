@@ -21,9 +21,11 @@ export interface UseHandlerContext<TContext extends UnknownRecord> {
   doDependenciesDiffer: boolean;
 }
 
+type IsWorkletFunction = (value: unknown) => value is WorkletFunction;
+
 export function ensureWorkletHandlers(
   handlers: UnknownRecord,
-  isWorkletFunction: (value: unknown) => boolean
+  isWorkletFunction: IsWorkletFunction
 ) {
   const nonWorkletNames = Object.entries(handlers).reduce<string[]>(
     (acc, [name, handler]) => {
@@ -51,15 +53,18 @@ const objectIs: (a: unknown, b: unknown) => boolean =
 
 const areWorkletClosuresEqual = areDependenciesEqual;
 
-function areWorkletsEqual(
-  next: WorkletFunction,
-  prev: WorkletFunction
+function areHandlersEqual(
+  next: unknown,
+  prev: unknown,
+  isWorkletFunction: IsWorkletFunction
 ): boolean {
   if (objectIs(next, prev)) {
     return true;
   }
 
   return (
+    isWorkletFunction(next) &&
+    isWorkletFunction(prev) &&
     next.__workletHash === prev.__workletHash &&
     ((next.__closure === undefined && prev.__closure === undefined) ||
       areWorkletClosuresEqual(next.__closure, prev.__closure))
@@ -67,8 +72,9 @@ function areWorkletsEqual(
 }
 
 export function areWorkletHandlersEqual(
-  next: Partial<Record<string, WorkletFunction>> | undefined,
-  prev: Partial<Record<string, WorkletFunction>> | undefined
+  next: UnknownRecord | undefined,
+  prev: UnknownRecord | undefined,
+  isWorkletFunction: IsWorkletFunction
 ) {
   if (!next || !prev) {
     return false;
@@ -80,16 +86,9 @@ export function areWorkletHandlersEqual(
     return false;
   }
 
-  return nextKeys.every((key) => {
-    const nextValue = next[key];
-    const prevValue = prev[key];
-
-    if (!nextValue || !prevValue) {
-      return false;
-    }
-
-    return areWorkletsEqual(nextValue, prevValue);
-  });
+  return nextKeys.every((key) =>
+    areHandlersEqual(next[key], prev[key], isWorkletFunction)
+  );
 }
 
 function getDefinedKeys(record: Partial<Record<string, unknown>>): string[] {
