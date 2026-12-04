@@ -224,7 +224,8 @@ void WorkletRuntime::legacyModeInit(const std::shared_ptr<UnpackerLoader> &unpac
 /* #region schedule */
 
 void WorkletRuntime::schedule(jsi::Function &&function) const {
-  scheduleImpl([function = std::make_shared<jsi::Function>(std::move(function))](const WorkletRuntime &workletRuntime) {
+  scheduleImpl([runtime = shared_from_this(),
+                function = std::make_shared<jsi::Function>(std::move(function))](const WorkletRuntime &workletRuntime) {
     workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>(*function);
   });
 }
