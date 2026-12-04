@@ -60,6 +60,8 @@ declare global {
     | undefined;
   var __WORKLETS_VERSION_CPP: string | undefined;
   var __WORKLETS_VERSION_JS: string | undefined;
+  var _WORKLETS_VERSION_CPP: string | undefined;
+  var _WORKLETS_VERSION_JS: string | undefined;
   var __serializer: typeof createSerializable;
   /** Available on runtimes with the Hermes microtask queue enabled. */
   var __drainMicrotasks: () => void;
