@@ -312,6 +312,10 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
     return enableLocking_;
   }
 
+  [[nodiscard]] bool hasQueue() const noexcept {
+    return queue_ != nullptr;
+  }
+
   void abort();
 
   [[nodiscard]] bool isAbortable() const noexcept {
