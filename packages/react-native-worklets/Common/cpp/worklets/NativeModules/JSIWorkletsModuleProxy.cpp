@@ -30,6 +30,7 @@
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
+#include <worklets/WorkletRuntime/WorkletRuntimeHandle.h>
 
 #include <cmath>
 #include <concepts>
@@ -107,6 +108,22 @@ void callOnRN(
 #endif // NDEBUG
 }
 
+void dropSerializableWorklet(
+    jsi::Runtime &rt,
+    [[maybe_unused]] const std::string &runtimeName,
+    const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &resolve,
+    const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &reject) {
+#ifndef NDEBUG
+  rt.global()
+      .getPropertyAsObject(rt, "console")
+      .getPropertyAsFunction(rt, "warn")
+      .call(rt, "[Worklets] Dropped work scheduled on the aborted Worklet Runtime \"" + runtimeName + "\".");
+#endif // NDEBUG
+  if (reject.hasValue()) {
+    const PromiseDropGuard dropGuard(resolve.value(rt), reject.value(rt));
+  }
+}
+
 void scheduleSerializableWorklet(
     jsi::Runtime &rt,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
@@ -115,17 +132,10 @@ void scheduleSerializableWorklet(
     const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &resolve,
     const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &reject,
     [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
-#ifndef NDEBUG
   if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
-    rt.global()
-        .getPropertyAsObject(rt, "console")
-        .getPropertyAsFunction(rt, "warn")
-        .call(
-            rt,
-            "[Worklets] Dropped work scheduled on the aborted Worklet Runtime \"" + workletRuntime->getRuntimeName() +
-                "\".");
+    dropSerializableWorklet(rt, workletRuntime->getRuntimeName(), resolve, reject);
+    return;
   }
-#endif // NDEBUG
   std::shared_ptr<void> dropGuard;
   if (workletRuntime->isAbortable() && reject.hasValue()) {
     dropGuard = std::make_shared<PromiseDropGuard>(resolve.value(rt), reject.value(rt));
@@ -563,11 +573,12 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
   methods.addMethod(
       "runOnRuntimeSync",
       [](jsi::Runtime &rt,
-         const std::shared_ptr<WorkletRuntime> &workletRuntime,
+         const std::shared_ptr<WorkletRuntimeHandle> &handle,
          const std::shared_ptr<SerializableWorklet> &worklet,
          const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
          [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
-        if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
+        const auto workletRuntime = handle->getRuntime();
+        if (!workletRuntime || (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime())) [[unlikely]] {
           throw jsi::JSError(rt, "[Worklets] Cannot run work on an aborted Worklet Runtime.");
         }
 #ifndef NDEBUG
@@ -592,11 +603,11 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
           [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
-        if (!workletRuntime) {
+        if (!workletRuntime && !runtimeManager->getRuntimeHandle(runtimeId)) {
           throw jsi::JSError(
               rt, "[Worklets] runOnRuntimeSyncWithId: no worklet runtime found for id " + std::to_string(runtimeId));
         }
-        if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
+        if (!workletRuntime || (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime())) [[unlikely]] {
           throw jsi::JSError(rt, "[Worklets] Cannot run work on an aborted Worklet Runtime.");
         }
 #ifndef NDEBUG
@@ -635,20 +646,25 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           throw jsi::JSError(rt, "[Worklets] The Event Loop cannot be enabled on a runtime without a queue.");
         }
 
-        const auto workletRuntime = sourceProxy->getRuntimeManager()->createWorkletRuntime(
+        const auto handle = sourceProxy->getRuntimeManager()->createWorkletRuntime(
             sourceProxy, name, initializer, asyncQueue, enableEventLoop, enableLocking, enableNetworking, abortable);
-        return jsi::Object::createFromHostObject(rt, workletRuntime);
+        return jsi::Object::createFromHostObject(rt, handle);
       });
 
   methods.addMethod(
       "scheduleOnRuntime",
       [](jsi::Runtime &rt,
-         const std::shared_ptr<WorkletRuntime> &workletRuntime,
+         const std::shared_ptr<WorkletRuntimeHandle> &handle,
          std::shared_ptr<SerializableWorklet> worklet,
          const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
          const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &resolve,
          const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &reject,
          const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
+        const auto workletRuntime = handle->getRuntime();
+        if (!workletRuntime) [[unlikely]] {
+          dropSerializableWorklet(rt, handle->getRuntimeName(), resolve, reject);
+          return;
+        }
         scheduleSerializableWorklet(
             rt, workletRuntime, std::move(worklet), arguments.value(), resolve, reject, scheduleStackArgument);
       });
@@ -665,6 +681,10 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
+          if (const auto handle = runtimeManager->getRuntimeHandle(runtimeId)) [[unlikely]] {
+            dropSerializableWorklet(rt, handle->getRuntimeName(), resolve, reject);
+            return;
+          }
           throw jsi::JSError(
               rt, "[Worklets] scheduleOnRuntimeWithId: no worklet runtime found for id " + std::to_string(runtimeId));
         }
@@ -676,7 +696,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       "abortWorkletRuntime", [runtimeManager = runtimeManager_](jsi::Runtime &rt, RuntimeData::RuntimeId runtimeId) {
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
-          return false;
+          return runtimeManager->getRuntimeHandle(runtimeId) != nullptr;
         }
         if (workletRuntime->getRuntimeKind() != RuntimeData::RuntimeKind::Worker) {
           throw jsi::JSError(rt, "[Worklets] abortWorkletRuntime: only Worker Runtimes can be aborted.");

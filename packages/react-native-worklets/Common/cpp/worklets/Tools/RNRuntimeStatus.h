@@ -14,6 +14,11 @@ class RNRuntimeStatus {
     isDead_ = true;
   }
 
+  [[nodiscard]] bool isDead() {
+    std::shared_lock<std::shared_mutex> lock(mutex_);
+    return isDead_;
+  }
+
   template <std::invocable<bool> TFn>
   void runWhileLocked(TFn &&fn) {
     std::shared_lock<std::shared_mutex> lock(mutex_);

@@ -86,7 +86,7 @@ const CPP_KINDS: Record<string, readonly Kind[]> = {
   'std::shared_ptr<SerializableArray>': ['serializableRef'],
   'std::shared_ptr<SerializableWorklet>': ['serializableRef'],
   'std::shared_ptr<Synchronizable>': ['synchronizableRef'],
-  'std::shared_ptr<WorkletRuntime>': ['workletRuntime'],
+  'std::shared_ptr<WorkletRuntimeHandle>': ['workletRuntime'],
   'jsi_utils::SerializableWorkletArgument': ['serializableRef'],
   'jsi::Object': OBJECT_KINDS,
   'std::shared_ptr<SerializableRemoteFunction>': [
