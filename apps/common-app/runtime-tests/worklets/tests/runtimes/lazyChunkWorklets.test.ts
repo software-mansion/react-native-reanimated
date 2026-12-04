@@ -31,18 +31,18 @@ function importLazyNoLockingWorkletModule() {
   return import('../../../../../fabric-example/runtime-tests/lazyNoLockingWorkletModule');
 }
 
-function getWorkletHash(worklet: unknown) {
-  return (worklet as { __workletHash: number }).__workletHash;
+function getWorkletModuleId(worklet: unknown) {
+  return (worklet as { __moduleId: number | string }).__moduleId;
 }
 
-function resolveWorkletOnCurrentRuntime(workletHash: number) {
+function resolveWorkletOnCurrentRuntime(moduleId: number | string) {
   'worklet';
   try {
     const worklet = (
       globalThis as unknown as {
         __valueUnpacker: (objectToUnpack: object) => unknown;
       }
-    ).__valueUnpacker({ __workletHash: workletHash }) as () => unknown;
+    ).__valueUnpacker({ __moduleId: moduleId }) as () => unknown;
     worklet();
     return 'resolved';
   } catch (error) {
@@ -177,15 +177,15 @@ describe('lazy chunks on a Worker Runtime without a queue', () => {
       const workletRuntime = createRuntime(
         `queueless runtime created before the chunk, ${config}`
       );
-      const workletHash = getWorkletHash(await loadWorklet());
+      const moduleId = getWorkletModuleId(await loadWorklet());
 
       const result = runOnRuntimeSync(workletRuntime, () => {
         'worklet';
-        return resolveWorkletOnCurrentRuntime(workletHash);
+        return resolveWorkletOnCurrentRuntime(moduleId);
       });
 
-      expect(typeof workletHash).toBe('number');
-      expect(result).toInclude('Unable to resolve worklet with hash');
+      expect(moduleId === undefined).toBe(false);
+      expect(result).toInclude('Unable to resolve worklet from module');
     }
   );
 
@@ -219,7 +219,7 @@ describe('lazy chunks on a Worker Runtime without locking', () => {
         enableLocking: false,
       })
     );
-    const workletHash = getWorkletHash(
+    const moduleId = getWorkletModuleId(
       (await importLazyNoLockingWorkletModule()).describeNoLockingRuntime
     );
     const notification = 'no_locking_runtime_before_chunk_done';
@@ -227,12 +227,12 @@ describe('lazy chunks on a Worker Runtime without locking', () => {
 
     scheduleOnRuntime(workletRuntime, () => {
       'worklet';
-      setResult(resolveWorkletOnCurrentRuntime(workletHash), notification);
+      setResult(resolveWorkletOnCurrentRuntime(moduleId), notification);
     });
 
     await waitForNotification(notification);
-    expect(typeof workletHash).toBe('number');
-    expect(result.value).toInclude('Unable to resolve worklet with hash');
+    expect(moduleId === undefined).toBe(false);
+    expect(result.value).toInclude('Unable to resolve worklet from module');
   });
 
   test('a runtime without locking evaluates chunks loaded before it was created', async () => {
