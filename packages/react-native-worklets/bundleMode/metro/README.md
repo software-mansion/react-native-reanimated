@@ -123,6 +123,8 @@ To check the content, `node_modules/metro-runtime/src/modules/HMRClient.js` must
 
 To serve development bundles as Hermes bytecode, set `serializer.unstable_hermesCompilerPath` in `metro.config.js` to the Hermes compiler that ships with React Native. See [Reduce development memory usage](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/setup#reduce-development-memory-usage).
 
+Metro keeps one bytecode source map per bundle URL, the one of the latest compile it sent. If two apps load the same bundle from one Metro server at nearly the same time while files change, error stack traces of one of them can point to the wrong lines until it reloads.
+
 ## Rebuild the tarballs
 
 1. Change the diffs in `changes/`. They apply to the published package root (`src/...`).
