@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.8.1 — 2026-12-03
+
+### 🐛 Bug fixes
+
+- Fix `scrollViewOffset` on `Animated.ScrollView` staying subscribed to scroll events after it is removed, and track a `scrollViewOffset` added after mount. ([#11722](https://github.com/software-mansion/react-native-reanimated/pull/11722) by [@pawicao](https://github.com/pawicao))
+- Fix a worklet event handler not registering when it replaces a plain callback after mount, and staying registered when a plain callback replaces it. ([#11579](https://github.com/software-mansion/react-native-reanimated/pull/11579) by [@pawicao](https://github.com/pawicao))
+- Fix the Android build failing with `-Wunneeded-internal-declaration` when `USE_ANIMATION_BACKEND` is enabled. ([#11555](https://github.com/software-mansion/react-native-reanimated/pull/11555) by [@pawicao](https://github.com/pawicao))
+- Fix Android C++ build failing to find codegen headers when the library's Gradle build directory is moved. ([#11526](https://github.com/software-mansion/react-native-reanimated/pull/11526) by [@nihar777](https://github.com/nihar777))
+- Fix a data race between the UI thread reading a view and the JS thread cloning it, which could crash an app that animates a view while React re-renders it. ([#11464](https://github.com/software-mansion/react-native-reanimated/pull/11464) by [@tjzel](https://github.com/tjzel))
+- Fix Android crashes and freezes when Reanimated mounted views inside an event that a native view sends while Android walks the view tree, for example during a react-native-screens transition. ([#11314](https://github.com/software-mansion/react-native-reanimated/pull/11314) by [@pawicao](https://github.com/pawicao))
+- Keep fallback event names when native worklet event handlers are added, replaced, or rebuilt, and keep a separate registration for each event prop that shares a handler. ([#11215](https://github.com/software-mansion/react-native-reanimated/pull/11215) by [@pawicao](https://github.com/pawicao))
+- List every module with side effects in the `sideEffects` field of `package.json`, so a bundler does not drop the modules that install the Reanimated native module and its static feature flags. ([#11172](https://github.com/software-mansion/react-native-reanimated/pull/11172) by [@retyui](https://github.com/retyui))
+- Fix `scrollViewOffset` on `Animated.ScrollView` never updating without an animated ref and throwing with a ref object or a callback ref. ([#10867](https://github.com/software-mansion/react-native-reanimated/pull/10867) by [@YevheniiKotyrlo](https://github.com/YevheniiKotyrlo))
+
 ## 4.8.0 — 2026-11-19
 
 ### 🎉 New features
