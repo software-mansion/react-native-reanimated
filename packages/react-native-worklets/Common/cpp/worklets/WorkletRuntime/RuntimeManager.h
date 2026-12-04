@@ -84,6 +84,8 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
   void onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
+  uint64_t loadLazyBundles(const std::shared_ptr<WorkletRuntime> &workletRuntime);
+
   /**
    * Marks a new Worker Runtime as ready without letting it miss a lazy chunk.
    * `createWorkletRuntime` evaluates the stored chunks before the initializer

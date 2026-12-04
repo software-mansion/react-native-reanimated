@@ -99,10 +99,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
   }
 #endif // NDEBUG
 
-  uint64_t loadedLazyBundleSequence = 0;
-#ifndef NDEBUG
-  loadedLazyBundleSequence = lazyBundleManager_.loadBundlesAfter(workletRuntime, 0);
-#endif // NDEBUG
+  const auto loadedLazyBundleSequence = loadLazyBundles(workletRuntime);
 
   if (initializer) {
     try {
@@ -184,6 +181,10 @@ void RuntimeManager::propagateLazyBundle(
   LazyBundleManager::scheduleEvaluation(readyRuntimes, lazyBundle, onEvaluated);
 }
 
+uint64_t RuntimeManager::loadLazyBundles(const std::shared_ptr<WorkletRuntime> &workletRuntime) {
+  return lazyBundleManager_.loadBundlesAfter(workletRuntime, 0);
+}
+
 void RuntimeManager::onRuntimeReady(
     const uint64_t runtimeId,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
@@ -194,6 +195,10 @@ void RuntimeManager::onRuntimeReady(
   });
 }
 #else
+uint64_t RuntimeManager::loadLazyBundles([[maybe_unused]] const std::shared_ptr<WorkletRuntime> &workletRuntime) {
+  return 0;
+}
+
 void RuntimeManager::onRuntimeReady(
     const uint64_t runtimeId,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
