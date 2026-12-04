@@ -21,12 +21,7 @@ jsi::Value AnimatedSensorModule::registerSensor(
     double sensorType,
     double interval,
     double iosReferenceFrame,
-    const jsi::Value &sensorDataHandler) {
-  auto serializableHandler = extractSerializable(
-      rnRuntime,
-      sensorDataHandler,
-      "[Reanimated] Sensor event handler must be a worklet.",
-      Serializable::ValueType::WorkletType);
+    const std::shared_ptr<Serializable> &serializableHandler) {
 
   int sensorId = platformRegisterSensorFunction_(
       static_cast<int>(sensorType),

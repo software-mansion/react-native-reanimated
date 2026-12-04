@@ -37,7 +37,7 @@ class AnimatedSensorModule {
       double sensorType,
       double interval,
       double iosReferenceFrame,
-      const jsi::Value &sensorDataContainer);
+      const std::shared_ptr<Serializable> &serializableHandler);
   void unregisterSensor(double sensorId);
   void unregisterAllSensors();
 };
