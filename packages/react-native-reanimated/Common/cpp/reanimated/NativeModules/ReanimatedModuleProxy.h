@@ -122,7 +122,8 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
 
   void setViewStyle(jsi::Runtime &rt, Tag viewTag, const jsi::Value &viewStyle);
 
-  void markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper);
+  jsi::Value createShadowNodeFamilyHandle(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper);
+  void markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeOrFamilyHandle);
   void unmarkNodeAsRemovable(jsi::Runtime &rt, Tag viewTag);
 
   void registerCSSKeyframes(

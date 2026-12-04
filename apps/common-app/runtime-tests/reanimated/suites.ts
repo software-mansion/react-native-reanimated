@@ -126,8 +126,10 @@ const SUITES: RuntimeTestSuite[] = [
     importTest: () => {
       require('./tests/css/animationCancellation.test');
       require('./tests/css/backgroundImage.test');
+      require('./tests/css/detachedHostRebinding.test');
       require('./tests/css/logicalBorders.test');
       require('./tests/css/platformColor.test');
+      require('./tests/css/shadowNodeWrapperRetention.test');
       require('./tests/css/transformNone.test');
       require('./tests/css/transitionOnRecycledView.test');
       require('./tests/css/transitionDelayUIJobs.test');
