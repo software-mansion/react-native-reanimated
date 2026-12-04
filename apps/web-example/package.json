@@ -29,6 +29,7 @@
     "@expo/metro-runtime": "57.0.8",
     "@playwright/test": "1.57.0",
     "@types/react": "19.2.18",
+    "babel-plugin-module-resolver": "5.0.2",
     "babel-preset-expo": "57.0.5",
     "serve": "14.2.6",
     "typescript": "5.9.3"

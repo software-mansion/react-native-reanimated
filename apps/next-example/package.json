@@ -29,6 +29,7 @@
     "@babel/core": "7.29.6",
     "@expo/next-adapter": "6.0.0",
     "@next/bundle-analyzer": "15.5.4",
+    "babel-plugin-module-resolver": "5.0.2",
     "babel-plugin-transform-define": "2.1.4",
     "cypress": "patch:cypress@npm%3A15.4.0#~/.yarn/patches/cypress-npm-15.4.0-c92384506d.patch",
     "next-compose-plugins": "2.2.1",
