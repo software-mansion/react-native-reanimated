@@ -1,5 +1,5 @@
 diff --git a/src/Server.js b/src/Server.js
-index 5867a0c..fb27f87 100644
+index 5867a0c..1970ea0 100644
 --- a/src/Server.js
 +++ b/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -120,9 +120,9 @@ index 5867a0c..fb27f87 100644
 +            sourceMapUrl,
 +            sourceUrl,
 +          };
-+          const currentRevision =
-+            await this._bundler.getRevisionByGraphId(graphId);
-+          if (currentRevision?.id === revision.id) {
++          const currentRevisionPromise =
++            this._bundler.getRevisionByGraphId(graphId);
++          if (currentRevisionPromise != null) {
 +            this._hermesBytecodeSourceMapsByGraphId.set(graphId, sourceMap);
 +            if (sourceUrl != null) {
 +              this._hermesBytecodeSourceMapsBySourceUrl.set(
@@ -269,7 +269,7 @@ index 5867a0c..fb27f87 100644
      const {
        entryFile,
 diff --git a/src/Server.js.flow b/src/Server.js.flow
-index bae5f1f..dd123c6 100644
+index bae5f1f..0a2be59 100644
 --- a/src/Server.js.flow
 +++ b/src/Server.js.flow
 @@ -30,6 +30,7 @@ import type {
@@ -435,9 +435,9 @@ index bae5f1f..dd123c6 100644
 +            sourceMapUrl,
 +            sourceUrl,
 +          };
-+          const currentRevision =
-+            await this._bundler.getRevisionByGraphId(graphId);
-+          if (currentRevision?.id === revision.id) {
++          const currentRevisionPromise =
++            this._bundler.getRevisionByGraphId(graphId);
++          if (currentRevisionPromise != null) {
 +            this._hermesBytecodeSourceMapsByGraphId.set(graphId, sourceMap);
 +            if (sourceUrl != null) {
 +              this._hermesBytecodeSourceMapsBySourceUrl.set(
