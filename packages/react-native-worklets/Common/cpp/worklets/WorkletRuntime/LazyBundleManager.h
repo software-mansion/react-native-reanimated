@@ -32,6 +32,10 @@ class LazyBundleManager {
       const std::vector<LazyBundle> &lazyBundles,
       uint64_t afterSequence);
 
+  static void scheduleCatchUp(
+      const std::shared_ptr<WorkletRuntime> &workletRuntime,
+      const std::vector<LazyBundle> &lazyBundles);
+
   static void scheduleEvaluation(
       const std::vector<std::shared_ptr<WorkletRuntime>> &workletRuntimes,
       const LazyBundle &lazyBundle,

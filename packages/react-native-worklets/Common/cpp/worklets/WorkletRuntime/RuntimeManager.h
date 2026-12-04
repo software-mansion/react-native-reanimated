@@ -85,17 +85,19 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
   void onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
   /**
-   * Marks a new Worker Runtime as ready after it has evaluated every lazy chunk
-   * stored so far. `createWorkletRuntime` evaluates the stored chunks before the
-   * initializer runs, but the initializer runs without `runtimeReadyMutex_`.
-   * If the RN Runtime finishes an `import()` meanwhile, `propagateLazyBundle`
-   * stores the chunk and schedules it only on the runtimes that are already
-   * ready, so the new runtime would never receive it and the worklets of that
-   * chunk would fail to resolve there. This catches up on such chunks: it
-   * evaluates them without holding `runtimeReadyMutex_`, and holds it only to
-   * check that none is missing and to mark the runtime ready, so a chunk stored
-   * after that check is scheduled on this runtime by `propagateLazyBundle`.
-   * In release builds it only marks the runtime ready.
+   * Marks a new Worker Runtime as ready without letting it miss a lazy chunk.
+   * `createWorkletRuntime` evaluates the stored chunks before the initializer
+   * runs, but the initializer runs without `runtimeReadyMutex_`. If the RN
+   * Runtime finishes an `import()` meanwhile, `propagateLazyBundle` stores the
+   * chunk and schedules it only on the runtimes that are already ready, so the
+   * new runtime would never receive it and the worklets of that chunk would
+   * fail to resolve there. While holding `runtimeReadyMutex_`, this schedules
+   * such chunks on the runtime's queue and marks it ready, so every later chunk
+   * is scheduled on it by `propagateLazyBundle`. It never waits for the
+   * runtime's lock: the initializer may have started timers on the runtime that
+   * call back synchronously into the runtime that is creating it. Runtimes
+   * without a queue or without locking get no chunks after creation. In release
+   * builds it only marks the runtime ready.
    */
   void onRuntimeReady(
       const uint64_t runtimeId,

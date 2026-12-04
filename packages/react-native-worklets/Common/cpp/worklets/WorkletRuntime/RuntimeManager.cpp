@@ -188,19 +188,10 @@ void RuntimeManager::onRuntimeReady(
     const uint64_t runtimeId,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     uint64_t loadedLazyBundleSequence) {
-  for (;;) {
-    const auto missedLazyBundles = withRuntimeReadyPaused([&] {
-      auto lazyBundles = lazyBundleManager_.getBundlesAfter(loadedLazyBundleSequence);
-      if (lazyBundles.empty()) {
-        markRuntimeReady(runtimeId, workletRuntime);
-      }
-      return lazyBundles;
-    });
-    if (missedLazyBundles.empty()) {
-      return;
-    }
-    loadedLazyBundleSequence = LazyBundleManager::evaluate(workletRuntime, missedLazyBundles, loadedLazyBundleSequence);
-  }
+  withRuntimeReadyPaused([&] {
+    LazyBundleManager::scheduleCatchUp(workletRuntime, lazyBundleManager_.getBundlesAfter(loadedLazyBundleSequence));
+    markRuntimeReady(runtimeId, workletRuntime);
+  });
 }
 #else
 void RuntimeManager::onRuntimeReady(
