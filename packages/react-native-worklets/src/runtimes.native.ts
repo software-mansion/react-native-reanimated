@@ -1,8 +1,12 @@
 'use strict';
 
 import {
+  evaluateLazyBundles,
+  getLazyBundleRegistry,
+  getLoadedLazyBundles,
   installLazyBundleRegistrar,
   makeLazyBundleRegistrar,
+  registerWorkerRuntimeForLazyBundles,
 } from './bundleMode/lazyBundles';
 import { isBundleModeEnabled } from './debug/bundleMode';
 import { getStaticFeatureFlag } from './featureFlags/featureFlags';
@@ -144,9 +148,15 @@ export function createWorkletRuntime(
         '[Worklets] The Event Loop cannot be enabled on a runtime with locking disabled.'
       );
     }
-    enableEventLoop = enableLocking
-      ? (nameOrConfig?.enableEventLoop ?? true)
-      : false;
+    if (__DEV__ && queue === null && nameOrConfig?.enableEventLoop) {
+      throw new Error(
+        '[Worklets] The Event Loop cannot be enabled on a runtime without a queue.'
+      );
+    }
+    enableEventLoop =
+      enableLocking && queue !== null
+        ? (nameOrConfig?.enableEventLoop ?? true)
+        : false;
     /**
      * The networking API depends on the Event Loop - `whatwg-fetch` resolves
      * its responses through `setTimeout`. Without it, requests would hang
@@ -168,8 +178,12 @@ export function createWorkletRuntime(
   }
 
   const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
+  const lazyBundles = getLoadedLazyBundles();
+  const deferInitializer = lazyBundles.length > 0 && !!initializerFn;
+  const eagerInitializerFn = deferInitializer ? undefined : initializerFn;
 
-  return WorkletsModule.createWorkletRuntime(
+  const workletRuntime = WorkletsModule.createWorkletRuntime(
     name,
     createSerializable(() => {
       'worklet';
@@ -178,12 +192,13 @@ export function createWorkletRuntime(
         setupConsole(runtimeBoundCapturableConsole!);
       } else if (__DEV__) {
         setupConsoleForwarding(runtimeBoundCapturableConsole!);
-        installLazyBundleRegistrar(lazyBundleRegistrar);
+        installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
+        evaluateLazyBundles(lazyBundles);
       }
       if (enableEventLoop) {
         setupRunLoop(animationQueuePollingRate);
       }
-      initializerFn?.();
+      eagerInitializerFn?.();
     }),
     useDefaultQueue,
     customQueue,
@@ -192,6 +207,31 @@ export function createWorkletRuntime(
     enableNetworking,
     abortable
   );
+
+  /**
+   * The initializer can be defined in a lazy chunk. Its closure is unpacked
+   * before the runtime runs the initializer worklet above, so it must be sent
+   * only after the runtime has evaluated the lazy chunks.
+   */
+  if (deferInitializer) {
+    const deferredInitializerFn = initializerFn!;
+    runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      deferredInitializerFn();
+    });
+  }
+
+  if (queue !== null && enableLocking) {
+    const missedLazyBundles = registerWorkerRuntimeForLazyBundles(
+      workletRuntime.runtimeId,
+      lazyBundles
+    );
+    if (missedLazyBundles.length > 0) {
+      scheduleOnRuntime(workletRuntime, evaluateLazyBundles, missedLazyBundles);
+    }
+  }
+
+  return workletRuntime;
 }
 
 /**
@@ -235,6 +275,8 @@ export function scheduleOnRuntime<Args extends unknown[], ReturnValue>(
     workletRuntime,
     createSerializable(worklet),
     createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -307,6 +349,8 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
     runtimeId,
     createSerializable(worklet),
     createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -503,9 +547,9 @@ export function runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
       workletRuntime,
       createSerializable(runAsyncRuntimeJob),
       createSerializable([worklet, args, resolve, reject]),
-      scheduleStack,
       serializableResolve,
-      serializableReject
+      serializableReject,
+      scheduleStack
     );
   });
 }
@@ -565,9 +609,9 @@ export function runOnRuntimeAsyncWithId<Args extends unknown[], ReturnValue>(
       runtimeId,
       createSerializable(runAsyncRuntimeJob),
       createSerializable([worklet, args, resolve, reject]),
-      scheduleStack,
       serializableResolve,
-      serializableReject
+      serializableReject,
+      scheduleStack
     );
   });
 }

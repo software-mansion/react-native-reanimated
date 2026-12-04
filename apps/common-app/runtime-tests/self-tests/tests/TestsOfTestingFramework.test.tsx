@@ -465,6 +465,34 @@ describe('Tests of Test Framework', () => {
     );
   });
 
+  describe('Test .toThrowSynchronously()', () => {
+    test('Throw error with error message - ✅', () => {
+      expect(() => {
+        throw new Error('OH, NO!');
+      }).toThrowSynchronously('OH, NO!');
+    });
+
+    test('Throw error with no error message - ✅', () => {
+      expect(() => {
+        throw new Error('OH, NO!');
+      }).toThrowSynchronously();
+    });
+
+    test.failing('Throw error with a different message - ❌', () => {
+      expect(() => {
+        throw new Error('OH, NO!');
+      }).toThrowSynchronously('OH, YES!');
+    });
+
+    test.failing('No throw - ❌', () => {
+      expect(() => {}).toThrowSynchronously();
+    });
+
+    test('No throw with negation - ✅', () => {
+      expect(() => {}).not.toThrowSynchronously();
+    });
+  });
+
   describe('Test .toThrow()', () => {
     test('Warn with no error message - ✅', async () => {
       await expect(() => {

@@ -1,14 +1,17 @@
 diff --git a/apps/fabric-example/metro.config.js b/apps/fabric-example/metro.config.js
-index 51e4b93e4b..2edf2e9b77 100644
+index 500543a4ca..bc464abc26 100644
 --- a/apps/fabric-example/metro.config.js
 +++ b/apps/fabric-example/metro.config.js
-@@ -32,6 +32,9 @@ let config = {
+@@ -49,7 +49,11 @@ let config = {
  
  config = mergeConfig(defaultConfig, config);
  
-+const { bundleModeMetroConfig } = require('react-native-worklets/bundleMode');
-+config = mergeConfig(config, bundleModeMetroConfig);
++const {
++  getBundleModeMetroConfig,
++} = require('react-native-worklets/bundleMode');
 +
  /** @type {import('@react-native/metro-config').MetroConfig} */
  module.exports = wrapWithReanimatedMetroConfig(
-   mergeConfig(defaultConfig, config)
+-  mergeConfig(defaultConfig, config)
++  getBundleModeMetroConfig(mergeConfig(defaultConfig, config))
+ );

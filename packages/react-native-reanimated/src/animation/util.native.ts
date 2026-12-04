@@ -22,6 +22,7 @@ export {
   initialUpdaterRun,
   isValidLayoutAnimationProp,
   recognizePrefixSuffix,
+  safeMergeConfigs,
 } from './utilCommon';
 
 // is-tree-shakable-suppress

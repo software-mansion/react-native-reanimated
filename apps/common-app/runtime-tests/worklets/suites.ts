@@ -40,6 +40,7 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       __DEV__ && require('./tests/runtimes/errorTraces.test');
       __DEV__ && require('./tests/runtimes/loggingFromWorkletRuntime.test');
       require('./tests/runtimes/createWorkletRuntime.test');
+      require('./tests/runtimes/runtimeWithoutQueue.test');
       require('./tests/runtimes/abortWorkletRuntime.test');
       require('./tests/runtimes/getCurrentThreadId.test');
       require('./tests/runtimes/scheduleOnRN.test');
@@ -56,6 +57,8 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/runtimes/microtaskDrains.test');
       require('./tests/runtimes/reentrantModuleLoad.test');
       require('./tests/runtimes/microtaskErrors.test');
+      require('./tests/runtimes/deserializationErrors.test');
+      require('./tests/runtimes/nativeErrorBoundaries.test');
       require('./tests/runtimes/weakRef.test');
       require('./tests/runtimes/performanceNow.test');
       require('./tests/runtimes/syncCallCrossRuntimeError.test');
@@ -66,6 +69,7 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
     importTest: () => {
       require('./tests/runtimes/reactNativeImportShim.test');
       require('./tests/runtimes/lazyImport.test');
+      require('./tests/runtimes/lazyChunkWorklets.test');
     },
     // The shims these tests assert on are only active in __DEV__, so the suite
     // stays out of Release builds until Bundle Mode supports them there.
