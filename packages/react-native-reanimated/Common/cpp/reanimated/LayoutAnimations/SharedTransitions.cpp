@@ -3780,6 +3780,71 @@ void LayoutAnimationsProxy::followOffWindowTargets(
   }
 }
 
+// React can replace the target of a back gesture with a new view, for example after a key change.
+void LayoutAnimationsProxy::takeReplacedProgressTargets(
+    TransactionMeta &transaction,
+    const PropsParserContext &propsParserContext) const {
+  if (!transition_) {
+    return;
+  }
+  std::vector<SharedTransitionRun *> replacedRuns;
+  for (auto &run : activeSharedTransitionRuns()) {
+    const bool targetGone = !isLightNodeMapped(run.target) || run.target->isExiting();
+    if (run.driver != SharedTransitionDriver::GESTURE || !targetGone) {
+      continue;
+    }
+    const auto replacement = viewOfSharedTagIn(run.sharedTag, findRevealedBoundary(transition_->targetScreen));
+    if (!replacement || isInOtherWindow(replacement) || layoutRootOf(replacement) != layoutRootOf(run.carrier)) {
+      continue;
+    }
+    transaction.restoreRequests.push_back({run.sharedTag, run.target});
+    for (auto &endpoint : transition_->endpoints) {
+      if (endpoint.sharedTag == run.sharedTag) {
+        endpoint.target = replacement;
+      }
+    }
+    run.target = replacement;
+    std::erase_if(transaction.insertedSharedViews, [&](const auto &inserted) { return inserted.node == replacement; });
+    hideInSharedElement(run.sharedTag, replacement);
+    resolveLightNodeProps(replacement);
+    const auto &view = viewOnScreen(replacement);
+    transaction.filteredMutations.push_back(createPropsUpdate(
+        view,
+        cloneViewWithoutOpacity(view, propsParserContext),
+        replacement->parent.lock()->current.tag,
+        propsParserContext));
+    replacedRuns.push_back(&run);
+  }
+  // The run of a parent carrier can take its new target after the runs that it carries.
+  for (auto *run : replacedRuns) {
+    if (run->carrier->placement() == CarrierPlacement::NESTED && !keepsNesting(run->carrier, run->target)) {
+      moveNestedCarrierToRoot(*run, transaction.filteredMutations, propsParserContext);
+    }
+  }
+}
+
+std::shared_ptr<LightNode> LayoutAnimationsProxy::viewOfSharedTagIn(
+    const SharedTag &sharedTag,
+    const std::shared_ptr<LightNode> &boundary) const {
+  if (!boundary) {
+    return nullptr;
+  }
+  auto lock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
+  const auto &nameToTags = sharedTransitionManager_->nameToTags_;
+  const auto tagsIt = nameToTags.find(sharedTag);
+  if (tagsIt == nameToTags.end()) {
+    return nullptr;
+  }
+  for (const auto tag : tagsIt->second) {
+    const auto nodeIt = lightNodes_.find(tag);
+    if (nodeIt != lightNodes_.end() && isViewKind(nodeIt->second->current) && !nodeIt->second->isCarrier() &&
+        childPositionsFrom(boundary, nodeIt->second)) {
+      return nodeIt->second;
+    }
+  }
+  return nullptr;
+}
+
 // A covered screen can get its native header frame after the gesture that uncovers it has started.
 void LayoutAnimationsProxy::followProgressTargets(const PropsParserContext &propsParserContext) const {
   for (auto &run : activeSharedTransitionRuns()) {
