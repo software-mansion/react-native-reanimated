@@ -9,6 +9,7 @@ describe('checkCppVersion', () => {
 
   afterEach(() => {
     delete globalThis.__WORKLETS_VERSION_CPP;
+    delete globalThis._WORKLETS_VERSION_CPP;
   });
 
   test('checks version successfully', () => {
@@ -24,6 +25,14 @@ describe('checkCppVersion', () => {
     checkCppVersion();
     expect(logger.warn).toHaveBeenCalled();
     jest.clearAllMocks();
+  });
+
+  test('throws when a native part that sets only the old global has another version', () => {
+    delete globalThis.__WORKLETS_VERSION_CPP;
+    globalThis._WORKLETS_VERSION_CPP = '0.13.0';
+    expect(checkCppVersion).toThrow(
+      'Mismatch between JavaScript part and native part of Worklets'
+    );
   });
 });
 
@@ -51,4 +60,5 @@ describe('matchVersion', () => {
 
 declare global {
   var __WORKLETS_VERSION_CPP: string | undefined;
+  var _WORKLETS_VERSION_CPP: string | undefined;
 }
