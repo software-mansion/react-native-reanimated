@@ -95,6 +95,8 @@ const SUITES: RuntimeTestSuite[] = [
     importTest: () => {
       require('./tests/events/useAnimatedScrollHandlerMemo.test');
       require('./tests/events/hostReplacement.test');
+      require('./tests/events/eventLayoutProps.test');
+      require('./tests/events/eventDuringScreenAttach.test');
       require('./tests/events/microtasksInEventHandler.test');
       require('./tests/events/scrollDrivenStyle.test');
       require('./tests/events/composedHandlerMerging.test');
@@ -117,6 +119,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/mountedViewProps.test');
       require('./tests/props/hostReplacement.test');
       require('./tests/props/cssArrayKeyframes.test');
+      require('./tests/props/unmountedViewPendingUpdates.test');
     },
   },
   {

@@ -178,10 +178,15 @@ void WorkletRuntime::init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWork
     });
   }
 
-  if (bundleModeEnabled) {
-    bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
-  } else {
-    legacyModeInit(unpackerLoader);
+  try {
+    if (bundleModeEnabled) {
+      bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
+    } else {
+      legacyModeInit(unpackerLoader);
+    }
+  } catch (jsi::JSError &e) {
+    throw std::runtime_error(
+        std::string("[Worklets] Failed to load the bundle on the ") + name_ + " Runtime. Reason: " + e.getMessage());
   }
 
   try {
@@ -313,11 +318,13 @@ void WorkletRuntime::scheduleWithStack(
       const auto &argumentArrays = serializableArrayOfArguments->getList();
       react_native_assert(worklets.size() == argumentArrays.size());
       for (size_t i = 0; i < worklets.size(); i++) {
-        const auto worklet = std::static_pointer_cast<SerializableWorklet>(worklets[i]);
-        const auto argumentArray = std::static_pointer_cast<SerializableArray>(argumentArrays[i]);
-        const auto args = argumentArray->getJSIValueArr(rt);
-        workletRuntime.runSyncImpl<MicrotaskCheckpoint::Skip, jsi::Value, ScheduleStack::Requested>(
-            worklet, scheduleStacks[i], args.data(), args.size());
+        workletRuntime.runReportingErrors(scheduleStacks[i], [&] {
+          const auto worklet = std::static_pointer_cast<SerializableWorklet>(worklets[i]);
+          const auto argumentArray = std::static_pointer_cast<SerializableArray>(argumentArrays[i]);
+          const auto args = argumentArray->getJSIValueArr(rt);
+          workletRuntime.runSyncImpl<MicrotaskCheckpoint::Skip, jsi::Value, ScheduleStack::Requested>(
+              worklet, scheduleStacks[i], args.data(), args.size());
+        });
       }
     });
   });
@@ -362,19 +369,7 @@ void WorkletRuntime::scheduleImpl(ScheduledJob job) const {
           return;
         }
 #ifndef NDEBUG
-        try {
-          job(*strongThis);
-        } catch (jsi::JSError &error) {
-          JSLogger::handleJSError(
-              strongThis->jsScheduler_, strongThis->getJSIRuntime(), strongThis->name_, error, std::nullopt);
-        } catch (std::exception &error) {
-          JSLogger::reportFatalErrorOnJS(
-              strongThis->jsScheduler_,
-              JSErrorData{
-                  .message = error.what(),
-                  .stack = JSLogger::joinStacks(error.what(), "", strongThis->name_, std::nullopt),
-                  .name = "WorkletsError"});
-        }
+        strongThis->runReportingErrors(std::nullopt, [&] { job(*strongThis); });
 #else
         job(*strongThis);
 #endif // NDEBUG

@@ -11,7 +11,6 @@ class EventHandler {
     @field:DoNotStrip
     private val mHybridData: HybridData
 
-    internal var isInDrawPassProvider: (() -> Boolean)? = null
     internal var nativeCallGuard: (() -> Unit) -> Unit = { it() }
 
     @DoNotStrip
@@ -19,27 +18,28 @@ class EventHandler {
         mHybridData = hybridData
     }
 
-    private fun isInDrawPass(): Boolean = isInDrawPassProvider?.invoke() == true
-
     internal fun handle(
         event: Event<*>,
         resolvedEventName: String,
     ) {
-        event.forEachPayload { targetTag, payload -> handle(resolvedEventName, targetTag, payload) }
+        event.forEachPayload { targetTag, payload ->
+            handle(resolvedEventName, targetTag, payload, isInsideEventDispatch = true)
+        }
     }
 
     internal fun handle(
         resolvedEventName: String,
         targetTag: Int,
         params: WritableMap?,
+        isInsideEventDispatch: Boolean,
     ) {
-        nativeCallGuard { receiveEvent(resolvedEventName, targetTag, params, isInDrawPass()) }
+        nativeCallGuard { receiveEvent(resolvedEventName, targetTag, params, isInsideEventDispatch) }
     }
 
     external fun receiveEvent(
         eventName: String,
         emitterReactTag: Int,
         event: WritableMap?,
-        isInDrawPass: Boolean,
+        isInsideEventDispatch: Boolean,
     )
 }

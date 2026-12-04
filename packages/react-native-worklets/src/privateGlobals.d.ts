@@ -74,10 +74,6 @@ declare global {
   var _createSerializableHostObject: <T extends object>(
     value: T
   ) => FlatSerializableRef<T>;
-  var _createSerializableWorklet: (
-    value: object,
-    shouldPersistRemote: boolean
-  ) => FlatSerializableRef<object>;
   var _createSerializableArray: (
     value: unknown[]
   ) => FlatSerializableRef<unknown[]>;
@@ -159,10 +155,8 @@ declare global {
           },
           onEvent: (type: string, payload: unknown) => void
         ): number;
-        sendWebSocketMessage(
-          socketId: number,
-          message: string | ArrayBuffer
-        ): void;
+        sendWebSocketText(socketId: number, text: string): void;
+        sendWebSocketBinary(socketId: number, data: ArrayBuffer): void;
         closeWebSocket(socketId: number, code: number, reason: string): void;
       }
     | undefined;

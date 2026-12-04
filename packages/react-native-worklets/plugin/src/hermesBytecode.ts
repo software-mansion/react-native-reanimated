@@ -82,6 +82,7 @@ function runHermesc(hermesc: string, source: string): Buffer {
     input: source,
     maxBuffer: MAX_BYTECODE_BYTES,
     stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
   });
 }
 

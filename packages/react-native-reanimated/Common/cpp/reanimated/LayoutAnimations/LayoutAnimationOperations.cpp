@@ -8,7 +8,7 @@
 #include <jsi/JSIDynamic.h>
 #include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
-#include <reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.h>
+#include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
 #include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 #include <reanimated/LayoutAnimations/SharedTransitionValuesFactory.h>
 
@@ -185,46 +185,12 @@ bool hasNullValue(const folly::dynamic &props) {
 } // namespace
 #endif
 
-std::optional<facebook::react::SurfaceId> LayoutAnimationsProxyCommon::onTransitionProgress(
-    int /*tag*/,
-    double /*progress*/,
-    bool /*isClosing*/,
-    bool /*isGoingForward*/) {
-  return std::nullopt;
-}
-
-std::optional<facebook::react::SurfaceId> LayoutAnimationsProxyCommon::onGestureCancel(int /*tag*/) {
-  return std::nullopt;
-}
-
-void LayoutAnimationsProxyCommon::startSurface(
-    const facebook::react::ShadowTree &shadowTree,
-    std::weak_ptr<const facebook::react::MountingOverrideDelegate> mountingOverrideDelegate) {
-  const auto mountingCoordinator = shadowTree.getMountingCoordinator();
-  const auto baseRevision = mountingCoordinator->getBaseRevision();
-  if (baseRevision.rootShadowNode) {
-    const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
-    const auto &size = baseRevision.rootShadowNode->getLayoutMetrics().frame.size;
-    window_ = {size.width, size.height};
-  }
-  mountingCoordinator->setMountingOverrideDelegate(std::move(mountingOverrideDelegate));
-}
-
-void LayoutAnimationsProxyCommon::surfaceDidUnmount() {
+void LayoutAnimationsProxy::surfaceDidUnmount() {
   cancelAllLayoutAnimations();
 }
 
-void LayoutAnimationsProxyCommon::clearSurfaceState() const {
-  layoutAnimationOperations_.clear();
-  pendingLayoutAnimations_.clear();
-  updateMap_.clear();
-  layoutAnimations_.clear();
-  completedAnimations_.clear();
-}
-
-std::optional<SurfaceId> LayoutAnimationsProxyCommon::progressLayoutAnimation(
-    const int tag,
-    const jsi::Object &newStyle) const {
+std::optional<SurfaceId> LayoutAnimationsProxy::progressLayoutAnimation(const int tag, const jsi::Object &newStyle)
+    const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (newStyle.hasProperty(uiRuntime_, kGeometryProgress)) {
     return progressSharedTransitionGeometry(tag, newStyle);
@@ -274,7 +240,7 @@ std::optional<SurfaceId> LayoutAnimationsProxyCommon::progressLayoutAnimation(
 
 // A built-in shared transition gets its frame and transform in the same update as its style. A completed carrier that
 // waits to land gets the frames too.
-std::optional<SurfaceId> LayoutAnimationsProxyCommon::progressSharedTransitionGeometry(
+std::optional<SurfaceId> LayoutAnimationsProxy::progressSharedTransitionGeometry(
     const Tag tag,
     const jsi::Object &newStyle) const {
   LayoutAnimation *animation = nullptr;
@@ -305,14 +271,14 @@ std::optional<SurfaceId> LayoutAnimationsProxyCommon::progressSharedTransitionGe
   return surfaceId_;
 }
 
-void LayoutAnimationsProxyCommon::writeSharedTransitionGeometry(const Tag tag, LayoutAnimation &animation) const {
+void LayoutAnimationsProxy::writeSharedTransitionGeometry(const Tag tag, LayoutAnimation &animation) const {
   react_native_assert(animation.geometryProgress && "The animation does not interpolate the geometry");
   auto geometry = interpolateGeometryOf(animation);
   writeFrame(tag, animation, std::move(geometry.props), geometry.frame);
 }
 
 // A frame that waits for a pull gets pathOffset when the pull sends it.
-void LayoutAnimationsProxyCommon::moveLayoutAnimationPath(
+void LayoutAnimationsProxy::moveLayoutAnimationPath(
     const Tag tag,
     LayoutAnimation &animation,
     const react::Point offset) const {
@@ -328,7 +294,7 @@ void LayoutAnimationsProxyCommon::moveLayoutAnimationPath(
 }
 
 // Without a frame that waits for a pull, the frame on screen is the base.
-void LayoutAnimationsProxyCommon::writeFrame(
+void LayoutAnimationsProxy::writeFrame(
     const Tag tag,
     LayoutAnimation &animation,
     folly::dynamic props,
@@ -360,7 +326,7 @@ void LayoutAnimationsProxyCommon::writeFrame(
 #endif
 }
 
-UpdateValues LayoutAnimationsProxyCommon::frameValues(
+UpdateValues LayoutAnimationsProxy::frameValues(
     [[maybe_unused]] const LayoutAnimation &animation,
     const Props::Shared &base,
     folly::dynamic style,
@@ -376,7 +342,7 @@ UpdateValues LayoutAnimationsProxyCommon::frameValues(
 #endif
 }
 
-void LayoutAnimationsProxyCommon::transferConfigFromNativeID(const std::string &nativeIdString, const int tag) const {
+void LayoutAnimationsProxy::transferConfigFromNativeID(const std::string &nativeIdString, const int tag) const {
   if (nativeIdString.empty() || nativeIdString.length() > 9) {
     return;
   }
@@ -392,7 +358,7 @@ void LayoutAnimationsProxyCommon::transferConfigFromNativeID(const std::string &
   layoutAnimationsManager_->transferConfigFromNativeID(nativeId, tag);
 }
 
-void LayoutAnimationsProxyCommon::enqueueLayoutAnimation(ManagedLayoutAnimationStart start) const {
+void LayoutAnimationsProxy::enqueueLayoutAnimation(ManagedLayoutAnimationStart start) const {
   react_native_assert(start.config && "layout animation config is null");
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto tag = start.tag;
@@ -408,7 +374,7 @@ void LayoutAnimationsProxyCommon::enqueueLayoutAnimation(ManagedLayoutAnimationS
   pendingLayoutAnimations_.insert_or_assign(tag, PendingLayoutAnimation{type, layoutAnimationOperations_.size() - 1});
 }
 
-void LayoutAnimationsProxyCommon::enqueueLayoutAnimation(ProgressLayoutAnimationStart start) const {
+void LayoutAnimationsProxy::enqueueLayoutAnimation(ProgressLayoutAnimationStart start) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto tag = start.tag;
   layoutAnimationOperations_.push_back(std::move(start));
@@ -418,7 +384,7 @@ void LayoutAnimationsProxyCommon::enqueueLayoutAnimation(ProgressLayoutAnimation
           LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS, layoutAnimationOperations_.size() - 1});
 }
 
-void LayoutAnimationsProxyCommon::flushLayoutAnimationOperations(std::unique_lock<std::recursive_mutex> &lock) const {
+void LayoutAnimationsProxy::flushLayoutAnimationOperations(std::unique_lock<std::recursive_mutex> &lock) const {
   react_native_assert(
       lock.owns_lock() && lock.mutex() == &mutex && "flushLayoutAnimationOperations requires the proxy lock");
   if (!worklets::isOnUIThread(uiScheduler_)) {
@@ -432,7 +398,7 @@ void LayoutAnimationsProxyCommon::flushLayoutAnimationOperations(std::unique_loc
 
 // iOS, and Android with accumulated raw props, write the props of an Insert to the view. The shadow props of a view
 // that only moves lack the values that were written synchronously.
-Props::Shared LayoutAnimationsProxyCommon::propsOfMountedView(const ShadowView &view) const {
+Props::Shared LayoutAnimationsProxy::propsOfMountedView(const ShadowView &view) const {
 #ifdef __APPLE__
   if (readMountedViewProps_) {
     if (auto mountedProps = readMountedViewProps_(view.tag)) {
@@ -449,8 +415,7 @@ Props::Shared LayoutAnimationsProxyCommon::propsOfMountedView(const ShadowView &
   return view.props;
 }
 
-Props::Shared LayoutAnimationsProxyCommon::mergeSynchronousProps(const ShadowView &view, const folly::dynamic &props)
-    const {
+Props::Shared LayoutAnimationsProxy::mergeSynchronousProps(const ShadowView &view, const folly::dynamic &props) const {
   auto rawProps = props;
 #ifdef RN_SERIALIZABLE_STATE
   rawProps = folly::dynamic::merge(view.props->rawProps, rawProps);
@@ -460,29 +425,13 @@ Props::Shared LayoutAnimationsProxyCommon::mergeSynchronousProps(const ShadowVie
       .cloneProps(propsParserContext, view.props, RawProps(std::move(rawProps)));
 }
 
-// The registry broadcasts one batch to every surface proxy; entries of other surfaces are skipped here.
-void LayoutAnimationsProxyCommon::applySynchronousProps(const UpdatesBatch &updatesBatch, bool /*trackInLightTree*/)
-    const {
-  const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
-  if (!hasLayoutAnimationRecords()) {
-    return;
-  }
-  for (const auto &[shadowNodeFamily, props] : updatesBatch) {
-    if (shadowNodeFamily->getSurfaceId() != surfaceId_) {
-      continue;
-    }
-    applySynchronousPropsToLayoutAnimation(shadowNodeFamily->getTag(), props);
-  }
-}
-
-bool LayoutAnimationsProxyCommon::hasLayoutAnimationRecords() const {
+bool LayoutAnimationsProxy::hasLayoutAnimationRecords() const {
   return !layoutAnimations_.empty() || !pendingLayoutAnimations_.empty() || !completedAnimations_.empty();
 }
 
 // A layout animation builds every frame from its own copies of the props, not from the light node.
 // The copies live in the queued start, in the running record and in the frame that waits for a pull.
-void LayoutAnimationsProxyCommon::applySynchronousPropsToLayoutAnimation(const Tag tag, const folly::dynamic &props)
-    const {
+void LayoutAnimationsProxy::applySynchronousPropsToLayoutAnimation(const Tag tag, const folly::dynamic &props) const {
   const bool propsIncludeOpacity = props.count("opacity") > 0;
   if (hasPendingLayoutAnimation(tag)) {
     for (auto &operation : layoutAnimationOperations_) {
@@ -550,7 +499,7 @@ void LayoutAnimationsProxyCommon::applySynchronousPropsToLayoutAnimation(const T
 #endif
 }
 
-ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
+ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
     const Tag tag,
     const ShadowView &before,
     const ShadowView &after,
@@ -596,8 +545,8 @@ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
   return currentView;
 }
 
-std::optional<LayoutAnimationsProxyCommon::PreparedLayoutAnimationOperation>
-LayoutAnimationsProxyCommon::takeNextLayoutAnimationOperation(std::deque<LayoutAnimationOperation> &operations) const {
+std::optional<LayoutAnimationsProxy::PreparedLayoutAnimationOperation>
+LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimationOperation> &operations) const {
   if (operations.empty()) {
     return std::nullopt;
   }
@@ -648,8 +597,7 @@ LayoutAnimationsProxyCommon::takeNextLayoutAnimationOperation(std::deque<LayoutA
   return LayoutAnimationStop{cancellation.tag};
 }
 
-void LayoutAnimationsProxyCommon::reconcileLayoutAnimationOperations(
-    std::deque<LayoutAnimationOperation> &operations) const {
+void LayoutAnimationsProxy::reconcileLayoutAnimationOperations(std::deque<LayoutAnimationOperation> &operations) const {
   std::unordered_set<Tag> cancelledTags;
   auto reconciled = std::deque<LayoutAnimationOperation>{};
   for (auto operationIt = operations.rbegin(); operationIt != operations.rend(); operationIt++) {
@@ -669,7 +617,7 @@ void LayoutAnimationsProxyCommon::reconcileLayoutAnimationOperations(
   operations = std::move(reconciled);
 }
 
-void LayoutAnimationsProxyCommon::flushLayoutAnimationOperationsLocked() const {
+void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
   // Runs on every frame; nothing to reconcile or start without queued operations.
   if (layoutAnimationOperations_.empty()) {
     pendingLayoutAnimations_.clear();
@@ -743,7 +691,7 @@ void LayoutAnimationsProxyCommon::flushLayoutAnimationOperationsLocked() const {
   }
 }
 
-std::deque<LayoutAnimationOperation> LayoutAnimationsProxyCommon::takeDeferredLayoutAnimationStarts(
+std::deque<LayoutAnimationOperation> LayoutAnimationsProxy::takeDeferredLayoutAnimationStarts(
     std::deque<LayoutAnimationOperation> &operations) const {
   std::deque<LayoutAnimationOperation> deferred;
   std::deque<LayoutAnimationOperation> ready;
@@ -756,7 +704,7 @@ std::deque<LayoutAnimationOperation> LayoutAnimationsProxyCommon::takeDeferredLa
 }
 
 // The deferred starts go before the operations that were queued during the flush, because they are older.
-void LayoutAnimationsProxyCommon::requeueLayoutAnimationStarts(std::deque<LayoutAnimationOperation> starts) const {
+void LayoutAnimationsProxy::requeueLayoutAnimationStarts(std::deque<LayoutAnimationOperation> starts) const {
   if (starts.empty()) {
     return;
   }
@@ -780,14 +728,14 @@ void LayoutAnimationsProxyCommon::requeueLayoutAnimationStarts(std::deque<Layout
   }
 }
 
-void LayoutAnimationsProxyCommon::flushLayoutAnimationOperations() const {
+void LayoutAnimationsProxy::flushLayoutAnimationOperations() const {
   react_native_assert(worklets::isOnUIThread(uiScheduler_));
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   flushLayoutAnimationOperationsLocked();
   followTargetsPlacedNatively();
 }
 
-void LayoutAnimationsProxyCommon::cancelLayoutAnimation(const Tag tag) const {
+void LayoutAnimationsProxy::cancelLayoutAnimation(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto cancelsPendingStart = pendingLayoutAnimations_.contains(tag);
   auto shouldStopManager = false;
@@ -807,7 +755,7 @@ void LayoutAnimationsProxyCommon::cancelLayoutAnimation(const Tag tag) const {
   }
 }
 
-void LayoutAnimationsProxyCommon::cancelAllLayoutAnimations() const {
+void LayoutAnimationsProxy::cancelAllLayoutAnimations() const {
   std::vector<Tag> stops;
   {
     auto lock = std::unique_lock<std::recursive_mutex>(mutex);
@@ -836,12 +784,12 @@ void LayoutAnimationsProxyCommon::cancelAllLayoutAnimations() const {
   }
 }
 
-bool LayoutAnimationsProxyCommon::hasPendingLayoutAnimation(const Tag tag) const {
+bool LayoutAnimationsProxy::hasPendingLayoutAnimation(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   return pendingLayoutAnimations_.contains(tag);
 }
 
-LayoutAnimationPhase LayoutAnimationsProxyCommon::layoutAnimationPhase(const Tag tag) const {
+LayoutAnimationPhase LayoutAnimationsProxy::layoutAnimationPhase(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (pendingLayoutAnimations_.contains(tag)) {
     return LayoutAnimationPhase::QUEUED;
@@ -855,7 +803,7 @@ LayoutAnimationPhase LayoutAnimationsProxyCommon::layoutAnimationPhase(const Tag
   return LayoutAnimationPhase::NONE;
 }
 
-void LayoutAnimationsProxyCommon::updateLayoutAnimationTarget(
+void LayoutAnimationsProxy::updateLayoutAnimationTarget(
     const Tag tag,
     const ShadowView &finalView,
     const Props::Shared &frameProps,
@@ -893,7 +841,7 @@ void LayoutAnimationsProxyCommon::updateLayoutAnimationTarget(
   react_native_assert(false && "Layout animation not found");
 }
 
-std::shared_ptr<Serializable> LayoutAnimationsProxyCommon::getRetargetLayoutAnimationConfig(const Tag tag) const {
+std::shared_ptr<Serializable> LayoutAnimationsProxy::getRetargetLayoutAnimationConfig(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
     if (pendingIt->second.type != LayoutAnimationType::LAYOUT) {
@@ -913,7 +861,7 @@ std::shared_ptr<Serializable> LayoutAnimationsProxyCommon::getRetargetLayoutAnim
   return nullptr;
 }
 
-bool LayoutAnimationsProxyCommon::updateEnteringAnimationTarget(const Tag tag, const ShadowView &finalView) const {
+bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const ShadowView &finalView) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
     if (pendingIt->second.type != LayoutAnimationType::ENTERING) {
@@ -939,7 +887,7 @@ bool LayoutAnimationsProxyCommon::updateEnteringAnimationTarget(const Tag tag, c
   return false;
 }
 
-std::optional<ShadowView> LayoutAnimationsProxyCommon::takeCompletedLayoutAnimationView(const Tag tag) const {
+std::optional<ShadowView> LayoutAnimationsProxy::takeCompletedLayoutAnimationView(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto it = completedAnimations_.find(tag);
   if (it == completedAnimations_.end() || it->second.shouldRemove || hasPendingLayoutAnimation(tag)) {
@@ -956,7 +904,7 @@ std::optional<ShadowView> LayoutAnimationsProxyCommon::takeCompletedLayoutAnimat
 }
 
 // A started animation shows its current frame. A queued start still shows the view that it starts from.
-std::optional<ShadowView> LayoutAnimationsProxyCommon::layoutAnimationViewOnScreen(const Tag tag) const {
+std::optional<ShadowView> LayoutAnimationsProxy::layoutAnimationViewOnScreen(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (const auto animationIt = layoutAnimations_.find(tag); animationIt != layoutAnimations_.end()) {
     return currentViewOf(animationIt->second);
@@ -976,7 +924,7 @@ std::optional<ShadowView> LayoutAnimationsProxyCommon::layoutAnimationViewOnScre
 
 // A queued layout animation start holds back the React Update, so the screen still shows the view that it starts
 // from.
-const ShadowView *LayoutAnimationsProxyCommon::queuedLayoutStartView(const Tag tag) const {
+const ShadowView *LayoutAnimationsProxy::queuedLayoutStartView(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto pendingIt = pendingLayoutAnimations_.find(tag);
   if (pendingIt == pendingLayoutAnimations_.end() || pendingIt->second.type != LayoutAnimationType::LAYOUT) {
@@ -987,7 +935,7 @@ const ShadowView *LayoutAnimationsProxyCommon::queuedLayoutStartView(const Tag t
   return start ? &start->before : nullptr;
 }
 
-std::vector<QueuedCarrierStart> LayoutAnimationsProxyCommon::queuedCarrierStarts(const Tag tag) const {
+std::vector<QueuedCarrierStart> LayoutAnimationsProxy::queuedCarrierStarts(const Tag tag) const {
   std::vector<QueuedCarrierStart> starts;
   for (auto &operation : layoutAnimationOperations_) {
     std::visit(
@@ -1003,8 +951,7 @@ std::vector<QueuedCarrierStart> LayoutAnimationsProxyCommon::queuedCarrierStarts
   return starts;
 }
 
-std::optional<ShadowView> LayoutAnimationsProxyCommon::reparentLayoutAnimation(const Tag tag, const Tag parentTag)
-    const {
+std::optional<ShadowView> LayoutAnimationsProxy::reparentLayoutAnimation(const Tag tag, const Tag parentTag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   std::optional<ShadowView> pendingCurrentView;
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end() &&
@@ -1030,7 +977,7 @@ std::optional<ShadowView> LayoutAnimationsProxyCommon::reparentLayoutAnimation(c
   return pendingCurrentView;
 }
 
-std::optional<ShadowView> LayoutAnimationsProxyCommon::reparentPendingLayoutAnimations(
+std::optional<ShadowView> LayoutAnimationsProxy::reparentPendingLayoutAnimations(
     const Tag tag,
     const Tag parentTag,
     const ShadowView &newView,
@@ -1058,10 +1005,9 @@ std::optional<ShadowView> LayoutAnimationsProxyCommon::reparentPendingLayoutAnim
   return currentView;
 }
 
-void LayoutAnimationsProxyCommon::cleanupCompletedAnimations(
+void LayoutAnimationsProxy::cleanupCompletedAnimations(
     ShadowViewMutationList &mutations,
     const PropsParserContext &propsParserContext,
-    const bool preserveRemovals,
     const std::unordered_set<Tag> &preservedTags) const {
 #ifdef ANDROID
   std::vector<OpacityRestoration> opacityRestorations;
@@ -1073,7 +1019,7 @@ void LayoutAnimationsProxyCommon::cleanupCompletedAnimations(
       ++it;
       continue;
     }
-    if ((preserveRemovals && completedAnimation.shouldRemove) || preservedTags.contains(tag)) {
+    if (completedAnimation.shouldRemove || preservedTags.contains(tag)) {
       ++it;
       continue;
     }
@@ -1087,7 +1033,7 @@ void LayoutAnimationsProxyCommon::cleanupCompletedAnimations(
         finalView.state = animation.finalView.state;
       }
     }
-    if (!completedAnimation.shouldRemove && animation.opacity) {
+    if (animation.opacity) {
 #ifdef ANDROID
       opacityRestorations.push_back(OpacityRestoration{
           .shadowView = animation.finalView,
@@ -1097,10 +1043,9 @@ void LayoutAnimationsProxyCommon::cleanupCompletedAnimations(
       finalView = cloneViewWithOpacity(finalView, *animation.opacity, propsParserContext);
 #endif
     }
-    if (!completedAnimation.shouldRemove &&
-        (finalView.props != animation.currentView.props ||
-         finalView.layoutMetrics != animation.currentView.layoutMetrics ||
-         finalView.state != animation.currentView.state)) {
+    if (finalView.props != animation.currentView.props ||
+        finalView.layoutMetrics != animation.currentView.layoutMetrics ||
+        finalView.state != animation.currentView.state) {
       mutations.push_back(ShadowViewMutation::UpdateMutation(animation.currentView, finalView, animation.parentTag));
     }
     updateMap_.erase(tag);
@@ -1113,14 +1058,14 @@ void LayoutAnimationsProxyCommon::cleanupCompletedAnimations(
 #endif
 }
 
-const ShadowView &LayoutAnimationsProxyCommon::currentViewOf(LayoutAnimation &animation) const {
+const ShadowView &LayoutAnimationsProxy::currentViewOf(LayoutAnimation &animation) const {
 #ifdef ANDROID
   resolveCurrentProps(animation);
 #endif
   return animation.currentView;
 }
 
-ShadowViewMutation LayoutAnimationsProxyCommon::frameUpdate(
+ShadowViewMutation LayoutAnimationsProxy::frameUpdate(
     LayoutAnimation &animation,
     const UpdateValues &frame,
     [[maybe_unused]] const bool sendsOnlyChangedProps) const {
@@ -1143,7 +1088,7 @@ ShadowViewMutation LayoutAnimationsProxyCommon::frameUpdate(
   return mutation;
 }
 
-ShadowView LayoutAnimationsProxyCommon::cloneViewWithOpacity(
+ShadowView LayoutAnimationsProxy::cloneViewWithOpacity(
     const ShadowView &shadowView,
     const double opacity,
     const PropsParserContext &propsParserContext) const {
@@ -1157,7 +1102,7 @@ ShadowView LayoutAnimationsProxyCommon::cloneViewWithOpacity(
   return newView;
 }
 
-ShadowViewMutation LayoutAnimationsProxyCommon::createPropsUpdate(
+ShadowViewMutation LayoutAnimationsProxy::createPropsUpdate(
     const ShadowView &oldView,
     const ShadowView &newView,
     const Tag parentTag,
@@ -1177,11 +1122,11 @@ ShadowViewMutation LayoutAnimationsProxyCommon::createPropsUpdate(
   return ShadowViewMutation::UpdateMutation(oldView, updateView, parentTag);
 }
 
-void LayoutAnimationsProxyCommon::schedulePullOnNextFrame() const {
+void LayoutAnimationsProxy::schedulePullOnNextFrame() const {
   requestLayoutAnimationFlush_(surfaceId_);
 }
 
-void LayoutAnimationsProxyCommon::maybeUpdateWindowDimensions(const ShadowViewMutation &mutation) const {
+void LayoutAnimationsProxy::maybeUpdateWindowDimensions(const ShadowViewMutation &mutation) const {
   if (mutation.type == ShadowViewMutation::Update &&
       !std::strcmp(mutation.oldChildShadowView.componentName, RootComponentName)) {
     window_ = {
@@ -1191,7 +1136,7 @@ void LayoutAnimationsProxyCommon::maybeUpdateWindowDimensions(const ShadowViewMu
 }
 
 #ifdef ANDROID
-ShadowViewMutation LayoutAnimationsProxyCommon::changedPropsUpdate(
+ShadowViewMutation LayoutAnimationsProxy::changedPropsUpdate(
     LayoutAnimation &animation,
     const UpdateValues &frame,
     ShadowView newView) const {
@@ -1221,7 +1166,7 @@ ShadowViewMutation LayoutAnimationsProxyCommon::changedPropsUpdate(
   return mutation;
 }
 
-void LayoutAnimationsProxyCommon::resolveCurrentProps(LayoutAnimation &animation) const {
+void LayoutAnimationsProxy::resolveCurrentProps(LayoutAnimation &animation) const {
   auto &sentFrame = animation.sentFrame;
   if (!sentFrame || sentFrame->holdsAllRawProps) {
     return;
@@ -1230,7 +1175,7 @@ void LayoutAnimationsProxyCommon::resolveCurrentProps(LayoutAnimation &animation
   sentFrame->holdsAllRawProps = true;
 }
 
-Props::Shared LayoutAnimationsProxyCommon::frameProps(
+Props::Shared LayoutAnimationsProxy::frameProps(
     const LayoutAnimation &animation,
     const Props::Shared &base,
     const folly::dynamic &style) const {
@@ -1239,7 +1184,7 @@ Props::Shared LayoutAnimationsProxyCommon::frameProps(
       .cloneProps(propsParserContext, base, RawProps(folly::dynamic::merge(base->rawProps, style)));
 }
 
-void LayoutAnimationsProxyCommon::scheduleCleanupPull() const {
+void LayoutAnimationsProxy::scheduleCleanupPull() const {
   const std::weak_ptr<UIManager> weakUiManager = uiManager_;
   jsInvoker_->invokeAsync([weakUiManager, surfaceId = surfaceId_](jsi::Runtime &) {
     if (const auto uiManager = weakUiManager.lock()) {
@@ -1249,7 +1194,7 @@ void LayoutAnimationsProxyCommon::scheduleCleanupPull() const {
   });
 }
 
-void LayoutAnimationsProxyCommon::restoreOpacityInShadowTree(std::vector<OpacityRestoration> restorations) const {
+void LayoutAnimationsProxy::restoreOpacityInShadowTree(std::vector<OpacityRestoration> restorations) const {
   const std::weak_ptr<UIManager> weakUiManager = uiManager_;
   jsInvoker_->invokeAsync(
       [weakUiManager, surfaceId = surfaceId_, restorations = std::move(restorations)](jsi::Runtime &) {
