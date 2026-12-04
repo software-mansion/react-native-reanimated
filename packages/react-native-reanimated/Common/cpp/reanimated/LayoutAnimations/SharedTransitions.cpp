@@ -793,25 +793,26 @@ void LayoutAnimationsProxy::followTargetLayoutFromFrameOnScreen(
 }
 
 // A nested carrier moves with its parent carrier.
-void LayoutAnimationsProxy::moveWithScrolledTargets() const {
+void LayoutAnimationsProxy::moveWithTargetContentOrigins() const {
   for (auto &run : activeSharedTransitionRuns()) {
-    if (!run.movesPathWithScroll() || run.carrier->placement() == CarrierPlacement::NESTED || !hasLiveTarget(run)) {
+    if (!run.movesPathWithContentOrigins() || run.carrier->placement() == CarrierPlacement::NESTED ||
+        !hasLiveTarget(run)) {
       continue;
     }
     if (auto *animation = timedAnimation(run)) {
-      moveWithScrolledTarget(run, *animation);
+      moveWithTargetContentOrigin(run, *animation);
     }
   }
 }
 
-void LayoutAnimationsProxy::moveWithScrolledTarget(SharedTransitionRun &run, LayoutAnimation &animation) const {
-  auto targetScroll = scrollPositionsOf(run.target);
-  if (targetScroll == run.targetScroll) {
+void LayoutAnimationsProxy::moveWithTargetContentOrigin(SharedTransitionRun &run, LayoutAnimation &animation) const {
+  auto targetContentOriginOffsets = contentOriginOffsetsOf(run.target);
+  if (targetContentOriginOffsets == run.targetContentOriginOffsets) {
     return;
   }
   const auto ancestry = ancestryOf(run);
-  const auto distance = scrolledDistance(run, ancestry);
-  run.targetScroll = std::move(targetScroll);
+  const auto distance = contentOriginShift(run, ancestry);
+  run.targetContentOriginOffsets = std::move(targetContentOriginOffsets);
   if (run.clip) {
     run.clip->range.from.frame.origin += distance;
     run.clip->range.to = targetClipOf(run, ancestry);
@@ -1777,7 +1778,7 @@ void LayoutAnimationsProxy::moveNestedCarrierToRoot(
   if (const auto animationIt = layoutAnimations_.find(tag); animationIt != layoutAnimations_.end()) {
     animationIt->second.startView.layoutMetrics.frame.origin += startOffset - offset;
   }
-  takeTargetScroll(run);
+  takeTargetContentOriginOffsets(run);
   mutations.push_back(ShadowViewMutation::InsertMutation(carrierHostTag(node), view, carrierHostIndex(node)));
 }
 
@@ -2425,7 +2426,7 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
       if (phase == LayoutAnimationPhase::QUEUED) {
         run.followsTarget = run.configFollowsTarget;
         run.targetAncestorOpacity = transition.ancestorOpacity[AFTER];
-        takeTargetScroll(run);
+        takeTargetContentOriginOffsets(run);
         updateLayoutAnimationTarget(
             carrierTag,
             carrierAfter,
@@ -2453,7 +2454,7 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
             restartContentFade(run),
             moveClipTo(run, clipAfter));
       } else if (targetChanged) {
-        takeTargetScroll(run);
+        takeTargetContentOriginOffsets(run);
       }
     }
   }
@@ -3415,30 +3416,17 @@ const ShadowView &LayoutAnimationsProxy::pathView(
   return useViewsOnScreen ? viewOnScreen(pathNode) : pathNode->current;
 }
 
-// The offset of a scroll view moves the views in it, not the scroll view.
-static react::Point scrollPosition(
-    const std::shared_ptr<LightNode> &pathNode,
-    const std::shared_ptr<LightNode> &node,
-    const ScrollOffsets scrollOffsets) {
-  react::Point position;
-  const auto &view = pathNode->current;
-  if (scrollOffsets == ScrollOffsets::APPLIED && pathNode != node && !strcmp(view.componentName, "ScrollView")) {
-    position -= std::static_pointer_cast<const ConcreteState<ScrollViewState>>(view.state)->getData().contentOffset;
-  }
-  return position;
-}
-
 std::vector<react::Point> LayoutAnimationsProxy::getAbsolutePositionsForRootPathView(
     const std::shared_ptr<LightNode> &node,
     const bool useViewsOnScreen,
-    const ScrollOffsets scrollOffsets) const {
+    const ContentOriginOffsets contentOriginOffsets) const {
   std::vector<react::Point> viewsAbsolutePositions;
   auto currentNode = node;
   while (currentNode) {
     const bool endsPath = endsPathOnScreen(currentNode, node, useViewsOnScreen);
     const auto &componentName = currentNode->current.componentName;
     react_native_assert(componentName && "Component name is nullptr");
-    react::Point viewPosition = scrollPosition(currentNode, node, scrollOffsets);
+    react::Point viewPosition = contentOriginOffset(currentNode, node, contentOriginOffsets);
     const auto &view = pathView(currentNode, node, useViewsOnScreen);
     const auto parent = currentNode->parent.lock();
     auto origin = view.layoutMetrics.frame.origin;
@@ -3489,15 +3477,15 @@ NativePathPlacement LayoutAnimationsProxy::placeNatively(
     }
     const auto placement = nativeViewPlacement_(surfaceId_, ancestors[i].tag, ancestors[i + 1].tag, settled);
     if (placement.kind == NativeViewPlacement::Kind::MovedInsideReactParent) {
-      const auto parentFrameOrigin = absolutePositions[i + 1] - ancestors[i + 1].scrollPosition;
-      moveAncestor(i, parentFrameOrigin + placement.origin + ancestors[i].scrollPosition, absolutePositions);
+      const auto parentFrameOrigin = absolutePositions[i + 1] - ancestors[i + 1].contentOriginOffset;
+      moveAncestor(i, parentFrameOrigin + placement.origin + ancestors[i].contentOriginOffset, absolutePositions);
       if (placement.transform.matrix != Transform{}.matrix) {
         ancestors[i].nativeTransform = placement.transform;
       }
       result.placed = true;
     } else if (placement.kind == NativeViewPlacement::Kind::OutsideReactParent) {
       // The position of the ancestor from UIKit replaces the positions of the ancestors above it.
-      const auto position = ancestors[i].scrollPosition + placement.origin;
+      const auto position = ancestors[i].contentOriginOffset + placement.origin;
       moveAncestor(i, position, absolutePositions);
       absolutePositions.resize(i + 1);
       result.placed = true;
@@ -3651,8 +3639,8 @@ AncestorClip LayoutAnimationsProxy::fitTargetClip(
 }
 
 TargetLayout LayoutAnimationsProxy::targetLayoutOf(const std::shared_ptr<LightNode> &target) const {
-  const auto absolutePositions = getAbsolutePositionsForRootPathView(target, false, ScrollOffsets::IGNORED);
-  const auto ancestors = collectAncestors(target, false, ScrollOffsets::IGNORED);
+  const auto absolutePositions = getAbsolutePositionsForRootPathView(target, false, ContentOriginOffsets::IGNORED);
+  const auto ancestors = collectAncestors(target, false, ContentOriginOffsets::IGNORED);
   Float opacity = 1;
   AncestorClip clip;
   parseAncestorOpacityAndClip(ancestors, absolutePositions, opacity, clip);
@@ -3668,42 +3656,46 @@ TargetAncestry LayoutAnimationsProxy::ancestryOf(const SharedTransitionRun &run)
   return ancestry;
 }
 
-void LayoutAnimationsProxy::takeTargetScroll(SharedTransitionRun &run) const {
-  run.targetScroll = run.movesPathWithScroll() ? scrollPositionsOf(run.target) : std::vector<ScrollPosition>{};
+void LayoutAnimationsProxy::takeTargetContentOriginOffsets(SharedTransitionRun &run) const {
+  run.targetContentOriginOffsets =
+      run.movesPathWithContentOrigins() ? contentOriginOffsetsOf(run.target) : std::vector<ContentOriginOffset>{};
 }
 
-std::vector<ScrollPosition> LayoutAnimationsProxy::scrollPositionsOf(const std::shared_ptr<LightNode> &target) const {
-  std::vector<ScrollPosition> positions;
+std::vector<ContentOriginOffset> LayoutAnimationsProxy::contentOriginOffsetsOf(
+    const std::shared_ptr<LightNode> &target) const {
+  std::vector<ContentOriginOffset> positions;
   for (auto node = target->parent.lock(); node && !isLayoutRoot(node); node = node->parent.lock()) {
-    if (!strcmp(node->current.componentName, "ScrollView")) {
-      positions.push_back({.tag = node->current.tag, .position = scrollPosition(node, target, ScrollOffsets::APPLIED)});
+    const auto &view = node->current;
+    if (const auto reader = contentOriginOffsetReaderOf(view); reader && view.state) {
+      positions.push_back({.tag = view.tag, .position = reader(*view.state)});
     }
   }
   return positions;
 }
 
-// Only the scroll since targetScroll moves the path, not a transform change of a parent.
-react::Point LayoutAnimationsProxy::scrolledDistance(const SharedTransitionRun &run, const TargetAncestry &ancestry)
+// Only the offsets that changed since targetContentOriginOffsets move the path, not a transform change of a parent.
+react::Point LayoutAnimationsProxy::contentOriginShift(const SharedTransitionRun &run, const TargetAncestry &ancestry)
     const {
-  return translationOnScreen(ancestry) - translationOnScreen(withScrollPositions(ancestry, run.targetScroll));
+  return translationOnScreen(ancestry) -
+      translationOnScreen(withContentOriginOffsets(ancestry, run.targetContentOriginOffsets));
 }
 
-TargetAncestry LayoutAnimationsProxy::withScrollPositions(
+TargetAncestry LayoutAnimationsProxy::withContentOriginOffsets(
     TargetAncestry ancestry,
-    const std::vector<ScrollPosition> &positions) {
+    const std::vector<ContentOriginOffset> &positions) {
   react::Point shift;
   for (size_t i = ancestry.absolutePositions.size(); i-- > 0;) {
     auto &ancestor = ancestry.ancestors[i];
-    if (const auto it = std::ranges::find(positions, ancestor.tag, &ScrollPosition::tag); it != positions.end()) {
-      shift += it->position - ancestor.scrollPosition;
-      ancestor.scrollPosition = it->position;
+    if (const auto it = std::ranges::find(positions, ancestor.tag, &ContentOriginOffset::tag); it != positions.end()) {
+      shift += it->position - ancestor.contentOriginOffset;
+      ancestor.contentOriginOffset = it->position;
     }
     ancestry.absolutePositions[i] += shift;
   }
   return ancestry;
 }
 
-// Without the perspective of the parents, a scroll moves each point of the target by the same distance.
+// Without the perspective of the parents, a content origin offset moves each point of the target by the same distance.
 react::Point LayoutAnimationsProxy::translationOnScreen(const TargetAncestry &ancestry) const {
   const auto &[ancestors, absolutePositions, placement] = ancestry;
   const auto transform = parentTransformsOf(ancestors, absolutePositions, placement.outsideReactParent);
@@ -3791,7 +3783,7 @@ void LayoutAnimationsProxy::followOffWindowTargets(
     const auto frameProps = carrierFrameProps(run, target, carrierViewOnScreen(run), propsParserContext);
     if (hasPendingLayoutAnimation(carrierTag)) {
       run.followsTarget = run.configFollowsTarget;
-      takeTargetScroll(run);
+      takeTargetContentOriginOffsets(run);
       updateLayoutAnimationTarget(
           carrierTag, carrierAfter, frameProps, config, restartContentFade(run), moveClipTo(run, clip));
       continue;
@@ -3919,7 +3911,7 @@ void LayoutAnimationsProxy::followProgressTargets(const PropsParserContext &prop
 std::vector<Ancestor> LayoutAnimationsProxy::collectAncestors(
     const std::shared_ptr<LightNode> &node,
     const bool useViewsOnScreen,
-    const ScrollOffsets scrollOffsets) const {
+    const ContentOriginOffsets contentOriginOffsets) const {
   std::vector<Ancestor> ancestors;
   auto currentNode = node;
   while (currentNode) {
@@ -3941,7 +3933,7 @@ std::vector<Ancestor> LayoutAnimationsProxy::collectAncestors(
     }
     ancestors.push_back(
         {currentNode->current.tag,
-         scrollPosition(currentNode, node, scrollOffsets),
+         contentOriginOffset(currentNode, node, contentOriginOffsets),
          props.transform,
          origin,
          viewSize,
@@ -3953,6 +3945,40 @@ std::vector<Ancestor> LayoutAnimationsProxy::collectAncestors(
     currentNode = endsPath || (parent && isLayoutRoot(parent)) ? nullptr : parent;
   }
   return ancestors;
+}
+
+// The content origin offset of a view moves the views in it, not the view.
+react::Point LayoutAnimationsProxy::contentOriginOffset(
+    const std::shared_ptr<LightNode> &pathNode,
+    const std::shared_ptr<LightNode> &node,
+    const ContentOriginOffsets contentOriginOffsets) const {
+  const auto &view = pathNode->current;
+  if (contentOriginOffsets == ContentOriginOffsets::IGNORED || pathNode == node || !view.state) {
+    return {};
+  }
+  const auto reader = contentOriginOffsetReaderOf(view);
+  return reader ? reader(*view.state) : react::Point{};
+}
+
+static react::Point scrollViewContentOriginOffset(const State &state) {
+  return -static_cast<const ConcreteState<ScrollViewState> &>(state).getData().contentOffset;
+}
+
+ContentOriginOffsetReader LayoutAnimationsProxy::contentOriginOffsetReaderOf(const ShadowView &view) const {
+  return strcmp(view.componentName, "ScrollView") ? registeredContentOriginOffsetReaderOf(view)
+                                                  : scrollViewContentOriginOffset;
+}
+
+// The descriptor of a component registers its reader before the first view of the component, so a missing reader
+// stays missing.
+ContentOriginOffsetReader LayoutAnimationsProxy::registeredContentOriginOffsetReaderOf(const ShadowView &view) const {
+  const auto [it, inserted] = contentOriginOffsetReaders_.try_emplace(view.componentHandle);
+  if (inserted) {
+    it->second = contextContainer_
+                     ->find<ContentOriginOffsetReader>(std::string("ContentOriginOffsetReader/") + view.componentName)
+                     .value_or(nullptr);
+  }
+  return it->second;
 }
 
 // Frames that do not overlap meet in an empty rect on the edge of `frame` that faces `other`.
@@ -3988,9 +4014,10 @@ void LayoutAnimationsProxy::parseAncestorOpacityAndClip(
     const auto &ancestor = ancestors[i];
     opacity *= ancestor.opacity;
     if (ancestor.clipsContent) {
-      // The absolute position of a scroll view is the position of its content.
+      // The absolute position of a view with a content origin offset is the position of its content.
       narrowClip(
-          {.origin = absolutePositions[i] - ancestor.scrollPosition, .size = ancestor.ownSize}, ancestor.borderRadius);
+          {.origin = absolutePositions[i] - ancestor.contentOriginOffset, .size = ancestor.ownSize},
+          ancestor.borderRadius);
     }
   }
   if (absolutePositions.size() != ancestors.size()) {
@@ -4044,8 +4071,9 @@ std::optional<Transform> LayoutAnimationsProxy::parentTransformsOf(
   bool parentHasTransform = false;
   for (size_t i = 0; i < absolutePositions.size(); ++i) {
     const auto &ancestor = ancestors[i];
-    // The absolute position of a scroll view above the shared view is the position of its content.
-    const auto ancestorPosition = absolutePositions[i] - ancestor.scrollPosition;
+    // The absolute position of a view with a content origin offset above the shared view is the position of its
+    // content.
+    const auto ancestorPosition = absolutePositions[i] - ancestor.contentOriginOffset;
     if (!ancestor.transform.operations.empty()) {
       auto transformOrigin = ancestor.origin;
       transformOrigin.xy[0].value -= targetViewPosition.x - ancestorPosition.x;
@@ -4061,7 +4089,7 @@ std::optional<Transform> LayoutAnimationsProxy::parentTransformsOf(
   }
   if (nativePlacement && nativePlacement->transform.matrix != Transform{}.matrix) {
     const auto &ancestor = ancestors[nativePlacement->index];
-    const auto position = nativePlacement->position - ancestor.scrollPosition;
+    const auto position = nativePlacement->position - ancestor.contentOriginOffset;
     drawInParent(resolveTransform(targetSize, ancestor.ownSize, nativePlacement->transform, originAt(position)));
     parentHasTransform = true;
   }

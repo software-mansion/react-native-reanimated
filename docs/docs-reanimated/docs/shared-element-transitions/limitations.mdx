@@ -71,9 +71,25 @@ function PhotoCard({ onPress }: { onPress: () => void }) {
 - On iOS, if the header of a covered screen changes, for example after a theme change, a view that goes back to this screen can stop at the old place and then jump.
 - The first time that the user opens a tab, a view that moves to the new tab screen can stay at its old place for a moment and then jump to its target. On iOS, this happens with the default `detachInactiveScreens` of bottom tabs, and `detachInactiveScreens={false}` prevents it. On Android, it happens with `freezeOnBlur`.
 - Reanimated does not see screen animations that run with the native driver of React Native `Animated`, for example the screen animations of `@react-navigation/stack` or the `fade` animation of bottom tabs. A view that moves to such a screen goes to the place where the screen starts its animation, and then jumps when the animation ends. Use `@react-navigation/native-stack`, or bottom tabs without an animation.
-- On Android, a view that moves into a sheet that a native library positions, for example the sheet of `@swmansion/react-native-bottom-sheet`, moves to a place without the offset of the sheet and then jumps to its target. A sheet that React positions, for example `@gorhom/bottom-sheet`, does not have this issue. On iOS, a built-in transition follows the sheet.
+- On Android, a view that moves into a sheet that a native library positions, for example the sheet of `@swmansion/react-native-bottom-sheet`, moves to a place without the offset of the sheet and then jumps to its target. A sheet that React positions, for example `@gorhom/bottom-sheet`, does not have this issue. On iOS, a built-in transition follows the sheet. A library can prevent this issue with a [content origin offset reader](#containers-that-move-their-content).
 - A view between a [nested shared view](./children-of-shared-views.mdx#children-with-their-own-tag) and its shared parent keeps its source size and place during the move, so its `overflow: hidden` and its background can look wrong. Put the clipping and the background on the shared parent, or give that view its own `sharedTransitionTag`.
 - During development, a Fast Refresh can start a transition between the old and the new version of a view on the same screen. This does not happen in release builds.
+
+## Containers that move their content
+
+This part is for authors of native libraries. A container that moves its React children natively, for example a bottom sheet, can keep the offset in its Fabric state and return it from `getContentOriginOffset`. Register a reader of this offset in the constructor of the component descriptor. Then a shared view follows the container:
+
+```cpp
+using ContentOriginOffsetReader = Point (*)(const State &state);
+
+parameters.contextContainer->insert(
+    std::string("ContentOriginOffsetReader/") + MyContainerComponentName,
+    ContentOriginOffsetReader{[](const State &state) {
+      return static_cast<const MyContainerShadowNode::ConcreteState &>(state).getData().contentOriginOffset;
+    }});
+```
+
+The reader returns the offset of the children in the layout of the container, before transforms, as `getContentOriginOffset(false)` returns it. It must have exactly this type, because React Native does not check the type of a context container entry.
 
 ## Videos and media
 
