@@ -26,6 +26,14 @@ Replace `metro`, `metro-config` and `metro-runtime` everywhere in your dependenc
    done
    ```
 
+   Check the downloads against these SHA-256 checksums, for example with `shasum -a 256 vendor/worklets-metro/*.tgz`. The URL follows the `worklets-1.0-stable` branch, so a mismatch means the files were rebuilt; download them again and use the new names and checksums from this README.
+
+   | File                                  | SHA-256                                                            |
+   | ------------------------------------- | ------------------------------------------------------------------ |
+   | `metro-0.88.0-worklets.1.tgz`         | `7a0660b93d36eceacb688288dcc72e352fa8acd9060aac68b1a79e0f77242a28` |
+   | `metro-config-0.88.0-worklets.1.tgz`  | `9e869fc76106e64e82cff103151a91855fe9cf72e64192ce27d97a7e850f22c5` |
+   | `metro-runtime-0.88.0-worklets.1.tgz` | `a404b8d8f3fc2a462a1dc362799bfd9856d433d5cedb16d29647b11868e80d32` |
+
    Commit them. They are about 240 KB in total.
 
 1. Add the overrides for your package manager, listed below.
@@ -130,4 +138,5 @@ Metro keeps one bytecode source map per bundle URL, the one of the latest compil
 1. Change the diffs in `changes/`. They apply to the published package root (`src/...`).
 1. Increase `VENDOR_REVISION` in `pack.mts`, so that the file names and package manager caches change.
 1. Run `yarn workspace react-native-worklets vendor-metro`. The output is reproducible: the same inputs give byte-identical tarballs.
-1. Update the file names in the root `package.json` `resolutions` and in this README, then run `yarn install`.
+1. Update the file names in the root `package.json` `resolutions`, and the file names and checksums in this README, then run `yarn install`.
+1. CI (`Worklets static checks`) rebuilds the tarballs and fails if they differ from the committed ones.

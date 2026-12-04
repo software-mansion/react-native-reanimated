@@ -7,11 +7,20 @@ import * as tar from 'tar';
 
 const METRO_VERSION = '0.88.0';
 const VENDOR_REVISION = 1;
-const PACKAGES = ['metro', 'metro-config', 'metro-runtime'];
+const PUBLISHED_INTEGRITY: Record<string, string> = {
+  metro:
+    'sha512-hmgQ/mnZI/JkJYNZlMgQig6SDSSKZc9v7alkxmIuMX+jSpDn9KcqCGWH+o66EP6XE7cj+/FESKuVkQbjcv5gtg==',
+  'metro-config':
+    'sha512-J78Z/WzgxM5gJtAOqYoNs2ExhJ8kLjE9VN9OA+MK1AEmINBcI9yb7pn8pHADEmQAB7LHUZmONo/D5a9+lK5Ziw==',
+  'metro-runtime':
+    'sha512-iOfgKcBctX+spDCqxp/PTp8WEW9t12QUkEacOdBPd8SzyEkTTH+qrUvYzX9qHYeY8lxqZqJ+4e71Dyn9e1v3rQ==',
+};
+const PACKAGES = Object.keys(PUBLISHED_INTEGRITY);
 const VENDOR_DIR = import.meta.dirname;
 const CHANGES_DIR = path.join(VENDOR_DIR, 'changes');
 const REGISTRY = 'https://registry.npmjs.org';
 const FIXED_MTIME = new Date('2000-01-01T00:00:00Z');
+const FILE_MODE = 0o644;
 
 async function main() {
   for (const name of PACKAGES) {
@@ -37,16 +46,18 @@ async function vendorPackage(name: string): Promise<string> {
 }
 
 async function downloadVerifiedTarball(name: string): Promise<Buffer> {
-  const metadata = (await (
-    await fetch(`${REGISTRY}/${name}/${METRO_VERSION}`)
-  ).json()) as { dist: { tarball: string; integrity: string } };
-  const tarball = Buffer.from(
-    await (await fetch(metadata.dist.tarball)).arrayBuffer()
-  );
-  const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;
-  if (integrity !== metadata.dist.integrity) {
+  const url = `${REGISTRY}/${name}/-/${name}-${METRO_VERSION}.tgz`;
+  const response = await fetch(url);
+  if (!response.ok) {
     throw new Error(
-      `[Worklets] ${name}@${METRO_VERSION}: integrity mismatch (${integrity} vs ${metadata.dist.integrity}).`
+      `[Worklets] ${url}: ${response.status} ${response.statusText}.`
+    );
+  }
+  const tarball = Buffer.from(await response.arrayBuffer());
+  const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;
+  if (integrity !== PUBLISHED_INTEGRITY[name]) {
+    throw new Error(
+      `[Worklets] ${name}@${METRO_VERSION}: integrity mismatch (${integrity} vs ${PUBLISHED_INTEGRITY[name]}).`
     );
   }
   return tarball;
@@ -71,6 +82,9 @@ async function packDeterministically(workDir: string, output: string) {
   const files = listFiles(path.join(workDir, 'package')).map((file) =>
     path.posix.join('package', file)
   );
+  for (const file of files) {
+    fs.chmodSync(path.join(workDir, file), FILE_MODE);
+  }
   await tar.create(
     {
       gzip: { level: 9 },

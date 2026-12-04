@@ -1,4 +1,42 @@
+diff --git a/API-modules-HMRClient.md b/API-modules-HMRClient.md
+index 1849e12..2e92c9b 100644
+--- a/API-modules-HMRClient.md
++++ b/API-modules-HMRClient.md
+@@ -8,6 +8,7 @@ import EventEmitter = require('./vendor/eventemitter3');
+ 
+ class HMRClient extends EventEmitter {
+   constructor(url: string);
++  static addModuleUpdateListener(listener: HmrModuleUpdateListener): HmrModuleUpdateSubscription;
+   close(): void;
+   disable(): void;
+   enable(): void;
+diff --git a/src/modules/HMRClient.d.ts b/src/modules/HMRClient.d.ts
+index b801275..0cb03ac 100644
+--- a/src/modules/HMRClient.d.ts
++++ b/src/modules/HMRClient.d.ts
+@@ -15,12 +15,19 @@
+  *   yarn run build-ts-defs (OSS) 
+  */
+ 
+-import type {HmrUpdate} from './types';
++import type {
++  HmrModuleUpdateListener,
++  HmrModuleUpdateSubscription,
++  HmrUpdate,
++} from './types';
+ 
+ import EventEmitter from './vendor/eventemitter3';
+ 
+ type SocketState = 'opening' | 'open' | 'closed';
+ declare class HMRClient extends EventEmitter {
++  static addModuleUpdateListener(
++    listener: HmrModuleUpdateListener,
++  ): HmrModuleUpdateSubscription;
+   _isEnabled: boolean;
+   _pendingUpdate: HmrUpdate | null;
+   _queue: Array<string>;
 diff --git a/src/modules/HMRClient.js b/src/modules/HMRClient.js
+index 534ac87..d1776d0 100644
 --- a/src/modules/HMRClient.js
 +++ b/src/modules/HMRClient.js
 @@ -2,7 +2,18 @@
@@ -20,7 +58,7 @@ diff --git a/src/modules/HMRClient.js b/src/modules/HMRClient.js
    if (global.globalEvalWithSourceUrl) {
      global.globalEvalWithSourceUrl(code, sourceURL);
    } else {
-@@ -14,6 +25,15 @@
+@@ -14,6 +25,15 @@ const injectUpdate = (update) => {
    update.modified.forEach(inject);
  };
  class HMRClient extends EventEmitter {
@@ -36,3 +74,118 @@ diff --git a/src/modules/HMRClient.js b/src/modules/HMRClient.js
    _isEnabled = false;
    _pendingUpdate = null;
    _queue = [];
+diff --git a/src/modules/HMRClient.js.flow b/src/modules/HMRClient.js.flow
+index b919c70..27a9dd1 100644
+--- a/src/modules/HMRClient.js.flow
++++ b/src/modules/HMRClient.js.flow
+@@ -11,7 +11,12 @@
+ 
+ 'use strict';
+ import type {HmrModule} from './types';
+-import type {HmrMessage, HmrUpdate} from './types';
++import type {
++  HmrMessage,
++  HmrModuleUpdateListener,
++  HmrModuleUpdateSubscription,
++  HmrUpdate,
++} from './types';
+ 
+ const EventEmitter = require('./vendor/eventemitter3');
+ 
+@@ -19,7 +24,24 @@ const HEARTBEAT_INTERVAL_MS = 20_000;
+ 
+ type SocketState = 'opening' | 'open' | 'closed';
+ 
+-const inject = ({module: [id, code], sourceURL}: HmrModule) => {
++const moduleUpdateListeners: Set<{listener: HmrModuleUpdateListener}> =
++  new Set();
++
++const inject = (hmrModule: HmrModule) => {
++  const {
++    module: [id, code],
++    sourceURL,
++  } = hmrModule;
++  Array.from(moduleUpdateListeners).forEach(({listener}) => {
++    try {
++      listener(code, sourceURL);
++    } catch (error) {
++      console.error(
++        `Error while calling a module update listener for module ${id}: `,
++        error,
++      );
++    }
++  });
+   // Some engines do not support `sourceURL` as a comment. We expose a
+   // `globalEvalWithSourceUrl` function to handle updates in that case.
+   if (global.globalEvalWithSourceUrl) {
+@@ -36,6 +58,28 @@ const injectUpdate = (update: HmrUpdate) => {
+ };
+ 
+ class HMRClient extends EventEmitter {
++  /**
++   * Registers a listener for HMR module updates. The client invokes it with
++   * the code and source URL of each added or modified module before
++   * evaluating that module. Deleted modules are not reported. An error thrown
++   * by a listener is logged with `console.error` and does not stop the update.
++   * Listeners are kept per copy of this module: a listener registered through
++   * a different copy of `metro-runtime` than the one that created the client
++   * is never invoked. Returns a subscription whose `remove` unregisters the
++   * listener.
++   */
++  static addModuleUpdateListener(
++    listener: HmrModuleUpdateListener,
++  ): HmrModuleUpdateSubscription {
++    const entry = {listener};
++    moduleUpdateListeners.add(entry);
++    return {
++      remove: () => {
++        moduleUpdateListeners.delete(entry);
++      },
++    };
++  }
++
+   _isEnabled: boolean = false;
+   _pendingUpdate: HmrUpdate | null = null;
+   _queue: Array<string> = [];
+diff --git a/src/modules/types.d.ts b/src/modules/types.d.ts
+index cab4b95..c058fb5 100644
+--- a/src/modules/types.d.ts
++++ b/src/modules/types.d.ts
+@@ -49,6 +49,14 @@ export type HmrModule = {
+   readonly sourceMappingURL: string;
+   readonly sourceURL: string;
+ };
++/**
++ * A listener registered with `HMRClient.addModuleUpdateListener`.
++ */
++export type HmrModuleUpdateListener = (code: string, sourceURL: string) => void;
++/**
++ * The subscription returned by `HMRClient.addModuleUpdateListener`.
++ */
++export type HmrModuleUpdateSubscription = {readonly remove: () => void};
+ export type HmrUpdate = {
+   readonly added: ReadonlyArray<HmrModule>;
+   readonly deleted: ReadonlyArray<number>;
+diff --git a/src/modules/types.js.flow b/src/modules/types.js.flow
+index ea0522f..9a464b4 100644
+--- a/src/modules/types.js.flow
++++ b/src/modules/types.js.flow
+@@ -45,6 +45,18 @@ export type HmrModule = {
+   readonly sourceURL: string,
+ };
+ 
++/**
++ * A listener registered with `HMRClient.addModuleUpdateListener`.
++ */
++export type HmrModuleUpdateListener = (code: string, sourceURL: string) => void;
++
++/**
++ * The subscription returned by `HMRClient.addModuleUpdateListener`.
++ */
++export type HmrModuleUpdateSubscription = {
++  readonly remove: () => void,
++};
++
+ export type HmrUpdate = {
+   readonly added: ReadonlyArray<HmrModule>,
+   readonly deleted: ReadonlyArray<number>,
