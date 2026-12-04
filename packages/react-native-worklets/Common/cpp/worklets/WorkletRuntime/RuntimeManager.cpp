@@ -1,10 +1,12 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
+#include <worklets/SharedItems/Serializable/SerializableRemoteFunction.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 
 #include <worklets/Compat/ReactNativeDebug.h>
 
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -14,6 +16,7 @@ namespace worklets {
 
 #ifndef NDEBUG
 namespace {
+
 void evaluateModuleUpdate(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::string &code,
@@ -96,6 +99,8 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
   }
 #endif // NDEBUG
 
+  const auto loadedLazyBundleSequence = loadLazyBundles(workletRuntime);
+
   if (initializer) {
     try {
       workletRuntime->runSyncAndDiscard(initializer);
@@ -104,7 +109,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
     }
   }
 
-  onRuntimeReady(runtimeId, workletRuntime);
+  onRuntimeReady(runtimeId, workletRuntime, loadedLazyBundleSequence);
 
   return workletRuntime;
 }
@@ -166,8 +171,48 @@ void RuntimeManager::onRuntimeDestroyed(RuntimeData::RuntimeId runtimeId) {
   weakRuntimes_.erase(runtimeId);
 }
 
+#ifndef NDEBUG
+void RuntimeManager::propagateLazyBundle(
+    const std::string &bundlePathAndQuery,
+    std::string &&body,
+    const std::shared_ptr<SerializableRemoteFunction> &onEvaluated) {
+  const auto lazyBundle = lazyBundleManager_.store(bundlePathAndQuery, std::move(body));
+  const auto readyRuntimes = withRuntimeReadyPaused([&] { return getAllRuntimes(); });
+  LazyBundleManager::scheduleEvaluation(readyRuntimes, lazyBundle, onEvaluated);
+}
+
+uint64_t RuntimeManager::loadLazyBundles(const std::shared_ptr<WorkletRuntime> &workletRuntime) {
+  return lazyBundleManager_.loadBundlesAfter(workletRuntime, 0);
+}
+
+void RuntimeManager::onRuntimeReady(
+    const uint64_t runtimeId,
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    uint64_t loadedLazyBundleSequence) {
+  withRuntimeReadyPaused([&] {
+    LazyBundleManager::scheduleCatchUp(workletRuntime, lazyBundleManager_.getBundlesAfter(loadedLazyBundleSequence));
+    markRuntimeReady(runtimeId, workletRuntime);
+  });
+}
+#else
+uint64_t RuntimeManager::loadLazyBundles([[maybe_unused]] const std::shared_ptr<WorkletRuntime> &workletRuntime) {
+  return 0;
+}
+
+void RuntimeManager::onRuntimeReady(
+    const uint64_t runtimeId,
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    [[maybe_unused]] uint64_t loadedLazyBundleSequence) {
+  onRuntimeReady(runtimeId, workletRuntime);
+}
+#endif // NDEBUG
+
 void RuntimeManager::onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime) {
   std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
+  markRuntimeReady(runtimeId, workletRuntime);
+}
+
+void RuntimeManager::markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime) {
   std::unique_lock lock(weakRuntimesMutex_);
   const auto it = weakRuntimes_.find(runtimeId);
   react_native_assert(it != weakRuntimes_.end() && "[Worklets] onRuntimeReady called before onRuntimeCreated.");
