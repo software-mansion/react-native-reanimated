@@ -43,6 +43,9 @@ export function valueSetter<Value>(
     }
     // animated set
     const initializeAnimation = (timestamp: number) => {
+      if (animation.type === 'timing') {
+        animation.firstFrameStart = performance.now();
+      }
       animation.onStart(animation, mutable.value, timestamp, previousAnimation);
     };
     const currentTimestamp =
