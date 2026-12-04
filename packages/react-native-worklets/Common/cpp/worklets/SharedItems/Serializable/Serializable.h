@@ -3,6 +3,7 @@
 #include <jsi/jsi.h>
 #include <worklets/Compat/StableApi.h>
 #include <worklets/Tools/RNRuntimeStatus.h>
+#include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/RuntimeIdentity.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 
@@ -141,7 +142,7 @@ template <typename TSerializable>
 std::shared_ptr<TSerializable> extractSerializableOrThrow(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Value &serializableRef,
-    const std::string &errorMessage = "[Worklets] Provided serializable object is of an incompatible type.") {
+    const std::string &errorMessage = "[Worklets] Expected a serializable.") {
   auto res = std::dynamic_pointer_cast<TSerializable>(extractSerializableOrThrow(rt, serializableRef, errorMessage));
   if (!res) {
     throw std::runtime_error(errorMessage);
@@ -154,7 +155,7 @@ template <typename TSerializable>
 std::shared_ptr<TSerializable> extractSerializableOrThrow(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Object &serializableRef,
-    const std::string &errorMessage = "[Worklets] Provided serializable object is of an incompatible type.") {
+    const std::string &errorMessage = "[Worklets] Expected a serializable.") {
   auto res = std::dynamic_pointer_cast<TSerializable>(extractSerializableOrThrow(rt, serializableRef, errorMessage));
   if (!res) {
     throw std::runtime_error(errorMessage);
@@ -162,4 +163,27 @@ std::shared_ptr<TSerializable> extractSerializableOrThrow(
   return res;
 }
 
+template <typename TSerializable>
+concept SerializableType = std::derived_from<TSerializable, Serializable>;
+
 } // namespace worklets
+
+namespace worklets::jsi_utils {
+
+template <SerializableType TSerializable>
+  requires(!NativeStateType<TSerializable>)
+struct ArgumentReader<std::shared_ptr<TSerializable>> {
+  static std::shared_ptr<TSerializable> read(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value) {
+    return extractSerializableOrThrow<TSerializable>(rt, value);
+  }
+};
+
+template <SerializableType TSerializable>
+  requires NativeStateType<TSerializable>
+struct ArgumentReader<std::shared_ptr<TSerializable>> {
+  static std::shared_ptr<TSerializable> read(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value) {
+    return extractSerializableOrThrow<TSerializable>(rt, value);
+  }
+};
+
+} // namespace worklets::jsi_utils

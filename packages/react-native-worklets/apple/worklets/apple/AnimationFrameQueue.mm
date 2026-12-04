@@ -1,5 +1,9 @@
 #import <worklets/Tools/FeatureFlags.h>
+#ifdef IS_REANIMATED_EXAMPLE_APP
+#import <worklets/apple/Diagnostics.h>
+#endif
 #import <worklets/apple/AnimationFrameQueue.h>
+#import <worklets/apple/AnimationFrameQueueState.h>
 #import <worklets/apple/AssertJavaScriptQueue.h>
 #import <worklets/apple/AssertTurboModuleManagerQueue.h>
 #import <worklets/apple/SlowAnimations.h>
@@ -33,6 +37,7 @@ const auto POOR = CAFrameRateRangeMake(10, 24, 24);
   BOOL ownedByWorkerRuntime_;
   std::vector<std::function<void(double)>> frameCallbacks_;
   std::mutex callbacksMutex_;
+  WorkletsAnimationFrameQueueState state_;
   std::chrono::duration<double, std::milli> timeDeltas_[TIME_SAMPLES_AMOUNT];
   int timeDeltaIndex_;
   CAFrameRateRange currentFrameRate_;
@@ -64,6 +69,7 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 {
   std::lock_guard<std::mutex> lock(callbacksMutex_);
   frameCallbacks_.push_back(callback);
+  state_.onRequest();
   [self scheduleQueueExecution];
 }
 
@@ -163,26 +169,16 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 
 - (void)executeQueue:(WorkletsDisplayLink *)displayLink
 {
-  [self assertFrameThread];
-
-  auto frameCallbacks = [self pullCallbacks];
-
-#if TARGET_OS_OSX
-  auto targetTimestamp = displayLink.timestamp + displayLink.duration;
-#else // TARGET_OS_OSX
-  auto targetTimestamp = displayLink.targetTimestamp;
-#endif // TARGET_OS_OSX
-  targetTimestamp = worklets::calculateTimestampWithSlowAnimations(targetTimestamp);
-  for (const auto &callback : frameCallbacks) {
-    callback(targetTimestamp);
-  }
+  [self executeQueueCallbacks:displayLink];
 }
 
 - (void)executeQueueForProMotion:(WorkletsDisplayLink *)displayLink
 {
   auto start = std::chrono::high_resolution_clock::now();
 
-  [self executeQueue:displayLink];
+  if (![self executeQueueCallbacks:displayLink]) {
+    return;
+  }
 
   timeDeltaIndex_ = (timeDeltaIndex_ + 1) % TIME_SAMPLES_AMOUNT;
   timeDeltas_[timeDeltaIndex_] = std::chrono::high_resolution_clock::now() - start;
@@ -213,12 +209,37 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
   }
 }
 
-- (std::vector<std::function<void(double)>>)pullCallbacks
+- (bool)executeQueueCallbacks:(WorkletsDisplayLink *)displayLink
 {
   [self assertFrameThread];
-  std::lock_guard<std::mutex> lock(callbacksMutex_);
-  [displayLink_ setPaused:TRUE];
-  return std::move(frameCallbacks_);
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  if (frameThread_ == nil) {
+    worklets::recordAnimationFrameQueueTick();
+  }
+#endif
+
+  std::vector<std::function<void(double)>> frameCallbacks;
+  {
+    std::lock_guard<std::mutex> lock(callbacksMutex_);
+    frameCallbacks.swap(frameCallbacks_);
+    if (state_.shouldPauseOnTick(!frameCallbacks.empty())) {
+      [displayLink_ setPaused:TRUE];
+    }
+    if (frameCallbacks.empty()) {
+      return false;
+    }
+  }
+
+#if TARGET_OS_OSX
+  auto targetTimestamp = displayLink.timestamp + displayLink.duration;
+#else // TARGET_OS_OSX
+  auto targetTimestamp = displayLink.targetTimestamp;
+#endif // TARGET_OS_OSX
+  targetTimestamp = worklets::calculateTimestampWithSlowAnimations(targetTimestamp);
+  for (const auto &callback : frameCallbacks) {
+    callback(targetTimestamp);
+  }
+  return true;
 }
 
 @end

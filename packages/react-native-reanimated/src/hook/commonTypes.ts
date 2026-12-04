@@ -98,8 +98,8 @@ export interface IWorkletEventHandler<Event extends object> {
     newWorklet: (event: ReanimatedEvent<Event>) => void,
     newEvents: string[]
   ) => void;
-  registerForEvents: (viewTag: number, fallbackEventName?: string) => void;
-  unregisterFromEvents: (viewTag: number) => void;
+  registerForEvents: (viewTag: number, propName?: string) => void;
+  unregisterFromEvents: (viewTag: number, propName?: string) => void;
 }
 
 export interface AnimatedStyleHandle<Style = DefaultStyle> {

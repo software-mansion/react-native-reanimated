@@ -46,6 +46,7 @@ const LAYOUT_ANIMATION_SUPPORTED_PROPS = {
   transform: true,
   backgroundColor: true,
   contentOpacity: true,
+  fontSize: true,
   sharedTransitionGeometryProgress: true,
   sharedTransitionClipProgress: true,
   clipOriginX: true,
@@ -130,6 +131,27 @@ export function getReduceMotionForAnimation(config?: ReduceMotion) {
   }
 
   return getReduceMotionFromConfig(config);
+}
+
+export function safeMergeConfigs<TConfig extends object>(
+  defaults: TConfig,
+  userConfig?: Partial<TConfig>
+): TConfig {
+  'worklet';
+  if (!userConfig) {
+    return defaults;
+  }
+
+  const merged = { ...defaults };
+  const keys = Object.keys(userConfig) as (keyof TConfig)[];
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    const value = userConfig[key];
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return merged;
 }
 
 export function decorateAnimation<

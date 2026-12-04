@@ -16,7 +16,8 @@ type FakeMarker = { target: number };
 const CONTAINER_FACTORIES: Record<string, (...args: unknown[]) => unknown[]> = {
   createSerializableArray: (elements) => elements as unknown[],
   createSerializableObject: (props) => Object.values(props as object),
-  createSerializableWorklet: (props) => Object.values(props as object),
+  createSerializableWorklet: (_workletHash, closure, initData) =>
+    [closure, initData].filter((child) => child !== undefined),
   createSerializableTurboModuleLike: (props) => Object.values(props as object),
   createSerializableMap: (keys, values) => [
     ...(keys as unknown[]),
@@ -746,12 +747,11 @@ describe('serializableMappingCache and clones that hold a JS function', () => {
       expect(h.createSerializable(library)).toBe(libraryClone);
       expect(get).toHaveBeenCalledTimes(4);
 
-      // A cold worklet whose `__initData` hits: one read each for the worklet
-      // and its closure, and two for `__initData`, which `cloneWorklet`
-      // serializes once with its other properties and once persisted.
+      // A cold worklet whose `__initData` hits: one read each for the worklet,
+      // its closure and `__initData`.
       get.mockClear();
       h.createSerializable(fakeWorklet({ offset: 1 }, initData));
-      expect(get).toHaveBeenCalledTimes(4);
+      expect(get).toHaveBeenCalledTimes(3);
 
       expect(has).not.toHaveBeenCalled();
       expect(h.native.makeWeakSerializableRef).not.toHaveBeenCalled();
