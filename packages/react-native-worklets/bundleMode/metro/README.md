@@ -30,7 +30,7 @@ Replace `metro`, `metro-config` and `metro-runtime` everywhere in your dependenc
 
    | File                                  | SHA-256                                                            |
    | ------------------------------------- | ------------------------------------------------------------------ |
-   | `metro-0.88.0-worklets.1.tgz`         | `7a0660b93d36eceacb688288dcc72e352fa8acd9060aac68b1a79e0f77242a28` |
+   | `metro-0.88.0-worklets.1.tgz`         | `a160a0bfca56e76c3c9a422bf3da9074aac463c5423d091bd22d387b6ae9ab35` |
    | `metro-config-0.88.0-worklets.1.tgz`  | `9e869fc76106e64e82cff103151a91855fe9cf72e64192ce27d97a7e850f22c5` |
    | `metro-runtime-0.88.0-worklets.1.tgz` | `a404b8d8f3fc2a462a1dc362799bfd9856d433d5cedb16d29647b11868e80d32` |
 
