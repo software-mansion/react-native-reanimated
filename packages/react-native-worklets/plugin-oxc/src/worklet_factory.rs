@@ -190,8 +190,8 @@ fn make_worklet_factory_call<'a>(
 ) -> Expression<'a> {
     let path_str = builder.str(file_path);
     let require_call = builder.expression_call(
-        worklet_span,
-        builder.expression_identifier(SPAN, "require"),
+        SPAN,
+        builder.expression_identifier(worklet_span, "require"),
         NONE,
         {
             let mut args = builder.vec_with_capacity(1);
