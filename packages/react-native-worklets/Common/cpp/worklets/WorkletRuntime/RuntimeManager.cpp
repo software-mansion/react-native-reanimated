@@ -1,13 +1,10 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/SharedItems/Serializable/SerializableRemoteFunction.h>
-#include <worklets/WorkletRuntime/LazyBundlePropagation.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 
 #include <worklets/Compat/ReactNativeDebug.h>
 
-#include <algorithm>
-#include <iterator>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -19,15 +16,6 @@ namespace worklets {
 
 #ifndef NDEBUG
 namespace {
-
-void evaluateLazyBundle(jsi::Runtime &rt, const std::string &bundlePathAndQuery, const std::string &body) {
-  const auto evaluate = rt.global().getProperty(rt, "__workletsEvaluateLazyBundle");
-  if (!evaluate.isObject()) {
-    return;
-  }
-  evaluate.asObject(rt).asFunction(rt).call(
-      rt, jsi::String::createFromUtf8(rt, bundlePathAndQuery), jsi::String::createFromUtf8(rt, body));
-}
 
 void evaluateModuleUpdate(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
@@ -113,13 +101,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
 
   uint64_t loadedLazyBundleSequence = 0;
 #ifndef NDEBUG
-  try {
-    loadedLazyBundleSequence = withRuntimeReadyPaused([&] { return loadLazyBundles(workletRuntime, 0); });
-  } catch (const jsi::JSError &error) {
-    throw std::runtime_error(
-        "[Worklets] Failed to evaluate the lazy chunks on the " + workletRuntime->getRuntimeName() +
-        " Runtime. Reason: " + error.getMessage());
-  }
+  loadedLazyBundleSequence = lazyBundleManager_.loadBundlesAfter(workletRuntime, 0);
 #endif // NDEBUG
 
   if (initializer) {
@@ -197,61 +179,9 @@ void RuntimeManager::propagateLazyBundle(
     const std::string &bundlePathAndQuery,
     std::string &&body,
     const std::shared_ptr<SerializableRemoteFunction> &onEvaluated) {
-  const auto sharedBody = std::make_shared<const std::string>(std::move(body));
-  const auto propagation = std::make_shared<LazyBundlePropagation>(onEvaluated);
-  std::vector<std::shared_ptr<WorkletRuntime>> targets;
-  withRuntimeReadyPaused([&] {
-    std::erase_if(lazyBundles_, [&](const LazyBundle &lazyBundle) {
-      return lazyBundle.bundlePathAndQuery == bundlePathAndQuery;
-    });
-    lazyBundles_.push_back(LazyBundle{
-        .sequence = nextLazyBundleSequence_++, .bundlePathAndQuery = bundlePathAndQuery, .body = sharedBody});
-    for (const auto &runtime : getAllRuntimes()) {
-      if (runtime->hasQueue() && runtime->isLockingEnabled()) {
-        targets.push_back(runtime);
-      }
-    }
-  });
-  for (const auto &runtime : targets) {
-    runtime->schedule(
-        [propagation, bundlePathAndQuery, sharedBody, runtimeName = runtime->getRuntimeName()](jsi::Runtime &rt) {
-          try {
-            evaluateLazyBundle(rt, bundlePathAndQuery, *sharedBody);
-          } catch (const jsi::JSError &error) {
-            propagation->addFailure(runtimeName, error.getMessage());
-          } catch (const std::exception &error) {
-            propagation->addFailure(runtimeName, error.what());
-          }
-        });
-  }
-}
-
-uint64_t RuntimeManager::loadLazyBundles(
-    const std::shared_ptr<WorkletRuntime> &workletRuntime,
-    uint64_t afterSequence) {
-  return evaluateLazyBundles(workletRuntime, collectLazyBundles(afterSequence), afterSequence);
-}
-
-std::vector<RuntimeManager::LazyBundle> RuntimeManager::collectLazyBundles(uint64_t afterSequence) const {
-  std::vector<LazyBundle> lazyBundles;
-  std::ranges::copy_if(lazyBundles_, std::back_inserter(lazyBundles), [afterSequence](const LazyBundle &lazyBundle) {
-    return lazyBundle.sequence > afterSequence;
-  });
-  return lazyBundles;
-}
-
-uint64_t RuntimeManager::evaluateLazyBundles(
-    const std::shared_ptr<WorkletRuntime> &workletRuntime,
-    const std::vector<LazyBundle> &lazyBundles,
-    uint64_t afterSequence) {
-  uint64_t loadedSequence = afterSequence;
-  for (const auto &lazyBundle : lazyBundles) {
-    workletRuntime->runSync([&lazyBundle](jsi::Runtime &rt) -> void {
-      evaluateLazyBundle(rt, lazyBundle.bundlePathAndQuery, *lazyBundle.body);
-    });
-    loadedSequence = std::max(loadedSequence, lazyBundle.sequence);
-  }
-  return loadedSequence;
+  const auto lazyBundle = lazyBundleManager_.store(bundlePathAndQuery, std::move(body));
+  const auto readyRuntimes = withRuntimeReadyPaused([&] { return getAllRuntimes(); });
+  LazyBundleManager::scheduleEvaluation(readyRuntimes, lazyBundle, onEvaluated);
 }
 
 void RuntimeManager::onRuntimeReady(
@@ -259,22 +189,17 @@ void RuntimeManager::onRuntimeReady(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     uint64_t loadedLazyBundleSequence) {
   for (;;) {
-    std::vector<LazyBundle> missedLazyBundles;
-    {
-      std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
-      missedLazyBundles = collectLazyBundles(loadedLazyBundleSequence);
-      if (missedLazyBundles.empty()) {
+    const auto missedLazyBundles = withRuntimeReadyPaused([&] {
+      auto lazyBundles = lazyBundleManager_.getBundlesAfter(loadedLazyBundleSequence);
+      if (lazyBundles.empty()) {
         markRuntimeReady(runtimeId, workletRuntime);
-        return;
       }
+      return lazyBundles;
+    });
+    if (missedLazyBundles.empty()) {
+      return;
     }
-    try {
-      loadedLazyBundleSequence = evaluateLazyBundles(workletRuntime, missedLazyBundles, loadedLazyBundleSequence);
-    } catch (const jsi::JSError &error) {
-      throw std::runtime_error(
-          "[Worklets] Failed to evaluate the lazy chunks on the " + workletRuntime->getRuntimeName() +
-          " Runtime. Reason: " + error.getMessage());
-    }
+    loadedLazyBundleSequence = LazyBundleManager::evaluate(workletRuntime, missedLazyBundles, loadedLazyBundleSequence);
   }
 }
 #else
