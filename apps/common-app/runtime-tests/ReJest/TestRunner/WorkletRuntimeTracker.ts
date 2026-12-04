@@ -2,7 +2,7 @@ import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createWorkletRuntime,
   runOnRuntimeAsyncWithId,
-  runOnUISync,
+  UIRuntimeId,
 } from 'react-native-worklets';
 
 const DESTRUCTION_TIMEOUT_MS = 5000;
@@ -60,7 +60,11 @@ export class WorkletRuntimeTracker {
     const deadline = Date.now() + DESTRUCTION_TIMEOUT_MS;
     const pendingCollections = new Set<number>();
     for (;;) {
-      collectGarbage();
+      globalThis.gc?.();
+      collectGarbageOnRuntime(
+        { runtimeId: UIRuntimeId, name: 'UI', hasQueue: true },
+        pendingCollections
+      );
       const alive = findAlive(tracked);
       if (alive.length === 0 || Date.now() >= deadline) {
         return alive;
@@ -80,15 +84,6 @@ export class WorkletRuntimeTracker {
       this._originalCreate = null;
     }
   }
-}
-
-function collectGarbage() {
-  globalThis.gc?.();
-  runOnUISync(() => {
-    'worklet';
-    globalThis.gc?.();
-  });
-  globalThis.gc?.();
 }
 
 function findAlive(tracked: TrackedWorkletRuntime[]) {
