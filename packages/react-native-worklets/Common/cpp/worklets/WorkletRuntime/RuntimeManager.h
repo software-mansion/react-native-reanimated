@@ -2,6 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <worklets/Tools/UIScheduler.h>
+#include <worklets/WorkletRuntime/LazyBundleManager.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 
 #include <atomic>
@@ -83,6 +84,19 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
   void onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
+  /**
+   * Marks a new Worker Runtime as ready after it has evaluated every lazy chunk
+   * stored so far. `createWorkletRuntime` evaluates the stored chunks before the
+   * initializer runs, but the initializer runs without `runtimeReadyMutex_`.
+   * If the RN Runtime finishes an `import()` meanwhile, `propagateLazyBundle`
+   * stores the chunk and schedules it only on the runtimes that are already
+   * ready, so the new runtime would never receive it and the worklets of that
+   * chunk would fail to resolve there. This catches up on such chunks: it
+   * evaluates them without holding `runtimeReadyMutex_`, and holds it only to
+   * check that none is missing and to mark the runtime ready, so a chunk stored
+   * after that check is scheduled on this runtime by `propagateLazyBundle`.
+   * In release builds it only marks the runtime ready.
+   */
   void onRuntimeReady(
       const uint64_t runtimeId,
       const std::shared_ptr<WorkletRuntime> &workletRuntime,
@@ -91,21 +105,6 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
   void markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
 #ifndef NDEBUG
-  struct LazyBundle {
-    uint64_t sequence;
-    std::string bundlePathAndQuery;
-    std::shared_ptr<const std::string> body;
-  };
-
-  uint64_t loadLazyBundles(const std::shared_ptr<WorkletRuntime> &workletRuntime, uint64_t afterSequence);
-
-  std::vector<LazyBundle> collectLazyBundles(uint64_t afterSequence) const;
-
-  uint64_t evaluateLazyBundles(
-      const std::shared_ptr<WorkletRuntime> &workletRuntime,
-      const std::vector<LazyBundle> &lazyBundles,
-      uint64_t afterSequence);
-
   void loadModuleUpdates(const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
   struct ModuleUpdate {
@@ -119,8 +118,7 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
   std::shared_mutex weakRuntimesMutex_;
   std::mutex runtimeReadyMutex_;
 #ifndef NDEBUG
-  std::vector<LazyBundle> lazyBundles_;
-  uint64_t nextLazyBundleSequence_{1};
+  LazyBundleManager lazyBundleManager_;
   std::vector<ModuleUpdate> moduleUpdates_;
 #endif // NDEBUG
 };
