@@ -22529,11 +22529,11 @@ __metadata:
 
 "metro-runtime@file:./packages/react-native-worklets/bundleMode/metro/metro-runtime-0.88.0-worklets.1.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
   version: 0.88.0
-  resolution: "metro-runtime@file:./packages/react-native-worklets/bundleMode/metro/metro-runtime-0.88.0-worklets.1.tgz#./packages/react-native-worklets/bundleMode/metro/metro-runtime-0.88.0-worklets.1.tgz::hash=061cc2&locator=react-native-reanimated-monorepo%40workspace%3A."
+  resolution: "metro-runtime@file:./packages/react-native-worklets/bundleMode/metro/metro-runtime-0.88.0-worklets.1.tgz#./packages/react-native-worklets/bundleMode/metro/metro-runtime-0.88.0-worklets.1.tgz::hash=d77ef0&locator=react-native-reanimated-monorepo%40workspace%3A."
   dependencies:
     "@babel/runtime": "npm:^7.25.0"
     flow-enums-runtime: "npm:^0.0.6"
-  checksum: 10/1405b8daf8fd15a083d0afdf2c9c5b314154184917b0096887554049e9de85113e35a14da44d4f9f68aaa24a132ce8f438dbe421101fba88597cc52c55b761cf
+  checksum: 10/cd970581c894b7536cb2688e2219c65a408570292cc9acfec97510e2ef27c3a36934f3614fa59f7fb180b87ca6e1e2f7b15eae5ae62dc3ac952e2a7cb4b99f82
   languageName: node
   linkType: hard
 

@@ -10,6 +10,10 @@ describe('HMRClient of the vendored metro-runtime', () => {
     );
   });
 
+  test('declares hasModuleUpdateClient', () => {
+    expect(HMRClient.hasModuleUpdateClient()).type.toBe<boolean>();
+  });
+
   test('returns a subscription that can be removed', () => {
     expect(
       HMRClient.addModuleUpdateListener(() => {}).remove

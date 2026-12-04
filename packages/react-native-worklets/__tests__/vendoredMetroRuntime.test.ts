@@ -11,11 +11,13 @@ describe('HMRClient of the vendored metro-runtime', () => {
   let originalWebSocket: unknown;
   let sockets: FakeSocket[];
   let events: string[];
+  let clients: HMRClient[];
 
   beforeEach(() => {
     originalWebSocket = testGlobal.WebSocket;
     sockets = [];
     events = [];
+    clients = [];
     testGlobal.WebSocket = class {
       constructor() {
         const socket = new FakeSocket();
@@ -29,6 +31,7 @@ describe('HMRClient of the vendored metro-runtime', () => {
   });
 
   afterEach(() => {
+    clients.forEach((client) => client.close());
     testGlobal.WebSocket = originalWebSocket;
     delete testGlobal.globalEvalWithSourceUrl;
   });
@@ -40,6 +43,7 @@ describe('HMRClient of the vendored metro-runtime', () => {
       }
     );
     const client = new HMRClient('ws://localhost/hot');
+    clients.push(client);
     client.enable();
 
     sockets[0].receiveUpdate('code-1', 'module-1.js');
@@ -62,6 +66,7 @@ describe('HMRClient of the vendored metro-runtime', () => {
       events.push(`listener:${sourceURL}`);
     });
     const client = new HMRClient('ws://localhost/hot');
+    clients.push(client);
     client.enable();
 
     sockets[0].receiveUpdate('code-1', 'module-1.js');
@@ -80,6 +85,7 @@ describe('HMRClient of the vendored metro-runtime', () => {
       }
     );
     const client = new HMRClient('ws://localhost/hot');
+    clients.push(client);
     client.enable();
 
     subscription.remove();
@@ -102,12 +108,20 @@ describe('HMRClient of the vendored metro-runtime', () => {
       }
     );
     const client = new HMRClient('ws://localhost/hot');
+    clients.push(client);
     client.enable();
 
     sockets[0].receiveUpdate('code-1', 'module-1.js');
 
     expect(events).toEqual(['listener:module-1.js', 'eval:module-1.js']);
     subscription.remove();
+  });
+  test('reports a module update client until it is closed', () => {
+    const client = new HMRClient('ws://localhost/hot');
+    clients.push(client);
+    expect(HMRClient.hasModuleUpdateClient()).toBe(true);
+    client.close();
+    expect(HMRClient.hasModuleUpdateClient()).toBe(false);
   });
 });
 

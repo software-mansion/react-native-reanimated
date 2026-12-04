@@ -32,7 +32,7 @@ Replace `metro`, `metro-config` and `metro-runtime` everywhere in your dependenc
    | ------------------------------------- | ------------------------------------------------------------------ |
    | `metro-0.88.0-worklets.1.tgz`         | `a160a0bfca56e76c3c9a422bf3da9074aac463c5423d091bd22d387b6ae9ab35` |
    | `metro-config-0.88.0-worklets.1.tgz`  | `9e869fc76106e64e82cff103151a91855fe9cf72e64192ce27d97a7e850f22c5` |
-   | `metro-runtime-0.88.0-worklets.1.tgz` | `4485ce894a2d76d94d8fe246982781157446f0e400f3bd67b0dcd5d31bc2a2c5` |
+   | `metro-runtime-0.88.0-worklets.1.tgz` | `7aa330c5c3dd9e1962198c59ed20618c32eac603bcd1d0afadc9676d469ca380` |
 
    Commit them. They are about 240 KB in total.
 
