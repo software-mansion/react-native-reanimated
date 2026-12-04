@@ -144,8 +144,8 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
   }
 #endif // NDEBUG
 
-#ifndef NDEBUG
   uint64_t loadedLazyBundleSequence = 0;
+#ifndef NDEBUG
   try {
     loadedLazyBundleSequence = withRuntimeReadyPaused([&] { return loadLazyBundles(workletRuntime, 0); });
   } catch (const jsi::JSError &error) {
@@ -163,11 +163,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
     }
   }
 
-#ifndef NDEBUG
-  onWorkerRuntimeReady(runtimeId, workletRuntime, loadedLazyBundleSequence);
-#else
-  onRuntimeReady(runtimeId, workletRuntime);
-#endif // NDEBUG
+  onRuntimeReady(runtimeId, workletRuntime, loadedLazyBundleSequence);
 
   return workletRuntime;
 }
@@ -291,7 +287,7 @@ uint64_t RuntimeManager::evaluateLazyBundles(
   return loadedSequence;
 }
 
-void RuntimeManager::onWorkerRuntimeReady(
+void RuntimeManager::onRuntimeReady(
     const uint64_t runtimeId,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     uint64_t loadedLazyBundleSequence) {
@@ -313,6 +309,13 @@ void RuntimeManager::onWorkerRuntimeReady(
           " Runtime. Reason: " + error.getMessage());
     }
   }
+}
+#else
+void RuntimeManager::onRuntimeReady(
+    const uint64_t runtimeId,
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    [[maybe_unused]] uint64_t loadedLazyBundleSequence) {
+  onRuntimeReady(runtimeId, workletRuntime);
 }
 #endif // NDEBUG
 

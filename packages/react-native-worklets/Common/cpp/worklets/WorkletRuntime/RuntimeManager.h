@@ -83,14 +83,14 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
   void onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
-  void markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
-
-#ifndef NDEBUG
-  void onWorkerRuntimeReady(
+  void onRuntimeReady(
       const uint64_t runtimeId,
       const std::shared_ptr<WorkletRuntime> &workletRuntime,
       uint64_t loadedLazyBundleSequence);
 
+  void markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
+
+#ifndef NDEBUG
   struct LazyBundle {
     uint64_t sequence;
     std::string bundlePathAndQuery;
