@@ -151,9 +151,44 @@ This is due to the fact that the Fast Refresh update wasn't sent to the Worklet 
 To fix this issue you can do one of the following:
 
 1. Reload the app on each worklet code change. This virtually defeats the purpose of Fast Refresh. Not recommended.
-1. Patch `metro-runtime` package for it to send Fast Refresh updates to Worklet Runtimes. This is the recommended approach. **This patch does not require building React Native from source**. You can find the patch in [Step 3 of the installation](../getting-started/installation.mdx#step-3-patch-metro-runtime-for-fast-refresh).
+1. Install the Worklets build of Metro, which sends Fast Refresh updates to Worklet Runtimes. This is the recommended approach. **It does not require building React Native from source**. See [Step 3 of the installation](../getting-started/installation.mdx#step-3-install-the-worklets-build-of-metro).
 
-This patch is a temporary workaround until necessary changes are merged into Metro.
+The Worklets build of Metro is a temporary workaround until the necessary changes are released in Metro.
+
+## Reduce development memory usage
+
+_This step is optional and experimental._
+
+Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
+
+To work around this, you can send the development bundle as bytecode instead of source code. [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds this feature, and the [Worklets build of Metro](../getting-started/installation.mdx#step-3-install-the-worklets-build-of-metro) includes it. Add the Hermes compiler bundled with React Native to the Metro config from the previous section:
+
+```javascript title="metro.config.js"
+const path = require('node:path');
+
+config.serializer ??= {};
+config.serializer.unstable_hermesCompilerPath = getHermesCompilerPath();
+
+function getHermesCompilerPath() {
+  const binary = {
+    darwin: 'osx-bin/hermesc',
+    linux: 'linux64-bin/hermesc',
+    win32: 'win64-bin/hermesc.exe',
+  }[process.platform];
+
+  return require.resolve(`hermes-compiler/hermesc/${binary}`, {
+    paths: [path.dirname(require.resolve('react-native/package.json'))],
+  });
+}
+```
+
+Restart Metro with a cleared cache. Rebuild the native app after changing React Native so that its Hermes runtime matches the compiler.
+
+This option is experimental and supports Android and iOS Hermes builds. The bundled Linux compiler requires an x86-64 host.
+
+React Native DevTools can connect to the app, but it **cannot display or source-debug the initial bytecode bundle. Breakpoints and stepping in that bundle are unavailable.**
+
+Fast Refresh, console evaluation, and error symbolication still work.
 
 ## Final steps
 
