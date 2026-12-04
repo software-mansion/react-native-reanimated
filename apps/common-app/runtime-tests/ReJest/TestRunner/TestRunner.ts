@@ -17,6 +17,7 @@ import type {
   TestProgress,
   TestSuite,
   TestValue,
+  WorkletRuntimeUser,
 } from '../types';
 import { TestDecorator } from '../types';
 import { getViewProp } from '../utils/getViewProp';
@@ -386,22 +387,15 @@ export class TestRunner {
 
       this._currentTestCase = null;
       await this.render(null);
-
-      for (const user of workletRuntimeUsers) {
-        user.assign([]);
-      }
-      this._sharedTestWorkletRuntime = null;
-      const aliveRuntimes =
-        await this._workletRuntimeTracker.stopTrackingAndFindAlive();
-      for (const { name, runtimeId } of aliveRuntimes) {
-        testCase.errors.push(
-          `[leaked runtime] Worklet Runtime "${name}" (id ${runtimeId}) is still alive after the test.`
-        );
-      }
     } catch (error) {
       reportCleanupError(error);
     } finally {
       this._currentTestCase = null;
+      try {
+        await this.releaseWorkletRuntimes(testCase, workletRuntimeUsers);
+      } catch (error) {
+        reportCleanupError(error);
+      }
       try {
         await this._animationRecorder.unmockAnimationTimer();
       } catch (error) {
@@ -418,6 +412,23 @@ export class TestRunner {
     if (testSuite.runtimeTestSuiteName !== undefined) {
       this._runtimeTestSuitesWithCompletedCases.add(
         testSuite.runtimeTestSuiteName
+      );
+    }
+  }
+
+  private async releaseWorkletRuntimes(
+    testCase: TestCase,
+    workletRuntimeUsers: WorkletRuntimeUser[]
+  ) {
+    this._sharedTestWorkletRuntime = null;
+    for (const user of workletRuntimeUsers) {
+      user.assign([]);
+    }
+    const aliveRuntimes =
+      await this._workletRuntimeTracker.stopTrackingAndFindAlive();
+    for (const { name, runtimeId } of aliveRuntimes) {
+      testCase.errors.push(
+        `[leaked runtime] Worklet Runtime "${name}" (id ${runtimeId}) is still alive after the test.`
       );
     }
   }
