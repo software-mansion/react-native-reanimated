@@ -134,6 +134,12 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'native transforms',
+    importTest: () => {
+      require('./tests/props/nativeTransform.test');
+    },
+  },
+  {
     testSuiteName: 'react-freeze',
     importTest: () => {
       require('./tests/reactFreeze/propDriven.test');
