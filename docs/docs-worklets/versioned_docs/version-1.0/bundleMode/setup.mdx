@@ -198,6 +198,8 @@ React Native DevTools can connect to the app, but it **cannot display or source-
 
 Fast Refresh, console evaluation, and error symbolication still work.
 
+Metro keeps one source map per bundle URL. If two apps load the same bundle from one Metro server at nearly the same time while you edit files, error stack traces of one of them can point to the wrong lines until it reloads.
+
 ## Final steps
 
 Make sure to clear your Metro bundler's cache to ensure that all the changes are applied correctly.
