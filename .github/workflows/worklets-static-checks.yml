@@ -40,6 +40,15 @@ jobs:
             yarn workspace react-native-worklets build
             yarn workspace react-native-reanimated build
 
+      - name: Check the vendored Metro tarballs
+        run: |
+          yarn workspace react-native-worklets vendor-metro
+          git diff --exit-code -- packages/react-native-worklets/bundleMode/metro
+          cd packages/react-native-worklets/bundleMode/metro
+          for file in *.tgz; do
+            grep -q "$(sha256sum "$file" | cut -d' ' -f1)" README.md || { echo "README.md lacks the SHA-256 of $file"; exit 1; }
+          done
+
       - name: Save Yarn cache
         uses: $/.github/actions/save-yarn-cache
         with:

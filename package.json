@@ -82,8 +82,9 @@
     "typescript": "5.9.3"
   },
   "resolutions": {
-    "metro": "0.88.0",
-    "metro-runtime": "patch:metro-runtime@npm%3A0.88.0#~/.yarn/patches/metro-runtime-npm-0.88.0-hmr-module-update-listener.patch",
+    "metro": "file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.0-worklets.1.tgz",
+    "metro-config": "file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.0-worklets.1.tgz",
+    "metro-runtime": "file:./packages/react-native-worklets/bundleMode/metro/metro-runtime-0.88.0-worklets.1.tgz",
     "@react-native/metro-babel-transformer": "0.89.0-rc.3"
   }
 }
