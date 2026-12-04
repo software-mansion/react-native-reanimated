@@ -1,4 +1,7 @@
 #import <worklets/Tools/FeatureFlags.h>
+#ifdef IS_REANIMATED_EXAMPLE_APP
+#import <worklets/apple/Diagnostics.h>
+#endif
 #import <worklets/apple/AnimationFrameQueue.h>
 #import <worklets/apple/AssertJavaScriptQueue.h>
 #import <worklets/apple/AssertTurboModuleManagerQueue.h>
@@ -93,6 +96,9 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 - (void)executeQueue:(WorkletsDisplayLink *)displayLink
 {
   RCTAssertMainQueue();
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  worklets::recordAnimationFrameQueueTick();
+#endif
 
   auto frameCallbacks = [self pullCallbacks];
   [displayLink_ setPaused:TRUE];
