@@ -161,13 +161,21 @@ _This step is optional and experimental._
 
 Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
 
-To work around this, you can send the development bundle as bytecode instead of source code. [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds this feature, and the [Worklets build of Metro](../getting-started/installation.mdx#step-3-install-the-worklets-build-of-metro) includes it. Add the Hermes compiler bundled with React Native to the Metro config from the previous section:
+To work around this, you can send the development bundle as bytecode instead of source code. [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds this feature, and the [Worklets build of Metro](../getting-started/installation.mdx#step-3-install-the-worklets-build-of-metro) includes it. Set the Hermes compiler bundled with React Native on the final Metro config, after `getBundleModeMetroConfig` and `mergeConfig` and before `module.exports`. `mergeConfig` copies `serializer`, so a change made after it to an earlier object has no effect:
 
 ```javascript title="metro.config.js"
 const path = require('node:path');
 
-config.serializer ??= {};
+// ... your config, as in the previous section
+const config = getBundleModeMetroConfig(
+  mergeConfig(getDefaultConfig(__dirname), {
+    // Your Metro config
+  })
+);
+
 config.serializer.unstable_hermesCompilerPath = getHermesCompilerPath();
+
+module.exports = config;
 
 function getHermesCompilerPath() {
   const binary = {
