@@ -5,6 +5,7 @@
 #include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsUtils.h>
+#include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 #include <reanimated/LayoutAnimations/SharedTransitionValuesFactory.h>
 #include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
@@ -21,6 +22,9 @@ namespace reanimated {
 namespace {
 // A screen that UIKit presents enters the window in less time than this.
 constexpr auto kTargetWindowWait = std::chrono::milliseconds(500);
+// Near the end of the progress, the start shift grows without limit, and a spring can pass the end. After this
+// progress, a layout change of the target starts a new move.
+constexpr double kLastProgressThatKeepsClock = 0.8;
 } // namespace
 
 #ifdef ANDROID
@@ -754,6 +758,38 @@ bool LayoutAnimationsProxy::followsWithoutRestart(const SharedTransitionRun &run
   return run.followsTarget && run.targetOffWindow &&
       !SharedTransitionValuesFactory::hasAnimatedChanges(
              getViewProps(carrierAnimation(run).finalView), getViewProps(carrierTarget), false);
+}
+
+bool LayoutAnimationsProxy::keepsClockOnLayoutChange(
+    const SharedTransitionRun &run,
+    const ShadowView &carrierTarget,
+    const std::shared_ptr<Serializable> &config) const {
+  const auto it = layoutAnimations_.find(run.carrier->current.tag);
+  return run.driver == SharedTransitionDriver::TIME && it != layoutAnimations_.end() && it->second.config == config &&
+      it->second.geometryProgress && *it->second.geometryProgress <= kLastProgressThatKeepsClock &&
+      hasLiveTarget(run) &&
+      !SharedTransitionValuesFactory::hasAnimatedChanges(
+             getViewProps(it->second.finalView), getViewProps(carrierTarget));
+}
+
+void LayoutAnimationsProxy::followTargetLayoutFromFrameOnScreen(
+    SharedTransitionRun &run,
+    const PropsParserContext &propsParserContext) const {
+  const auto tag = run.carrier->current.tag;
+  auto &animation = layoutAnimations_.at(tag);
+  const auto previousEnd = animation.finalView.layoutMetrics.frame;
+  const auto previousClipEnd = run.clip ? run.clip->range.to : AncestorClip{};
+  if (!followSharedTransitionTarget(run, propsParserContext)) {
+    return;
+  }
+  const auto progress = *animation.geometryProgress;
+  keepFrameAt(animation.frameStartShift, previousEnd, animation.finalView.layoutMetrics.frame, progress);
+  if (run.clip) {
+    auto &[from, to] = run.clip->range;
+    keepFrameAt(from.frame, previousClipEnd.frame, to.frame, progress);
+    from.borderRadius += startChangeAt(progress, to.borderRadius - previousClipEnd.borderRadius);
+  }
+  writeSharedTransitionGeometry(tag, animation);
 }
 
 // A nested carrier moves with its parent carrier.
@@ -2399,6 +2435,10 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
             moveClipTo(run, clipAfter));
       } else if (!targetChanged && !leavesMovingParent && followsWithoutRestart(run, carrierAfter)) {
         followSharedTransitionTarget(run, propsParserContext);
+      } else if (
+          !targetChanged && !leavesMovingParent && !layoutKept &&
+          keepsClockOnLayoutChange(run, carrierAfter, animation)) {
+        followTargetLayoutFromFrameOnScreen(run, propsParserContext);
       } else if (
           (leavesMovingParent && restartsAtRoot(run)) || targetEndChanged(run, carrierAfter, layoutKept) ||
           (!layoutKept && !followsClipTarget(run, clipAfter))) {

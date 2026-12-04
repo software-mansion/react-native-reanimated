@@ -19,9 +19,16 @@ struct SharedTransitionGeometry {
 
 SharedTransitionGeometry interpolateSharedTransitionGeometry(
     const ShadowView &start,
+    const react::Rect &startFrame,
     const ShadowView &target,
     double progress,
     Float baseOpacity);
+
+// Moves start so that the frame at progress stays when the end changes from previousEnd to end.
+void keepFrameAt(react::Rect &start, const react::Rect &previousEnd, const react::Rect &end, double progress);
+
+// The change of a start that keeps the value at progress when its end changes by endChange.
+double startChangeAt(double progress, double endChange);
 
 css::TransformMatrix3D interpolateSharedTransitionMatrix(
     const css::TransformMatrix3D::MatrixArray &start,
