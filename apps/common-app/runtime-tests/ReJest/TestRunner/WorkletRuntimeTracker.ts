@@ -1,6 +1,7 @@
 import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createWorkletRuntime,
+  runOnRuntimeAsyncWithId,
   runOnRuntimeSyncWithId,
   runOnUISync,
 } from 'react-native-worklets';
@@ -8,7 +9,11 @@ import {
 const DESTRUCTION_TIMEOUT_MS = 5000;
 const COLLECTION_RETRY_DELAY_MS = 20;
 
-export type TrackedWorkletRuntime = { runtimeId: number; name: string };
+export type TrackedWorkletRuntime = {
+  runtimeId: number;
+  name: string;
+  hasQueue: boolean;
+};
 
 type CreateWorkletRuntime = (...args: unknown[]) => WorkletRuntime;
 
@@ -23,7 +28,12 @@ export class WorkletRuntimeTracker {
     const tracked: TrackedWorkletRuntime[] = [];
     proxy.createWorkletRuntime = (...args: unknown[]) => {
       const runtime = originalCreate(...args);
-      tracked.push({ runtimeId: runtime.runtimeId, name: runtime.name });
+      const [, , useDefaultQueue, customQueue] = args;
+      tracked.push({
+        runtimeId: runtime.runtimeId,
+        name: runtime.name,
+        hasQueue: useDefaultQueue === true || customQueue !== undefined,
+      });
       return runtime;
     };
     this._tracked = tracked;
@@ -49,13 +59,16 @@ export class WorkletRuntimeTracker {
       return [];
     }
     const deadline = Date.now() + DESTRUCTION_TIMEOUT_MS;
+    const pendingCollections = new Set<number>();
     for (;;) {
       collectGarbage();
       const alive = findAlive(tracked);
-      alive.forEach(({ runtimeId }) => collectGarbageOnRuntime(runtimeId));
       if (alive.length === 0 || Date.now() >= deadline) {
         return alive;
       }
+      alive.forEach((runtime) =>
+        collectGarbageOnRuntime(runtime, pendingCollections)
+      );
       await new Promise((resolve) =>
         setTimeout(resolve, COLLECTION_RETRY_DELAY_MS)
       );
@@ -85,16 +98,34 @@ function findAlive(tracked: TrackedWorkletRuntime[]) {
   );
 }
 
-function collectGarbageOnRuntime(runtimeId: number): boolean {
+function collectGarbageOnRuntime(
+  { runtimeId, hasQueue }: TrackedWorkletRuntime,
+  pendingCollections: Set<number>
+) {
+  if (!hasQueue) {
+    collectGarbageOnQueuelessRuntime(runtimeId);
+    return;
+  }
+  if (pendingCollections.has(runtimeId)) {
+    return;
+  }
+  pendingCollections.add(runtimeId);
+  const settle = () => pendingCollections.delete(runtimeId);
+  runOnRuntimeAsyncWithId(runtimeId, runGarbageCollection).then(settle, settle);
+}
+
+function collectGarbageOnQueuelessRuntime(runtimeId: number): boolean {
   try {
-    runOnRuntimeSyncWithId(runtimeId, () => {
-      'worklet';
-      globalThis.gc?.();
-    });
+    runOnRuntimeSyncWithId(runtimeId, runGarbageCollection);
     return true;
   } catch {
     return false;
   }
+}
+
+function runGarbageCollection() {
+  'worklet';
+  globalThis.gc?.();
 }
 
 function getProxy() {
