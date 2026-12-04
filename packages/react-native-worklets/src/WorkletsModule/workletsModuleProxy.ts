@@ -282,6 +282,12 @@ export interface WorkletsModuleProxy {
 
   forwardModuleUpdate?(code: string, sourceUrl: string): void;
 
+  propagateLazyBundle(
+    bundlePathAndQuery: string,
+    body: string,
+    onEvaluated: SerializableRef<(errorMessage?: string) => void>
+  ): void;
+
   /** @deprecated Don't use unless you have to. */
   createSerializableLEGACY<TValue>(
     value: TValue,
@@ -293,6 +299,7 @@ type InternalMethods =
   | 'loadUnpackersWithCode'
   | 'loadUnpackersWithBytecode'
   | 'forwardModuleUpdate'
+  | 'propagateLazyBundle'
   | 'createSerializableLEGACY';
 
 type TurboModulePublic = {

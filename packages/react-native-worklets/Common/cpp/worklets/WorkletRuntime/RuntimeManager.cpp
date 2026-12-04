@@ -1,16 +1,66 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
+#include <worklets/SharedItems/Serializable/Serializable.h>
+#include <worklets/SharedItems/Serializable/SerializableRemoteFunction.h>
+#include <worklets/SharedItems/Serializable/SerializableString.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 
 #include <worklets/Compat/ReactNativeDebug.h>
 
+#include <algorithm>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace worklets {
+
+namespace {
+
+void evaluateLazyBundle(jsi::Runtime &rt, const std::string &bundlePathAndQuery, const std::string &body) {
+  const auto evaluate = rt.global().getProperty(rt, "__workletsEvaluateLazyBundle");
+  if (!evaluate.isObject()) {
+    return;
+  }
+  evaluate.asObject(rt).asFunction(rt).call(
+      rt, jsi::String::createFromUtf8(rt, bundlePathAndQuery), jsi::String::createFromUtf8(rt, body));
+}
+
+class LazyBundlePropagation {
+ public:
+  explicit LazyBundlePropagation(std::shared_ptr<SerializableRemoteFunction> onEvaluated)
+      : onEvaluated_(std::move(onEvaluated)) {}
+
+  ~LazyBundlePropagation() {
+    try {
+      std::lock_guard lock(mutex_);
+      onEvaluated_->resolveOrRejectPromise(
+          failures_.empty() ? Serializable::undefined() : std::make_shared<SerializableString>(failures_));
+    } catch (...) {
+      return;
+    }
+  }
+
+  LazyBundlePropagation(const LazyBundlePropagation &) = delete;
+  LazyBundlePropagation &operator=(const LazyBundlePropagation &) = delete;
+
+  void addFailure(const std::string &runtimeName, const std::string &message) {
+    std::lock_guard lock(mutex_);
+    if (!failures_.empty()) {
+      failures_ += "; ";
+    }
+    failures_ += "on the " + runtimeName + " Runtime: " + message;
+  }
+
+ private:
+  const std::shared_ptr<SerializableRemoteFunction> onEvaluated_;
+  std::mutex mutex_;
+  std::string failures_;
+};
+
+} // namespace
 
 #ifndef NDEBUG
 namespace {
@@ -96,6 +146,15 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
   }
 #endif // NDEBUG
 
+  uint64_t loadedLazyBundleSequence = 0;
+  try {
+    loadedLazyBundleSequence = withRuntimeReadyPaused([&] { return loadLazyBundles(workletRuntime, 0); });
+  } catch (const jsi::JSError &error) {
+    throw std::runtime_error(
+        "[Worklets] Failed to evaluate the lazy chunks on the " + workletRuntime->getRuntimeName() +
+        " Runtime. Reason: " + error.getMessage());
+  }
+
   if (initializer) {
     try {
       workletRuntime->runSyncAndDiscard(initializer);
@@ -104,7 +163,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
     }
   }
 
-  onRuntimeReady(runtimeId, workletRuntime);
+  onWorkerRuntimeReady(runtimeId, workletRuntime, loadedLazyBundleSequence);
 
   return workletRuntime;
 }
@@ -166,8 +225,76 @@ void RuntimeManager::onRuntimeDestroyed(RuntimeData::RuntimeId runtimeId) {
   weakRuntimes_.erase(runtimeId);
 }
 
+void RuntimeManager::propagateLazyBundle(
+    const std::string &bundlePathAndQuery,
+    std::string &&body,
+    const std::shared_ptr<SerializableRemoteFunction> &onEvaluated) {
+  const auto sharedBody = std::make_shared<const std::string>(std::move(body));
+  const auto propagation = std::make_shared<LazyBundlePropagation>(onEvaluated);
+  std::vector<std::shared_ptr<WorkletRuntime>> targets;
+  withRuntimeReadyPaused([&] {
+    std::erase_if(lazyBundles_, [&](const LazyBundle &lazyBundle) {
+      return lazyBundle.bundlePathAndQuery == bundlePathAndQuery;
+    });
+    lazyBundles_.push_back(LazyBundle{
+        .sequence = nextLazyBundleSequence_++, .bundlePathAndQuery = bundlePathAndQuery, .body = sharedBody});
+    for (const auto &runtime : getAllRuntimes()) {
+      if (runtime->hasQueue() && runtime->isLockingEnabled()) {
+        targets.push_back(runtime);
+      }
+    }
+  });
+  for (const auto &runtime : targets) {
+    runtime->schedule(
+        [propagation, bundlePathAndQuery, sharedBody, runtimeName = runtime->getRuntimeName()](jsi::Runtime &rt) {
+          try {
+            evaluateLazyBundle(rt, bundlePathAndQuery, *sharedBody);
+          } catch (const jsi::JSError &error) {
+            propagation->addFailure(runtimeName, error.getMessage());
+          } catch (const std::exception &error) {
+            propagation->addFailure(runtimeName, error.what());
+          }
+        });
+  }
+}
+
+uint64_t RuntimeManager::loadLazyBundles(
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    uint64_t afterSequence) {
+  uint64_t loadedSequence = afterSequence;
+  for (const auto &lazyBundle : lazyBundles_) {
+    if (lazyBundle.sequence <= afterSequence) {
+      continue;
+    }
+    workletRuntime->runSync([&lazyBundle](jsi::Runtime &rt) -> void {
+      evaluateLazyBundle(rt, lazyBundle.bundlePathAndQuery, *lazyBundle.body);
+    });
+    loadedSequence = std::max(loadedSequence, lazyBundle.sequence);
+  }
+  return loadedSequence;
+}
+
+void RuntimeManager::onWorkerRuntimeReady(
+    const uint64_t runtimeId,
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    uint64_t loadedLazyBundleSequence) {
+  std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
+  try {
+    loadLazyBundles(workletRuntime, loadedLazyBundleSequence);
+  } catch (const jsi::JSError &error) {
+    throw std::runtime_error(
+        "[Worklets] Failed to evaluate the lazy chunks on the " + workletRuntime->getRuntimeName() +
+        " Runtime. Reason: " + error.getMessage());
+  }
+  markRuntimeReady(runtimeId, workletRuntime);
+}
+
 void RuntimeManager::onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime) {
   std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
+  markRuntimeReady(runtimeId, workletRuntime);
+}
+
+void RuntimeManager::markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime) {
   std::unique_lock lock(weakRuntimesMutex_);
   const auto it = weakRuntimes_.find(runtimeId);
   react_native_assert(it != weakRuntimes_.end() && "[Worklets] onRuntimeReady called before onRuntimeCreated.");

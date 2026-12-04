@@ -1,9 +1,6 @@
 'use strict';
 
-import type {
-  LazyBundleRegistrar,
-  LazyBundleRegistry,
-} from './bundleMode/lazyBundles';
+import type { LazyBundleRegistrar } from './bundleMode/lazyBundles';
 // This file works by accident - currently Builder Bob doesn't move `.d.ts` files to output types.
 // If it ever breaks, we should address it so we'd not pollute the user's global namespace.
 import type { reportFatalRemoteError } from './debug/errors';
@@ -45,13 +42,6 @@ declare global {
     | undefined;
   /** Only in dev builds in Bundle Mode on Worklet Runtimes. */
   var __workletsLazyBundleRegistrar: LazyBundleRegistrar | undefined;
-  /**
-   * Only in dev builds in Bundle Mode on Worklet Runtimes. The lazy chunks that
-   * the RN Runtime has loaded and the Worker Runtimes that evaluate later
-   * chunks, shared by all runtimes. Received from the runtime that created this
-   * one.
-   */
-  var __workletsLazyBundleRegistry: LazyBundleRegistry | undefined;
   /** Only in dev builds in Bundle Mode on Worklet Runtimes. */
   var __workletsEvaluateLazyBundle:
     | ((bundlePathAndQuery: string, body: string) => void)
