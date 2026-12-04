@@ -72,8 +72,8 @@ Use `@react-navigation/core` 7.16.0 or newer, which `@react-navigation/native` 7
 
 You can wrap screens in three ways:
 
-- **All screens of a navigator**, with `screenLayout`. Use it when the screens of the navigator are normal screens, not other navigators.
-- **One screen component**, with a higher-order component. Use it when only some screens have shared views, or when the screens of a navigator are other navigators.
+- **All screens of a navigator**, with `screenLayout`.
+- **One screen component**, with a higher-order component. Use it when only some screens have shared views.
 - **The content of a screen**, by hand. Use it when a screen needs its own `isActive` value, for example with a React Native [`Modal`](#react-native-modal).
 
 ### All screens of a navigator
@@ -168,35 +168,7 @@ function DetailsScreen() {
 
 ### Nested navigators
 
-Reanimated looks for the active boundary from the root of the app, and it does not look for other boundaries inside an active boundary. A boundary around a navigator stays active while any of its screens shows, so it hides the boundaries of these screens.
-
-For this reason, do not use `screenLayout` on a navigator whose screens are other navigators. Use it on the inner navigators, and wrap the other screens one by one:
-
-```tsx
-function HomeStack() {
-  return (
-    <Stack.Navigator
-      // highlight-next-line
-      screenLayout={({ children }) => <ScreenBoundary>{children}</ScreenBoundary>}>
-      <Stack.Screen name="Feed" component={FeedScreen} />
-      <Stack.Screen name="Post" component={PostScreen} />
-    </Stack.Navigator>
-  );
-}
-
-// highlight-next-line
-const Settings = withSharedTransitionBoundary(SettingsScreen);
-
-function App() {
-  return (
-    // no screenLayout here: HomeStack is a navigator
-    <Tab.Navigator>
-      <Tab.Screen name="HomeStack" component={HomeStack} />
-      <Tab.Screen name="Settings" component={Settings} />
-    </Tab.Navigator>
-  );
-}
-```
+When active boundaries are nested, the deepest one is the screen. You can put boundaries around a navigator and around its screens: a transition runs between the screens of the inner navigator. A shared view that is in the outer boundary but not in the boundary of the inner screen does not move.
 
 ### Without a navigator
 
@@ -253,8 +225,7 @@ export default function GalleryLayout() {
 }
 ```
 
-- Do not use `screenLayout` in a layout whose routes are other navigators, for example in the root `_layout.tsx` that shows a `(tabs)` group, or in the layout of the `(tabs)` group. See [Nested navigators](#nested-navigators).
-- A route that the root stack shows as a modal, for example `photo/[id]` with `presentation: 'modal'`, is a screen of the root stack. Put its boundary in the [content of the screen](#the-content-of-a-screen).
+A route that the root stack shows as a modal, for example `photo/[id]` with `presentation: 'modal'`, is a screen of the root stack. Put its boundary in the [content of the screen](#the-content-of-a-screen).
 
 ### Modals
 
@@ -299,7 +270,7 @@ On Android, a view does not move between the screen and a `Modal`. See [Modals a
 ## Remarks
 
 - Reanimated runs a transition only between two boundaries. A view outside of all boundaries does not take part.
-- Only one boundary should be active at a time. If more boundaries are active, Reanimated uses the one that React renders last.
+- Only one boundary should be active at a time, apart from the boundaries that contain it (see [Nested navigators](#nested-navigators)). If more boundaries are active, Reanimated uses the one that React renders last.
 - A shared view that mounts under an inactive boundary shows as usual, for example in a list under a sheet. Reanimated hides it only when the active boundary shows a view with the same tag, or when a transition moves that tag.
 - When a new boundary becomes active during a transition, for example when the user goes back before the transition ends, the view turns and moves to its match in the new boundary. If the new boundary has no match, the transition stops and the views show in their own places at once.
 

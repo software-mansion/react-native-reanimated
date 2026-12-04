@@ -81,18 +81,19 @@ bool isOutOfWindow(const NativeViewPlacement::Kind kind) {
 
 // A boundary is active when its `isActive` prop (controlled from JS,
 // e.g. with `useIsFocused`) is true and it's not currently exiting.
+// A boundary around a navigator stays active while its screens change.
 std::shared_ptr<LightNode> LayoutAnimationsProxy::findActiveBoundary(const std::shared_ptr<LightNode> &node) const {
   if (node->isExiting()) {
     return nullptr;
-  }
-  if (isSETBoundary(node) && isBoundaryActive(node)) {
-    return node;
   }
   for (const auto &child : std::views::reverse(node->children)) {
     auto top = findActiveBoundary(child);
     if (top) {
       return top;
     }
+  }
+  if (isSETBoundary(node) && isBoundaryActive(node)) {
+    return node;
   }
 
   return nullptr;
