@@ -7,6 +7,7 @@ import { IS_ANDROID, IS_IOS, IS_JEST, logger } from '../common';
 import type { StyleProps } from '../commonTypes';
 import { LayoutAnimationType, ReduceMotion } from '../commonTypes';
 import { SkipEnteringContext } from '../component/LayoutAnimationConfig';
+import { configureLayoutAnimationBatch } from '../core';
 import ReanimatedAnimatedComponent from '../css/component/AnimatedComponent';
 import { getStaticFeatureFlag } from '../featureFlags';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
@@ -38,6 +39,17 @@ let id = 0;
 const FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS =
   getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
   !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
+
+const NATIVE_ID_TYPES = [
+  LayoutAnimationType.ENTERING,
+  LayoutAnimationType.SHARED_ELEMENT_TRANSITION_NATIVE_ID,
+  LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID,
+];
+
+const nativeIdConfigOwners =
+  typeof FinalizationRegistry === 'undefined'
+    ? undefined
+    : new FinalizationRegistry(releaseNativeIdConfigs);
 
 export type Options<P> = {
   setNativeProps?: (ref: AnimatedComponentRef, props: P) => void;
@@ -93,6 +105,12 @@ export default class AnimatedComponent
       this.jestAnimatedProps = { value: {} };
     }
     if (this.props.nativeID == null) {
+      if (
+        this.props.sharedTransitionTag ||
+        (this.props.entering && !context?.current)
+      ) {
+        nativeIdConfigOwners?.register(this, this.reanimatedID);
+      }
       this._configureSharedTransition(true);
     }
     if (__DEV__ && this.props.entering && this.props.nativeID != null) {
@@ -602,4 +620,14 @@ function filterOutAnimatedStyles(
       }
       return styleElement;
     });
+}
+
+function releaseNativeIdConfigs(reanimatedID: number) {
+  configureLayoutAnimationBatch(
+    NATIVE_ID_TYPES.map((type) => ({
+      viewTag: reanimatedID,
+      type,
+      config: undefined,
+    }))
+  );
 }
