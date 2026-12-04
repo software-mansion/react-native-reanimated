@@ -102,7 +102,8 @@ type SharedTransitionProps = {
    * A `sharedTransitionTag` alone does nothing. Each screen must be inside a
    * `SharedTransitionBoundary`.
    *
-   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/overview
+   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/shared-transition-props
+   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/screens-and-boundaries
    */
   sharedTransitionTag?: string;
   sharedTransitionStyle?: SharedTransition;
