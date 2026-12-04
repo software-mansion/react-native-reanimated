@@ -333,6 +333,30 @@ describe('LayoutAnimationsManager', () => {
       manager.stop(17);
     });
 
+    test('starts a restarted timed progress transition at progress 0', () => {
+      const values = { currentWidth: 30, targetWidth: 90 };
+      const transition = SharedTransition.duration(
+        ANIMATION_DURATION
+      ).defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION);
+      getAnimationTimestamp.mockReturnValueOnce(100).mockReturnValueOnce(150);
+      const start = () =>
+        manager.start(
+          18,
+          LayoutAnimationType.SHARED_ELEMENT_TRANSITION,
+          values,
+          transition.build()
+        );
+      start();
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      frames.splice(0).forEach((frame) => frame(150));
+
+      start();
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(18, {
+        width: 30,
+      });
+      manager.stop(18);
+    });
+
     test('starts an exiting animation from the current values', () => {
       startAndRunTo40Percent(10, {
         initialValues: { opacity: 0 },
