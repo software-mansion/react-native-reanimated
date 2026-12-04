@@ -95,6 +95,15 @@ type LayoutProps = {
 };
 
 type SharedTransitionProps = {
+  /**
+   * Gives the view a tag for a shared element transition. Reanimated moves the
+   * view to the place of the view with the same tag on another screen.
+   *
+   * A `sharedTransitionTag` alone does nothing. Each screen must be inside a
+   * `SharedTransitionBoundary`.
+   *
+   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/overview
+   */
   sharedTransitionTag?: string;
   sharedTransitionStyle?: SharedTransition;
 };

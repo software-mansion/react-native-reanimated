@@ -8,6 +8,16 @@ export interface SharedTransitionBoundaryProps {
   children?: React.ReactNode;
 }
 
+/**
+ * Marks one screen for shared element transitions. Each screen must be inside a
+ * `SharedTransitionBoundary`. Without the boundaries, a `sharedTransitionTag`
+ * alone does nothing.
+ *
+ * `isActive` is `true` only on the screen that the user sees. With React
+ * Navigation, `isActive` is the value of `useIsFocused()`.
+ *
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/overview
+ */
 export function SharedTransitionBoundary({
   isActive,
   children,
