@@ -282,6 +282,7 @@ export default class AnimatedComponent
     _prevState: Readonly<unknown>,
     snapshot: DOMRect | null
   ) {
+    this._syncForwardedRef();
     this._refreshComponentRef();
 
     this._configureLayoutAnimation(
