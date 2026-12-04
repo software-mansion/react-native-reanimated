@@ -22847,7 +22847,7 @@ __metadata:
 
 "metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.0-worklets.1.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
   version: 0.88.0
-  resolution: "metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.0-worklets.1.tgz#./packages/react-native-worklets/bundleMode/metro/metro-0.88.0-worklets.1.tgz::hash=fc0fcf&locator=react-native-reanimated-monorepo%40workspace%3A."
+  resolution: "metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.0-worklets.1.tgz#./packages/react-native-worklets/bundleMode/metro/metro-0.88.0-worklets.1.tgz::hash=d52784&locator=react-native-reanimated-monorepo%40workspace%3A."
   dependencies:
     "@babel/code-frame": "npm:^7.29.0"
     "@babel/core": "npm:^7.25.2"
@@ -22886,7 +22886,7 @@ __metadata:
     yargs: "npm:^17.6.2"
   bin:
     metro: src/cli.js
-  checksum: 10/5511c87b032ba150251497ef9818abc2528ad8d6db1ddd4d24e53fc75b7cb5f2b7a2ac24badfaad5cbe27a802f989cd92b6b27eb6fe5fce91a8268e87b29f8be
+  checksum: 10/7af2cedeca64fcade16ce7837f989c435881ee52ed51e6971138592670bb633da0fd9455dd05cf10e8ea05edba4beb1e50967efa35e3afb0248f58cd2b955a2e
   languageName: node
   linkType: hard
 
