@@ -39,6 +39,8 @@ export interface TimingAnimation extends Animation<TimingAnimation> {
   easing: EasingFunction;
   startValue: AnimatableValue;
   startTime: Timestamp;
+  firstFrameStart?: Timestamp;
+  steppedAtStart: boolean;
   progress: number;
   toValue: AnimatableValue;
   current: AnimatableValue;
@@ -58,6 +60,8 @@ type withTimingType = <T extends AnimatableValue>(
   userConfig?: TimingConfig,
   callback?: AnimationCallback
 ) => T;
+
+const MIN_FIRST_FRAME_STALL = 33;
 
 /**
  * Lets you create an animation based on duration and easing.
@@ -114,6 +118,21 @@ export const withTiming = function (
         // animations.
         animation.startTime = now;
         runtime = 0;
+      } else if (animation.firstFrameStart !== undefined) {
+        if (runtime > 0 || animation.steppedAtStart) {
+          const firstFrameStart = animation.firstFrameStart;
+          animation.firstFrameStart = undefined;
+          if (
+            runtime >= MIN_FIRST_FRAME_STALL &&
+            performance.now() - firstFrameStart >= MIN_FIRST_FRAME_STALL
+          ) {
+            animation.startTime = now;
+            runtime = 0;
+          }
+        } else {
+          // The synchronous initialization step uses the animation's start timestamp.
+          animation.steppedAtStart = true;
+        }
       }
 
       if (runtime >= config.duration) {
@@ -157,11 +176,13 @@ export const withTiming = function (
         animation.startValue = (
           previousAnimation as TimingAnimation
         ).startValue;
+        animation.firstFrameStart = undefined;
       } else {
         animation.elapsedAtStart = 0;
         animation.startValue = value;
       }
       setStartTime(animation, now);
+      animation.steppedAtStart = false;
       animation.current = value;
       if (typeof config.easing === 'object') {
         animation.easing = config.easing.factory();
@@ -179,6 +200,7 @@ export const withTiming = function (
       toValue,
       startValue: 0,
       startTime: 0,
+      steppedAtStart: false,
       easing: () => 0,
       current: toValue,
       callback,

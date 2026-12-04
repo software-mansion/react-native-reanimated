@@ -4,6 +4,7 @@
 #import <worklets/apple/AssertTurboModuleManagerQueue.h>
 #import <worklets/apple/SlowAnimations.h>
 #import <chrono>
+#import <cmath>
 
 #import <Foundation/Foundation.h>
 #if !TARGET_OS_OSX
@@ -102,6 +103,16 @@ typedef void (^AnimationFrameCallback)(WorkletsDisplayLink *displayLink);
 #else // TARGET_OS_OSX
   auto targetTimestamp = displayLink.targetTimestamp;
 #endif // TARGET_OS_OSX
+#if TARGET_OS_IOS
+  const auto frameInterval = targetTimestamp - displayLink.timestamp;
+  if (frameInterval > 0) {
+    // A delayed callback can still carry the target timestamp from before a stall.
+    const auto passedFrames = std::floor((CACurrentMediaTime() - targetTimestamp) / frameInterval);
+    if (passedFrames > 0) {
+      targetTimestamp += passedFrames * frameInterval;
+    }
+  }
+#endif // TARGET_OS_IOS
   targetTimestamp = worklets::calculateTimestampWithSlowAnimations(targetTimestamp);
   for (const auto &callback : frameCallbacks) {
     callback(targetTimestamp);

@@ -96,6 +96,9 @@ export function prepareAnimation(
     }
 
     animation.callStart = (timestamp: Timestamp) => {
+      if (animation.type === 'timing') {
+        animation.firstFrameStart = performance.now();
+      }
       animation.onStart(animation, value, timestamp, lastAnimation);
     };
     animation.callStart(frameTimestamp);
