@@ -9,8 +9,8 @@ import {
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
-const RUNTIME_COUNT = 3;
-const SERIALIZABLE_COUNT = 100;
+const RUNTIME_COUNT = 5;
+const SERIALIZABLE_COUNT = 1000;
 const PAYLOAD_ROW_COUNT = 24;
 const PAYLOAD_COLUMN_COUNT = 16;
 

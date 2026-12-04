@@ -14,7 +14,7 @@ function importLazyModule() {
   return import('../../../../../fabric-example/runtime-tests/lazyImportModule');
 }
 
-describe.skip('lazy import()', () => {
+describe('lazy import()', () => {
   test('evaluates the module on the RN Runtime', async () => {
     const module = await importLazyModule();
 
