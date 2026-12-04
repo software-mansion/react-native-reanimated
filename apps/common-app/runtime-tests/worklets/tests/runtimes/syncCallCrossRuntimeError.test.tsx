@@ -1,5 +1,6 @@
 import type { WorkletRuntime } from 'react-native-worklets';
 import {
+  registerCustomSerializable,
   runOnRuntimeSync,
   runOnRuntimeSyncWithId,
   runOnUISync,
@@ -13,8 +14,7 @@ import {
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
 
-const UNKNOWN_MODULE_ID = 65000;
-const UNPACK_ERROR_MESSAGE = `Requiring unknown module "${UNKNOWN_MODULE_ID}".`;
+const UNPACK_ERROR_MESSAGE = 'unpacking this value throws on purpose';
 const BODY_ERROR_MESSAGE = 'worklet body failure';
 
 type ErrorProbe = {
@@ -31,11 +31,11 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
     const error = catchError(() =>
       runOnRuntimeSync(
         workletRuntime,
-        (fn: unknown) => {
+        (value: unknown) => {
           'worklet';
-          return typeof fn;
+          return typeof value;
         },
-        createUnresolvableImport()
+        createUnpackableValue()
       )
     );
 
@@ -46,11 +46,11 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
     const error = catchError(() =>
       runOnRuntimeSyncWithId(
         workletRuntime.runtimeId,
-        (fn: unknown) => {
+        (value: unknown) => {
           'worklet';
-          return typeof fn;
+          return typeof value;
         },
-        createUnresolvableImport()
+        createUnpackableValue()
       )
     );
 
@@ -59,10 +59,10 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
 
   test('runOnUISync, the worklet cannot be unpacked on the UI Runtime', () => {
     const error = catchError(() =>
-      runOnUISync((fn: unknown) => {
+      runOnUISync((value: unknown) => {
         'worklet';
-        return typeof fn;
-      }, createUnresolvableImport())
+        return typeof value;
+      }, createUnpackableValue())
     );
 
     expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
@@ -85,11 +85,11 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
     const error = catchError(() =>
       runOnRuntimeSync(
         workletRuntime,
-        (fn: unknown) => {
+        (value: unknown) => {
           'worklet';
-          return typeof fn;
+          return typeof value;
         },
-        createUnresolvableImport()
+        createUnpackableValue()
       )
     );
 
@@ -99,10 +99,32 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
   });
 });
 
-function createUnresolvableImport() {
-  return Object.assign(() => undefined, {
-    __bundleData: { source: UNKNOWN_MODULE_ID, imported: 'default' },
-  });
+class UnpackableValue {
+  constructor(public payload: number) {}
+}
+
+let isUnpackableValueRegistered = false;
+
+function createUnpackableValue() {
+  if (!isUnpackableValueRegistered) {
+    registerCustomSerializable({
+      name: 'syncCallCrossRuntimeError unpackable value',
+      determine: (value: object): value is UnpackableValue => {
+        'worklet';
+        return value instanceof UnpackableValue;
+      },
+      pack: (value: UnpackableValue) => {
+        'worklet';
+        return { payload: value.payload };
+      },
+      unpack: (): UnpackableValue => {
+        'worklet';
+        throw new Error(UNPACK_ERROR_MESSAGE);
+      },
+    });
+    isUnpackableValueRegistered = true;
+  }
+  return new UnpackableValue(1);
 }
 
 function catchError(call: () => unknown): unknown {
