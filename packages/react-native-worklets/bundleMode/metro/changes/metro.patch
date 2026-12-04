@@ -1,5 +1,5 @@
 diff --git a/src/Server.js b/src/Server.js
-index 5867a0c..1970ea0 100644
+index 5867a0c..884bf1a 100644
 --- a/src/Server.js
 +++ b/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -94,7 +94,7 @@ index 5867a0c..1970ea0 100644
 +              shouldAddToIgnoreList: (module) =>
 +                this._shouldAddModuleToIgnoreList(module),
 +              getSourceUrl: (module) =>
-+                this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
++                this._getModuleSourceUrl(module, _types.SourcePathsMode.Absolute),
 +            }),
 +          );
 +          bundlePerfLogger.point("compilingHermesBytecode_start");
@@ -166,7 +166,7 @@ index 5867a0c..1970ea0 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1046,6 +1146,26 @@ class Server {
+@@ -1046,6 +1146,33 @@ class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -188,12 +188,19 @@ index 5867a0c..1970ea0 100644
 +        if (serializerOptions.excludeSource) {
 +          delete composedSourceMap.sourcesContent;
 +        }
++        if (serializerOptions.sourcePaths === _types.SourcePathsMode.ServerUrl) {
++          composedSourceMap.sources = composedSourceMap.sources.map((source) =>
++            source == null
++              ? source
++              : this._getModuleSourceUrl({path: source}, _types.SourcePathsMode.ServerUrl),
++          );
++        }
 +        return JSON.stringify(composedSourceMap);
 +      }
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1069,7 +1189,7 @@ class Server {
+@@ -1069,7 +1196,7 @@ class Server {
        if (serializerOptions.modulesOnly) {
          prepend = [];
        }
@@ -202,7 +209,7 @@ index 5867a0c..1970ea0 100644
          [...prepend, ...this._getSortedModules(graph)],
          {
            excludeSource: serializerOptions.excludeSource,
-@@ -1080,6 +1200,7 @@ class Server {
+@@ -1080,6 +1207,7 @@ class Server {
              this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
          },
        );
@@ -210,7 +217,7 @@ index 5867a0c..1970ea0 100644
      },
      finish({ mres, result }) {
        mres.setHeader("Content-Type", "application/json");
-@@ -1257,7 +1378,9 @@ class Server {
+@@ -1257,7 +1385,9 @@ class Server {
        };
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -221,7 +228,7 @@ index 5867a0c..1970ea0 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1277,10 +1400,13 @@ class Server {
+@@ -1277,10 +1407,13 @@ class Server {
        });
        debug("Getting source maps for symbolication");
        const sourceMaps = await Promise.all(
@@ -239,7 +246,7 @@ index 5867a0c..1970ea0 100644
          ),
        );
        debug("Performing fast symbolication");
-@@ -1310,6 +1436,28 @@ class Server {
+@@ -1310,6 +1443,28 @@ class Server {
        );
      }
    }
@@ -269,7 +276,7 @@ index 5867a0c..1970ea0 100644
      const {
        entryFile,
 diff --git a/src/Server.js.flow b/src/Server.js.flow
-index bae5f1f..0a2be59 100644
+index bae5f1f..5f77b02 100644
 --- a/src/Server.js.flow
 +++ b/src/Server.js.flow
 @@ -30,6 +30,7 @@ import type {
@@ -413,7 +420,7 @@ index bae5f1f..0a2be59 100644
 +              shouldAddToIgnoreList: (module: Module<>) =>
 +                this._shouldAddModuleToIgnoreList(module),
 +              getSourceUrl: (module: Module<>) =>
-+                this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
++                this._getModuleSourceUrl(module, SourcePathsMode.Absolute),
 +            }),
 +          );
 +          bundlePerfLogger.point('compilingHermesBytecode_start');
@@ -482,7 +489,7 @@ index bae5f1f..0a2be59 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1287,6 +1403,27 @@ export default class Server {
+@@ -1287,6 +1403,37 @@ export default class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -504,13 +511,23 @@ index bae5f1f..0a2be59 100644
 +        if (serializerOptions.excludeSource) {
 +          delete composedSourceMap.sourcesContent;
 +        }
++        if (serializerOptions.sourcePaths === SourcePathsMode.ServerUrl) {
++          composedSourceMap.sources = composedSourceMap.sources.map((source) =>
++            source == null
++              ? source
++              : this._getModuleSourceUrl(
++                  ({path: source}: $FlowFixMe),
++                  SourcePathsMode.ServerUrl,
++                ),
++          );
++        }
 +        return JSON.stringify(composedSourceMap);
 +      }
 +
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1309,7 +1446,7 @@ export default class Server {
+@@ -1309,7 +1456,7 @@ export default class Server {
          prepend = [];
        }
  
@@ -519,7 +536,7 @@ index bae5f1f..0a2be59 100644
          [...prepend, ...this._getSortedModules(graph)],
          {
            excludeSource: serializerOptions.excludeSource,
-@@ -1320,6 +1457,7 @@ export default class Server {
+@@ -1320,6 +1467,7 @@ export default class Server {
              this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
          },
        );
@@ -527,7 +544,7 @@ index bae5f1f..0a2be59 100644
      },
      finish({mres, result}) {
        mres.setHeader('Content-Type', 'application/json');
-@@ -1524,7 +1662,9 @@ export default class Server {
+@@ -1524,7 +1672,9 @@ export default class Server {
  
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -538,7 +555,7 @@ index bae5f1f..0a2be59 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1550,10 +1690,13 @@ export default class Server {
+@@ -1550,10 +1700,13 @@ export default class Server {
  
        debug('Getting source maps for symbolication');
        const sourceMaps = await Promise.all(
@@ -556,7 +573,7 @@ index bae5f1f..0a2be59 100644
          ),
        );
  
-@@ -1582,6 +1725,29 @@ export default class Server {
+@@ -1582,6 +1735,29 @@ export default class Server {
      }
    }
  
