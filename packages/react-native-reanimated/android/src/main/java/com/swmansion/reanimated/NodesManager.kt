@@ -217,6 +217,11 @@ class NodesManager(
             }
 
             val nativeProxy = mNativeProxy ?: return
+            val eventName = resolveCustomEventName(event.eventName)
+            // Building the payload costs more than asking the registry, so an event no worklet waits for stops here.
+            if (!nativeProxy.isAnyHandlerWaitingForEvent(eventName, event.viewTag)) {
+                return
+            }
             // Events can be dispatched from any thread so we have to make sure handleEvent is run from
             // the UI thread.
             if (UiThreadUtil.isOnUiThread()) {
@@ -224,7 +229,7 @@ class NodesManager(
                 val wasInsideEventDispatch = mIsInsideEventDispatch
                 mIsInsideEventDispatch = true
                 try {
-                    handleEvent(event)
+                    handleEvent(event, eventName)
                 } finally {
                     mIsInsideEventDispatch = wasInsideEventDispatch
                 }
@@ -233,12 +238,7 @@ class NodesManager(
                     performNonLayoutOperationsAndDeferTheRest()
                 }
             } else {
-                val eventName = resolveCustomEventName(event.eventName)
-                val viewTag = event.viewTag
-                val shouldSaveEvent = nativeProxy.isAnyHandlerWaitingForEvent(eventName, viewTag)
-                if (shouldSaveEvent) {
-                    mEventQueue.offer(CopiedEvent(event))
-                }
+                mEventQueue.offer(CopiedEvent(event, eventName))
                 startUpdatingOnAnimationFrame()
             }
         } finally {
@@ -248,13 +248,16 @@ class NodesManager(
         }
     }
 
-    private fun handleEvent(event: Event<*>) {
-        mCustomEventHandler?.let(event::dispatchModern)
+    private fun handleEvent(
+        event: Event<*>,
+        eventName: String,
+    ) {
+        mCustomEventHandler?.handle(event, eventName)
     }
 
     private fun handleEvent(copiedEvent: CopiedEvent) {
         mCustomEventHandler?.handle(
-            copiedEvent.eventName,
+            copiedEvent.resolvedEventName,
             copiedEvent.targetTag,
             copiedEvent.payload,
             isInsideEventDispatch = false,
