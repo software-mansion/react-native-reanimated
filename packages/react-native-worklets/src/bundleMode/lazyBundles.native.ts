@@ -253,7 +253,12 @@ function evaluateOnWorkletRuntimes(bundlePathAndQuery: string, body: string) {
         );
       }
     };
-    globalThis.__workletsModuleProxy.propagateLazyBundle(
+    const proxy = globalThis.__workletsModuleProxy;
+    if (!proxy.propagateLazyBundle) {
+      resolve();
+      return;
+    }
+    proxy.propagateLazyBundle(
       bundlePathAndQuery,
       body,
       createSerializable(onEvaluated)

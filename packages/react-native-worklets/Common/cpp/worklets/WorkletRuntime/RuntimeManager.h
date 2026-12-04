@@ -53,12 +53,12 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
 #ifndef NDEBUG
   void propagateModuleUpdate(const std::string &code, const std::string &sourceUrl);
-#endif // NDEBUG
 
   void propagateLazyBundle(
       const std::string &bundlePathAndQuery,
       std::string &&body,
       const std::shared_ptr<SerializableRemoteFunction> &onEvaluated);
+#endif // NDEBUG
 
   template <std::invocable<> TFn>
   decltype(auto) withRuntimeReadyPaused(TFn &&fn) {
@@ -83,12 +83,13 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
   void onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
+  void markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
+
+#ifndef NDEBUG
   void onWorkerRuntimeReady(
       const uint64_t runtimeId,
       const std::shared_ptr<WorkletRuntime> &workletRuntime,
       uint64_t loadedLazyBundleSequence);
-
-  void markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
   struct LazyBundle {
     uint64_t sequence;
@@ -105,7 +106,6 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
       const std::vector<LazyBundle> &lazyBundles,
       uint64_t afterSequence);
 
-#ifndef NDEBUG
   void loadModuleUpdates(const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
   struct ModuleUpdate {
@@ -118,9 +118,9 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
   std::map<uint64_t, std::weak_ptr<WorkletRuntime>> weakRuntimes_;
   std::shared_mutex weakRuntimesMutex_;
   std::mutex runtimeReadyMutex_;
+#ifndef NDEBUG
   std::vector<LazyBundle> lazyBundles_;
   uint64_t nextLazyBundleSequence_{1};
-#ifndef NDEBUG
   std::vector<ModuleUpdate> moduleUpdates_;
 #endif // NDEBUG
 };

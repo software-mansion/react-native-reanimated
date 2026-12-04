@@ -18,6 +18,7 @@
 
 namespace worklets {
 
+#ifndef NDEBUG
 namespace {
 
 void evaluateLazyBundle(jsi::Runtime &rt, const std::string &bundlePathAndQuery, const std::string &body) {
@@ -61,10 +62,6 @@ class LazyBundlePropagation {
   std::string failures_;
 };
 
-} // namespace
-
-#ifndef NDEBUG
-namespace {
 void evaluateModuleUpdate(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::string &code,
@@ -147,6 +144,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
   }
 #endif // NDEBUG
 
+#ifndef NDEBUG
   uint64_t loadedLazyBundleSequence = 0;
   try {
     loadedLazyBundleSequence = withRuntimeReadyPaused([&] { return loadLazyBundles(workletRuntime, 0); });
@@ -155,6 +153,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
         "[Worklets] Failed to evaluate the lazy chunks on the " + workletRuntime->getRuntimeName() +
         " Runtime. Reason: " + error.getMessage());
   }
+#endif // NDEBUG
 
   if (initializer) {
     try {
@@ -164,7 +163,11 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
     }
   }
 
+#ifndef NDEBUG
   onWorkerRuntimeReady(runtimeId, workletRuntime, loadedLazyBundleSequence);
+#else
+  onRuntimeReady(runtimeId, workletRuntime);
+#endif // NDEBUG
 
   return workletRuntime;
 }
@@ -226,6 +229,7 @@ void RuntimeManager::onRuntimeDestroyed(RuntimeData::RuntimeId runtimeId) {
   weakRuntimes_.erase(runtimeId);
 }
 
+#ifndef NDEBUG
 void RuntimeManager::propagateLazyBundle(
     const std::string &bundlePathAndQuery,
     std::string &&body,
@@ -310,6 +314,7 @@ void RuntimeManager::onWorkerRuntimeReady(
     }
   }
 }
+#endif // NDEBUG
 
 void RuntimeManager::onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime) {
   std::unique_lock runtimeReadyLock(runtimeReadyMutex_);

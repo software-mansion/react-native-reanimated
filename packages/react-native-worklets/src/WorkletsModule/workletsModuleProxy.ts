@@ -282,7 +282,7 @@ export interface WorkletsModuleProxy {
 
   propagateModuleUpdate?(code: string, sourceUrl: string): void;
 
-  propagateLazyBundle(
+  propagateLazyBundle?(
     bundlePathAndQuery: string,
     body: string,
     onEvaluated: SerializableRef<(errorMessage?: string) => void>

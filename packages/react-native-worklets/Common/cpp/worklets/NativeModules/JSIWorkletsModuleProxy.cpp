@@ -793,6 +793,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         return SerializableJSRef::newNativeStateObject(rt, shareable);
       });
 
+#ifndef NDEBUG
   methods.addMethod(
       "propagateLazyBundle",
       [runtimeManager = runtimeManager_](
@@ -802,7 +803,6 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         runtimeManager->propagateLazyBundle(bundlePathAndQuery, std::move(body), onEvaluated);
       });
 
-#ifndef NDEBUG
   methods.addMethod(
       "propagateModuleUpdate",
       [runtimeManager = runtimeManager_](const std::string &code, const std::string &sourceUrl) {
