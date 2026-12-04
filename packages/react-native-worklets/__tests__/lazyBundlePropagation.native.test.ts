@@ -59,6 +59,19 @@ describe('lazy chunk propagation to Worklet Runtimes', () => {
     await Promise.all([first, second]);
     expect(harness.propagations).toHaveLength(1);
   });
+
+  test('resolves without propagation when the native module has no lazy chunk support', async () => {
+    const harness = setUp();
+    delete (
+      globalThis as unknown as {
+        __workletsModuleProxy: Record<string, unknown>;
+      }
+    ).__workletsModuleProxy.propagateLazyBundle;
+
+    await harness.loadChunk(CHUNK_PATH);
+
+    expect(harness.propagations).toHaveLength(0);
+  });
 });
 
 function setUp(): Harness {
