@@ -7,12 +7,13 @@ import type {
   INativeEventsManager,
   InitialComponentProps,
   ManagedAnimatedComponent,
+  Options,
 } from './commonTypes';
 import { has } from './utils';
 
 export class NativeEventsManager implements INativeEventsManager {
   readonly #managedComponent: ManagedAnimatedComponent;
-  readonly #componentOptions?: ComponentOptions;
+  readonly #componentOptions?: ComponentOptions | undefined;
   #eventViewTag = -1;
   #registeredProps: ManagedAnimatedComponent['props'];
 
@@ -145,12 +146,7 @@ function isWorkletEventHandler(
   );
 }
 
-type ComponentOptions = {
-  setNativeProps?: (
-    ref: AnimatedComponentRef,
-    props: InitialComponentProps
-  ) => void;
-};
+type ComponentOptions = Pick<Options<InitialComponentProps>, 'setNativeProps'>;
 
 type WorkletEventHandlerHolder = {
   workletEventHandler: InstanceType<typeof WorkletEventHandler>;
