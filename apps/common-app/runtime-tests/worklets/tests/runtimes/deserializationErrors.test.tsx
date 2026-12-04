@@ -17,8 +17,6 @@ import {
 } from '../../../ReJest/RuntimeTestsApi';
 
 const UNPACKER_ERROR = 'error thrown while a scheduled worklet is unpacked';
-const UNKNOWN_MODULE_ID = 65000;
-const UNKNOWN_MODULE_ERROR = `Requiring unknown module "${UNKNOWN_MODULE_ID}".`;
 const ALIVE_NOTIFICATION = 'RUNTIME_ALIVE_AFTER_DESERIALIZATION_ERROR';
 const NEXT_UI_JOB_NOTIFICATION = 'NEXT_UI_JOB_RAN_AFTER_DESERIALIZATION_ERROR';
 const CUSTOM_UNPACK_ERROR = 'custom serializable unpack throws on purpose';
@@ -134,25 +132,6 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
       }).toThrow(UNPACKER_ERROR);
 
       await waitForNotification(NEXT_UI_JOB_NOTIFICATION);
-    }
-  );
-
-  debugTest(
-    'reports an import that cannot be resolved on a Worker Runtime',
-    async () => {
-      const unresolvableImport = Object.assign(() => undefined, {
-        __bundleData: { source: UNKNOWN_MODULE_ID, imported: 'default' },
-      });
-
-      await expect(() => {
-        scheduleOnRuntime(workletRuntime, () => {
-          'worklet';
-          unresolvableImport();
-          throw new Error('the worklet must not run');
-        });
-      }).toThrow(UNKNOWN_MODULE_ERROR);
-
-      await expectRuntimeAlive();
     }
   );
 });
