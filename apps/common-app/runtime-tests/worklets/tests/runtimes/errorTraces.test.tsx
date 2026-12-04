@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   runOnRNSync,
   isBundleModeEnabled,
@@ -16,7 +17,7 @@ import {
   expect,
   notify,
   waitForNotification,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
 } from '../../../ReJest/RuntimeTestsApi';
 
 declare global {
@@ -30,7 +31,10 @@ const originalReportFatalRemoteError = globalThis.__reportFatalRemoteError;
 describe('Error traces from UI', () => {
   let errorData: Error | null = null;
 
-  const [testRuntime] = getWorkletRuntimesFromPool(1);
+  let testRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [testRuntime] = runtimes;
+  });
 
   beforeEach(() => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -157,7 +161,10 @@ describe('Error traces from RN', () => {
   let errorData: Error | null = null;
   let caughtStack = '';
 
-  const [testRuntime] = getWorkletRuntimesFromPool(1);
+  let testRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [testRuntime] = runtimes;
+  });
 
   beforeEach(() => {
     caughtStack = '';

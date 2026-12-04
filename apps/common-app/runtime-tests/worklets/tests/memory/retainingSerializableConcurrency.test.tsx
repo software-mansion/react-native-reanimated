@@ -4,12 +4,13 @@ import {
   runOnRuntimeAsync,
   runOnUIAsync,
   type Synchronizable,
+  type WorkletRuntime,
 } from 'react-native-worklets';
 
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  getWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
@@ -135,11 +136,11 @@ function unpackTogether(
 }
 
 async function runRound(
+  runtimes: WorkletRuntime[],
   values: Synchronizable<RetainedValue[]>,
   firstId: number,
   compareWithPrevious: boolean
 ) {
-  const runtimes = getWorkletRuntimesFromPool(WORKER_RUNTIME_COUNT);
   const arrived = createSynchronizable(0);
   const roundStart = Date.now();
 
@@ -240,10 +241,13 @@ function summarize(rounds: RoundReport[][]) {
 
 describe('RetainingSerializable under concurrent unpacking', () => {
   test('gives every runtime its own cached copy of values first unpacked at the same time', async () => {
+    const runtimes = getWorkletRuntimes(WORKER_RUNTIME_COUNT);
     const rounds: RoundReport[][] = [];
     for (let round = 0; round < ROUND_COUNT; round++) {
       const values = createSynchronizable(makeRetainedValues(round));
-      rounds.push(await runRound(values, round * VALUES_PER_ROUND, false));
+      rounds.push(
+        await runRound(runtimes, values, round * VALUES_PER_ROUND, false)
+      );
     }
 
     const summary = summarize(rounds);
@@ -257,13 +261,14 @@ describe('RetainingSerializable under concurrent unpacking', () => {
   });
 
   test('serves later concurrent unpacks on each runtime from its cache', async () => {
+    const runtimes = getWorkletRuntimes(WORKER_RUNTIME_COUNT);
     const firstId = ROUND_COUNT * VALUES_PER_ROUND;
     const values = createSynchronizable(makeRetainedValues(ROUND_COUNT));
-    await runRound(values, firstId, false);
+    await runRound(runtimes, values, firstId, false);
 
     const rounds: RoundReport[][] = [];
     for (let pass = 0; pass < CACHED_ROUND_COUNT; pass++) {
-      rounds.push(await runRound(values, firstId, true));
+      rounds.push(await runRound(runtimes, values, firstId, true));
     }
 
     const summary = summarize(rounds);

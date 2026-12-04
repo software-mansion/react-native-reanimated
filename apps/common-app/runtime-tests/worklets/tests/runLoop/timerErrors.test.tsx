@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createWorkletRuntime,
   runOnRuntimeSync,
@@ -9,7 +10,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -34,7 +35,10 @@ const CANCELLED_CALLBACK_NOTIFICATION = 'CANCELLED_FRAME_CALLBACK_RESULT';
 const ALIVE_NOTIFICATION = 'RUNTIME_ALIVE_AFTER_TIMER_ERROR';
 
 describe('errors thrown by timer callbacks', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
   const debugTest = __DEV__ ? test : test.skip;
 
   const onAlive = () => {

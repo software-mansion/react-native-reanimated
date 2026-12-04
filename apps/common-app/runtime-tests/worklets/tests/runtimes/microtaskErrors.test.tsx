@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   runOnUISync,
   scheduleOnRN,
@@ -8,7 +9,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -20,7 +21,10 @@ const SYNC_CALL_ERROR = 'microtask error in a synchronous call';
 const ALIVE_NOTIFICATION = 'RUNTIME_ALIVE_AFTER_MICROTASK_ERROR';
 
 describe('errors thrown by microtasks', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
   const debugTest = __DEV__ ? test : test.skip;
 
   const onAlive = () => {

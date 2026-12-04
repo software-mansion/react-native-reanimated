@@ -8,7 +8,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
@@ -25,7 +25,10 @@ type ErrorProbe = {
 };
 
 describe('synchronous calls rethrow errors as objects of the calling runtime', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     test('runOnRuntimeSync, the worklet cannot be unpacked on the Worker Runtime', () => {

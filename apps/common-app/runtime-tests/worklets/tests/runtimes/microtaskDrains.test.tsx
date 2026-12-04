@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import type { Synchronizable } from 'react-native-worklets';
 import {
   createSynchronizable,
@@ -19,7 +20,7 @@ import {
   createOrderConstraint,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -43,7 +44,10 @@ function getRootTaskId() {
 }
 
 describe('microtask draining', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   const checkpointProbe = (order: OrderSetter) => {
     'worklet';

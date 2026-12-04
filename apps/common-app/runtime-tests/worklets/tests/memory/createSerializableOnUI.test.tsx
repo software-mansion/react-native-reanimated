@@ -3,7 +3,7 @@ import { runOnUISync } from 'react-native-worklets';
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  getWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 import type { TestValue } from '../../../ReJest/types';
@@ -95,7 +95,7 @@ describe('Test createSerializableOnUI', () => {
 
   test('createSerializableOnUIHostObject', () => {
     // Arrange & Act
-    const [runtime] = getWorkletRuntimesFromPool(1);
+    const [runtime] = getWorkletRuntimes(1);
     const hostObject = runtime as unknown as Record<string, unknown>;
     const hostObjectKeys = Object.keys(hostObject);
     const hostObjectValue = runOnUISync(() => {

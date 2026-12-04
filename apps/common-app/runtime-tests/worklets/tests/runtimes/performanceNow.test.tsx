@@ -1,15 +1,19 @@
 import { Platform } from 'react-native';
+import type { WorkletRuntime } from 'react-native-worklets';
 import { runOnRuntimeSync, runOnUISync } from 'react-native-worklets';
 
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
 describe('performance.now', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   test('uses the same clock on the UI Runtime as on the RN Runtime', () => {
     const rnBefore = performance.now();

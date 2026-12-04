@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createWorkletRuntime,
   isBundleModeEnabled,
@@ -10,7 +11,7 @@ import {
   createTestValue,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
   waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
@@ -20,7 +21,10 @@ import { dispatchWorklet } from '../runLoop/dispatchWorklet';
 const bundleModeEnabled = isBundleModeEnabled();
 
 describe('networking API on Worklet Runtimes', () => {
-  const [workerRuntime] = getWorkletRuntimesFromPool(1);
+  let workerRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workerRuntime] = runtimes;
+  });
 
   const testFn = bundleModeEnabled ? test : test.skip;
 
