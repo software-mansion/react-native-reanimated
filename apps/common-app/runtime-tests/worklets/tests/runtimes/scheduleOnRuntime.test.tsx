@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   scheduleOnRuntime,
   scheduleOnRN,
@@ -9,7 +10,7 @@ import {
   beforeEach,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -19,7 +20,11 @@ describe('scheduleOnRuntime', () => {
   const PASS_NOTIFICATION = 'PASS';
   let value = 0;
 
-  const [workletRuntime1, workletRuntime2] = getWorkletRuntimesFromPool(2);
+  let workletRuntime1!: WorkletRuntime;
+  let workletRuntime2!: WorkletRuntime;
+  useWorkletRuntimes(2, (runtimes) => {
+    [workletRuntime1, workletRuntime2] = runtimes;
+  });
 
   const callbackPass = (num: number) => {
     value = num;

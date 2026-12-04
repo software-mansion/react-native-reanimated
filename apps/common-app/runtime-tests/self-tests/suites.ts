@@ -14,6 +14,12 @@ export const SELF_TEST_SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'worklet runtime tracker',
+    importTest: () => {
+      require('./tests/WorkletRuntimeTracker.test');
+    },
+  },
+  {
     testSuiteName: 'intentional failures',
     skipByDefault: true,
     importTest: () => {

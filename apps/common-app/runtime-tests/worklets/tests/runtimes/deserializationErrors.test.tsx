@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   registerCustomSerializable,
   runOnRuntimeSync,
@@ -10,7 +11,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -32,7 +33,10 @@ type ValueUnpackerGlobal = {
 };
 
 describe('errors thrown while a scheduled worklet is deserialized', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
   const debugTest = __DEV__ ? test : test.skip;
   const bundleModeDebugTest =
     __DEV__ && globalThis._WORKLETS_BUNDLE_MODE_ENABLED ? test : test.skip;

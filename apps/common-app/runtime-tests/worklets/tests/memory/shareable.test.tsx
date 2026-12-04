@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createShareable,
   runOnUISync,
@@ -16,7 +17,8 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
+  getWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -119,7 +121,10 @@ const callbackFail = (rea: string) => {
 };
 
 describe('Shareable hosted on UI', () => {
-  const [runtime] = getWorkletRuntimesFromPool(1);
+  let runtime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [runtime] = runtimes;
+  });
 
   test.each(initModes)('can be hosted on UI (%s)', async (initMode) => {
     const fn = () => createShareable(UIRuntimeId, 0, getInitOptions(initMode));
@@ -380,7 +385,7 @@ describe('Shareable hosted on UI', () => {
         ...getInitOptions(initMode),
         guestDecorator: decorateGuestProperty,
       });
-      const [runtime] = getWorkletRuntimesFromPool(1);
+      const [runtime] = getWorkletRuntimes(1);
 
       const decoration = runOnRuntimeSync(runtime, () => {
         'worklet';
@@ -398,7 +403,7 @@ describe('Shareable hosted on UI', () => {
         ...getInitOptions(initMode),
         guestDecorator: decorateGuestFunction,
       });
-      const [runtime] = getWorkletRuntimesFromPool(1);
+      const [runtime] = getWorkletRuntimes(1);
 
       const decorationResult = runOnRuntimeSync(runtime, () => {
         'worklet';
@@ -416,7 +421,7 @@ describe('Shareable hosted on UI', () => {
         ...getInitOptions(initMode),
         guestDecorator: decorateGuestOverride,
       });
-      const [runtime] = getWorkletRuntimesFromPool(1);
+      const [runtime] = getWorkletRuntimes(1);
 
       const getSyncValue = runOnRuntimeSync(runtime, () => {
         'worklet';
@@ -429,7 +434,11 @@ describe('Shareable hosted on UI', () => {
 });
 
 describe('Shareable hosted on Worker Runtime', () => {
-  const [host, otherGuest] = getWorkletRuntimesFromPool(2);
+  let host!: WorkletRuntime;
+  let otherGuest!: WorkletRuntime;
+  useWorkletRuntimes(2, (runtimes) => {
+    [host, otherGuest] = runtimes;
+  });
 
   beforeEach(() => {
     value = 0;

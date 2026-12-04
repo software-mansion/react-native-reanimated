@@ -1,10 +1,11 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import { runOnRuntimeAsync } from 'react-native-worklets';
 
 import {
   afterAll,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
@@ -57,7 +58,10 @@ function consumeBatch(batch: Batch) {
 }
 
 describe('RetainingSerializable cache', () => {
-  const runtimes = getWorkletRuntimesFromPool(RUNTIME_COUNT);
+  let runtimes: WorkletRuntime[] = [];
+  useWorkletRuntimes(RUNTIME_COUNT, (created) => {
+    runtimes = created;
+  });
 
   const batch = makeBatch();
   const expectedChecksum =

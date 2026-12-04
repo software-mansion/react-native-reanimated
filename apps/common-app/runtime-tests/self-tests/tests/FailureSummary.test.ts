@@ -46,7 +46,14 @@ describe('Failure summary', () => {
 });
 
 function suite(name: string, nestingLevel: number): TestSuite {
-  return { name, nestingLevel, buildSuite: () => {}, testCases: [] };
+  return {
+    name,
+    parent: null,
+    workletRuntimeUsers: [],
+    nestingLevel,
+    buildSuite: () => {},
+    testCases: [],
+  };
 }
 
 function testCase(name: string, errors: string[]): TestCase {

@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import type { WorkletFunction } from 'react-native-worklets';
 import {
   isBundleModeEnabled,
@@ -8,12 +9,15 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
 describe('Closure-free worklets', () => {
-  const [runtime] = getWorkletRuntimesFromPool(1);
+  let runtime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [runtime] = runtimes;
+  });
 
   test('deserializes without invoking the worklet and preserves recursion', () => {
     function factorial(n: number): number {

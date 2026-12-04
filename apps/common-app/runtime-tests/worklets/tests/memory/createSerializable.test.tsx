@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { TurboModuleRegistry } from 'react-native';
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createSerializable,
   scheduleOnRN,
@@ -14,7 +15,8 @@ import {
   beforeEach,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
+  getWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -26,7 +28,10 @@ describe('Test createSerializable', () => {
   let result = false;
   let errorMessage = '';
 
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   const targets = [
     {
@@ -34,15 +39,14 @@ describe('Test createSerializable', () => {
         scheduleOnUI(worklet);
       },
       targetRuntime: 'UI',
-      runtimeName: 'UI',
+      getRuntimeName: () => 'UI',
     },
     {
       scheduleOnTarget: (worklet: () => void) => {
-        'worklet';
         scheduleOnRuntime(workletRuntime, worklet);
       },
       targetRuntime: 'Worker',
-      runtimeName: workletRuntime.name,
+      getRuntimeName: () => workletRuntime.name,
     },
   ];
 
@@ -56,7 +60,7 @@ describe('Test createSerializable', () => {
     notify(FAIL_NOTIFICATION);
   };
 
-  targets.forEach(({ targetRuntime, scheduleOnTarget, runtimeName }) => {
+  targets.forEach(({ targetRuntime, scheduleOnTarget, getRuntimeName }) => {
     describe(`on ${targetRuntime} Runtime`, () => {
       beforeEach(() => {
         result = false;
@@ -182,7 +186,7 @@ describe('Test createSerializable', () => {
       });
 
       test('createSerializableHostObject', async () => {
-        const [runtime] = getWorkletRuntimesFromPool(1);
+        const [runtime] = getWorkletRuntimes(1);
         const hostObjectValue = runtime as unknown as Record<string, unknown>;
         const hostObjectKeys = Object.keys(hostObjectValue);
         scheduleOnTarget(() => {
@@ -686,7 +690,9 @@ describe('Test createSerializable', () => {
           'Tried to synchronously call a Remote Function.'
         );
         expect(errorMessage).toInclude(__DEV__ ? 'fooFunction' : 'anonymous');
-        expect(errorMessage).toInclude('on the ' + runtimeName + ' Runtime');
+        expect(errorMessage).toInclude(
+          'on the ' + getRuntimeName() + ' Runtime'
+        );
       });
 
       test('createSerializableRemoteAnonymousFunctionSyncCall', async () => {
@@ -708,7 +714,9 @@ describe('Test createSerializable', () => {
           'Tried to synchronously call a Remote Function.'
         );
         expect(errorMessage).toInclude('anonymous');
-        expect(errorMessage).toInclude('on the ' + runtimeName + ' Runtime');
+        expect(errorMessage).toInclude(
+          'on the ' + getRuntimeName() + ' Runtime'
+        );
       });
     });
   });
