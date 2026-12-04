@@ -95,6 +95,11 @@ android {
         buildConfigField "boolean", "RUNTIME_TESTS", "false"
         manifestPlaceholders = [gwpAsanMode: "default"]
     }
+    externalNativeBuild {
+        cmake {
+            path "src/main/jni/CMakeLists.txt"
+        }
+    }
     signingConfigs {
         debug {
             storeFile file('debug.keystore')

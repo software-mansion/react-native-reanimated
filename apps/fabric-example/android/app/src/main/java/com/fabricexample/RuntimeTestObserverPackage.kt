@@ -11,13 +11,17 @@ import com.facebook.react.views.textinput.ReactTextInputManager
 
 class RuntimeTestObserverPackage : BaseReactPackage(), ViewManagerOnDemandReactPackage {
   override fun getViewManagerNames(reactContext: ReactApplicationContext) =
-    listOf(ReactTextInputManager.REACT_CLASS)
+    listOf(ReactTextInputManager.REACT_CLASS, RuntimeTestContentOriginViewManager.NAME)
 
   override fun createViewManager(
     reactContext: ReactApplicationContext,
     viewManagerName: String
   ): ViewManager<*, *>? =
-    if (viewManagerName == ReactTextInputManager.REACT_CLASS) RuntimeTestTextInputManager() else null
+    when (viewManagerName) {
+      ReactTextInputManager.REACT_CLASS -> RuntimeTestTextInputManager()
+      RuntimeTestContentOriginViewManager.NAME -> RuntimeTestContentOriginViewManager()
+      else -> null
+    }
 
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
     if (name == RuntimeTestObserverModule.NAME) RuntimeTestObserverModule(reactContext) else null
