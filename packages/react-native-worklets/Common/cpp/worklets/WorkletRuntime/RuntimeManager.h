@@ -90,13 +90,20 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
   void markRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
-  uint64_t loadLazyBundles(const std::shared_ptr<WorkletRuntime> &workletRuntime, uint64_t afterSequence);
-
   struct LazyBundle {
     uint64_t sequence;
     std::string bundlePathAndQuery;
     std::shared_ptr<const std::string> body;
   };
+
+  uint64_t loadLazyBundles(const std::shared_ptr<WorkletRuntime> &workletRuntime, uint64_t afterSequence);
+
+  std::vector<LazyBundle> collectLazyBundles(uint64_t afterSequence) const;
+
+  uint64_t evaluateLazyBundles(
+      const std::shared_ptr<WorkletRuntime> &workletRuntime,
+      const std::vector<LazyBundle> &lazyBundles,
+      uint64_t afterSequence);
 
 #ifndef NDEBUG
   void loadModuleUpdates(const std::shared_ptr<WorkletRuntime> &workletRuntime);

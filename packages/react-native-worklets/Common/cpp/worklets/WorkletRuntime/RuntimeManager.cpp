@@ -8,6 +8,7 @@
 #include <worklets/Compat/ReactNativeDebug.h>
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -261,11 +262,23 @@ void RuntimeManager::propagateLazyBundle(
 uint64_t RuntimeManager::loadLazyBundles(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     uint64_t afterSequence) {
+  return evaluateLazyBundles(workletRuntime, collectLazyBundles(afterSequence), afterSequence);
+}
+
+std::vector<RuntimeManager::LazyBundle> RuntimeManager::collectLazyBundles(uint64_t afterSequence) const {
+  std::vector<LazyBundle> lazyBundles;
+  std::ranges::copy_if(lazyBundles_, std::back_inserter(lazyBundles), [afterSequence](const LazyBundle &lazyBundle) {
+    return lazyBundle.sequence > afterSequence;
+  });
+  return lazyBundles;
+}
+
+uint64_t RuntimeManager::evaluateLazyBundles(
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    const std::vector<LazyBundle> &lazyBundles,
+    uint64_t afterSequence) {
   uint64_t loadedSequence = afterSequence;
-  for (const auto &lazyBundle : lazyBundles_) {
-    if (lazyBundle.sequence <= afterSequence) {
-      continue;
-    }
+  for (const auto &lazyBundle : lazyBundles) {
     workletRuntime->runSync([&lazyBundle](jsi::Runtime &rt) -> void {
       evaluateLazyBundle(rt, lazyBundle.bundlePathAndQuery, *lazyBundle.body);
     });
@@ -278,15 +291,24 @@ void RuntimeManager::onWorkerRuntimeReady(
     const uint64_t runtimeId,
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     uint64_t loadedLazyBundleSequence) {
-  std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
-  try {
-    loadLazyBundles(workletRuntime, loadedLazyBundleSequence);
-  } catch (const jsi::JSError &error) {
-    throw std::runtime_error(
-        "[Worklets] Failed to evaluate the lazy chunks on the " + workletRuntime->getRuntimeName() +
-        " Runtime. Reason: " + error.getMessage());
+  for (;;) {
+    std::vector<LazyBundle> missedLazyBundles;
+    {
+      std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
+      missedLazyBundles = collectLazyBundles(loadedLazyBundleSequence);
+      if (missedLazyBundles.empty()) {
+        markRuntimeReady(runtimeId, workletRuntime);
+        return;
+      }
+    }
+    try {
+      loadedLazyBundleSequence = evaluateLazyBundles(workletRuntime, missedLazyBundles, loadedLazyBundleSequence);
+    } catch (const jsi::JSError &error) {
+      throw std::runtime_error(
+          "[Worklets] Failed to evaluate the lazy chunks on the " + workletRuntime->getRuntimeName() +
+          " Runtime. Reason: " + error.getMessage());
+    }
   }
-  markRuntimeReady(runtimeId, workletRuntime);
 }
 
 void RuntimeManager::onRuntimeReady(const uint64_t runtimeId, const std::shared_ptr<WorkletRuntime> &workletRuntime) {
