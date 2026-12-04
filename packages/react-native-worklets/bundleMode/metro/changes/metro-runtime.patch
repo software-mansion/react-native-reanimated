@@ -36,16 +36,27 @@ index b801275..0cb03ac 100644
    _pendingUpdate: HmrUpdate | null;
    _queue: Array<string>;
 diff --git a/src/modules/HMRClient.js b/src/modules/HMRClient.js
-index 534ac87..d1776d0 100644
+index 534ac87..17b1356 100644
 --- a/src/modules/HMRClient.js
 +++ b/src/modules/HMRClient.js
-@@ -2,7 +2,18 @@
+@@ -2,7 +2,29 @@
  
  const EventEmitter = require("./vendor/eventemitter3");
  const HEARTBEAT_INTERVAL_MS = 20_000;
-+const moduleUpdateListeners = new Set();
++const GLOBAL_PREFIX = global.__METRO_GLOBAL_PREFIX__ ?? "";
++const moduleUpdateRegistry = (() => {
++  const key = Symbol.for(
++    `metro-runtime/HMRClient/moduleUpdates/v1/${GLOBAL_PREFIX}`,
++  );
++  if (global[key] == null) {
++    global[key] = {
++      listeners: new Set(),
++    };
++  }
++  return global[key];
++})();
  const inject = ({ module: [id, code], sourceURL }) => {
-+  Array.from(moduleUpdateListeners).forEach(({ listener }) => {
++  Array.from(moduleUpdateRegistry.listeners).forEach(({ listener }) => {
 +    try {
 +      listener(code, sourceURL);
 +    } catch (error) {
@@ -58,16 +69,16 @@ index 534ac87..d1776d0 100644
    if (global.globalEvalWithSourceUrl) {
      global.globalEvalWithSourceUrl(code, sourceURL);
    } else {
-@@ -14,6 +25,15 @@ const injectUpdate = (update) => {
+@@ -14,6 +36,15 @@ const injectUpdate = (update) => {
    update.modified.forEach(inject);
  };
  class HMRClient extends EventEmitter {
 +  static addModuleUpdateListener(listener) {
 +    const entry = { listener };
-+    moduleUpdateListeners.add(entry);
++    moduleUpdateRegistry.listeners.add(entry);
 +    return {
 +      remove: () => {
-+        moduleUpdateListeners.delete(entry);
++        moduleUpdateRegistry.listeners.delete(entry);
 +      },
 +    };
 +  }
@@ -75,7 +86,7 @@ index 534ac87..d1776d0 100644
    _pendingUpdate = null;
    _queue = [];
 diff --git a/src/modules/HMRClient.js.flow b/src/modules/HMRClient.js.flow
-index b919c70..27a9dd1 100644
+index b919c70..35b2621 100644
 --- a/src/modules/HMRClient.js.flow
 +++ b/src/modules/HMRClient.js.flow
 @@ -11,7 +11,12 @@
@@ -92,20 +103,41 @@ index b919c70..27a9dd1 100644
  
  const EventEmitter = require('./vendor/eventemitter3');
  
-@@ -19,7 +24,24 @@ const HEARTBEAT_INTERVAL_MS = 20_000;
+@@ -19,7 +24,45 @@ const HEARTBEAT_INTERVAL_MS = 20_000;
  
  type SocketState = 'opening' | 'open' | 'closed';
  
 -const inject = ({module: [id, code], sourceURL}: HmrModule) => {
-+const moduleUpdateListeners: Set<{listener: HmrModuleUpdateListener}> =
-+  new Set();
++type ModuleUpdateRegistry = {
++  readonly listeners: Set<{readonly listener: HmrModuleUpdateListener}>,
++};
++
++// Read once, because a later bundle in the same realm (e.g. a Module
++// Federation remote) reassigns it. Outside a Metro bundle, e.g. in Jest, the
++// prelude that declares it does not run.
++const GLOBAL_PREFIX: string = global.__METRO_GLOBAL_PREFIX__ ?? '';
++
++// Every copy of this module in a bundle shares one registry, so a listener
++// registered through one copy of metro-runtime is notified by a client created
++// from another. Each global prefix, i.e. each bundle in the realm, has its own
++// registry. The key is versioned because the registry's shape is a contract
++// between copies.
++const moduleUpdateRegistry: ModuleUpdateRegistry = (() => {
++  const key = Symbol.for(
++    `metro-runtime/HMRClient/moduleUpdates/v1/${GLOBAL_PREFIX}`,
++  );
++  if (global[key] == null) {
++    global[key] = {listeners: new Set()};
++  }
++  return global[key];
++})();
 +
 +const inject = (hmrModule: HmrModule) => {
 +  const {
 +    module: [id, code],
 +    sourceURL,
 +  } = hmrModule;
-+  Array.from(moduleUpdateListeners).forEach(({listener}) => {
++  Array.from(moduleUpdateRegistry.listeners).forEach(({listener}) => {
 +    try {
 +      listener(code, sourceURL);
 +    } catch (error) {
@@ -118,7 +150,7 @@ index b919c70..27a9dd1 100644
    // Some engines do not support `sourceURL` as a comment. We expose a
    // `globalEvalWithSourceUrl` function to handle updates in that case.
    if (global.globalEvalWithSourceUrl) {
-@@ -36,6 +58,28 @@ const injectUpdate = (update: HmrUpdate) => {
+@@ -36,6 +79,27 @@ const injectUpdate = (update: HmrUpdate) => {
  };
  
  class HMRClient extends EventEmitter {
@@ -127,19 +159,18 @@ index b919c70..27a9dd1 100644
 +   * the code and source URL of each added or modified module before
 +   * evaluating that module. Deleted modules are not reported. An error thrown
 +   * by a listener is logged with `console.error` and does not stop the update.
-+   * Listeners are kept per copy of this module: a listener registered through
-+   * a different copy of `metro-runtime` than the one that created the client
-+   * is never invoked. Returns a subscription whose `remove` unregisters the
-+   * listener.
++   * Listeners are shared by every copy of `metro-runtime` in the same bundle,
++   * so a client created from one copy notifies listeners registered through
++   * another. Returns a subscription whose `remove` unregisters the listener.
 +   */
 +  static addModuleUpdateListener(
 +    listener: HmrModuleUpdateListener,
 +  ): HmrModuleUpdateSubscription {
 +    const entry = {listener};
-+    moduleUpdateListeners.add(entry);
++    moduleUpdateRegistry.listeners.add(entry);
 +    return {
 +      remove: () => {
-+        moduleUpdateListeners.delete(entry);
++        moduleUpdateRegistry.listeners.delete(entry);
 +      },
 +    };
 +  }

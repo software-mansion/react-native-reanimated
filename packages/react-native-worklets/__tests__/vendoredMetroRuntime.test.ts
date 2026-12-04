@@ -87,6 +87,28 @@ describe('HMRClient of the vendored metro-runtime', () => {
 
     expect(events).toEqual(['eval:module-1.js']);
   });
+
+  test('calls a listener registered through another copy of metro-runtime', () => {
+    let OtherHMRClient: typeof HMRClient | undefined;
+    jest.isolateModules(() => {
+      OtherHMRClient = jest.requireActual<typeof HMRClient>(
+        'metro-runtime/src/modules/HMRClient'
+      );
+    });
+    expect(OtherHMRClient).not.toBe(HMRClient);
+    const subscription = OtherHMRClient!.addModuleUpdateListener(
+      (_code, sourceURL) => {
+        events.push(`listener:${sourceURL}`);
+      }
+    );
+    const client = new HMRClient('ws://localhost/hot');
+    client.enable();
+
+    sockets[0].receiveUpdate('code-1', 'module-1.js');
+
+    expect(events).toEqual(['listener:module-1.js', 'eval:module-1.js']);
+    subscription.remove();
+  });
 });
 
 class FakeSocket {
