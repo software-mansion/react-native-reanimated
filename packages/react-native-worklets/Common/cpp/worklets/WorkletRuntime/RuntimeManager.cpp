@@ -1,7 +1,6 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
-#include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/SharedItems/Serializable/SerializableRemoteFunction.h>
-#include <worklets/SharedItems/Serializable/SerializableString.h>
+#include <worklets/WorkletRuntime/LazyBundlePropagation.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 
@@ -29,38 +28,6 @@ void evaluateLazyBundle(jsi::Runtime &rt, const std::string &bundlePathAndQuery,
   evaluate.asObject(rt).asFunction(rt).call(
       rt, jsi::String::createFromUtf8(rt, bundlePathAndQuery), jsi::String::createFromUtf8(rt, body));
 }
-
-class LazyBundlePropagation {
- public:
-  explicit LazyBundlePropagation(std::shared_ptr<SerializableRemoteFunction> onEvaluated)
-      : onEvaluated_(std::move(onEvaluated)) {}
-
-  ~LazyBundlePropagation() {
-    try {
-      std::lock_guard lock(mutex_);
-      onEvaluated_->resolveOrRejectPromise(
-          failures_.empty() ? Serializable::undefined() : std::make_shared<SerializableString>(failures_));
-    } catch (...) {
-      return;
-    }
-  }
-
-  LazyBundlePropagation(const LazyBundlePropagation &) = delete;
-  LazyBundlePropagation &operator=(const LazyBundlePropagation &) = delete;
-
-  void addFailure(const std::string &runtimeName, const std::string &message) {
-    std::lock_guard lock(mutex_);
-    if (!failures_.empty()) {
-      failures_ += "; ";
-    }
-    failures_ += "on the " + runtimeName + " Runtime: " + message;
-  }
-
- private:
-  const std::shared_ptr<SerializableRemoteFunction> onEvaluated_;
-  std::mutex mutex_;
-  std::string failures_;
-};
 
 void evaluateModuleUpdate(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
