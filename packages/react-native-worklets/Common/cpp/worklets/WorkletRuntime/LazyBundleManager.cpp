@@ -81,6 +81,18 @@ uint64_t LazyBundleManager::evaluate(
   return loadedSequence;
 }
 
+void LazyBundleManager::scheduleCatchUp(
+    const std::shared_ptr<WorkletRuntime> &workletRuntime,
+    const std::vector<LazyBundle> &lazyBundles) {
+  if (!receivesLaterBundles(*workletRuntime)) {
+    return;
+  }
+  for (const auto &lazyBundle : lazyBundles) {
+    workletRuntime->schedule(
+        [lazyBundle](jsi::Runtime &rt) { evaluateLazyBundle(rt, lazyBundle.bundlePathAndQuery, *lazyBundle.body); });
+  }
+}
+
 void LazyBundleManager::scheduleEvaluation(
     const std::vector<std::shared_ptr<WorkletRuntime>> &workletRuntimes,
     const LazyBundle &lazyBundle,
