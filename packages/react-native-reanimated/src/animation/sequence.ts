@@ -157,9 +157,18 @@ export function withSequence(
         );
       }
 
+      function setStartTime(
+        animation: SequenceAnimation,
+        now: Timestamp
+      ): void {
+        const currentAnimation = animations[animation.animationIndex];
+        currentAnimation.setStartTime?.(currentAnimation, now);
+      }
+
       return {
         isHigherOrder: true,
         onFrame: sequence,
+        setStartTime,
         onStart,
         animationIndex: 0,
         current: animations[0].current,

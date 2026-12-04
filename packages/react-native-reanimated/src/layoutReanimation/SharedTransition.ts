@@ -459,6 +459,12 @@ function progressDrivenAnimations(
           driver.onStart(driver, 0, timestamp, undefined!);
           animation.current = initialStyle[key];
         },
+        setStartTime: (
+          _animation: Animation<AnimationObject>,
+          timestamp: Timestamp
+        ) => {
+          driver.setStartTime?.(driver, timestamp);
+        },
         onFrame: (
           animation: Animation<AnimationObject>,
           timestamp: Timestamp

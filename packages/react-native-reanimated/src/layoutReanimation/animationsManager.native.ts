@@ -3,6 +3,7 @@
 import type { ShareableHost } from 'react-native-worklets';
 import { runOnUISync } from 'react-native-worklets';
 
+import type { StyleLayoutAnimation } from '../animation';
 import { cancelAnimation, withStyleAnimation } from '../animation';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
@@ -12,12 +13,41 @@ import type {
   LayoutAnimationValues,
   Mutable,
   SharedValue,
+  Timestamp,
 } from '../commonTypes';
 import { LayoutAnimationType } from '../commonTypes';
 import { getStaticFeatureFlag } from '../featureFlags';
 import { mutableHostDecorator } from '../mutablesCommon';
 
 const TAG_OFFSET = 1e9;
+// Android moves the start of an animator whose first frame is two frames
+// (at 60 Hz) late.
+const MIN_BLOCKED_TIME = 33;
+
+type LayoutAnimationStart = {
+  timestamp: Timestamp;
+  firstFrameTimestamp?: Timestamp;
+};
+
+// The start can run in a mount that blocks the main thread for longer than
+// the animation. Its first frame can carry a timestamp from before the block,
+// so the block is measured on the clock.
+function startAtLateFirstFrame(
+  animation: StyleLayoutAnimation,
+  start: LayoutAnimationStart
+) {
+  'worklet';
+  const { onFrame } = animation;
+  animation.onFrame = (self, timestamp) => {
+    self.onFrame = onFrame;
+    start.firstFrameTimestamp ??= global._getAnimationTimestamp();
+    if (start.firstFrameTimestamp - start.timestamp < MIN_BLOCKED_TIME) {
+      return onFrame(self, timestamp);
+    }
+    self.setStartTime(self, start.firstFrameTimestamp);
+    return onFrame(self, start.firstFrameTimestamp);
+  };
+}
 
 function makeMutableUI<TValue>(initial: TValue): Mutable<TValue> {
   'worklet';
@@ -81,15 +111,15 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   // staggers animations which belong to the same frame. Cache the first start
   // timestamp until the frame finalizers run so the whole batch shares one
   // timeline.
-  let layoutAnimationStartTimestamp: number | undefined;
-  const getLayoutAnimationStartTimestamp = () => {
-    if (layoutAnimationStartTimestamp === undefined) {
-      layoutAnimationStartTimestamp = global._getAnimationTimestamp();
+  let layoutAnimationStart: LayoutAnimationStart | undefined;
+  const getLayoutAnimationStart = () => {
+    if (layoutAnimationStart === undefined) {
+      layoutAnimationStart = { timestamp: global._getAnimationTimestamp() };
       globalThis.requestAnimationFrameFinalizer(() => {
-        layoutAnimationStartTimestamp = undefined;
+        layoutAnimationStart = undefined;
       });
     }
-    return layoutAnimationStartTimestamp;
+    return layoutAnimationStart;
   };
 
   // Flush layout-animation progress once per frame via the frame finalizer
@@ -189,11 +219,19 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
 
         startObservingProgress(tag, value, scheduleFlush);
         const previousFrameTimestamp = global.__frameTimestamp;
-        global.__frameTimestamp ??= getLayoutAnimationStartTimestamp();
+        // A start inside a frame does not run in a mount.
+        const start =
+          previousFrameTimestamp === undefined
+            ? getLayoutAnimationStart()
+            : undefined;
+        global.__frameTimestamp ??= start?.timestamp;
         try {
           value.value = animation;
         } finally {
           global.__frameTimestamp = previousFrameTimestamp;
+        }
+        if (start) {
+          startAtLateFirstFrame(animation, start);
         }
       } catch (error) {
         try {

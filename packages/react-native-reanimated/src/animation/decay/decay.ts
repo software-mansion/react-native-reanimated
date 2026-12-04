@@ -90,6 +90,11 @@ export const withDecay = function (
         ? (animation, now) => rubberBandDecay(animation, now, config)
         : (animation, now) => rigidDecay(animation, now, config);
 
+    function setStartTime(animation: DecayAnimation, now: Timestamp): void {
+      animation.lastTimestamp = now;
+      animation.startTimestamp = now;
+    }
+
     function onStart(
       animation: DecayAnimation,
       value: number,
@@ -97,8 +102,7 @@ export const withDecay = function (
     ): void {
       const initialVelocity = config.velocity;
       animation.current = value;
-      animation.lastTimestamp = now;
-      animation.startTimestamp = now;
+      setStartTime(animation, now);
       animation.initialVelocity = initialVelocity;
       animation.velocity = initialVelocity;
 
@@ -118,6 +122,7 @@ export const withDecay = function (
     // Setting current to 0 breaks the animation.
     return {
       onFrame: decay,
+      setStartTime,
       onStart,
       callback,
       velocity: config.velocity ?? 0,

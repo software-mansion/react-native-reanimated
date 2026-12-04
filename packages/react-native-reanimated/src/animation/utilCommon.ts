@@ -160,6 +160,8 @@ export function decorateAnimation<
   'worklet';
   const baseOnStart = (animation as Animation<AnimationObject>).onStart;
   const baseOnFrame = (animation as Animation<AnimationObject>).onFrame;
+  const baseSetStartTime = (animation as Animation<AnimationObject>)
+    .setStartTime;
 
   if ((animation as HigherOrderAnimation).isHigherOrder) {
     animation.onStart = (
@@ -392,6 +394,7 @@ export function decorateAnimation<
     for (const key in value) {
       animation[key] = Object.assign({}, animationCopy);
       animation[key].onStart = animation.onStart;
+      animation[key].setStartTime = animation.setStartTime;
 
       animation[key].current = value[key];
       animation[key].toValue = (animation.toValue as AnimatableValueObject)[
@@ -470,6 +473,34 @@ export function decorateAnimation<
       return;
     }
     baseOnStart(animation, value, timestamp, previousAnimation);
+  };
+
+  if (!baseSetStartTime) {
+    return;
+  }
+  animation.setStartTime = (
+    animation: Animation<AnimationObject>,
+    timestamp: Timestamp
+  ) => {
+    if (animation.reduceMotion) {
+      return;
+    }
+    const { onFrame } = animation;
+    if (onFrame === colorOnFrame) {
+      tab.forEach((i) => animation[i].setStartTime(animation[i], timestamp));
+    } else if (onFrame === transformationMatrixOnFrame) {
+      animation[0].setStartTime(animation[0], timestamp);
+    } else if (onFrame === arrayOnFrame) {
+      (animation.current as Array<number>).forEach((_, i) =>
+        animation[i].setStartTime(animation[i], timestamp)
+      );
+    } else if (onFrame === objectOnFrame) {
+      for (const key in animation.current as AnimatableValueObject) {
+        animation[key].setStartTime(animation[key], timestamp);
+      }
+    } else {
+      baseSetStartTime(animation, timestamp);
+    }
   };
 }
 
