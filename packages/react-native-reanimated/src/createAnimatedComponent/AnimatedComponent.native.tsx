@@ -25,6 +25,7 @@ import type {
   InitialComponentProps,
   LayoutAnimationOrBuilder,
   NestedArray,
+  Options,
   ViewInfo,
 } from './commonTypes';
 import { InlinePropManager } from './InlinePropManager';
@@ -39,11 +40,6 @@ const FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS =
   getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
   !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
-export type Options<P> = {
-  setNativeProps?: (ref: AnimatedComponentRef, props: P) => void;
-  jsProps?: string[];
-};
-
 export default class AnimatedComponent
   extends ReanimatedAnimatedComponent<
     AnimatedComponentProps<InitialComponentProps>,
@@ -51,7 +47,7 @@ export default class AnimatedComponent
   >
   implements IAnimatedComponentInternal
 {
-  _options?: Options<InitialComponentProps>;
+  _options?: Options<InitialComponentProps> | undefined;
   _displayName: string;
   _animatedStyles: StyleProps[] = [];
   _prevAnimatedStyles: StyleProps[] = [];
@@ -68,9 +64,9 @@ export default class AnimatedComponent
   static contextType = SkipEnteringContext;
   context!: React.ContextType<typeof SkipEnteringContext>;
   reanimatedID = id++;
-  _sharedTransition?: SharedTransition;
+  _sharedTransition?: SharedTransition | undefined;
   _defaultSharedTransition?: SharedTransition;
-  _sharedTransitionTag?: string;
+  _sharedTransitionTag?: string | undefined;
   _sharedTransitionFadeContent?: SharedTransition['fadeContentV'];
 
   constructor(

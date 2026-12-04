@@ -43,19 +43,19 @@ export interface InnerDecayAnimation
  * @see https://docs.swmansion.com/react-native-reanimated/docs/animations/withDecay#config
  */
 export type DecayConfig = {
-  deceleration?: number;
-  velocityFactor?: number;
-  velocity?: number;
-  reduceMotion?: ReduceMotion;
+  deceleration?: number | undefined;
+  velocityFactor?: number | undefined;
+  velocity?: number | undefined;
+  reduceMotion?: ReduceMotion | undefined;
 } & (
   | {
-      rubberBandEffect?: false;
-      clamp?: [min: number, max: number];
+      rubberBandEffect?: false | undefined;
+      clamp?: [min: number, max: number] | undefined;
     }
   | {
       rubberBandEffect: true;
       clamp: [min: number, max: number];
-      rubberBandFactor?: number;
+      rubberBandFactor?: number | undefined;
     }
 );
 

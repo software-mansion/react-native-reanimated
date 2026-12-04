@@ -6,7 +6,7 @@ import { StyleSheet } from 'react-native-web';
 // Returns [className, inlineDOMStyle]
 type ResolveStyle = (
   style: Record<string, unknown>,
-  options: { writingDirection?: 'ltr' | 'rtl' }
+  options: { writingDirection?: 'ltr' | 'rtl' | undefined }
 ) => [string, Record<string, unknown> | null | undefined, ...unknown[]];
 
 // react-native-web 0.22 has StyleSheet.resolve, 0.21 has StyleSheet()
