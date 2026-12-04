@@ -2,7 +2,6 @@ import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createWorkletRuntime,
   runOnRuntimeAsyncWithId,
-  runOnRuntimeSyncWithId,
   runOnUISync,
 } from 'react-native-worklets';
 
@@ -102,25 +101,12 @@ function collectGarbageOnRuntime(
   { runtimeId, hasQueue }: TrackedWorkletRuntime,
   pendingCollections: Set<number>
 ) {
-  if (!hasQueue) {
-    collectGarbageOnQueuelessRuntime(runtimeId);
-    return;
-  }
-  if (pendingCollections.has(runtimeId)) {
+  if (!hasQueue || pendingCollections.has(runtimeId)) {
     return;
   }
   pendingCollections.add(runtimeId);
   const settle = () => pendingCollections.delete(runtimeId);
   runOnRuntimeAsyncWithId(runtimeId, runGarbageCollection).then(settle, settle);
-}
-
-function collectGarbageOnQueuelessRuntime(runtimeId: number): boolean {
-  try {
-    runOnRuntimeSyncWithId(runtimeId, runGarbageCollection);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function runGarbageCollection() {
