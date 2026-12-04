@@ -70,6 +70,10 @@ class JSIWorkletsModuleProxy : public std::enable_shared_from_this<JSIWorkletsMo
   [[nodiscard]]
   jsi::Object toOptimizedObject(jsi::Runtime &rt) const;
 
+  [[nodiscard]] std::shared_ptr<RNRuntimeStatus> getRNRuntimeStatus() const {
+    return rnRuntimeStatus_;
+  }
+
   [[nodiscard]] std::shared_ptr<JSScheduler> getJSScheduler() const {
     return jsScheduler_;
   }

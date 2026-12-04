@@ -10,6 +10,7 @@
 #include <worklets/WorkletRuntime/WorkletHermesRuntime.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 #include <worklets/WorkletRuntime/WorkletRuntimeDecorator.h>
+#include <worklets/WorkletRuntime/WorkletRuntimeHandle.h>
 
 #include <exception>
 #include <memory>
@@ -123,6 +124,13 @@ WorkletRuntime::~WorkletRuntime() {
   }
 }
 
+std::shared_ptr<WorkletRuntimeHandle> WorkletRuntime::createHandle() {
+  react_native_assert(handle_.expired() && "[Worklets] A Worklet Runtime can have only one handle.");
+  auto handle = std::make_shared<WorkletRuntimeHandle>(shared_from_this());
+  handle_ = handle;
+  return handle;
+}
+
 void WorkletRuntime::abort() {
   react_native_assert(abortable_ && "[Worklets] Tried to abort a Worklet Runtime that is not abortable.");
   if (aborted_.exchange(true)) [[unlikely]] {
@@ -136,6 +144,9 @@ void WorkletRuntime::abort() {
   }
   if (const auto networking = networking_.lock()) {
     networking->abortAllForRuntime(runtimeId_);
+  }
+  if (const auto handle = handle_.lock()) {
+    handle->strongRuntime_.reset();
   }
 }
 
@@ -408,48 +419,22 @@ auto WorkletRuntime::runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
 
 /* #endregion */
 
-jsi::Value WorkletRuntime::get(jsi::Runtime &rt, const jsi::PropNameID &propName) {
-  auto name = propName.utf8(rt);
-  if (name == "toString") {
-    return jsi::Function::createFromHostFunction(
-        rt,
-        propName,
-        0,
-        [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *, size_t) -> jsi::Value {
-          auto strongThis = weakThis.lock();
-          if (!strongThis) {
-            return jsi::String::createFromUtf8(rt, "");
-          }
-
-          return jsi::String::createFromUtf8(rt, strongThis->toString());
-        });
-  }
-  if (name == "name") {
-    return jsi::String::createFromUtf8(rt, name_);
-  }
-  if (name == "runtimeId") {
-    return jsi::Value(static_cast<double>(runtimeId_));
-  }
-  return jsi::Value::undefined();
-}
-
-std::vector<jsi::PropNameID> WorkletRuntime::getPropertyNames(jsi::Runtime &rt) {
-  std::vector<jsi::PropNameID> result;
-  result.push_back(jsi::PropNameID::forUtf8(rt, "toString"));
-  result.push_back(jsi::PropNameID::forUtf8(rt, "name"));
-  result.push_back(jsi::PropNameID::forUtf8(rt, "runtimeId"));
-  return result;
-}
-
 std::shared_ptr<WorkletRuntime> extractWorkletRuntime(jsi::Runtime &rt, const jsi::Value &value) {
-  return value.getObject(rt).getHostObject<WorkletRuntime>(rt);
+  auto workletRuntime = value.getObject(rt).getHostObject<WorkletRuntimeHandle>(rt)->getRuntime();
+  if (!workletRuntime) [[unlikely]] {
+    throw jsi::JSError(rt, "[Worklets] Cannot extract an aborted Worklet Runtime.");
+  }
+  return workletRuntime;
 }
 
 void scheduleOnRuntime(
     jsi::Runtime &rt,
     const jsi::Value &workletRuntimeValue,
     const jsi::Value &serializableWorkletValue) {
-  auto workletRuntime = extractWorkletRuntime(rt, workletRuntimeValue);
+  const auto workletRuntime = workletRuntimeValue.getObject(rt).getHostObject<WorkletRuntimeHandle>(rt)->getRuntime();
+  if (!workletRuntime) [[unlikely]] {
+    return;
+  }
   auto serializableWorklet = extractSerializableOrThrow<SerializableWorklet>(
       rt,
       serializableWorkletValue,

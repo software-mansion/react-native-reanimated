@@ -123,7 +123,7 @@ Controls the queue used for scheduling worklet functions on this runtime. Defaul
 
 ### Returns
 
-`createWorkletRuntime` returns a JavaScript object backed by a C++ `worklets::WorkletRuntime`, which derives from `jsi::HostObject`.
+`createWorkletRuntime` returns a JavaScript object that represents the C++ `worklets::WorkletRuntime`. Use `worklets::extractWorkletRuntime` to get the runtime from this object in C++. It throws if the runtime was aborted and destroyed.
 
 ## Remarks
 

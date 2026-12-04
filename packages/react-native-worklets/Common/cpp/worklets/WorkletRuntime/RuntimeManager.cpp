@@ -1,19 +1,36 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
+#include <worklets/WorkletRuntime/WorkletRuntimeHandle.h>
 
 #include <worklets/Compat/ReactNativeDebug.h>
+
+#ifdef ANDROID
+#include <fbjni/fbjni.h>
+#endif // ANDROID
 
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
 namespace worklets {
 
-#ifndef NDEBUG
 namespace {
+
+void deleteOnNewThread(std::unique_ptr<WorkletRuntime> workletRuntime) {
+  std::thread([workletRuntime = std::move(workletRuntime)]() mutable {
+#ifdef ANDROID
+    jni::ThreadScope::WithClassLoader([&workletRuntime] { workletRuntime.reset(); });
+#else
+    workletRuntime.reset();
+#endif // ANDROID
+  }).detach();
+}
+
+#ifndef NDEBUG
 void evaluateModuleUpdate(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::string &code,
@@ -23,8 +40,9 @@ void evaluateModuleUpdate(
     rt.evaluateJavaScript(buffer, sourceUrl);
   });
 }
-} // namespace
 #endif // NDEBUG
+
+} // namespace
 
 std::shared_ptr<WorkletRuntime> RuntimeManager::getRuntime(uint64_t runtimeId) {
   std::shared_lock lock(weakRuntimesMutex_);
@@ -42,13 +60,12 @@ std::vector<std::shared_ptr<WorkletRuntime>> RuntimeManager::getAllRuntimes() {
 
   for (const auto &[id, weakRuntime] : weakRuntimes_) {
     if (auto runtime = weakRuntime.lock()) {
-      if (runtime->isAborted()) [[unlikely]] {
-        continue;
-      }
       runtimes.push_back(runtime);
     }
   }
 
+  lock.unlock();
+  std::erase_if(runtimes, [](const auto &runtime) { return runtime->isAborted(); });
   return runtimes;
 }
 
@@ -56,12 +73,18 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::getUIRuntime() {
   return getRuntime(RuntimeData::uiRuntimeId);
 }
 
+std::shared_ptr<WorkletRuntimeHandle> RuntimeManager::getRuntimeHandle(RuntimeData::RuntimeId runtimeId) {
+  std::shared_lock lock(weakRuntimesMutex_);
+  const auto it = weakHandles_.find(runtimeId);
+  return it != weakHandles_.end() ? it->second.lock() : nullptr;
+}
+
 bool RuntimeManager::isRuntimeAlive(RuntimeData::RuntimeId runtimeId) {
   std::shared_lock lock(weakRuntimesMutex_);
   return weakRuntimes_.contains(runtimeId);
 }
 
-std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
+std::shared_ptr<WorkletRuntimeHandle> RuntimeManager::createWorkletRuntime(
     const std::shared_ptr<const JSIWorkletsModuleProxy> &sourceProxy,
     const std::string &name,
     const std::shared_ptr<SerializableWorklet> &initializer,
@@ -72,16 +95,24 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
     bool abortable) {
   const auto runtimeId = getNextRuntimeId();
 
-  const auto workletRuntime = std::make_shared<WorkletRuntime>(
-      runtimeId,
-      weak_from_this(),
-      RuntimeData::RuntimeKind::Worker,
-      name,
-      queue,
-      enableEventLoop,
-      enableLocking,
-      enableNetworking,
-      abortable);
+  const auto workletRuntime = std::shared_ptr<WorkletRuntime>(
+      new WorkletRuntime(
+          runtimeId,
+          weak_from_this(),
+          RuntimeData::RuntimeKind::Worker,
+          name,
+          queue,
+          enableEventLoop,
+          enableLocking,
+          enableNetworking,
+          abortable),
+      [rnRuntimeStatus = sourceProxy->getRNRuntimeStatus()](WorkletRuntime *workletRuntime) {
+        auto owner = std::unique_ptr<WorkletRuntime>(workletRuntime);
+        if (!rnRuntimeStatus->isDead()) {
+          deleteOnNewThread(std::move(owner));
+        }
+      });
+  const auto handle = workletRuntime->createHandle();
   const auto targetProxy = JSIWorkletsModuleProxy::createForNewRuntime(sourceProxy, runtimeId);
 
   workletRuntime->init(targetProxy);
@@ -106,7 +137,11 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
 
   onRuntimeReady(runtimeId, workletRuntime);
 
-  return workletRuntime;
+  std::unique_lock lock(weakRuntimesMutex_);
+  std::erase_if(weakHandles_, [](const auto &entry) { return entry.second.expired(); });
+  weakHandles_.emplace(runtimeId, handle);
+
+  return handle;
 }
 
 #ifndef NDEBUG
