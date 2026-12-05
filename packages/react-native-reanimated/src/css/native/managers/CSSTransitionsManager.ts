@@ -25,6 +25,8 @@ export default class CSSTransitionsManager implements ICSSTransitionsManager {
   // Indicates whether a CSS transition is currently attached to the view
   private hasTransition = false;
   private appliedEventMask = 0;
+  // Output property -> the transition property that produced it (e.g. rowGap -> gap).
+  private propSources: Record<string, string> = {};
 
   constructor(shadowNodeWrapper: ShadowNodeWrapper, viewTag: number) {
     this.viewTag = viewTag;
@@ -38,11 +40,14 @@ export default class CSSTransitionsManager implements ICSSTransitionsManager {
   update(
     transitionProperties: CSSTransitionProperties | null,
     nextStyle?: UnknownRecord,
-    eventMask = 0
+    eventMask = 0,
+    sourceKeys: Record<string, string> = {}
   ): boolean {
     const transitionConfig =
       transitionProperties &&
       normalizeCSSTransitionProperties(transitionProperties);
+    // Keep earlier sources too, so a property that left the style is still matched.
+    this.propSources = { ...this.propSources, ...sourceKeys };
 
     const nextProps = nextStyle ?? {};
     const prevProps = this.prevProps;
@@ -102,11 +107,15 @@ export default class CSSTransitionsManager implements ICSSTransitionsManager {
 
     const specificProperties = newTransitionConfig.specificProperties;
 
+    // The transitionProperty names the user wrote, which the built props may rename or expand.
+    const sourceOf = (property: string) =>
+      this.propSources[property] ?? property;
+
     const isAllowedProperty = (property: string) =>
-      !specificProperties || specificProperties.has(property);
+      !specificProperties || specificProperties.has(sourceOf(property));
 
     const getPropertySettings = (property: string) =>
-      newTransitionConfig.settings[property] ??
+      newTransitionConfig.settings[sourceOf(property)] ??
       newTransitionConfig.settings.all;
 
     const triggerTransition = (property: string) => {

@@ -24,6 +24,8 @@ type PropsBuilderResult<TProps> = {
     options?: {
       target?: ValueProcessorTarget;
       includeUnprocessed?: boolean;
+      // Filled with output property -> input property, for the properties built.
+      sourceKeys?: Record<string, string>;
     }
   ): UnknownRecord;
 };
@@ -76,20 +78,32 @@ export default function createPropsBuilder<
 
       const result: UnknownRecord = {};
 
+      // Records which input property produced each output property, e.g. gap -> rowGap.
+      const setResult = (
+        outKey: string,
+        sourceKey: string,
+        outValue: unknown
+      ) => {
+        result[outKey] = outValue;
+        if (options?.sourceKeys) {
+          options.sourceKeys[outKey] = sourceKey;
+        }
+      };
+
       for (const property in props) {
         const configValue = processedConfig[property];
         const value = props[property];
 
         // Simple case, no need for processing
         if (configValue === true) {
-          result[property] = value;
+          setResult(property, property, value);
           continue;
         }
 
         // Prop is not supported or value is undefined
         if (!configValue || value === undefined) {
           if (options?.includeUnprocessed) {
-            result[property] = value;
+            setResult(property, property, value);
           }
           continue;
         }
@@ -97,7 +111,7 @@ export default function createPropsBuilder<
         // null resets the prop, the same as in React Native, so there is
         // nothing to process.
         if (value === null) {
-          result[property] = null;
+          setResult(property, property, null);
           continue;
         }
 
@@ -117,11 +131,11 @@ export default function createPropsBuilder<
           // explicitly specified by the user).
           for (const processedKey in processedValue) {
             if (!(processedKey in result)) {
-              result[processedKey] = processedValue[processedKey];
+              setResult(processedKey, property, processedValue[processedKey]);
             }
           }
         } else {
-          result[property] = processedValue;
+          setResult(property, property, processedValue);
         }
       }
 

@@ -84,18 +84,20 @@ export default class CSSManager implements ICSSManager {
       transitionCallbacks
     );
 
+    const sourceKeys: Record<string, string> = {};
     const normalizedStyle =
       hasAnimation ||
       hasTransition ||
       hadAttachedAnimations ||
       (IS_ANDROID && this.hadTransitionLastUpdate)
-        ? this.propsBuilder.build(filteredStyle)
+        ? this.propsBuilder.build(filteredStyle, { sourceKeys })
         : undefined;
 
     const transitionDetached = this.cssTransitionsManager.update(
       transitionProperties,
       normalizedStyle,
-      transitionEventMask
+      transitionEventMask,
+      sourceKeys
     );
 
     // Record the committed style as the base so animations (including one
