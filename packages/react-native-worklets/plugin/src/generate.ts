@@ -21,6 +21,7 @@ import { dirname, resolve } from 'path';
 import { createImportPathLiteral } from './imports';
 import type { WorkletsPluginPass } from './types';
 import { generatedWorkletsDir } from './types';
+import { isRelease } from './utils';
 import { appendWorkletSourceMap } from './workletFileSourceMap';
 
 export function generateWorkletFile(
@@ -88,7 +89,7 @@ export function generateWorkletFile(
     babelrc: false,
     configFile: false,
     comments: false,
-    sourceMaps: !state.opts.disableSourceMaps,
+    sourceMaps: !(isRelease(state) || state.opts.disableSourceMaps),
     sourceFileName: state.file.opts.filename ?? undefined,
   });
   const transformedProg = transformed?.code;
