@@ -1,10 +1,14 @@
 #include <jsi/jsi.h>
-#include <react/debug/react_native_assert.h>
+#include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/SharedItems/Serializable/RetainingSerializable.h>
+#include <worklets/SharedItems/Serializable/SerializableScalar.h>
 #include <worklets/SharedItems/Serializable/SerializableWorklet.h>
 
 #include <algorithm>
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace facebook;
 
@@ -24,6 +28,30 @@ jsi::Value makeSerializableWorklet(jsi::Runtime &rt, const jsi::Object &object, 
     serializable = std::make_shared<RetainingSerializable<SerializableWorklet>>(rt, object);
   } else {
     serializable = std::make_shared<SerializableWorklet>(rt, object);
+  }
+  return SerializableJSRef::newNativeStateObject(rt, serializable);
+}
+
+jsi::Value makeSerializableWorklet(
+    jsi::Runtime &rt,
+    double workletHash,
+    const std::shared_ptr<Serializable> &closure,
+    const std::shared_ptr<Serializable> &initData,
+    bool shouldRetainRemote) {
+  std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> properties;
+  properties.reserve(3);
+  properties.emplace_back("__workletHash", std::make_shared<SerializableScalar>(workletHash));
+  if (closure) {
+    properties.emplace_back("__closure", closure);
+  }
+  if (initData) {
+    properties.emplace_back("__initData", initData);
+  }
+  std::shared_ptr<Serializable> serializable;
+  if (shouldRetainRemote) {
+    serializable = std::make_shared<RetainingSerializable<SerializableWorklet>>(rt, std::move(properties));
+  } else {
+    serializable = std::make_shared<SerializableWorklet>(rt, std::move(properties));
   }
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }

@@ -3,7 +3,7 @@
 #include <reanimated/Fabric/updates/PropsLayoutFilter.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 
-#include <react/debug/react_native_assert.h>
+#include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <jsi/jsi.h>
 #include <memory>
@@ -107,61 +107,21 @@ void UpdatesRegistry::flush(UpdatesBatchAnimatedProps &updatesBatch) {
   }
 }
 
-void UpdatesRegistry::flushNonLayoutUpdates(jsi::Runtime &rt, AnimationMutations &mutations) {
+void UpdatesRegistry::flushUpdatesWithoutLayout(UpdatesBatchAnimatedProps &updatesBatch) {
   react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
 
-  UpdatesBatchAnimatedProps remaining;
-
-  for (auto &[shadowNodeFamily, animatedProp, _hasLayout] : updatesBatchAnimatedProps_) {
-    // Split typed props by layout vs non-layout.
-    std::vector<std::unique_ptr<AnimatedPropBase>> nonLayoutTypedProps;
-    std::vector<std::unique_ptr<AnimatedPropBase>> layoutTypedProps;
-    for (auto &prop : animatedProp.props) {
-      if (isLayoutProp(prop->propName)) {
-        layoutTypedProps.push_back(std::move(prop));
-      } else {
-        nonLayoutTypedProps.push_back(std::move(prop));
-      }
-    }
-
-    // Split rawProps by layout vs non-layout.
-    std::unique_ptr<RawProps> nonLayoutRawProps;
-    std::unique_ptr<RawProps> layoutRawProps;
-    if (animatedProp.rawProps) {
-      auto propsDyn = animatedProp.rawProps->toDynamic();
-      folly::dynamic nonLayoutDyn = folly::dynamic::object();
-      folly::dynamic layoutDyn = folly::dynamic::object();
-      for (const auto &key : propsDyn.keys()) {
-        const auto keyStr = key.asString();
-        const auto propName = propNameFromString(keyStr);
-        if (propName.has_value() && isLayoutProp(propName.value())) {
-          layoutDyn[keyStr] = propsDyn[key];
-        } else {
-          nonLayoutDyn[keyStr] = propsDyn[key];
-        }
-      }
-      if (!nonLayoutDyn.empty()) {
-        nonLayoutRawProps = std::make_unique<RawProps>(rt, jsi::valueFromDynamic(rt, nonLayoutDyn));
-      }
-      if (!layoutDyn.empty()) {
-        layoutRawProps = std::make_unique<RawProps>(rt, jsi::valueFromDynamic(rt, layoutDyn));
-      }
-    }
-
-    // Non-layout part → apply now.
-    if (!nonLayoutTypedProps.empty() || nonLayoutRawProps) {
-      AnimatedProps nonLayoutProps{std::move(nonLayoutTypedProps), std::move(nonLayoutRawProps)};
-      mutations.batch.push_back(
-          AnimationMutation{shadowNodeFamily->getTag(), shadowNodeFamily, std::move(nonLayoutProps), false});
-    }
-
-    // Layout part → defer to next full flush.
-    if (!layoutTypedProps.empty() || layoutRawProps) {
-      AnimatedProps layoutProps{std::move(layoutTypedProps), std::move(layoutRawProps)};
-      remaining.push_back(AnimatedPropsEntry{shadowNodeFamily, std::move(layoutProps), true});
+  std::unordered_set<Tag> tagsWithLayoutUpdates;
+  for (const auto &entry : updatesBatchAnimatedProps_) {
+    if (entry.hasLayoutUpdates) {
+      tagsWithLayoutUpdates.insert(entry.shadowNodeFamily->getTag());
     }
   }
 
+  UpdatesBatchAnimatedProps remaining;
+  for (auto &entry : updatesBatchAnimatedProps_) {
+    const bool waitsForLayout = tagsWithLayoutUpdates.contains(entry.shadowNodeFamily->getTag());
+    (waitsForLayout ? remaining : updatesBatch).push_back(std::move(entry));
+  }
   updatesBatchAnimatedProps_ = std::move(remaining);
 }
 
@@ -207,10 +167,18 @@ UpdatesBatch UpdatesRegistry::getPendingUpdates() {
   react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
   flushUpdatesToRegistry(updatesBatch_);
 
+  // Only the views updated since the last flush, each once with its merged registry props.
   UpdatesBatch updatesBatch;
-  for (const auto &[tag, pair] : updatesRegistry_) {
-    const auto &[shadowNodeFamily, props] = pair;
-    updatesBatch.emplace_back(shadowNodeFamily, props);
+  std::unordered_set<Tag> collectedTags;
+  for (const auto &[shadowNodeFamily, _] : updatesBatch_) {
+    const auto tag = shadowNodeFamily->getTag();
+    if (!collectedTags.insert(tag).second) {
+      continue;
+    }
+    const auto it = updatesRegistry_.find(tag);
+    if (it != updatesRegistry_.end()) {
+      updatesBatch.emplace_back(it->second.first, it->second.second);
+    }
   }
   return updatesBatch;
 }

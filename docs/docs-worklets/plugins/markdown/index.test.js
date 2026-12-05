@@ -78,6 +78,35 @@ test('API exports retain call and platform support tables', async () => {
   assert.match(markdown, /```js[\s\S]*runOnRuntimeAsync/);
 });
 
+test('runtime call tables list one column per runtime', async () => {
+  const markdown = await convertDoc(
+    'versioned_docs/version-1.0/threading/runOnRuntimeAsync.mdx'
+  );
+  assert.match(
+    markdown,
+    /RN Runtime\s*\| UI Runtime\s*\| Worker Runtime[\s\S]*\| Supported\s*\| Supported\s*\| Supported\s*\|/
+  );
+  assert.doesNotMatch(markdown, /Legacy Eval Mode/);
+});
+
+test('RuntimeCallTable reads quoted keys in the calls object', async () => {
+  const { literal } = require('./index.js');
+  const expression = {
+    type: 'ObjectExpression',
+    properties: [
+      {
+        key: { type: 'Literal', value: 'rnRuntime' },
+        value: { type: 'Literal', value: true },
+      },
+      {
+        key: { type: 'Identifier', name: 'uiRuntime' },
+        value: { type: 'Literal', value: false },
+      },
+    ],
+  };
+  assert.deepEqual(literal(expression), { rnRuntime: true, uiRuntime: false });
+});
+
 test('admonitions keep their title and exported code', async () => {
   const admonition = await convertDoc(
     'docs/memory/registerCustomSerializable.mdx'

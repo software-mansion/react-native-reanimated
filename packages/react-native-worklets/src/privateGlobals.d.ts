@@ -1,6 +1,9 @@
 'use strict';
 
-import type { LazyBundleRegistrar } from './bundleMode/lazyBundles';
+import type {
+  LazyBundleRegistrar,
+  LazyBundleRegistry,
+} from './bundleMode/lazyBundles';
 // This file works by accident - currently Builder Bob doesn't move `.d.ts` files to output types.
 // If it ever breaks, we should address it so we'd not pollute the user's global namespace.
 import type { reportFatalRemoteError } from './debug/errors';
@@ -42,6 +45,17 @@ declare global {
     | undefined;
   /** Only in dev builds in Bundle Mode on Worklet Runtimes. */
   var __workletsLazyBundleRegistrar: LazyBundleRegistrar | undefined;
+  /**
+   * Only in dev builds in Bundle Mode on Worklet Runtimes. The lazy chunks that
+   * the RN Runtime has loaded and the Worker Runtimes that evaluate later
+   * chunks, shared by all runtimes. Received from the runtime that created this
+   * one.
+   */
+  var __workletsLazyBundleRegistry: LazyBundleRegistry | undefined;
+  /** Only in dev builds in Bundle Mode on Worklet Runtimes. */
+  var __workletsEvaluateLazyBundle:
+    | ((bundlePathAndQuery: string, body: string) => void)
+    | undefined;
   var _WORKLETS_VERSION_CPP: string | undefined;
   var _WORKLETS_VERSION_JS: string | undefined;
   var _createSerializableString: (value: string) => FlatSerializableRef<string>;
@@ -60,10 +74,6 @@ declare global {
   var _createSerializableHostObject: <T extends object>(
     value: T
   ) => FlatSerializableRef<T>;
-  var _createSerializableWorklet: (
-    value: object,
-    shouldPersistRemote: boolean
-  ) => FlatSerializableRef<object>;
   var _createSerializableArray: (
     value: unknown[]
   ) => FlatSerializableRef<unknown[]>;
@@ -73,6 +83,12 @@ declare global {
   var __serializer: typeof makeShareableCloneOnUIRecursive;
   /** Available on runtimes with the Hermes microtask queue enabled. */
   var __drainMicrotasks: () => void;
+  /**
+   * Returns the number of outermost native calls into this runtime that have
+   * started. Available on Worklet Runtimes only with the `RUNTIME_TEST_FLAG`
+   * static feature flag.
+   */
+  var __getRootTaskId: (() => number) | undefined;
   /** Available only on the UI Runtime */
   var __nativeRequestAnimationFrame: (
     callback: (timestamp: number) => void
@@ -84,12 +100,6 @@ declare global {
   var __customSerializationRegistry: CustomSerializationRegistry;
   var __customSerializableUnpacker: CustomSerializableUnpacker;
   var __remoteFunctionUnpacker: RemoteFunctionUnpacker;
-  /**
-   * @deprecated Kept for backwards compatibility. Remove it after support for
-   *   Reanimated 4.3 is dropped. Reanimated uses it to handle event updates
-   *   synchronously.
-   */
-  var __flushAnimationFrame: (timestamp: number) => void;
   var __frameTimestamp: number | undefined;
   var _log: (value: unknown) => void;
   var _startProfiling: (meanHzFreq?: number) => void;
@@ -97,6 +107,7 @@ declare global {
   var _beginSection: (name: string) => void;
   var _endSection: () => void;
   var _getAnimationTimestamp: () => number;
+  var _getTimerTimestamp: () => number;
   var _scheduleOnRuntime: (
     runtime: WorkletRuntime,
     worklet: SerializableRef<() => void>
@@ -136,6 +147,17 @@ declare global {
         ): number;
         abortRequest(requestId: number): void;
         decodeText(buffer: ArrayBuffer, encoding?: string): string;
+        connectWebSocket(
+          config: {
+            url: string;
+            protocols: string[];
+            headers: Array<[string, string]>;
+          },
+          onEvent: (type: string, payload: unknown) => void
+        ): number;
+        sendWebSocketText(socketId: number, text: string): void;
+        sendWebSocketBinary(socketId: number, data: ArrayBuffer): void;
+        closeWebSocket(socketId: number, code: number, reason: string): void;
       }
     | undefined;
   interface NodeRequire {

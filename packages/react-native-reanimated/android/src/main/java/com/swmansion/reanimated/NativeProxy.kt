@@ -85,6 +85,7 @@ open class NativeProxy {
     @Suppress("unused")
     private val mHybridData: HybridData
     private val tracksSynchronousWrites: Boolean
+    internal val usesAnimationBackend: Boolean
 
     private enum class CarrierBatch {
         NOT_QUEUED,
@@ -157,6 +158,7 @@ open class NativeProxy {
                 mFabricUIManager,
             )
         tracksSynchronousWrites = hasSynchronousWritesTracker()
+        usesAnimationBackend = isAnimationBackendEnabled()
         if (BuildConfig.DEBUG) {
             checkCppVersion() // injectCppVersion should be called during initHybrid above
         }
@@ -177,7 +179,11 @@ open class NativeProxy {
 
     private external fun performOperationsCpp()
 
-    private external fun performNonLayoutOperationsCpp()
+    private external fun performNonLayoutOperationsCpp(): Boolean
+
+    private external fun flushDeferredOperationsCpp()
+
+    private external fun isAnimationBackendEnabled(): Boolean
 
     private external fun hasSynchronousWritesTracker(): Boolean
 
@@ -217,7 +223,9 @@ open class NativeProxy {
 
     fun performOperations() = ifNotInvalidated(Unit) { performOperationsCpp() }
 
-    fun performNonLayoutOperations() = ifNotInvalidated(Unit) { performNonLayoutOperationsCpp() }
+    fun performNonLayoutOperations(): Boolean = ifNotInvalidated(false) { performNonLayoutOperationsCpp() }
+
+    fun flushDeferredOperations() = ifNotInvalidated(Unit) { flushDeferredOperationsCpp() }
 
     fun invalidate() {
         if (mInvalidated.getAndSet(true)) {
@@ -517,7 +525,6 @@ open class NativeProxy {
 
     @DoNotStrip
     fun registerEventHandler(handler: EventHandler) {
-        handler.isInDrawPassProvider = { mNodesManager!!.isInDrawPass() }
         handler.nativeCallGuard = { receive -> ifNotInvalidated(Unit, receive) }
         mNodesManager!!.registerEventHandler(handler)
     }
@@ -578,5 +585,11 @@ open class NativeProxy {
         if (!mNodesManager!!.isAnimationRunning()) {
             mNodesManager!!.performOperationsRespectingDrawPass()
         }
+    }
+
+    @DoNotStrip
+    fun deferLayoutOperations() {
+        UiThreadUtil.assertOnUiThread()
+        mNodesManager!!.deferLayoutOperations()
     }
 }

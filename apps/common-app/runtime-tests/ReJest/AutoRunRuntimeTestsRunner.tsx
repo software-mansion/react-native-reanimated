@@ -1,13 +1,16 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 import type { ReactNode } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RuntimeTestSuite } from '../types';
 import type { TestConfiguration, TestProgress, TestRunSummary } from './types';
+import { setFullRun } from './utils/fullRun';
 import { applyIsolationCheck } from './utils/isolationCheck';
+import type { DeclaredSuite } from './utils/remoteProtocol';
 import { runWithRemoteReporter } from './utils/remoteReporter';
 import { RenderLock } from './utils/RenderLock';
+import { declareSuites, selectSuitesToRun } from './utils/suiteSelection';
 
 // IMPORTANT: do not statically import `./RuntimeTestsApi` or anything else that pulls in
 // react-native-reanimated. The framework is loaded lazily once the host sends `start`, so
@@ -43,6 +46,16 @@ export default function AutoRunRuntimeTestsRunner({
     `Connecting to ${autoRun.wsUrl}…`
   );
   const [progress, setProgress] = useState<TestProgress | null>(null);
+  const testsRef = useRef(tests);
+  const forbidReanimatedRef = useRef(forbidReanimated);
+  const warmUpRef = useRef(warmUp);
+  const declaredSuites = JSON.stringify(declareSuites(tests));
+
+  useLayoutEffect(() => {
+    testsRef.current = tests;
+    forbidReanimatedRef.current = forbidReanimated;
+    warmUpRef.current = warmUp;
+  });
 
   useEffect(() => {
     if (renderLock) {
@@ -53,40 +66,19 @@ export default function AutoRunRuntimeTestsRunner({
   useEffect(() => {
     let cancelled = false;
 
-    const declaredSuites = tests.map((test) => ({
-      name: test.testSuiteName,
-      skipByDefault: !!test.skipByDefault,
-      disabled: !!test.disabled,
-    }));
-
     const teardown = runWithRemoteReporter({
       wsUrl: autoRun.wsUrl,
       library,
-      declaredSuites,
+      declaredSuites: JSON.parse(declaredSuites) as DeclaredSuite[],
       onStatus: (message) => {
         if (!cancelled) {
           setStatus(message);
         }
       },
-      onStart: async ({ only, reportSuiteFinished, requestReload }) => {
-        const filterSet = only ? new Set(only) : null;
-        const selected = tests.filter((test) => {
-          if (test.disabled) {
-            return false;
-          }
-          if (filterSet) {
-            return filterSet.has(test.testSuiteName);
-          }
-          return !test.skipByDefault;
-        });
-
-        const known = new Set(tests.map((test) => test.testSuiteName));
-        const unknown = [...(filterSet ?? [])].filter(
-          (name) => !known.has(name)
-        );
-        if (unknown.length > 0) {
-          throw new Error(`Unknown test suites: ${unknown.join(', ')}`);
-        }
+      onStart: async ({ only, full, reportSuiteFinished, requestReload }) => {
+        setFullRun(!!full);
+        const selected = selectSuitesToRun(testsRef.current, only, full);
+        const forbidReanimatedInRun = !!forbidReanimatedRef.current;
 
         const { configure, importRuntimeTestSuite, runTests } =
           require('./RuntimeTestsApi') as {
@@ -108,13 +100,14 @@ export default function AutoRunRuntimeTestsRunner({
           onReloadRequested: (resumeFromSuite, summarySoFar) =>
             requestReload(
               resumeFromSuite,
-              applyIsolationCheck(summarySoFar, !!forbidReanimated)
+              applyIsolationCheck(summarySoFar, forbidReanimatedInRun)
             ),
         });
-        if (warmUp) {
-          await warmUp();
+        const currentWarmUp = warmUpRef.current;
+        if (currentWarmUp) {
+          await currentWarmUp();
         }
-        return applyIsolationCheck(await runTests(), !!forbidReanimated);
+        return applyIsolationCheck(await runTests(), forbidReanimatedInRun);
       },
     });
 
@@ -122,7 +115,7 @@ export default function AutoRunRuntimeTestsRunner({
       cancelled = true;
       teardown();
     };
-  }, [autoRun.wsUrl, tests, library, forbidReanimated, warmUp]);
+  }, [autoRun.wsUrl, library, declaredSuites]);
 
   return (
     <View style={styles.flexOne}>

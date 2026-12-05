@@ -127,7 +127,7 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     viewTag: number,
     propName: string,
     component: InternalHostInstance,
-    callback?: (result: T) => void
+    callback: (result: T) => void
   ) {
     const shadowNodeWrapper = getShadowNodeWrapperFromRef(component);
     return this.#reanimatedModuleProxy.getViewProp(
@@ -182,6 +182,12 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
 
   setCSSEventHandler(handler: CSSEventHandler) {
     this.#reanimatedModuleProxy.setCSSEventHandler(handler);
+  }
+
+  createDetachedShadowNodeWrapper(shadowNodeWrapper: ShadowNodeWrapper) {
+    return this.#reanimatedModuleProxy.createDetachedShadowNodeWrapper(
+      shadowNodeWrapper
+    );
   }
 
   markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper) {
@@ -243,8 +249,18 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     this.#reanimatedModuleProxy.unregisterCSSTransition(viewTag);
   }
 
-  getSettledUpdates(registeredViewTags: number[]): SettledUpdate[] {
-    return this.#reanimatedModuleProxy.getSettledUpdates(registeredViewTags);
+  getSettledUpdates(
+    isViewRegistered: (viewTag: number) => boolean
+  ): SettledUpdate[] {
+    return this.#reanimatedModuleProxy.getSettledUpdates(isViewRegistered);
+  }
+
+  hasPendingSettledUpdates(
+    isViewRegistered: (viewTag: number) => boolean
+  ): boolean {
+    return this.#reanimatedModuleProxy.hasPendingSettledUpdates(
+      isViewRegistered
+    );
   }
 
   registerPseudoStyles(

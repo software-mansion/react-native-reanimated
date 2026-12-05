@@ -34,7 +34,7 @@ pub fn process_if_worklet_method<'a>(
         _ => None,
     };
     walk_mut::walk_function(pass, &mut method.value, ScopeFlags::Function);
-    let Some((factory_call, _)) = pass.try_workletize_function(&method.value, self_name, true)
+    let Some((factory_call, _)) = pass.try_workletize_function(&method.value, self_name, false)
     else {
         return MethodOutcome::NotAWorklet;
     };

@@ -11,8 +11,17 @@ import {
 
 import type { InstanceOrElement, ShadowNodeWrapper } from '../commonTypes';
 import { getShadowNodeWrapperFromRef } from '../fabricUtils';
+import { ReanimatedModule } from '../ReanimatedModule';
 import type { AnimatedRef, AnimatedRefOnUI } from './commonTypes';
 import { useAnimatedRefBase } from './useAnimatedRefCommon';
+
+function setAnimatedRefOnUI(
+  sharedWrapper: AnimatedRefOnUI,
+  currentWrapper: ShadowNodeWrapper | null
+): void {
+  'worklet';
+  sharedWrapper.value = currentWrapper;
+}
 
 /**
  * Lets you get a reference of a view that you can use inside a worklet.
@@ -31,17 +40,19 @@ export function useAnimatedRef<
   const resultRef = useAnimatedRefBase<TRef>(
     (ref) => {
       const currentWrapper = getShadowNodeWrapperFromRef(ref);
+      const uiWrapper =
+        ReanimatedModule.createDetachedShadowNodeWrapper(currentWrapper);
 
-      scheduleOnUI(() => {
-        (sharedWrapper as AnimatedRefOnUI).value = currentWrapper;
-      });
+      scheduleOnUI(
+        setAnimatedRefOnUI,
+        sharedWrapper as AnimatedRefOnUI,
+        uiWrapper
+      );
 
       return currentWrapper;
     },
     () => {
-      scheduleOnUI(() => {
-        (sharedWrapper as AnimatedRefOnUI).value = null;
-      });
+      scheduleOnUI(setAnimatedRefOnUI, sharedWrapper as AnimatedRefOnUI, null);
     }
   );
 

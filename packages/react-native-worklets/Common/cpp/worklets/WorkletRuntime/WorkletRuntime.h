@@ -1,10 +1,11 @@
 #pragma once
 
 #include <jsi/jsi.h>
-#include <react/debug/react_native_assert.h>
+#include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/RunLoop/AsyncQueue.h>
 #include <worklets/RunLoop/AsyncQueueImpl.h>
 #include <worklets/RunLoop/EventLoop.h>
+#include <worklets/RunLoop/RuntimeTaskState.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/SharedItems/Serializable/SerializableArray.h>
 #include <worklets/SharedItems/Serializable/SerializableWorklet.h>
@@ -17,6 +18,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -77,6 +79,18 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   void schedule(std::shared_ptr<SerializableWorklet> worklet, std::shared_ptr<void> dropGuard = nullptr) const;
 
   /**
+   * Schedules a serialized worklet with serialized arguments to run
+   * asynchronously.
+   *
+   * Runs a single microtask checkpoint after deserializing the arguments and
+   * invoking the worklet.
+   */
+  void schedule(
+      std::shared_ptr<SerializableWorklet> worklet,
+      std::shared_ptr<SerializableArray> arguments,
+      std::shared_ptr<void> dropGuard = nullptr) const;
+
+  /**
    * Schedules a batch of serialized worklets to run asynchronously.
    *
    * Runs a single microtask checkpoint on completion of the batch.
@@ -96,6 +110,12 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
       std::optional<std::string> scheduleStack,
       std::shared_ptr<void> dropGuard = nullptr) const;
 
+  void scheduleWithStack(
+      std::shared_ptr<SerializableWorklet> worklet,
+      std::shared_ptr<SerializableArray> arguments,
+      std::optional<std::string> scheduleStack,
+      std::shared_ptr<void> dropGuard = nullptr) const;
+
   /**
    * Schedules a batch of serialized worklets to run asynchronously on the
    * worklet runtime, remembering their scheduling call sites for error
@@ -112,7 +132,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   /**
    * Runs a RuntimeJob synchronously and returns its result.
    *
-   * Does not run a microtask checkpoint.
+   * Does not request a microtask checkpoint.
    */
   template <RuntimeJob TJob>
   auto runSync(TJob &&job) const -> std::invoke_result_t<TJob, jsi::Runtime &> {
@@ -128,7 +148,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
    * another runtime unless it is a primitive value. Use runSyncSerialized to
    * transfer the result to another runtime.
    *
-   * Does not run a microtask checkpoint.
+   * Does not request a microtask checkpoint.
    */
   template <RuntimeCallable TCallable, typename... TArgs>
   [[nodiscard]] auto runSync(const TCallable &callable, TArgs &&...args) const -> jsi::Value {
@@ -143,10 +163,22 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   }
 
   /**
+   * Runs a jsi::Function or SerializableWorklet synchronously and discards the
+   * result while the runtime lock is still held.
+   *
+   * Requests a microtask checkpoint.
+   */
+  template <RuntimeCallable TCallable, typename... TArgs>
+  void runSyncAndDiscardAndDrainMicrotasks(const TCallable &callable, TArgs &&...args) const {
+    auto lock = acquireRuntimeLock();
+    static_cast<void>(runSyncImpl<MicrotaskCheckpoint::Run>(callable, std::forward<TArgs>(args)...));
+  }
+
+  /**
    * Runs a jsi::Function or SerializableWorklet synchronously and returns its
    * serialized result.
    *
-   * Does not run a microtask checkpoint.
+   * Does not request a microtask checkpoint.
    */
   template <RuntimeCallable TCallable, typename... TArgs>
   auto runSyncSerialized(const TCallable &callable, TArgs &&...args) const -> std::shared_ptr<Serializable> {
@@ -197,6 +229,17 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
     return runSyncImpl<MicrotaskCheckpoint::Run, std::shared_ptr<Serializable>>(callable, std::forward<TArgs>(args)...);
   }
 
+  /**
+   * Runs a serialized worklet with serialized arguments synchronously and
+   * returns its serialized result.
+   *
+   * Runs a single microtask checkpoint after deserializing the arguments and
+   * invoking the worklet.
+   */
+  auto runSyncAndDrainMicrotasksSerializedWithArguments(
+      const std::shared_ptr<SerializableWorklet> &worklet,
+      const std::shared_ptr<SerializableArray> &arguments) const -> std::shared_ptr<Serializable>;
+
 #ifndef NDEBUG
   /**
    * Synchronously invokes a jsi::Function or SerializableWorklet on the worklet
@@ -205,7 +248,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
    *
    * TResult must be either jsi::Value or std::shared_ptr<Serializable>.
    *
-   * Does not run a microtask checkpoint.
+   * Does not request a microtask checkpoint.
    */
   template <SyncCallResult TResult, RuntimeCallable TCallable, typename... TArgs>
   auto runSyncWithStack(const TCallable &callable, const std::optional<std::string> &scheduleStack, TArgs &&...args)
@@ -231,6 +274,18 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
     return runSyncImpl<MicrotaskCheckpoint::Run, TResult, ScheduleStack::Requested>(
         callable, scheduleStack, std::forward<TArgs>(args)...);
   }
+
+  /**
+   * Runs a serialized worklet with serialized arguments synchronously,
+   * remembers its scheduling call site, and returns its serialized result.
+   *
+   * Runs a single microtask checkpoint after deserializing the arguments and
+   * invoking the worklet.
+   */
+  auto runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
+      const std::shared_ptr<SerializableWorklet> &worklet,
+      const std::shared_ptr<SerializableArray> &arguments,
+      const std::optional<std::string> &scheduleStack) const -> std::shared_ptr<Serializable>;
 #endif // NDEBUG
 
   jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &propName) override;
@@ -336,6 +391,29 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
    */
   void scheduleImpl(ScheduledJob job) const;
 
+#ifndef NDEBUG
+  /**
+   * Runs a scheduled job and reports an exception it throws to the RN Runtime,
+   * so that the exception does not escape into native code without a JS
+   * caller.
+   */
+  template <typename TJob>
+  void runReportingErrors(const std::optional<std::string> &scheduleStack, TJob &&job) const {
+    try {
+      std::forward<TJob>(job)();
+    } catch (jsi::JSError &error) {
+      JSLogger::handleJSError(jsScheduler_, getJSIRuntime(), name_, error, scheduleStack);
+    } catch (std::exception &error) {
+      JSLogger::reportFatalErrorOnJS(
+          jsScheduler_,
+          JSErrorData{
+              .message = error.what(),
+              .stack = JSLogger::joinStacks(error.what(), "\n    at (native)", name_, scheduleStack),
+              .name = "WorkletsError"});
+    }
+  }
+#endif // NDEBUG
+
   /**
    * Assumes the caller acquired the runtime lock.
    */
@@ -349,8 +427,10 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   auto runSyncImpl(TCallable &&callable, TArgs &&...args) const -> decltype(auto) {
     jsi::Runtime &rt = getJSIRuntime();
     if constexpr (std::is_same_v<std::remove_cvref_t<TCallable>, std::shared_ptr<SerializableWorklet>>) {
-      auto function = callable->toJSValue(rt).getObject(rt).getFunction(rt);
-      return runSyncImpl<TCheckpoint, TResult, TScheduleStack>(function, std::forward<TArgs>(args)...);
+      return invokeWithMicrotaskCheckpointPolicyImpl<MicrotaskCheckpoint::Skip>([&]() -> decltype(auto) {
+        auto function = callable->toJSValue(rt).getObject(rt).getFunction(rt);
+        return runSyncImpl<TCheckpoint, TResult, TScheduleStack>(function, std::forward<TArgs>(args)...);
+      });
     } else {
       auto stackPolicyInvocation = [&]<typename TScheduleStackContext, typename... TCallArgs>(
                                        TScheduleStackContext &&scheduleStackContext,
@@ -411,18 +491,35 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   template <MicrotaskCheckpoint TCheckpoint, typename TInvoker>
   auto invokeWithMicrotaskCheckpointPolicyImpl(TInvoker &&invoke) const -> std::invoke_result_t<TInvoker> {
     using Result = std::invoke_result_t<TInvoker>;
-    const bool isRootTask = !rootTaskRunning_;
-    rootTaskRunning_ = true;
+    auto &taskState = *taskState_;
+    const bool isRootTask = !taskState.rootTaskRunning;
+    taskState.rootTaskRunning = true;
+    if (isRootTask) {
+      taskState.rootTaskId++;
+    }
+    if constexpr (TCheckpoint == MicrotaskCheckpoint::Run) {
+      taskState.microtaskCheckpointRequested = true;
+    }
     const auto checkpoint = [&]() {
       if (!isRootTask) {
         return;
       }
-      if constexpr (TCheckpoint == MicrotaskCheckpoint::Run) {
+      if (taskState.microtaskCheckpointRequested) {
         if (microtaskQueueEnabled_) {
-          getJSIRuntime().drainMicrotasks();
+          jsi::Runtime &rt = getJSIRuntime();
+#ifndef NDEBUG
+          try {
+            rt.drainMicrotasks();
+          } catch (jsi::JSError &e) {
+            JSLogger::handleJSError(jsScheduler_, rt, name_, e, std::nullopt);
+          }
+#else
+          rt.drainMicrotasks();
+#endif // NDEBUG
         }
+        taskState.microtaskCheckpointRequested = false;
       }
-      rootTaskRunning_ = false;
+      taskState.rootTaskRunning = false;
     };
     try {
       if constexpr (std::is_void_v<Result>) {
@@ -435,7 +532,8 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
       }
     } catch (...) {
       if (isRootTask) {
-        rootTaskRunning_ = false;
+        taskState.microtaskCheckpointRequested = false;
+        taskState.rootTaskRunning = false;
       }
       throw;
     }
@@ -490,6 +588,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   const bool enableLocking_;
   const bool enableNetworking_;
   const bool abortable_;
+  const bool enableEventLoop_;
   const std::shared_ptr<std::recursive_mutex> runtimeMutex_;
   const bool microtaskQueueEnabled_;
   const std::shared_ptr<jsi::Runtime> runtime_;
@@ -499,7 +598,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   std::shared_ptr<AsyncQueue> queue_;
   std::shared_ptr<EventLoop> eventLoop_;
   std::atomic_bool aborted_{false};
-  mutable bool rootTaskRunning_{false};
+  const std::shared_ptr<RuntimeTaskState> taskState_{std::make_shared<RuntimeTaskState>()};
   std::weak_ptr<Networking> networking_;
 };
 

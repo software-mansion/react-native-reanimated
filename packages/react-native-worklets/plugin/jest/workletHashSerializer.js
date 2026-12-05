@@ -6,7 +6,7 @@ const generate = require('@babel/generator').default;
 const HASH_NUMBER = String.raw`0x[0-9a-fA-F]+|\d+e\+?\d+|\d+`;
 
 const HASH = new RegExp(
-  String.raw`\.worklets\/(\d+)\.js|__workletHash = (${HASH_NUMBER})|_worklet_(\d+)_init_data`
+  String.raw`\.worklets\/(\d+)\.js|__workletHash\s*=\s*(${HASH_NUMBER})|_worklet_(\d+)_init_data`
 );
 
 let idByHash = new Map();

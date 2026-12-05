@@ -1,20 +1,18 @@
 #include <jsi/JSIDynamic.h>
 #include <jsi/jsi.h>
-#include <react/debug/react_native_assert.h>
-#include <react/featureflags/ReactNativeFeatureFlags.h>
-#include <react/renderer/core/RawProps.h>
 #include <react/renderer/scheduler/Scheduler.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 #include <react/renderer/uimanager/primitives.h>
 #include <reanimated/CSS/configs/CSSTransitionConfig.h>
 #include <reanimated/CSS/easing/EasingFunctions.h>
-#include <reanimated/Compat/ReactNativeVersionCompat.h>
+#include <reanimated/Compat/ReactNativeDebug.h>
+#include <reanimated/Compat/ReactNativeFeatureFlagsCompat.h>
+#include <reanimated/Compat/ReactNativeRendererCore.h>
 #include <reanimated/Compat/WorkletsApi.h>
 #include <reanimated/Events/UIEventHandler.h>
 #include <reanimated/Fabric/updates/PropsLayoutFilter.h>
 #include <reanimated/Fabric/updates/SynchronousPropNames.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
-#include <reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsUtils.h>
 #include <reanimated/NativeModules/PropValueProcessor.h>
 #include <reanimated/NativeModules/ReanimatedModuleProxy.h>
@@ -53,7 +51,7 @@ void mergeAnimatedProps(AnimatedProps &target, AnimatedProps &&source) {
   if (source.rawProps) {
     if (target.rawProps) {
       auto mergedRawProps = target.rawProps->toDynamic();
-      mergedRawProps.merge_patch(source.rawProps->toDynamic());
+      mergedRawProps.update(source.rawProps->toDynamic());
       target.rawProps = std::make_unique<RawProps>(std::move(mergedRawProps));
     } else {
       target.rawProps = std::move(source.rawProps);
@@ -203,6 +201,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
       readMountedViewProps_(platformDepMethodsHolder.readMountedViewPropsFunction),
       setSharedTransitionOverlay_(platformDepMethodsHolder.setSharedTransitionOverlayFunction),
       nativeViewPlacement_(platformDepMethodsHolder.nativeViewPlacementFunction),
+      isMovedByContainerTransition_(platformDepMethodsHolder.isMovedByContainerTransitionFunction),
 #endif
       staticPropsRegistry_(std::make_shared<StaticPropsRegistry>()),
       mountedRootsRegistry_(std::make_shared<MountedRootsRegistry>()),
@@ -259,6 +258,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
 }
 
 void ReanimatedModuleProxy::init(const PlatformDepMethodsHolder &platformDepMethodsHolder) {
+  requestNativeRender_ = platformDepMethodsHolder.requestRender;
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     // Backend path: callbacks are drained later inside runGrandCallback under
     // the manager lock; no wrap needed here.
@@ -429,32 +429,27 @@ ReanimatedModuleProxy::~ReanimatedModuleProxy() {
 
 jsi::Value ReanimatedModuleProxy::registerEventHandler(
     jsi::Runtime &rt,
-    const jsi::Value &worklet,
-    const jsi::Value &eventName,
-    const jsi::Value &emitterReactTag) {
+    const std::shared_ptr<Serializable> &handlerSerializable,
+    const std::string &eventName,
+    int emitterReactTag) {
   static uint64_t NEXT_EVENT_HANDLER_ID = 1;
 
   uint64_t newRegistrationId = NEXT_EVENT_HANDLER_ID++;
-  auto eventNameStr = eventName.asString(rt).utf8(rt);
-  auto handlerSerializable = extractSerializable(
-      rt, worklet, "[Reanimated] Event handler must be a serializable worklet.", Serializable::ValueType::WorkletType);
-  int emitterReactTagInt = emitterReactTag.asNumber();
 
   scheduleOnUI(uiScheduler_, [=, weakThis = weak_from_this()]() {
     auto strongThis = weakThis.lock();
     if (!strongThis) {
       return;
     }
-    auto handler =
-        std::make_shared<UIEventHandler>(newRegistrationId, eventNameStr, emitterReactTagInt, handlerSerializable);
+    auto handler = std::make_shared<UIEventHandler>(newRegistrationId, eventName, emitterReactTag, handlerSerializable);
     strongThis->eventHandlerRegistry_->registerEventHandler(handler);
   });
 
   return jsi::Value(static_cast<double>(newRegistrationId));
 }
 
-void ReanimatedModuleProxy::unregisterEventHandler(jsi::Runtime &, const jsi::Value &registrationId) {
-  uint64_t id = registrationId.asNumber();
+void ReanimatedModuleProxy::unregisterEventHandler(jsi::Runtime &, double registrationId) {
+  uint64_t id = registrationId;
   scheduleOnUI(uiScheduler_, [=, weakThis = weak_from_this()]() {
     auto strongThis = weakThis.lock();
     if (!strongThis) {
@@ -476,10 +471,9 @@ std::string ReanimatedModuleProxy::obtainPropFromShadowNode(
 jsi::Value ReanimatedModuleProxy::getViewProp(
     jsi::Runtime &rnRuntime,
     const jsi::Value &shadowNodeWrapper,
-    const jsi::Value &propName,
-    const jsi::Value &callback) {
-  const auto propNameStr = propName.asString(rnRuntime).utf8(rnRuntime);
-  const auto funPtr = std::make_shared<jsi::Function>(callback.getObject(rnRuntime).asFunction(rnRuntime));
+    const std::string &propName,
+    jsi::Function callback) {
+  const auto funPtr = std::make_shared<jsi::Function>(std::move(callback));
   const auto shadowNode = shadowNodeFromValue(rnRuntime, shadowNodeWrapper);
   scheduleOnUI(uiScheduler_, [=, weakThis = weak_from_this()]() {
     auto strongThis = weakThis.lock();
@@ -489,7 +483,7 @@ jsi::Value ReanimatedModuleProxy::getViewProp(
     jsi::Runtime &uiRuntime = getJSIRuntimeFromWorkletRuntime(strongThis->uiRuntime_);
     std::string resultStr;
     try {
-      resultStr = strongThis->obtainPropFromShadowNode(uiRuntime, propNameStr, shadowNode);
+      resultStr = strongThis->obtainPropFromShadowNode(uiRuntime, propName, shadowNode);
     } catch (const std::exception &error) {
       resultStr = std::string("error: ") + error.what();
     }
@@ -502,27 +496,25 @@ jsi::Value ReanimatedModuleProxy::getViewProp(
   return jsi::Value::undefined();
 }
 
-jsi::Value ReanimatedModuleProxy::getStaticFeatureFlag(jsi::Runtime &rt, const jsi::Value &name) {
-  return reanimated::StaticFeatureFlags::getFlag(name.asString(rt).utf8(rt));
+jsi::Value ReanimatedModuleProxy::getStaticFeatureFlag(jsi::Runtime &, const std::string &name) {
+  return reanimated::StaticFeatureFlags::getFlag(name);
 }
 
-jsi::Value
-ReanimatedModuleProxy::setDynamicFeatureFlag(jsi::Runtime &rt, const jsi::Value &name, const jsi::Value &value) {
-  reanimated::DynamicFeatureFlags::setFlag(name.asString(rt).utf8(rt), value.asBool());
+jsi::Value ReanimatedModuleProxy::setDynamicFeatureFlag(jsi::Runtime &, const std::string &name, bool value) {
+  reanimated::DynamicFeatureFlags::setFlag(name, value);
   return jsi::Value::undefined();
 }
 
 jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
     jsi::Runtime &rt,
-    const jsi::Value &layoutAnimationsBatch) {
-  auto array = layoutAnimationsBatch.asObject(rt).asArray(rt);
-  size_t length = array.size(rt);
+    const jsi::Array &layoutAnimationsBatch) {
+  size_t length = layoutAnimationsBatch.size(rt);
   std::vector<LayoutAnimationConfig> batch(length);
   for (int i = 0; i < length; i++) {
-    auto item = array.getValueAtIndex(rt, i).asObject(rt);
+    auto item = layoutAnimationsBatch.getValueAtIndex(rt, i).getObject(rt);
     auto &batchItem = batch[i];
-    batchItem.tag = item.getProperty(rt, "viewTag").asNumber();
-    batchItem.type = static_cast<LayoutAnimationType>(item.getProperty(rt, "type").asNumber());
+    batchItem.tag = item.getProperty(rt, "viewTag").getNumber();
+    batchItem.type = static_cast<LayoutAnimationType>(item.getProperty(rt, "type").getNumber());
     auto config = item.getProperty(rt, "config");
     if (config.isUndefined()) {
       batchItem.config = nullptr;
@@ -530,12 +522,23 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
       batchItem.config = extractSerializable(
           rt, config, "[Reanimated] Layout animation config must be an object.", Serializable::ValueType::ObjectType);
     }
+    const auto sharedCallback = item.getProperty(rt, "sharedTransitionCallback");
+    if (!sharedCallback.isUndefined()) {
+      batchItem.sharedTransitionCallback = extractSerializable(
+          rt,
+          sharedCallback,
+          "[Reanimated] Shared transition callback must be serializable.",
+          Serializable::ValueType::ObjectType);
+    }
     auto sharedTag = item.getProperty(rt, "sharedTransitionTag");
     if (!sharedTag.isUndefined()) {
-      batchItem.sharedTransitionTag = sharedTag.asString(rt).utf8(rt);
+      if (!sharedTag.isString()) {
+        throw std::runtime_error("[Reanimated] `sharedTransitionTag` must be a string.");
+      }
+      batchItem.sharedTransitionTag = sharedTag.getString(rt).utf8(rt);
     }
     if (const auto contentFade = item.getProperty(rt, "sharedTransitionContentFade"); contentFade.isObject()) {
-      const auto contentFadeObject = contentFade.asObject(rt);
+      const auto contentFadeObject = contentFade.getObject(rt);
       batchItem.sharedTransitionContentFade = SharedTransitionContentFade{
           .fadeIn = extractSerializable(
               rt,
@@ -545,6 +548,8 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
           .fadeOutEnd = fadeOutEnd(rt, contentFadeObject),
       };
     }
+    const auto followsTarget = item.getProperty(rt, "sharedTransitionFollowsTarget");
+    batchItem.sharedTransitionFollowsTarget = followsTarget.isBool() && followsTarget.getBool();
   }
   layoutAnimationsManager_->configureAnimationBatch(batch);
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
@@ -561,32 +566,29 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
   return jsi::Value::undefined();
 }
 
-void ReanimatedModuleProxy::setShouldAnimateExiting(
-    jsi::Runtime &rt,
-    const jsi::Value &viewTag,
-    const jsi::Value &shouldAnimate) {
-  layoutAnimationsManager_->setShouldAnimateExiting(viewTag.asNumber(), shouldAnimate.getBool());
+void ReanimatedModuleProxy::setShouldAnimateExiting(jsi::Runtime &, Tag viewTag, bool shouldAnimate) {
+  layoutAnimationsManager_->setShouldAnimateExiting(viewTag, shouldAnimate);
 }
 
 bool ReanimatedModuleProxy::isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag) {
   return eventHandlerRegistry_->isAnyHandlerWaitingForEvent(eventName, emitterReactTag);
 }
 
-jsi::Value ReanimatedModuleProxy::isSensorAvailable(jsi::Runtime &, const jsi::Value &sensorType) const {
+bool ReanimatedModuleProxy::isSensorAvailable(jsi::Runtime &, double sensorType) const {
   return animatedSensorModule_.isSensorAvailable(sensorType);
 }
 
 jsi::Value ReanimatedModuleProxy::registerSensor(
     jsi::Runtime &rt,
-    const jsi::Value &sensorType,
-    const jsi::Value &interval,
-    const jsi::Value &iosReferenceFrame,
-    const jsi::Value &sensorDataHandler) {
+    double sensorType,
+    double interval,
+    double iosReferenceFrame,
+    const std::shared_ptr<Serializable> &sensorDataHandler) {
   return animatedSensorModule_.registerSensor(
       rt, uiRuntime_, sensorType, interval, iosReferenceFrame, sensorDataHandler);
 }
 
-void ReanimatedModuleProxy::unregisterSensor(jsi::Runtime &, const jsi::Value &sensorId) {
+void ReanimatedModuleProxy::unregisterSensor(jsi::Runtime &, double sensorId) {
   animatedSensorModule_.unregisterSensor(sensorId);
 }
 
@@ -594,9 +596,9 @@ void ReanimatedModuleProxy::cleanupSensors() {
   animatedSensorModule_.unregisterAllSensors();
 }
 
-void ReanimatedModuleProxy::setViewStyle(jsi::Runtime &rt, const jsi::Value &viewTag, const jsi::Value &viewStyle) {
+void ReanimatedModuleProxy::setViewStyle(jsi::Runtime &rt, Tag viewTag, const jsi::Value &viewStyle) {
   auto lock = updatesRegistryManager_->lock();
-  staticPropsRegistry_->set(rt, viewTag.asNumber(), viewStyle);
+  staticPropsRegistry_->set(rt, viewTag, viewStyle);
 }
 
 void ReanimatedModuleProxy::markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
@@ -605,85 +607,80 @@ void ReanimatedModuleProxy::markNodeAsRemovable(jsi::Runtime &rt, const jsi::Val
   updatesRegistryManager_->markNodeAsRemovable(shadowNode);
 }
 
-void ReanimatedModuleProxy::unmarkNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &viewTag) {
+void ReanimatedModuleProxy::unmarkNodeAsRemovable(jsi::Runtime &, Tag viewTag) {
   auto lock = updatesRegistryManager_->lock();
-  updatesRegistryManager_->unmarkNodeAsRemovable(viewTag.asNumber());
+  updatesRegistryManager_->unmarkNodeAsRemovable(viewTag);
 }
 
 void ReanimatedModuleProxy::registerCSSKeyframes(
     jsi::Runtime &rt,
-    const jsi::Value &animationName,
-    const jsi::Value &compoundComponentName,
+    const std::string &animationName,
+    const std::string &compoundComponentName,
     const jsi::Value &keyframesConfig) {
-  const auto compoundComponentNameStr = compoundComponentName.asString(rt).utf8(rt);
   auto parsedConfig =
-      parseCSSAnimationKeyframesConfig(rt, keyframesConfig, compoundComponentNameStr, viewStylesRepository_);
+      parseCSSAnimationKeyframesConfig(rt, keyframesConfig, compoundComponentName, viewStylesRepository_);
 
   auto lock = updatesRegistryManager_->lock();
-  cssAnimationKeyframesRegistry_->set(
-      animationName.asString(rt).utf8(rt), compoundComponentNameStr, std::move(parsedConfig));
+  cssAnimationKeyframesRegistry_->set(animationName, compoundComponentName, std::move(parsedConfig));
 }
 
 void ReanimatedModuleProxy::unregisterCSSKeyframes(
-    jsi::Runtime &rt,
-    const jsi::Value &animationName,
-    const jsi::Value &compoundComponentName) {
+    jsi::Runtime &,
+    const std::string &animationName,
+    const std::string &compoundComponentName) {
   auto lock = updatesRegistryManager_->lock();
-  cssAnimationKeyframesRegistry_->remove(
-      animationName.asString(rt).utf8(rt), compoundComponentName.asString(rt).utf8(rt));
+  cssAnimationKeyframesRegistry_->remove(animationName, compoundComponentName);
 }
 
 void ReanimatedModuleProxy::applyCSSAnimations(
     jsi::Runtime &rt,
     const jsi::Value &shadowNodeWrapper,
-    const jsi::Value &compoundComponentName,
+    const std::string &compoundComponentName,
     const jsi::Value &animationUpdates) {
   auto shadowNode = shadowNodeFromValue(rt, shadowNodeWrapper);
-  const auto compoundComponentNameStr = compoundComponentName.asString(rt).utf8(rt);
   const auto updates = parseCSSAnimationUpdates(rt, animationUpdates);
 
   auto lock = updatesRegistryManager_->lock();
-  cssAnimationsRegistry_->apply(shadowNode, compoundComponentNameStr, updates);
+  cssAnimationsRegistry_->apply(shadowNode, compoundComponentName, updates);
 }
 
-void ReanimatedModuleProxy::unregisterCSSAnimations(const jsi::Value &viewTag) {
+void ReanimatedModuleProxy::unregisterCSSAnimations(Tag viewTag) {
   auto lock = updatesRegistryManager_->lock();
-  cssAnimationsRegistry_->remove(viewTag.asNumber());
+  cssAnimationsRegistry_->remove(viewTag);
 }
 
-void ReanimatedModuleProxy::setCSSEventHandler(jsi::Runtime &rt, const jsi::Value &handler) {
-  cssEventsEmitter_->setEmitFunction(std::make_shared<jsi::Function>(handler.asObject(rt).asFunction(rt)));
+void ReanimatedModuleProxy::setCSSEventHandler(jsi::Runtime &, jsi::Function handler) {
+  cssEventsEmitter_->setEmitFunction(std::make_shared<jsi::Function>(std::move(handler)));
 }
 
 void ReanimatedModuleProxy::runCSSTransition(
     jsi::Runtime &rt,
     const jsi::Value &shadowNodeWrapper,
     const jsi::Value &transitionConfig,
-    const jsi::Value &eventMask) {
+    double eventMask) {
   auto shadowNode = shadowNodeFromValue(rt, shadowNodeWrapper);
   auto config = parseCSSTransitionConfig(rt, shadowNode->getComponentName(), transitionConfig);
 
   auto lock = updatesRegistryManager_->lock();
   // Subscribed before the run so the first `transitionrun` already has a listener.
-  cssTransitionsRegistry_->setEventMask(shadowNode, static_cast<CSSEventMask>(eventMask.asNumber()));
+  cssTransitionsRegistry_->setEventMask(shadowNode, static_cast<CSSEventMask>(eventMask));
   cssTransitionsRegistry_->updateConfigOrRun(rt, shadowNode, std::move(config));
 }
 
-void ReanimatedModuleProxy::unregisterCSSTransition(jsi::Runtime &rt, const jsi::Value &viewTag) {
+void ReanimatedModuleProxy::unregisterCSSTransition(jsi::Runtime &, Tag viewTag) {
   auto lock = updatesRegistryManager_->lock();
-  cssTransitionsRegistry_->remove(viewTag.asNumber());
+  cssTransitionsRegistry_->remove(viewTag);
 }
 
 void ReanimatedModuleProxy::registerPseudoStyles(
     jsi::Runtime &rt,
     const jsi::Value &shadowNodeWrapper,
-    const jsi::Value &config) {
+    const jsi::Object &config) {
   const auto shadowNode = shadowNodeFromValue(rt, shadowNodeWrapper);
   const auto tag = shadowNode->getTag();
-  const auto configObj = config.asObject(rt);
 
-  const auto defaultStyle = jsi::dynamicFromValue(rt, configObj.getProperty(rt, "defaultStyle"));
-  const auto selectorsArray = configObj.getProperty(rt, "selectors").asObject(rt).asArray(rt);
+  const auto defaultStyle = jsi::dynamicFromValue(rt, config.getProperty(rt, "defaultStyle"));
+  const auto selectorsArray = config.getProperty(rt, "selectors").getObject(rt).getArray(rt);
   const auto selectorsCount = selectorsArray.size(rt);
 
   std::vector<PseudoStylesRegistry::SelectorRegistration> selectors;
@@ -692,7 +689,7 @@ void ReanimatedModuleProxy::registerPseudoStyles(
   auto lock = updatesRegistryManager_->lock();
 
   for (size_t i = 0; i < selectorsCount; ++i) {
-    const auto entryObj = selectorsArray.getValueAtIndex(rt, i).asObject(rt);
+    const auto entryObj = selectorsArray.getValueAtIndex(rt, i).getObject(rt);
     const auto selectorEnum = pseudoSelectorFromString(stringFromValue(rt, entryObj.getProperty(rt, "selector")));
     if (!selectorEnum) {
       continue;
@@ -710,12 +707,12 @@ void ReanimatedModuleProxy::registerPseudoStyles(
   pseudoStylesRegistry_->registerPseudoStyles(tag, shadowNode, defaultStyle, selectors);
 }
 
-void ReanimatedModuleProxy::unregisterPseudoStyles(jsi::Runtime &, const jsi::Value &viewTag) {
+void ReanimatedModuleProxy::unregisterPseudoStyles(jsi::Runtime &, Tag viewTag) {
   auto lock = updatesRegistryManager_->lock();
-  pseudoStylesRegistry_->remove(viewTag.asNumber());
+  pseudoStylesRegistry_->remove(viewTag);
 }
 
-jsi::Value ReanimatedModuleProxy::getSettledUpdates(jsi::Runtime &rt, const jsi::Value &registeredViewTags) {
+jsi::Value ReanimatedModuleProxy::getSettledUpdates(jsi::Runtime &rt, const jsi::Function &isViewRegistered) {
   react_native_assert(
       StaticFeatureFlags::getFlag("FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS") &&
       "getSettledUpdates requires FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS static feature flag to be enabled");
@@ -725,15 +722,18 @@ jsi::Value ReanimatedModuleProxy::getSettledUpdates(jsi::Runtime &rt, const jsi:
   // TODO(future): use unified timestamp
   const auto currentTimestamp = getAnimationTimestamp_();
 
-  const auto viewTagsArray = registeredViewTags.asObject(rt).asArray(rt);
-  std::unordered_set<Tag> viewTags;
-  for (size_t i = 0, length = viewTagsArray.size(rt); i < length; ++i) {
-    viewTags.insert(static_cast<Tag>(viewTagsArray.getValueAtIndex(rt, i).asNumber()));
-  }
-
   // TODO(future): flush updates from CSS animations and CSS transitions registries
   auto lock = updatesRegistryManager_->lock();
-  return animatedPropsRegistry_->collectSettledUpdates(rt, currentTimestamp - SETTLED_ANIMATION_THRESHOLD_MS, viewTags);
+  return animatedPropsRegistry_->collectSettledUpdates(
+      rt, currentTimestamp - SETTLED_ANIMATION_THRESHOLD_MS, [&](const Tag viewTag) {
+        return isViewRegistered.call(rt, viewTag).getBool();
+      });
+}
+
+bool ReanimatedModuleProxy::hasPendingSettledUpdates(jsi::Runtime &rt, const jsi::Function &isViewRegistered) {
+  auto lock = updatesRegistryManager_->lock();
+  return animatedPropsRegistry_->hasPendingSettledUpdates(
+      [&](const Tag viewTag) { return isViewRegistered.call(rt, viewTag).getBool(); });
 }
 
 bool ReanimatedModuleProxy::handleEvent(
@@ -763,18 +763,7 @@ bool ReanimatedModuleProxy::handleRawEvent(const RawEvent &rawEvent, double curr
     return false;
   }
 
-#if REACT_NATIVE_VERSION_MINOR >= 87
   const auto tag = eventTarget->getTag();
-#else
-  // A stale event dispatched during unmount may carry an EventTarget with a null
-  // InstanceHandle which getTag() would dereference (see #9925).
-  // Fixed in React Native 0.87 by https://github.com/facebook/react-native/pull/56763.
-  const auto shadowNodeFamily = rawEvent.shadowNodeFamily.lock();
-  if (shadowNodeFamily == nullptr) {
-    return false;
-  }
-  const auto tag = shadowNodeFamily->getTag();
-#endif
 
   auto eventType = rawEvent.type;
   if (eventType.rfind("top", 0) == 0) {
@@ -782,35 +771,21 @@ bool ReanimatedModuleProxy::handleRawEvent(const RawEvent &rawEvent, double curr
   }
 
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
-    if (eventType == "onTransitionProgress") {
+    std::optional<SurfaceId> surfaceId;
+    if (layoutAnimationsProxyRegistry_ && eventType == "onTransitionProgress") {
       jsi::Runtime &uiRuntime = getJSIRuntimeFromWorkletRuntime(uiRuntime_);
       const auto &eventPayload = rawEvent.eventPayload;
       jsi::Object payload = eventPayload->asJSIValue(uiRuntime).asObject(uiRuntime);
       auto progress = payload.getProperty(uiRuntime, "progress").asNumber();
       auto closing = static_cast<bool>(payload.getProperty(uiRuntime, "closing").asNumber());
       auto goingForward = static_cast<bool>(payload.getProperty(uiRuntime, "goingForward").asNumber());
-
-      if (!layoutAnimationsProxyRegistry_) {
-        return false;
-      }
-      auto surfaceId = layoutAnimationsProxyRegistry_->onTransitionProgress(tag, progress, closing, goingForward);
-      if (!surfaceId) {
-        return false;
-      }
+      surfaceId = layoutAnimationsProxyRegistry_->onTransitionProgress(tag, progress, closing, goingForward);
+    } else if (layoutAnimationsProxyRegistry_ && eventType == "onGestureCancel") {
+      surfaceId = layoutAnimationsProxyRegistry_->onGestureCancel(tag);
+    }
+    if (surfaceId) {
       uiManager_->getShadowTreeRegistry().visit(
           *surfaceId, [](const ShadowTree &shadowTree) { shadowTree.notifyDelegatesOfUpdates(); });
-      return false;
-    } else if (eventType == "onGestureCancel") {
-      if (!layoutAnimationsProxyRegistry_) {
-        return false;
-      }
-      auto surfaceId = layoutAnimationsProxyRegistry_->onGestureCancel(tag);
-      if (!surfaceId) {
-        return false;
-      }
-      uiManager_->getShadowTreeRegistry().visit(
-          *surfaceId, [](const ShadowTree &shadowTree) { shadowTree.notifyDelegatesOfUpdates(); });
-      return false;
     }
   }
 
@@ -958,7 +933,7 @@ void ReanimatedModuleProxy::performOperations() {
   commitUpdates(propsMapBySurface);
 }
 
-void ReanimatedModuleProxy::performNonLayoutOperations() {
+bool ReanimatedModuleProxy::performNonLayoutOperations() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::performNonLayoutOperations");
 
   UpdatesBatch updatesBatch;
@@ -966,7 +941,30 @@ void ReanimatedModuleProxy::performNonLayoutOperations() {
     auto lock = updatesRegistryManager_->lock();
     updatesBatch = animatedPropsRegistry_->getPendingUpdates();
   }
+  const bool hasPendingUpdates = !updatesBatch.empty();
   applySynchronousUpdates(partitionUpdates(std::move(updatesBatch), true).first);
+  return hasPendingUpdates || !layoutAnimationFlushRequests_.empty();
+}
+
+void ReanimatedModuleProxy::flushDeferredEventUpdates() {
+  if (!hasPendingEventUpdates()) {
+    return;
+  }
+  getAnimationBackend()->pushAnimationMutations(
+      [this](AnimationTimestamp timestamp) { return runGrandCallback(timestamp, GrandCallbackSource::Event); });
+
+  auto lock = updatesRegistryManager_->lock();
+  if (isAnimationRunning_) {
+    stopBackendIfIdle(false);
+  }
+}
+
+bool ReanimatedModuleProxy::hasPendingEventUpdates() {
+  if (!layoutAnimationFlushRequests_.empty()) {
+    return true;
+  }
+  auto lock = updatesRegistryManager_->lock();
+  return animatedPropsRegistry_->hasPendingAnimatedPropsUpdates();
 }
 
 bool ReanimatedModuleProxy::hasSynchronousWritesTracker() const {
@@ -993,16 +991,15 @@ void ReanimatedModuleProxy::rewriteSynchronousProps() {
   synchronousWritesTracker_->onRewrite();
 }
 
-AnimationMutations ReanimatedModuleProxy::collectNonLayoutAnimationUpdates() {
-  ReanimatedSystraceSection s("ReanimatedModuleProxy::collectNonLayoutAnimationUpdates");
+AnimationMutations ReanimatedModuleProxy::collectUpdatesWithoutLayout() {
+  ReanimatedSystraceSection s("ReanimatedModuleProxy::collectUpdatesWithoutLayout");
 
-  AnimationMutations mutations;
-  jsi::Runtime &uiRuntime = getJSIRuntimeFromWorkletRuntime(uiRuntime_);
+  UpdatesBatchAnimatedProps batch;
   {
     auto lock = updatesRegistryManager_->lock();
-    animatedPropsRegistry_->flushNonLayoutUpdates(uiRuntime, mutations);
+    animatedPropsRegistry_->flushUpdatesWithoutLayout(batch);
   }
-  return mutations;
+  return mutationsFromAnimatedPropsBatch(std::move(batch));
 }
 
 std::shared_ptr<UIManagerAnimationBackend> ReanimatedModuleProxy::getAnimationBackend() {
@@ -1100,8 +1097,8 @@ AnimationMutations ReanimatedModuleProxy::runGrandCallback(
       return collectEventUpdates();
     }
 
-    case GrandCallbackSource::EventInAndroidDraw:
-      return collectNonLayoutAnimationUpdates();
+    case GrandCallbackSource::EventInAndroidDispatch:
+      return collectUpdatesWithoutLayout();
   }
 
   return AnimationMutations{};
@@ -1387,9 +1384,19 @@ void ReanimatedModuleProxy::initializeLayoutAnimationsProxyRegistry() {
       componentDescriptorRegistry,
       scheduler->getContextContainer(),
       getJSIRuntimeFromWorkletRuntime(uiRuntime_),
+      uiRuntime_,
       uiScheduler_,
       uiManager_,
       requestLayoutAnimationFlush,
+      [weakThis = weak_from_this()](std::function<void()> callback) {
+        if (const auto strongThis = weakThis.lock()) {
+          scheduleOnUI(strongThis->uiScheduler_, [weakThis, callback = std::move(callback)]() mutable {
+            if (const auto strongThis = weakThis.lock()) {
+              strongThis->requestNativeRender_([callback = std::move(callback)](const double) { callback(); });
+            }
+          });
+        }
+      },
       // A proxy calls this with the proxy mutex held.
       [weakThis = weak_from_this()](const Tag tag) -> std::optional<double> {
         const auto strongThis = weakThis.lock();
@@ -1414,14 +1421,11 @@ void ReanimatedModuleProxy::initializeLayoutAnimationsProxyRegistry() {
       keepsSynchronousPropsInReinserts ? readMountedViewProps_ : nullptr,
       setSharedTransitionOverlay_,
       nativeViewPlacement_,
+      isMovedByContainerTransition_,
 #endif
   };
 
-  if constexpr (!StaticFeatureFlags::getFlag("USE_LEGACY_LAYOUT_ANIMATIONS_PROXY")) {
-    layoutAnimationsProxyRegistry_ = createLayoutAnimationsProxyDefaultRegistry(dependencies);
-  } else {
-    layoutAnimationsProxyRegistry_ = createLayoutAnimationsProxyLegacyRegistry(dependencies);
-  }
+  layoutAnimationsProxyRegistry_ = std::make_shared<LayoutAnimationsProxyRegistry>(dependencies);
 }
 
 #ifdef ANDROID
@@ -1459,7 +1463,9 @@ std::function<std::string()> ReanimatedModuleProxy::createRegistriesLeakCheck() 
     std::string result = "";
 
     auto lock = strongThis->updatesRegistryManager_->lock();
-    result += "AnimatedPropsRegistry: " + format(strongThis->animatedPropsRegistry_->isEmpty());
+    result += "AnimatedPropsRegistry: " +
+        format(strongThis->animatedPropsRegistry_->isEmpty() &&
+               !strongThis->animatedPropsRegistry_->hasPendingAnimatedPropsUpdates());
     result += "\nCSSAnimationsRegistry: " + format(strongThis->cssAnimationsRegistry_->isEmpty());
     result += "\nCSSTransitionsRegistry: " + format(strongThis->cssTransitionsRegistry_->isEmpty());
     result += "\nStaticPropsRegistry: " + format(strongThis->staticPropsRegistry_->isEmpty()) + "\n";
@@ -1472,14 +1478,9 @@ std::function<std::string()> ReanimatedModuleProxy::createRegistriesLeakCheck() 
 
 jsi::Value ReanimatedModuleProxy::subscribeForKeyboardEvents(
     jsi::Runtime &rt,
-    const jsi::Value &handlerWorklet,
-    const jsi::Value &isStatusBarTranslucent,
-    const jsi::Value &isNavigationBarTranslucent) {
-  auto serializableHandler = extractSerializable(
-      rt,
-      handlerWorklet,
-      "[Reanimated] Keyboard event handler must be a worklet.",
-      Serializable::ValueType::WorkletType);
+    const std::shared_ptr<Serializable> &serializableHandler,
+    bool isStatusBarTranslucent,
+    bool isNavigationBarTranslucent) {
   return subscribeForKeyboardEventsFunction_(
       [=, weakThis = weak_from_this()](int keyboardState, int height) {
         auto strongThis = weakThis.lock();
@@ -1488,12 +1489,12 @@ jsi::Value ReanimatedModuleProxy::subscribeForKeyboardEvents(
         }
         runSyncOnRuntime(strongThis->uiRuntime_, serializableHandler, jsi::Value(keyboardState), jsi::Value(height));
       },
-      isStatusBarTranslucent.getBool(),
-      isNavigationBarTranslucent.getBool());
+      isStatusBarTranslucent,
+      isNavigationBarTranslucent);
 }
 
-void ReanimatedModuleProxy::unsubscribeFromKeyboardEvents(jsi::Runtime &, const jsi::Value &listenerId) {
-  unsubscribeFromKeyboardEventsFunction_(listenerId.asNumber());
+void ReanimatedModuleProxy::unsubscribeFromKeyboardEvents(jsi::Runtime &, double listenerId) {
+  unsubscribeFromKeyboardEventsFunction_(listenerId);
 }
 
 void ReanimatedModuleProxy::toggleSlowAnimationsOnUIRuntime() const {
@@ -1508,310 +1509,175 @@ void ReanimatedModuleProxy::toggleSlowAnimationsOnUIRuntime() const {
 }
 
 jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
-  using jsi_utils::addMethod;
-  using jsi_utils::at;
-
   auto obj = jsi::Object(rt);
+  jsi_utils::MethodRegistrar methods(rt, obj, weak_from_this());
 
-  addMethod<3>(
-      rt,
-      obj,
+  methods.addMethod(
       "registerEventHandler",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->registerEventHandler(rt, at<0>(args), at<1>(args), at<2>(args));
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const jsi_utils::SerializableWorkletArgument &worklet,
+         const std::string &eventName,
+         int emitterReactTag) {
+        return self.registerEventHandler(rt, worklet.serializable, eventName, emitterReactTag);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "unregisterEventHandler",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unregisterEventHandler(rt, at<0>(args));
-      });
+  methods.addMethod("unregisterEventHandler", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double registrationId) {
+    self.unregisterEventHandler(rt, registrationId);
+  });
 
-  addMethod<3>(
-      rt,
-      obj,
+  methods.addMethod(
       "getViewProp",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->getViewProp(rt, at<0>(args), at<1>(args), at<2>(args));
-      });
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const jsi::Value &shadowNodeWrapper,
+         const std::string &propName,
+         jsi::Function callback) { return self.getViewProp(rt, shadowNodeWrapper, propName, std::move(callback)); });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "isSensorAvailable",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value(false);
-        }
-        return strongThis->isSensorAvailable(rt, at<0>(args));
-      });
+  methods.addMethod("isSensorAvailable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double sensorType) {
+    return self.isSensorAvailable(rt, sensorType);
+  });
 
-  addMethod<4>(
-      rt,
-      obj,
+  methods.addMethod(
       "registerSensor",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[4]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->registerSensor(rt, at<0>(args), at<1>(args), at<2>(args), at<3>(args));
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         double sensorType,
+         double interval,
+         double iosReferenceFrame,
+         const jsi_utils::SerializableWorkletArgument &handler) {
+        return self.registerSensor(rt, sensorType, interval, iosReferenceFrame, handler.serializable);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "unregisterSensor",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unregisterSensor(rt, at<0>(args));
+  methods.addMethod("unregisterSensor", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double sensorId) {
+    self.unregisterSensor(rt, sensorId);
+  });
+
+  methods.addMethod("getStaticFeatureFlag", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const std::string &name) {
+    return self.getStaticFeatureFlag(rt, name);
+  });
+
+  methods.addMethod(
+      "setDynamicFeatureFlag", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const std::string &name, bool value) {
+        self.setDynamicFeatureFlag(rt, name, value);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "getStaticFeatureFlag",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->getStaticFeatureFlag(rt, at<0>(args));
-      });
-
-  addMethod<2>(
-      rt,
-      obj,
-      "setDynamicFeatureFlag",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->setDynamicFeatureFlag(rt, at<0>(args), at<1>(args));
-      });
-
-  addMethod<3>(
-      rt,
-      obj,
+  methods.addMethod(
       "subscribeForKeyboardEvents",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->subscribeForKeyboardEvents(rt, at<0>(args), at<1>(args), at<2>(args));
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const jsi_utils::SerializableWorkletArgument &handler,
+         bool isStatusBarTranslucent,
+         bool isNavigationBarTranslucent) {
+        return self.subscribeForKeyboardEvents(
+            rt, handler.serializable, isStatusBarTranslucent, isNavigationBarTranslucent);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "unsubscribeFromKeyboardEvents",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unsubscribeFromKeyboardEvents(rt, at<0>(args));
+  methods.addMethod(
+      "unsubscribeFromKeyboardEvents", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double listenerId) {
+        self.unsubscribeFromKeyboardEvents(rt, listenerId);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
+  methods.addMethod(
       "configureLayoutAnimationBatch",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->configureLayoutAnimationBatch(rt, at<0>(args));
+      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Array &layoutAnimationsBatch) {
+        self.configureLayoutAnimationBatch(rt, layoutAnimationsBatch);
       });
 
-  addMethod<2>(
-      rt,
-      obj,
+  methods.addMethod(
       "setShouldAnimateExitingForTag",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->setShouldAnimateExiting(rt, at<0>(args), at<1>(args));
+      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag, bool shouldAnimate) {
+        self.setShouldAnimateExiting(rt, viewTag, shouldAnimate);
       });
 
-  addMethod<2>(
-      rt,
-      obj,
-      "setViewStyle",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->setViewStyle(rt, at<0>(args), at<1>(args));
+  methods.addMethod(
+      "setViewStyle", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag, const jsi::Value &style) {
+        self.setViewStyle(rt, viewTag, style);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "markNodeAsRemovable",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->markNodeAsRemovable(rt, at<0>(args));
+  methods.addMethod("createDetachedShadowNodeWrapper", [](jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
+    return Bridging<std::shared_ptr<const ShadowNode>>::toJs(rt, shadowNodeFromValue(rt, shadowNodeWrapper));
+  });
+
+  methods.addMethod(
+      "markNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper) {
+        self.markNodeAsRemovable(rt, shadowNodeWrapper);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "unmarkNodeAsRemovable",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unmarkNodeAsRemovable(rt, at<0>(args));
-      });
+  methods.addMethod("unmarkNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unmarkNodeAsRemovable(rt, viewTag);
+  });
 
-  addMethod<3>(
-      rt,
-      obj,
+  methods.addMethod(
       "registerCSSKeyframes",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->registerCSSKeyframes(rt, at<0>(args), at<1>(args), at<2>(args));
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const std::string &animationName,
+         const std::string &compoundComponentName,
+         const jsi::Value &keyframesConfig) {
+        self.registerCSSKeyframes(rt, animationName, compoundComponentName, keyframesConfig);
       });
 
-  addMethod<2>(
-      rt,
-      obj,
+  methods.addMethod(
       "unregisterCSSKeyframes",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unregisterCSSKeyframes(rt, at<0>(args), at<1>(args));
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const std::string &animationName,
+         const std::string &compoundComponentName) {
+        self.unregisterCSSKeyframes(rt, animationName, compoundComponentName);
       });
 
-  addMethod<3>(
-      rt,
-      obj,
+  methods.addMethod(
       "applyCSSAnimations",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->applyCSSAnimations(rt, at<0>(args), at<1>(args), at<2>(args));
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const jsi::Value &shadowNodeWrapper,
+         const std::string &compoundComponentName,
+         const jsi::Value &animationUpdates) {
+        self.applyCSSAnimations(rt, shadowNodeWrapper, compoundComponentName, animationUpdates);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "setCSSEventHandler",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->setCSSEventHandler(rt, at<0>(args));
-      });
+  methods.addMethod("setCSSEventHandler", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, jsi::Function handler) {
+    self.setCSSEventHandler(rt, std::move(handler));
+  });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "unregisterCSSAnimations",
-      [weakThis = weak_from_this()](jsi::Runtime &, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unregisterCSSAnimations(at<0>(args));
-      });
+  methods.addMethod("unregisterCSSAnimations", [](jsi::Runtime &, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unregisterCSSAnimations(viewTag);
+  });
 
-  addMethod<3>(
-      rt,
-      obj,
+  methods.addMethod(
       "runCSSTransition",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->runCSSTransition(rt, at<0>(args), at<1>(args), at<2>(args));
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const jsi::Value &shadowNodeWrapper,
+         const jsi::Value &transitionConfig,
+         double eventMask) { self.runCSSTransition(rt, shadowNodeWrapper, transitionConfig, eventMask); });
+
+  methods.addMethod("unregisterCSSTransition", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unregisterCSSTransition(rt, viewTag);
+  });
+
+  methods.addMethod(
+      "getSettledUpdates", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Function &isViewRegistered) {
+        return self.getSettledUpdates(rt, isViewRegistered);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "unregisterCSSTransition",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unregisterCSSTransition(rt, at<0>(args));
+  methods.addMethod(
+      "hasPendingSettledUpdates",
+      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Function &isViewRegistered) {
+        return self.hasPendingSettledUpdates(rt, isViewRegistered);
       });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "getSettledUpdates",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return jsi::Value::undefined();
-        }
-        return strongThis->getSettledUpdates(rt, at<0>(args));
-      });
-
-  addMethod<2>(
-      rt,
-      obj,
+  methods.addMethod(
       "registerPseudoStyles",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->registerPseudoStyles(rt, at<0>(args), at<1>(args));
-      });
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const jsi::Value &shadowNodeWrapper,
+         const jsi::Object &config) { self.registerPseudoStyles(rt, shadowNodeWrapper, config); });
 
-  addMethod<1>(
-      rt,
-      obj,
-      "unregisterPseudoStyles",
-      [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        auto strongThis = weakThis.lock();
-        if (!strongThis) {
-          return;
-        }
-        strongThis->unregisterPseudoStyles(rt, at<0>(args));
-      });
+  methods.addMethod("unregisterPseudoStyles", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.unregisterPseudoStyles(rt, viewTag);
+  });
 
   return obj;
 }

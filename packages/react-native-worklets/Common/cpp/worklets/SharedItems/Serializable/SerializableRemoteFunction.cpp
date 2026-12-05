@@ -1,5 +1,5 @@
 #include <jsi/jsi.h>
-#include <react/debug/react_native_assert.h>
+#include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/SharedItems/Serializable/SerializableError.h>
 #include <worklets/SharedItems/Serializable/SerializableRemoteFunction.h>
@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 
 using namespace facebook;
 
@@ -81,15 +82,11 @@ PromiseDropGuard::~PromiseDropGuard() {
 jsi::Value makeSerializableRemoteFunction(
     jsi::Runtime &hostRuntime,
     const std::string &name,
-    const jsi::Function &function,
+    jsi::Function &&function,
     const RuntimeIdentity &hostIdentity,
     const std::shared_ptr<JSScheduler> &jsScheduler) {
-  auto serializable = std::make_shared<SerializableRemoteFunction>(
-      hostRuntime,
-      name,
-      jsi::Value(hostRuntime, function).getObject(hostRuntime).getFunction(hostRuntime),
-      hostIdentity,
-      jsScheduler);
+  auto serializable =
+      std::make_shared<SerializableRemoteFunction>(name, std::move(function), hostIdentity, jsScheduler);
   return SerializableJSRef::newNativeStateObject(hostRuntime, serializable);
 }
 
