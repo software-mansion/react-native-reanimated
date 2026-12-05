@@ -47,6 +47,10 @@ const updateProps: (
     }
   }
 
+  // shortcut: the module-scope init can run after the first mapper on a fresh launch (#11502), so install the manager here too.
+  if (global.UpdatePropsManager === undefined) {
+    global.UpdatePropsManager = createUpdatePropsManager();
+  }
   global.UpdatePropsManager.update(
     viewDescriptors,
     // Use props builder only for style updaters, since animated props
@@ -181,5 +185,8 @@ function createUpdatePropsManager() {
 // is-tree-shakable-suppress
 scheduleOnUI(() => {
   'worklet';
-  global.UpdatePropsManager = createUpdatePropsManager();
+  // Keep an existing manager: the first update may have installed it already.
+  if (global.UpdatePropsManager === undefined) {
+    global.UpdatePropsManager = createUpdatePropsManager();
+  }
 });
