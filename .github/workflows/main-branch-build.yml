@@ -4,6 +4,8 @@ on:
     # 02:17 UTC — offset from other nightly crons to spread runner load
     - cron: '17 2 * * *'
   pull_request:
+    branches:
+      - main
     paths:
       - .github/workflows/main-branch-build.yml
   workflow_dispatch:

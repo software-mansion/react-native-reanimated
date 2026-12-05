@@ -78,20 +78,26 @@ function createMapperRegistry() {
   let mapperRunFinalizers: (() => void)[] = [];
   global.__requestMapperRunFinalizer = (finalizer: () => void) => {
     mapperRunFinalizers.push(finalizer);
+    if (!processingMappers) {
+      requestMapperRun();
+    }
   };
 
   let isAnyMapperDirty = false;
+  let mapperRunRequested = false;
 
   function mapperRun() {
     if (processingMappers) {
       return;
     }
+    let ranMappers = false;
     try {
       processingMappers = true;
       if (mappers.size !== sortedMappers.length) {
         updateMappersOrder();
       }
       if (isAnyMapperDirty) {
+        ranMappers = true;
         isAnyMapperDirty = false;
         for (const mapper of sortedMappers) {
           if (mapper.dirty) {
@@ -102,6 +108,12 @@ function createMapperRegistry() {
       }
     } finally {
       processingMappers = false;
+      if (ranMappers) {
+        isAnyMapperDirty = sortedMappers.some((mapper) => mapper.dirty);
+      }
+      if (isAnyMapperDirty) {
+        requestMapperRun();
+      }
       const finalizers = mapperRunFinalizers;
       mapperRunFinalizers = [];
       for (const finalizer of finalizers) {
@@ -110,15 +122,18 @@ function createMapperRegistry() {
     }
   }
 
-  const schedulingFunction = globalThis.requestAnimationFrameFinalizer;
-
   function scheduledMapperRun() {
+    mapperRunRequested = false;
     mapperRun();
-    // We always run mappers on native.
-    schedulingFunction(scheduledMapperRun);
   }
 
-  schedulingFunction(scheduledMapperRun);
+  function requestMapperRun() {
+    if (mapperRunRequested) {
+      return;
+    }
+    mapperRunRequested = true;
+    globalThis.requestAnimationFrameFinalizer(scheduledMapperRun);
+  }
 
   global.__mapperRun = mapperRun;
 
@@ -168,8 +183,12 @@ function createMapperRegistry() {
         sv.addListener(mapper.id, () => {
           mapper.dirty = true;
           isAnyMapperDirty = true;
+          if (!processingMappers) {
+            requestMapperRun();
+          }
         });
       }
+      requestMapperRun();
     },
     stop: (mapperID: number) => {
       const mapper = mappers.get(mapperID);
@@ -187,6 +206,25 @@ function createMapperRegistry() {
 
 let MAPPER_ID = 9999;
 
+function startMapperOnUI(
+  mapperID: number,
+  worklet: () => void,
+  inputs: MapperRawInputs,
+  outputs: MapperOutputs
+): void {
+  'worklet';
+  let mapperRegistry = global.__mapperRegistry;
+  if (mapperRegistry === undefined) {
+    mapperRegistry = global.__mapperRegistry = createMapperRegistry();
+  }
+  mapperRegistry.start(mapperID, worklet, inputs, outputs);
+}
+
+function stopMapperOnUI(mapperID: number): void {
+  'worklet';
+  global.__mapperRegistry?.stop(mapperID);
+}
+
 export function startMapper(
   worklet: () => void,
   inputs: MapperRawInputs = [],
@@ -194,20 +232,11 @@ export function startMapper(
 ): number {
   const mapperID = (MAPPER_ID += 1);
 
-  scheduleOnUI(() => {
-    let mapperRegistry = global.__mapperRegistry;
-    if (mapperRegistry === undefined) {
-      mapperRegistry = global.__mapperRegistry = createMapperRegistry();
-    }
-    mapperRegistry.start(mapperID, worklet, inputs, outputs);
-  });
+  scheduleOnUI(startMapperOnUI, mapperID, worklet, inputs, outputs);
 
   return mapperID;
 }
 
 export function stopMapper(mapperID: number): void {
-  scheduleOnUI(() => {
-    const mapperRegistry = global.__mapperRegistry;
-    mapperRegistry?.stop(mapperID);
-  });
+  scheduleOnUI(stopMapperOnUI, mapperID);
 }

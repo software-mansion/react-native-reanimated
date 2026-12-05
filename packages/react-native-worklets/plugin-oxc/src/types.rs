@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use oxc_span::Span;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::options::PluginOptions;
@@ -26,7 +27,7 @@ pub struct ImportInfo {
 }
 
 #[derive(Debug)]
-pub struct State {
+pub struct State<'a> {
     pub opts: PluginOptions,
 
     pub worklet_number: u32,
@@ -35,17 +36,19 @@ pub struct State {
 
     pub forwardable_relative_paths: Vec<String>,
 
-    pub source_text: String,
+    pub source_text: &'a str,
 
     pub emitted_files: Vec<(String, String)>,
 
     pub imports_by_symbol: HashMap<SymbolId, ImportInfo>,
 
+    pub this_param_spans: HashMap<u32, Span>,
+
     pub error: Option<String>,
 }
 
-impl State {
-    pub fn new(opts: PluginOptions, source_text: String) -> Self {
+impl<'a> State<'a> {
+    pub fn new(opts: PluginOptions, source_text: &'a str) -> Self {
         let user_forwarding = opts.import_forwarding.clone().unwrap_or_default();
         let mut forwardable_module_names: Vec<String> = DEFAULT_FORWARDABLE_MODULE_NAMES
             .iter()
@@ -66,6 +69,7 @@ impl State {
             source_text,
             emitted_files: Vec::new(),
             imports_by_symbol: HashMap::new(),
+            this_param_spans: HashMap::new(),
             error: None,
         }
     }

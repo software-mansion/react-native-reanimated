@@ -1,4 +1,5 @@
 #include <worklets/RunLoop/EventLoop.h>
+#include <worklets/WorkletRuntime/WorkletRuntime.h>
 
 #include <memory>
 #include <string>
@@ -8,18 +9,8 @@
 
 namespace worklets {
 
-EventLoop::EventLoop(
-    const std::string &name,
-    const AbortToken abortToken,
-    const std::shared_ptr<jsi::Runtime> &runtime,
-    const std::shared_ptr<AsyncQueue> &queue,
-    const std::shared_ptr<std::recursive_mutex> &runtimeMutex)
-    : abortToken_(abortToken),
-      runtime_(runtime),
-      queue_(queue),
-      runtimeMutex_(runtimeMutex),
-      timeoutsQueueState_(std::make_shared<TimeoutsQueueState>()),
-      name_(name) {}
+EventLoop::EventLoop(const std::string &name, const std::weak_ptr<const WorkletRuntime> &workletRuntime)
+    : workletRuntime_(workletRuntime), timeoutsQueueState_(std::make_shared<TimeoutsQueueState>()), name_(name) {}
 
 EventLoop::~EventLoop() {
   {
@@ -83,21 +74,9 @@ void EventLoop::run() {
 }
 
 void EventLoop::pushTask(std::function<void(jsi::Runtime &rt)> &&job) {
-  queue_->push(
-      [weakRuntime = std::weak_ptr<jsi::Runtime>{runtime_},
-       runtimeMutex = runtimeMutex_,
-       state = timeoutsQueueState_,
-       job = std::move(job)] {
-        if (auto runtime = weakRuntime.lock()) {
-          std::unique_lock lock(*runtimeMutex);
-          if (!state->running) [[unlikely]] {
-            return;
-          }
-          job(*runtime);
-          runtime->drainMicrotasks();
-        }
-      },
-      abortToken_);
+  if (const auto workletRuntime = workletRuntime_.lock()) {
+    workletRuntime->schedule(std::move(job));
+  }
 }
 
 void EventLoop::abortPending() {

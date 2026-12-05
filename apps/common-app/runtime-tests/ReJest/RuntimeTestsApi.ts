@@ -17,6 +17,7 @@ import {
 } from './utils/waitForFrames';
 
 export { Presets } from './Presets';
+export { isFullRun } from './utils/fullRun';
 export { isViewMountedNatively } from './utils/nativeViewHierarchy';
 
 const testRunner = new TestRunner();
@@ -99,6 +100,10 @@ export const test = <TestType>testBasic;
 test.skip = testSkip;
 test.only = testOnly;
 test.failing = testFailing;
+
+export function allowUncaughtFatalErrors(messageSubstring: string) {
+  testRunner.allowUncaughtFatalErrors(messageSubstring);
+}
 
 export function beforeAll(job: MaybeAsync<void>) {
   testSuiteBuilder.beforeAll(job);

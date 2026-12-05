@@ -127,6 +127,12 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderLeftColor: colorAttributes,
   borderStartColor: colorAttributes,
   borderBlockColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndColor: colorAttributes,
   // Other
   outlineColor: colorAttributes,
   shadowColor: colorAttributes,
@@ -167,14 +173,27 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderWidth: true,
   // top
   borderTopWidth: true,
-  borderStartWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockStartWidth: true,
   // bottom
   borderBottomWidth: true,
-  borderEndWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockEndWidth: true,
   // left
   borderLeftWidth: true,
   // right
   borderRightWidth: true,
+  // logical
+  borderStartWidth: true,
+  borderEndWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndWidth: true,
 
   // Decoration
   borderCurve: true,

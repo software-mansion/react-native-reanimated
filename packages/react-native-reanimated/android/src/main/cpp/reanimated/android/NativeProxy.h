@@ -3,10 +3,10 @@
 #include <ReactCommon/CallInvokerHolder.h>
 #include <fbjni/fbjni.h>
 #include <jsi/jsi.h>
-#include <react/debug/react_native_assert.h>
 #include <react/fabric/JFabricUIManager.h>
 #include <react/jni/WritableNativeMap.h>
 #include <react/renderer/scheduler/Scheduler.h>
+#include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/Compat/WorkletsApi.h>
 #include <reanimated/NativeModules/ReanimatedModuleProxy.h>
 #include <reanimated/android/CSS/CSSPlatformTransitions.h>
@@ -64,7 +64,9 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
   double getAnimationTimestamp();
   bool isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag);
   void performOperations();
-  void performNonLayoutOperations();
+  bool performNonLayoutOperations();
+  void flushDeferredOperations();
+  bool isAnimationBackendEnabled();
   bool hasSynchronousWritesTracker();
   void rewriteSynchronousProps();
   bool getIsReducedMotion();
@@ -84,7 +86,8 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
       jni::alias_ref<JString> eventName,
       jint emitterReactTag,
       jni::alias_ref<react::WritableMap> event,
-      jboolean isInDrawPass);
+      jboolean isInsideEventDispatch);
+  void deferPendingEventUpdates();
   void attachPseudoSelector(Tag tag, PseudoSelector selector, std::function<void(bool)> callback);
   void detachPseudoSelector(Tag tag, PseudoSelector selector);
   bool cssAnimateTransition(

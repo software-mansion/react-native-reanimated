@@ -104,7 +104,6 @@ export { SharedTransitionBoundary } from './component/SharedTransitionBoundary';
 export { configureReanimatedLogger } from './ConfigHelper';
 export {
   enableLayoutAnimations,
-  getViewProp,
   isConfigured,
   isReanimated3,
   makeMutable,

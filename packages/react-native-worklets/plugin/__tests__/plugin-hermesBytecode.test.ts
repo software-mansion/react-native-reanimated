@@ -79,10 +79,50 @@ describe('worklets babel plugin - hermesBytecode', () => {
       expect.arrayContaining(['-emit-binary', '-']),
       expect.objectContaining({
         input: expect.stringContaining('function foo'),
+        windowsHide: true,
       })
     );
     expect(warnSpy).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  test('compiles the same code again with another Hermes compiler', () => {
+    runPlugin(worklet(101), {
+      hermesBytecode: true,
+      getHBCBinary: () => '/fake/first-hermesc',
+    });
+    runPlugin(worklet(101), {
+      hermesBytecode: true,
+      getHBCBinary: () => '/fake/second-hermesc',
+    });
+    expect(mockExecFileSync.mock.calls.map(([binary]) => binary)).toEqual([
+      '/fake/first-hermesc',
+      '/fake/second-hermesc',
+    ]);
+  });
+
+  test('compiles code with the same worklet hash but different output separately', () => {
+    const input = html`<script>
+      function foo() {
+        'worklet';
+        return 102 ** 2;
+      }
+    </script>`;
+    const plain = runPlugin(input, { hermesBytecode: true }).code;
+    const transformed = runPlugin(input, {
+      hermesBytecode: true,
+      extraPlugins: ['@babel/plugin-transform-exponentiation-operator'],
+    }).code;
+    const hashes = [plain, transformed].map(
+      (code) => code?.match(/__workletHash\s*=\s*(\d+)/)?.[1]
+    );
+    expect(hashes[0]).toBeDefined();
+    expect(hashes[0]).toBe(hashes[1]);
+    const inputs = mockExecFileSync.mock.calls.map(
+      ([, , options]) => (options as { input: string }).input
+    );
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]).not.toBe(inputs[1]);
   });
 
   test('falls back to a source string when compilation fails', () => {
