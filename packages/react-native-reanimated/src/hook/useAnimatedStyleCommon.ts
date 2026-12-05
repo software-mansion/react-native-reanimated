@@ -10,6 +10,7 @@ import type {
   StyleUpdaterContainer,
   Timestamp,
 } from '../commonTypes';
+import { isSharedValue } from '../isSharedValue';
 import { updateProps } from '../updateProps';
 import type { ViewDescriptorsSet } from '../ViewDescriptorsSet';
 import type { Descriptor } from './commonTypes';
@@ -317,7 +318,7 @@ export function checkSharedValueUsage(
   } else if (
     typeof prop === 'object' &&
     prop !== null &&
-    prop.value === undefined
+    !isSharedValue(prop)
   ) {
     // if it's a nested object, run validation for all its props
     for (const key of Object.keys(prop)) {
@@ -325,9 +326,7 @@ export function checkSharedValueUsage(
     }
   } else if (
     currentKey !== undefined &&
-    typeof prop === 'object' &&
-    prop !== null &&
-    prop.value !== undefined
+    isSharedValue(prop)
   ) {
     // if shared value is passed instead of its value, throw an error
     throw new Error(
