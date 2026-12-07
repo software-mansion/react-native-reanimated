@@ -337,7 +337,9 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
     startEnteringAnimation(node, config);
   }
   for (const auto &[node, config, before] : transaction.layout) {
-    startLayoutAnimation(node, config, before);
+    if (isLightNodeMapped(node)) {
+      startLayoutAnimation(node, config, before);
+    }
   }
   for (const auto &[node, config] : transaction.exiting) {
     startExitingAnimation(node, config);
