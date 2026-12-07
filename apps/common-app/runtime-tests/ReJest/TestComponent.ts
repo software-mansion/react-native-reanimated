@@ -39,6 +39,15 @@ export class TestComponent {
     });
   }
 
+  /** Changes whenever a committed text style of this `Text` changes. */
+  public async getTextAttributesHash(): Promise<string | null> {
+    const tag = this.getTag();
+    return runOnUIBlocking(() => {
+      'worklet';
+      return global._obtainTextAttributesHash(tag);
+    });
+  }
+
   public getTransformObservation() {
     if (!RuntimeTestObserver) {
       throw new Error(

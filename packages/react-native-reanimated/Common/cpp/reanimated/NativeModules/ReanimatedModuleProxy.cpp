@@ -1,5 +1,6 @@
 #include <jsi/JSIDynamic.h>
 #include <jsi/jsi.h>
+#include <react/renderer/components/text/ParagraphShadowNode.h>
 #include <react/renderer/scheduler/Scheduler.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 #include <react/renderer/uimanager/primitives.h>
@@ -420,6 +421,23 @@ void ReanimatedModuleProxy::init(const PlatformDepMethodsHolder &platformDepMeth
               "backgroundColor",
               jsi::String::createFromUtf8(rt, PropValueProcessor::intColorToHex(props->backgroundColor)));
           return result;
+        });
+    jsi_utils::installJsiFunction(
+        uiRuntime,
+        "_obtainTextAttributesHash",
+        [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &tag) -> jsi::Value {
+          auto strongThis = weakThis.lock();
+          if (!strongThis) {
+            return jsi::Value::null();
+          }
+          const auto shadowNode =
+              strongThis->uiManager_->findShadowNodeByTag_DEPRECATED(static_cast<Tag>(tag.asNumber()));
+          const auto props =
+              shadowNode ? std::dynamic_pointer_cast<const ParagraphProps>(shadowNode->getProps()) : nullptr;
+          if (!props) {
+            return jsi::Value::null();
+          }
+          return jsi::String::createFromUtf8(rt, std::to_string(std::hash<TextAttributes>{}(props->textAttributes)));
         });
   }
 }

@@ -4,13 +4,13 @@
 
 #include <reanimated/Compat/ReactNativeFeatureFlagsCompat.h>
 #include <reanimated/Fabric/updates/propNameFromString.h>
-#include <reanimated/Tools/TextMetrics.h>
 
 #include <react/renderer/animationbackend/AnimatedProps.h>
 
-#include <algorithm>
 #include <set>
 #include <string>
+#include <string_view>
+#include <unordered_set>
 
 namespace reanimated {
 
@@ -39,8 +39,33 @@ inline bool isLayoutProp(facebook::react::PropName propName) {
   return layoutPropNames.contains(propName);
 }
 
+// Text draws these from the paragraph's attributed string, which only a commit rebuilds.
+inline bool isTextAttributePropName(std::string_view name) {
+  static const std::unordered_set<std::string_view> textAttributePropNames = {
+      "color",
+      "textDecorationColor",
+      "textShadowColor",
+      "fontFamily",
+      "fontSize",
+      "fontWeight",
+      "fontStyle",
+      "fontVariant",
+      "fontVariationSettings",
+      "letterSpacing",
+      "lineHeight",
+      "textAlign",
+      "writingDirection",
+      "textDecorationLine",
+      "textDecorationStyle",
+      "textShadowOffset",
+      "textShadowRadius",
+      "textTransform",
+  };
+  return textAttributePropNames.contains(name);
+}
+
 inline bool isLayoutPropName(const std::string &name) {
-  if (std::ranges::any_of(TEXT_METRIC_PROP_NAMES, [&](const char *metric) { return name == metric; })) {
+  if (isTextAttributePropName(name)) {
     return true;
   }
   const auto propName = propNameFromString(name);

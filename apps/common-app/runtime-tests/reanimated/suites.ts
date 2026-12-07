@@ -114,6 +114,7 @@ const SUITES: RuntimeTestSuite[] = [
       }
       require('./tests/props/boxShadow.test');
       require('./tests/props/animatedText.test');
+      require('./tests/props/animatedTextStyle.test');
       require('./tests/props/nonLayoutPropAndRender.test');
       require('./tests/props/mountedViewProps.test');
       require('./tests/props/hostReplacement.test');
