@@ -7,11 +7,6 @@ type Describe = (name: string, buildSuite: () => void) => void;
 
 const SUITES: RuntimeTestSuite[] = [
   {
-    testSuiteName: 'queued layout removal',
-    importTest: () =>
-      require('./tests/layoutAnimations/queuedLayoutRemoval.test'),
-  },
-  {
     testSuiteName: 'matrixInterpolation',
     importTest: () =>
       require('./tests/animations/withTiming/transformMatrices.test'),
@@ -269,6 +264,12 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'layout animations with a deferred LayoutAnimation removal',
     importTest: () => {
       require('./tests/layoutAnimations/reactNativeLayoutAnimationRemoveOrder.test');
+    },
+  },
+  {
+    testSuiteName: 'layout animations with a LayoutAnimation update on unmount',
+    importTest: () => {
+      require('./tests/layoutAnimations/reactNativeLayoutAnimationUnmount.test');
     },
   },
   {
