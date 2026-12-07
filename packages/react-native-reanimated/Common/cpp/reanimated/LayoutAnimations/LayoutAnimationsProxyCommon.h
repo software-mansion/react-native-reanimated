@@ -27,6 +27,19 @@
 
 namespace reanimated {
 
+struct AnimatedLayoutKeys {
+  bool originX{}, originY{}, width{}, height{};
+
+  static AnimatedLayoutKeys writtenBy(const Frame &frame) {
+    return {
+        .originX = frame.x.has_value(),
+        .originY = frame.y.has_value(),
+        .width = frame.width.has_value(),
+        .height = frame.height.has_value(),
+    };
+  }
+};
+
 struct LayoutAnimation {
   ShadowView finalView, currentView, startView;
   Tag parentTag;
@@ -34,12 +47,8 @@ struct LayoutAnimation {
   LayoutAnimationType type;
   std::shared_ptr<Serializable> config;
   react::Point frameOffset;
+  AnimatedLayoutKeys frameWrittenKeys;
   LayoutAnimation &operator=(const LayoutAnimation &other) = default;
-};
-
-/// The layout keys in which the current view of a frame-driven animation differs from its final view.
-struct AnimatedLayoutKeys {
-  bool originX{}, originY{}, width{}, height{};
 };
 
 struct ManagedLayoutAnimationStart {
@@ -53,7 +62,7 @@ struct ManagedLayoutAnimationStart {
   std::optional<uint64_t> buildId;
   /// The leaves of the view that native tracks play at the build. A frame-driven start continues them.
   LiveLayoutLeaves liveLeaves;
-  /// The keys in which `before` differs from the final view of its frame-driven animation.
+  /// The keys that the last frame update wrote and in which `before` is off the pixel of its final view.
   AnimatedLayoutKeys animatedKeys;
 };
 
@@ -187,8 +196,8 @@ class LayoutAnimationsProxyCommon : public facebook::react::MountingOverrideDele
       Rect window,
       const LiveLayoutLeaves &liveLeaves,
       const AnimatedLayoutKeys &animatedKeys) const;
-  /// The keys in which the current view of the frame-driven animation of a view, running or completed, differs
-  /// from its final view.
+  /// The keys that the last frame update of a view, running or completed, wrote and in which its current view is
+  /// off the pixel of its final view.
   AnimatedLayoutKeys animatedLayoutKeysOf(Tag tag) const;
   void cancelLayoutAnimation(Tag tag) const;
   void cancelAllLayoutAnimations() const;

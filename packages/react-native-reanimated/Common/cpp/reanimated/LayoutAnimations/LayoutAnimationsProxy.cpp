@@ -1083,6 +1083,7 @@ void LayoutAnimationsProxy::addOngoingAnimations(ShadowViewMutationList &mutatio
       newView.props = updateValues.newProps;
     }
     updateLayoutMetrics(newView.layoutMetrics, updateValues.frame, layoutAnimation.frameOffset);
+    layoutAnimation.frameWrittenKeys = AnimatedLayoutKeys::writtenBy(updateValues.frame);
 
     mutations.push_back(
         ShadowViewMutation::UpdateMutation(layoutAnimation.currentView, newView, layoutAnimation.parentTag));

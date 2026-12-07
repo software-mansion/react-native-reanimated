@@ -265,13 +265,16 @@ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
     const LayoutAnimationType type,
     const std::shared_ptr<Serializable> &config) const {
   auto currentView = before;
+  AnimatedLayoutKeys frameWrittenKeys;
   const auto activeAnimationIt = layoutAnimations_.find(tag);
   if (type != LayoutAnimationType::ENTERING) {
     if (activeAnimationIt != layoutAnimations_.end()) {
       currentView = activeAnimationIt->second.currentView;
+      frameWrittenKeys = activeAnimationIt->second.frameWrittenKeys;
     } else if (const auto completedAnimationIt = completedAnimations_.find(tag);
                completedAnimationIt != completedAnimations_.end()) {
       currentView = completedAnimationIt->second.currentView;
+      frameWrittenKeys = completedAnimationIt->second.frameWrittenKeys;
     }
   }
 
@@ -295,6 +298,7 @@ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
           .opacity = opacity,
           .type = type,
           .config = config,
+          .frameWrittenKeys = frameWrittenKeys,
       });
   return currentView;
 }
@@ -414,7 +418,15 @@ void LayoutAnimationsProxyCommon::flushLayoutAnimationOperationsLocked() const {
   }
 }
 
+namespace {
 constexpr double LAID_OUT_NOISE = 1e-4;
+
+// Yoga gives one laid-out length float32 noise at two places (measured: 49.904762 and 49.904755 for 131 px).
+double onPixelGrid(const double value, const double scale) {
+  const auto onGrid = scale > 0 ? std::round(value * scale) / scale : value;
+  return std::abs(onGrid - value) < LAID_OUT_NOISE ? onGrid : value;
+}
+} // namespace
 
 AnimatedLayoutKeys LayoutAnimationsProxyCommon::animatedLayoutKeysOf(const Tag tag) const {
   auto it = layoutAnimations_.find(tag);
@@ -426,11 +438,16 @@ AnimatedLayoutKeys LayoutAnimationsProxyCommon::animatedLayoutKeysOf(const Tag t
   }
   const auto &current = it->second.currentView.layoutMetrics.frame;
   const auto &final = it->second.finalView.layoutMetrics.frame;
+  const auto &written = it->second.frameWrittenKeys;
+  const auto scale = it->second.finalView.layoutMetrics.pointScaleFactor;
+  const auto offFinalPixel = [scale](const double value, const double finalValue) {
+    return onPixelGrid(value, scale) != onPixelGrid(finalValue, scale);
+  };
   return {
-      .originX = current.origin.x != final.origin.x,
-      .originY = current.origin.y != final.origin.y,
-      .width = current.size.width != final.size.width,
-      .height = current.size.height != final.size.height,
+      .originX = written.originX && offFinalPixel(current.origin.x, final.origin.x),
+      .originY = written.originY && offFinalPixel(current.origin.y, final.origin.y),
+      .width = written.width && offFinalPixel(current.size.width, final.size.width),
+      .height = written.height && offFinalPixel(current.size.height, final.size.height),
   };
 }
 
@@ -448,11 +465,9 @@ jsi::Object LayoutAnimationsProxyCommon::layoutAnimationValues(
   } else {
     const Snapshot current(currentView, window);
     const Snapshot target(targetView, window);
-    // Yoga gives one laid-out length float32 noise at two places (measured: 49.904762 and 49.904755 for 131 px).
     const auto scale = targetView.layoutMetrics.pointScaleFactor;
     const auto laidOut = [scale](const double value) {
-      const auto onGrid = scale > 0 ? std::round(value * scale) / scale : value;
-      return std::abs(onGrid - value) < LAID_OUT_NOISE ? onGrid : value;
+      return onPixelGrid(value, scale);
     };
     const auto isLeaf = [&liveLeaves](const std::string_view key) {
       return std::ranges::any_of(liveLeaves, [key](const LiveLayoutLeaf &leaf) { return leaf.key == key; });
