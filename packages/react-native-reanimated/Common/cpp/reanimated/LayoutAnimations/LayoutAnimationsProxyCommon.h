@@ -58,6 +58,19 @@ struct AnimatedClip {
   std::optional<Float> originX, originY, width, height, borderRadius;
 };
 
+struct AnimatedLayoutKeys {
+  bool originX{}, originY{}, width{}, height{};
+
+  static AnimatedLayoutKeys writtenBy(const Frame &frame) {
+    return {
+        .originX = frame.x.has_value(),
+        .originY = frame.y.has_value(),
+        .width = frame.width.has_value(),
+        .height = frame.height.has_value(),
+    };
+  }
+};
+
 struct LayoutAnimation {
   // On Android, the props of currentView can hold only the props that the last frame changed. Read currentView with
   // LayoutAnimationsProxyCommon::currentViewOf.
@@ -81,6 +94,7 @@ struct LayoutAnimation {
   std::optional<double> clipProgress;
   // The values do not include pathOffset.
   AnimatedClip animatedClip;
+  AnimatedLayoutKeys frameWrittenKeys;
   LayoutAnimation &operator=(const LayoutAnimation &other) = default;
 
   const Props::Shared &framePropsBase() const {
@@ -112,6 +126,8 @@ struct ManagedLayoutAnimationStart {
   std::optional<uint64_t> buildId;
   /// The leaves of the view that native tracks play at the build. A frame-driven start continues them.
   LiveLayoutLeaves liveLeaves;
+  /// The keys that the last frame update wrote and in which `before` is off the pixel of its final view.
+  AnimatedLayoutKeys animatedKeys;
 };
 
 struct ProgressLayoutAnimationStart {
@@ -229,6 +245,8 @@ class LayoutAnimationsProxyCommon : public facebook::react::MountingOverrideDele
   /// The platform reports that the transactions of the pulls since the last report are on the host views.
   /// `reportedMount` is the number of the report when the platform numbers its reports. UI thread only.
   virtual void surfaceDidMount(std::optional<std::uint64_t> /*reportedMount*/) {}
+  virtual void viewDidUnmount(Tag /*tag*/, int /*reanimatedId*/) const {}
+  virtual void viewDidMountAgain(Tag /*tag*/) const {}
   virtual void surfaceDidUnmount();
   virtual void applySynchronousProps(const UpdatesBatch &updatesBatch, bool trackInLightTree) const;
   virtual void composeSynchronousProps(UpdatesBatch & /*updatesBatch*/) const {}
@@ -257,8 +275,13 @@ class LayoutAnimationsProxyCommon : public facebook::react::MountingOverrideDele
   /// The sizes of the containers of this class. The lock is held.
   ContainerSizes commonContainerSizes() const;
 #endif
+  /// The values that the builder of the layout animation gets for a view that shows `currentView`. The keys of
+  /// `start.liveLeaves` and `start.animatedKeys` have animated values in `currentView`.
   jsi::Object
   layoutAnimationValues(const ManagedLayoutAnimationStart &start, const ShadowView &currentView, Rect window) const;
+  /// The keys that the last frame update of a view, running or completed, wrote and in which its current view is
+  /// off the pixel of its final view.
+  AnimatedLayoutKeys animatedLayoutKeysOf(Tag tag) const;
   void cancelLayoutAnimation(Tag tag) const;
   void cancelAllLayoutAnimations() const;
   bool hasPendingLayoutAnimation(Tag tag) const;

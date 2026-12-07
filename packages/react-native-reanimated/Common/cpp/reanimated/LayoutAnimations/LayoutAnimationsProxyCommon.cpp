@@ -15,11 +15,13 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
@@ -527,14 +529,17 @@ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
     const LayoutAnimationType type,
     const std::shared_ptr<Serializable> &config) const {
   auto currentView = before;
+  AnimatedLayoutKeys frameWrittenKeys;
   const auto activeAnimationIt = layoutAnimations_.find(tag);
   // An entering view starts from the view that the Insert mounted.
   if (type != LayoutAnimationType::ENTERING) {
     if (activeAnimationIt != layoutAnimations_.end()) {
       currentView = currentViewOf(activeAnimationIt->second);
+      frameWrittenKeys = activeAnimationIt->second.frameWrittenKeys;
     } else if (const auto completedAnimationIt = completedAnimations_.find(tag);
                completedAnimationIt != completedAnimations_.end()) {
       currentView = currentViewOf(completedAnimationIt->second);
+      frameWrittenKeys = completedAnimationIt->second.frameWrittenKeys;
     }
   }
 
@@ -559,6 +564,7 @@ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
           .opacity = opacity,
           .type = type,
           .config = config,
+          .frameWrittenKeys = frameWrittenKeys,
       });
   return currentView;
 }
@@ -575,6 +581,13 @@ LayoutAnimationsProxyCommon::takeNextLayoutAnimationOperation(std::deque<LayoutA
     const auto replacedIt = layoutAnimations_.find(managedStart->tag);
     const bool stopsReplacedAnimation =
         replacedIt != layoutAnimations_.end() && replacedIt->second.pathOffset != react::Point{};
+    const auto animatedKeys = animatedLayoutKeysOf(managedStart->tag);
+    managedStart->animatedKeys = {
+        .originX = managedStart->animatedKeys.originX || animatedKeys.originX,
+        .originY = managedStart->animatedKeys.originY || animatedKeys.originY,
+        .width = managedStart->animatedKeys.width || animatedKeys.width,
+        .height = managedStart->animatedKeys.height || animatedKeys.height,
+    };
     managedStart->before = materializeLayoutAnimation(
         managedStart->tag,
         managedStart->before,
@@ -724,6 +737,39 @@ void LayoutAnimationsProxyCommon::requeueLayoutAnimationStarts(std::deque<Layout
   }
 }
 
+namespace {
+constexpr double LAID_OUT_NOISE = 1e-4;
+
+// Yoga gives one laid-out length float32 noise at two places (measured: 49.904762 and 49.904755 for 131 px).
+double onPixelGrid(const double value, const double scale) {
+  const auto onGrid = scale > 0 ? std::round(value * scale) / scale : value;
+  return std::abs(onGrid - value) < LAID_OUT_NOISE ? onGrid : value;
+}
+} // namespace
+
+AnimatedLayoutKeys LayoutAnimationsProxyCommon::animatedLayoutKeysOf(const Tag tag) const {
+  auto it = layoutAnimations_.find(tag);
+  if (it == layoutAnimations_.end()) {
+    it = completedAnimations_.find(tag);
+    if (it == completedAnimations_.end()) {
+      return {};
+    }
+  }
+  const auto &current = it->second.currentView.layoutMetrics.frame;
+  const auto &final = it->second.finalView.layoutMetrics.frame;
+  const auto &written = it->second.frameWrittenKeys;
+  const auto scale = it->second.finalView.layoutMetrics.pointScaleFactor;
+  const auto offFinalPixel = [scale](const double value, const double finalValue) {
+    return onPixelGrid(value, scale) != onPixelGrid(finalValue, scale);
+  };
+  return {
+      .originX = written.originX && offFinalPixel(current.origin.x, final.origin.x),
+      .originY = written.originY && offFinalPixel(current.origin.y, final.origin.y),
+      .width = written.width && offFinalPixel(current.size.width, final.size.width),
+      .height = written.height && offFinalPixel(current.size.height, final.size.height),
+  };
+}
+
 jsi::Object LayoutAnimationsProxyCommon::layoutAnimationValues(
     const ManagedLayoutAnimationStart &start,
     const ShadowView &currentView,
@@ -741,24 +787,36 @@ jsi::Object LayoutAnimationsProxyCommon::layoutAnimationValues(
   } else {
     const Snapshot current(currentView, window);
     const Snapshot target(start.after, window);
+    const auto scale = start.after.layoutMetrics.pointScaleFactor;
+    const auto laidOut = [scale](const double value) {
+      return onPixelGrid(value, scale);
+    };
+    const auto isLeaf = [&start](const std::string_view key) {
+      return std::ranges::any_of(start.liveLeaves, [key](const LiveLayoutLeaf &leaf) { return leaf.key == key; });
+    };
+    const auto currentOf = [&](const std::string_view key, const bool isAnimated, const double value) {
+      return isAnimated || isLeaf(key) ? value : laidOut(value);
+    };
     if (start.type != LayoutAnimationType::ENTERING) {
-      values.setProperty(uiRuntime_, "currentOriginX", current.x);
-      values.setProperty(uiRuntime_, "currentGlobalOriginX", current.x);
-      values.setProperty(uiRuntime_, "currentOriginY", current.y);
-      values.setProperty(uiRuntime_, "currentGlobalOriginY", current.y);
-      values.setProperty(uiRuntime_, "currentWidth", current.width);
-      values.setProperty(uiRuntime_, "currentHeight", current.height);
+      values.setProperty(uiRuntime_, "currentOriginX", currentOf("originX", start.animatedKeys.originX, current.x));
+      values.setProperty(
+          uiRuntime_, "currentGlobalOriginX", currentOf("originX", start.animatedKeys.originX, current.x));
+      values.setProperty(uiRuntime_, "currentOriginY", currentOf("originY", start.animatedKeys.originY, current.y));
+      values.setProperty(
+          uiRuntime_, "currentGlobalOriginY", currentOf("originY", start.animatedKeys.originY, current.y));
+      values.setProperty(uiRuntime_, "currentWidth", currentOf("width", start.animatedKeys.width, current.width));
+      values.setProperty(uiRuntime_, "currentHeight", currentOf("height", start.animatedKeys.height, current.height));
     }
     if (start.isContentFadeIn && start.opacity) {
       values.setProperty(uiRuntime_, "targetOpacity", *start.opacity);
     }
     if (start.type != LayoutAnimationType::EXITING) {
-      values.setProperty(uiRuntime_, "targetOriginX", target.x);
-      values.setProperty(uiRuntime_, "targetGlobalOriginX", target.x);
-      values.setProperty(uiRuntime_, "targetOriginY", target.y);
-      values.setProperty(uiRuntime_, "targetGlobalOriginY", target.y);
-      values.setProperty(uiRuntime_, "targetWidth", target.width);
-      values.setProperty(uiRuntime_, "targetHeight", target.height);
+      values.setProperty(uiRuntime_, "targetOriginX", laidOut(target.x));
+      values.setProperty(uiRuntime_, "targetGlobalOriginX", laidOut(target.x));
+      values.setProperty(uiRuntime_, "targetOriginY", laidOut(target.y));
+      values.setProperty(uiRuntime_, "targetGlobalOriginY", laidOut(target.y));
+      values.setProperty(uiRuntime_, "targetWidth", laidOut(target.width));
+      values.setProperty(uiRuntime_, "targetHeight", laidOut(target.height));
     }
   }
   values.setProperty(uiRuntime_, "windowWidth", window.width);
@@ -1119,6 +1177,7 @@ ShadowViewMutation LayoutAnimationsProxyCommon::frameUpdate(
     [[maybe_unused]] const bool sendsOnlyChangedProps) const {
   auto newView = animation.finalView;
   updateLayoutMetrics(newView.layoutMetrics, frame.frame, animation.frameOffset + animation.pathOffset);
+  animation.frameWrittenKeys = AnimatedLayoutKeys::writtenBy(frame.frame);
 #ifdef ANDROID
   if (sendsOnlyChangedProps && !ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid()) {
     return changedPropsUpdate(animation, frame, std::move(newView));
