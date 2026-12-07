@@ -1,1 +1,1 @@
-Skip queued layout animations for views removed by a later mutation in the same transaction.
+Fix a crash when a view is removed before its layout animation starts.
