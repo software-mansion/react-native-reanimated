@@ -90,11 +90,13 @@ const CLOCK_WINDOW_MS = 300;
 /** The values in motion that a curve check needs, if the curve gives them. */
 const MIN_MOTION_VALUES = 3;
 /** The frames that the suite allows from a cancelling render to the view. */
-const CANCEL_APPLY_FRAMES = 3;
+const CANCEL_APPLY_FRAMES = 2;
 /** The frames that the suite allows from a starting render to the view. */
-const START_APPLY_FRAMES = 3;
+const START_APPLY_FRAMES = 2;
 /** The time that the suite allows from a starting render to the first draw. */
 const START_APPLY_MS = (START_APPLY_FRAMES + 1) * FRAME_MS;
+/** The time that the suite allows after the end of a reversal curve. */
+const REVERSAL_APPLY_MS = 4 * FRAME_MS;
 
 type Easing =
   | 'linear'
@@ -1272,7 +1274,7 @@ function registerValueCases() {
     const reversalMs = (DURATION / 2) * clockScale();
     expect(ended.timeMs).toBeWithinRange(
       reversal.earliestMs + reversalMs - 3 * FRAME_MS,
-      reversal.latestMs + reversalMs + START_APPLY_MS + clockScale()
+      reversal.latestMs + reversalMs + REVERSAL_APPLY_MS + clockScale()
     );
   });
 
