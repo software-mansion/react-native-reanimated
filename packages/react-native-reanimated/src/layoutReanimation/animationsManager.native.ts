@@ -198,16 +198,21 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       liveLeaves: LiveLayoutLeaf[]
     ): LayoutAnimationBuildSummary | undefined {
       const originMs = getStartTimestamp();
-      let style: LayoutAnimation;
+      let built: LayoutAnimation;
       try {
-        style = config(yogaValues);
+        built = config(yogaValues);
       } catch (error) {
         builds.set(buildId, { error, originMs });
         return undefined;
       }
+      const animations: Record<string, unknown> = { ...built.animations };
+      const style: LayoutAnimation = {
+        initialValues: built.initialValues,
+        animations,
+        callback: (finished) => built.callback?.(finished),
+      };
       const build: LayoutAnimationBuild = { style, originMs };
       builds.set(buildId, build);
-      const animations = (style.animations ?? {}) as Record<string, unknown>;
       const initialValues = (style.initialValues ?? {}) as Record<
         string,
         unknown

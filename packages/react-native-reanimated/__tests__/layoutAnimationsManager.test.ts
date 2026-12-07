@@ -336,6 +336,62 @@ describe('LayoutAnimationsManager', () => {
       }
     );
 
+    test('a transform operation that the builder shares between the initial values and the animations gives the leaf of a copy', () => {
+      const leavesOf = (shares: boolean) => {
+        const rotate = { rotate: '45deg' };
+        const id = ++buildId;
+        const summary = manager.build(
+          id,
+          {},
+          () =>
+            onUIRuntime(
+              () =>
+                ({
+                  initialValues: { transform: [{ translateX: 0 }, rotate] },
+                  animations: {
+                    transform: [
+                      { translateX: withTiming(100, { duration: 300 }) },
+                      shares ? rotate : { ...rotate },
+                    ],
+                  },
+                }) as LayoutAnimation
+            ),
+          LIMITS,
+          { movesOnlyPlanarTransforms: true, replacementLeadRefreshMs: 0 },
+          []
+        )!;
+        manager.releaseBuilt(id);
+        return summary.leaves;
+      };
+      expect(leavesOf(true)).toEqual(leavesOf(false));
+    });
+
+    test('a builder that gives one object as the initial values and the animations gives the leaves of two objects', () => {
+      const leavesOf = (shares: boolean) => {
+        const pose = () => ({ opacity: 1, transform: [{ rotate: '45deg' }] });
+        const initialValues = pose();
+        const id = ++buildId;
+        const summary = manager.build(
+          id,
+          {},
+          () =>
+            onUIRuntime(
+              () =>
+                ({
+                  initialValues,
+                  animations: shares ? initialValues : pose(),
+                }) as LayoutAnimation
+            ),
+          LIMITS,
+          { movesOnlyPlanarTransforms: true, replacementLeadRefreshMs: 0 },
+          []
+        )!;
+        manager.releaseBuilt(id);
+        return summary.leaves;
+      };
+      expect(leavesOf(true)).toEqual(leavesOf(false));
+    });
+
     test('a platform that plays 3D transforms keeps the moving track', () => {
       const { summary } = summaryOf('rotateX', '0deg', '45deg', false);
       expect(summary.refusedTarget).toBeNull();
@@ -465,6 +521,39 @@ describe('LayoutAnimationsManager', () => {
         manager.startBuilt(11, LayoutAnimationType.LAYOUT, 4, [])
       ).toThrow('builder error');
       expect(config).toHaveBeenCalledTimes(1);
+    });
+
+    test('the callback of a native build can be a method of the result of the builder', () => {
+      class Result {
+        initialValues = { originX: 0 };
+        animations = { originX: withTiming(40, { duration: 300 }) };
+        results: boolean[] = [];
+        callback(finished: boolean) {
+          this.results.push(finished);
+        }
+      }
+      const result = new Result();
+      summaryOf(6, () => result as unknown as LayoutAnimation);
+
+      manager.finishBuilt(6, true);
+      manager.releaseBuilt(6);
+
+      expect(result.results).toEqual([true]);
+    });
+
+    test('the callback of a native build is read from the result of the builder at the end', () => {
+      const result: LayoutAnimation = {
+        initialValues: { originX: 0 },
+        animations: { originX: withTiming(40, { duration: 300 }) },
+      };
+      summaryOf(7, () => result);
+      const callback = jest.fn();
+      result.callback = callback;
+
+      manager.finishBuilt(7, true);
+      manager.releaseBuilt(7);
+
+      expect(callback.mock.calls).toEqual([[true]]);
     });
 
     test('the callback of a native build gets one result', () => {
@@ -2413,7 +2502,7 @@ describe('LayoutAnimationsManager', () => {
           callback
         );
 
-      test('the build gives it the animation of the frame driver, and its track has no duration', () => {
+      test('the build gives it a track with no duration and keeps the value of the builder', () => {
         const config = plainConfig()();
         startBatchAt(2000);
         const summary = manager.build(
@@ -2436,10 +2525,7 @@ describe('LayoutAnimationsManager', () => {
           },
           continuesLiveLeaf: false,
         });
-        expect(
-          (config.animations.originY as unknown as AnimationObject)
-            .__nativeTiming
-        ).toEqual({ phases: [linearPhase(30, 0)] });
+        expect(config.animations.originY).toBe(30);
       });
 
       test('a plain string has no track', () => {

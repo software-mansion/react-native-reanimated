@@ -990,8 +990,12 @@ export function animatePlainLeaves(animations: Record<string, unknown>): void {
   'worklet';
   animatePlainEntries(animations);
   const { transform } = animations;
-  for (const operation of Array.isArray(transform) ? transform : []) {
-    animatePlainEntries(operation ?? {});
+  if (Array.isArray(transform)) {
+    animations.transform = transform.map((operation) => {
+      const animated = { ...operation };
+      animatePlainEntries(animated);
+      return animated;
+    });
   }
 }
 
