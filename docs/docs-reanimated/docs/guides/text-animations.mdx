@@ -14,14 +14,14 @@ For animating text style (e.g. text color, font size or text shadow), you need t
 
 ## Animating text content
 
-For animating the text content itself, you need to choose one of the approaches described below. If your app uses an older version of Reanimated or enables the [`USE_ANIMATION_BACKEND`](./feature-flags.md) static feature flag, use [`AnimatedTextInput`](#using-animatedtextinput) instead.
+For animating the text content itself, you need to choose one of the approaches described below. If your app uses an older version of Reanimated, or enables the [`USE_ANIMATION_BACKEND`](./feature-flags.md) static feature flag on React Native older than 0.89, use [`AnimatedTextInput`](#using-animatedtextinput) instead.
 
 ### Using `Animated.Text` <AvailableFrom version="4.8.0"/>
 
 The recommended approach is to pass a shared value as a child of the [`Animated.Text`](../core/animatedText.mdx) component. The current value is committed as the children during the first render and then the displayed text is updated directly on the UI thread, without triggering React re-renders.
 
 :::warning
-`Animated.Text` doesn't update shared value children when the [`USE_ANIMATION_BACKEND`](./feature-flags.md) static feature flag is enabled. In such case, use [`AnimatedTextInput`](#using-animatedtextinput).
+With the [`USE_ANIMATION_BACKEND`](./feature-flags.md) static feature flag enabled, `Animated.Text` updates shared value children only on React Native 0.89 or newer. On older versions, use [`AnimatedTextInput`](#using-animatedtextinput).
 :::
 
 #### Shared value as children
@@ -74,7 +74,7 @@ Use `fontVariant: ['tabular-nums']` to keep the layout stable when animating num
 
 ### Using `AnimatedTextInput`
 
-Another approach is to animate the value of `TextInput` component. This approach is no longer recommended and should be used only in apps that run a Reanimated version older than 4.8.0 or enable the [`USE_ANIMATION_BACKEND`](./feature-flags.md) static feature flag, where `Animated.Text` doesn't update shared value children. In some cases, the contents can be incorrectly cropped resulting in showing the ellipsis instead of the last character. Also, it is prone to crashes during a reload ([link to the issue](https://github.com/software-mansion/react-native-reanimated/issues/7647)).
+Another approach is to animate the value of `TextInput` component. This approach is no longer recommended and should be used only in apps that run a Reanimated version older than 4.8.0, or that enable the [`USE_ANIMATION_BACKEND`](./feature-flags.md) static feature flag on React Native older than 0.89, where `Animated.Text` doesn't update shared value children. In some cases, the contents can be incorrectly cropped resulting in showing the ellipsis instead of the last character. Also, it is prone to crashes during a reload ([link to the issue](https://github.com/software-mansion/react-native-reanimated/issues/7647)).
 
 Reanimated does not expose `Animated.TextInput` on its own, so you need to create an animated component yourself using [`createAnimatedComponent`](../core/createAnimatedComponent.mdx) function:
 
