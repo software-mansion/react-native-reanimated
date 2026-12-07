@@ -93,6 +93,7 @@ const SIMULATOR =
 const UDID = typeof args.udid === 'string' ? args.udid : null;
 const DEVICE = typeof args.device === 'string' ? args.device : null;
 const TEAM = typeof args.team === 'string' ? args.team : null;
+const APP = typeof args.app === 'string' ? args.app : null;
 const BUNDLE_ID =
   typeof args['bundle-id'] === 'string'
     ? args['bundle-id']
@@ -116,9 +117,19 @@ if (!PLATFORMS.includes(PLATFORM)) {
   process.exit(1);
 }
 
-if (DEVICE !== null && (!DEVICE || PLATFORM !== 'ios' || !TEAM || SANITIZER)) {
+if (
+  DEVICE !== null &&
+  (!DEVICE || PLATFORM !== 'ios' || !(TEAM || APP) || SANITIZER)
+) {
   console.error(
-    '[runtime-tests] --device needs a UDID and --team, and runs on ios with no --sanitizer'
+    '[runtime-tests] --device needs a UDID and --team or --app, and runs on ios with no --sanitizer'
+  );
+  process.exit(1);
+}
+
+if (APP !== null && (!APP || !DEVICE || !SHOULD_LAUNCH || BUILD_ONLY)) {
+  console.error(
+    '[runtime-tests] --app needs a path, --device and --launch, and no --build-only'
   );
   process.exit(1);
 }
@@ -1596,11 +1607,10 @@ async function installAndLaunch(udid) {
 
 /** @param {string} device */
 async function installAndLaunchOnDevice(device) {
-  const app = await appPath();
+  const app = APP ?? (await appPath());
   const host = await macAddressOnDeviceTunnel(device);
   console.log(`[runtime-tests] installing ${app} on ${device}`);
-  await run('xcrun', [
-    'devicectl',
+  const installed = await devicectlResult([
     'device',
     'install',
     'app',
@@ -1608,8 +1618,9 @@ async function installAndLaunchOnDevice(device) {
     device,
     app,
   ]);
+  const bundleId = installed.installedApplications[0].bundleID;
   console.log(
-    `[runtime-tests] launching ${BUNDLE_ID} with RUNTIME_TESTS_LIBRARY=${LIBRARY}, Mac at [${host}]`
+    `[runtime-tests] launching ${bundleId} with RUNTIME_TESTS_LIBRARY=${LIBRARY}, Mac at [${host}]`
   );
   await run('xcrun', [
     'devicectl',
@@ -1621,10 +1632,10 @@ async function installAndLaunchOnDevice(device) {
     '--terminate-existing',
     '--environment-variables',
     JSON.stringify({ RUNTIME_TESTS_LIBRARY: LIBRARY }),
-    BUNDLE_ID,
+    bundleId,
     '--',
     '-RCT_jsLocation',
-    `[${host}]:${METRO_PORT}`,
+    propertyListString(`[${host}]:${METRO_PORT}`),
     '-RUNTIME_TESTS_WS_URL',
     `ws://[${host}]:${PORT}`,
   ]);
@@ -1659,25 +1670,43 @@ async function macAddressOnDeviceTunnel(device) {
  * @returns {Promise<string>}
  */
 async function tunnelAddressOf(device) {
+  const details = await devicectlResult([
+    'device',
+    'info',
+    'details',
+    '--device',
+    device,
+  ]);
+  return details.connectionProperties.tunnelIPAddress;
+}
+
+/**
+ * @param {string[]} devicectlArgs
+ * @returns {Promise<any>}
+ */
+async function devicectlResult(devicectlArgs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-tests-'));
   try {
-    const details = path.join(dir, 'details.json');
+    const output = path.join(dir, 'output.json');
     await run('xcrun', [
       'devicectl',
-      'device',
-      'info',
-      'details',
-      '--device',
-      device,
+      ...devicectlArgs,
       '--quiet',
       '--json-output',
-      details,
+      output,
     ]);
-    return JSON.parse(fs.readFileSync(details, 'utf8')).result
-      .connectionProperties.tunnelIPAddress;
+    return JSON.parse(fs.readFileSync(output, 'utf8')).result;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * @param {string} value
+ * @returns {string}
+ */
+function propertyListString(value) {
+  return `"${value}"`;
 }
 
 /**
@@ -1873,7 +1902,7 @@ if (SHOULD_LAUNCH) {
       }
       await installAndLaunchAndroid(serial);
     } else if (DEVICE) {
-      if (!SKIP_BUILD) {
+      if (!SKIP_BUILD && !APP) {
         await buildApp();
       }
       await installAndLaunchOnDevice(DEVICE);
@@ -1960,6 +1989,9 @@ Target
   --device <udid>           Cabled iPhone, instead of a simulator. The app
                             reaches Metro and this server over the USB tunnel.
   --team <id>               Signing team for --device (automatic signing).
+  --app <path>              Signed .app or .ipa to install on --device instead
+                            of a build. Needs --launch and no --team; pass the
+                            --configuration of that app.
   --bundle-id <id>          Bundle identifier of the app. Needed when the team
                             cannot use the default one.
   --serial <serial>         Android device already running (see \`adb devices\`).
