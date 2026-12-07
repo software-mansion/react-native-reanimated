@@ -121,7 +121,7 @@ void AnimatedPropsRegistry::update(jsi::Runtime &rt, const jsi::Value &operation
     if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
       roundTextMetrics(rt, updates);
 #if REACT_NATIVE_VERSION_MINOR >= 89
-      if (isTextComponent(*shadowNode)) {
+      if (isTextComponent(shadowNode->getComponentName())) {
         const auto updatesObject = updates.asObject(rt);
         if (updatesObject.hasProperty(rt, "children")) {
           if (auto text = textFromChildren(rt, updatesObject.getProperty(rt, "children"))) {

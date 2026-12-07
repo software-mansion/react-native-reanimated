@@ -64,8 +64,8 @@ inline bool isTextAttributePropName(std::string_view name) {
   return textAttributePropNames.contains(name);
 }
 
-inline bool isLayoutPropName(const std::string &name) {
-  if (isTextAttributePropName(name)) {
+inline bool isLayoutPropName(const std::string &name, bool isText) {
+  if (isText && isTextAttributePropName(name)) {
     return true;
   }
   const auto propName = propNameFromString(name);
@@ -92,7 +92,8 @@ inline bool animatedPropsContainLayoutProps(const facebook::react::AnimatedProps
 
   const auto rawPropsDynamic = animatedProps.rawProps->toDynamic();
   for (const auto &key : rawPropsDynamic.keys()) {
-    if (isLayoutPropName(key.asString())) {
+    const auto propName = propNameFromString(key.asString());
+    if (propName.has_value() && isLayoutProp(propName.value())) {
       return true;
     }
   }
@@ -100,22 +101,22 @@ inline bool animatedPropsContainLayoutProps(const facebook::react::AnimatedProps
   return false;
 }
 
-inline bool hasLayoutProps(const folly::dynamic &props) {
+inline bool hasLayoutProps(const folly::dynamic &props, bool isText) {
   for (const auto &key : props.keys()) {
-    if (isLayoutPropName(key.asString())) {
+    if (isLayoutPropName(key.asString(), isText)) {
       return true;
     }
   }
   return false;
 }
 
-inline bool hasLayoutProps(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value) {
+inline bool hasLayoutProps(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value, bool isText) {
   facebook::jsi::Object obj = value.asObject(rt);
   facebook::jsi::Array names = obj.getPropertyNames(rt);
   const size_t n = names.size(rt);
   for (size_t ki = 0; ki < n; ++ki) {
     facebook::jsi::Value keyVal = names.getValueAtIndex(rt, ki);
-    if (isLayoutPropName(keyVal.asString(rt).utf8(rt))) {
+    if (isLayoutPropName(keyVal.asString(rt).utf8(rt), isText)) {
       return true;
     }
   }

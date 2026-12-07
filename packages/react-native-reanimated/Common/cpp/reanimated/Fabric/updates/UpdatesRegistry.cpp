@@ -1,5 +1,6 @@
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
+#include <reanimated/Fabric/ShadowTreeCloner.h>
 #include <reanimated/Fabric/updates/PropsLayoutFilter.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 
@@ -155,7 +156,7 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
 void UpdatesRegistry::addRawPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     folly::dynamic props) {
-  const bool hasLayoutUpdates = hasLayoutProps(props);
+  const bool hasLayoutUpdates = hasLayoutProps(props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeDynamic(props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
@@ -171,7 +172,7 @@ void UpdatesRegistry::addJSIPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     jsi::Runtime &rt,
     jsi::Value &props) {
-  const bool hasLayoutUpdates = hasLayoutProps(rt, props);
+  const bool hasLayoutUpdates = hasLayoutProps(rt, props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeJSI(rt, props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
