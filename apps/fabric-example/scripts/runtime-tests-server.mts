@@ -80,6 +80,14 @@ interface SimctlDevice {
   state: string;
 }
 
+interface DevicectlInstallResult {
+  installedApplications: { bundleID: string }[];
+}
+
+interface DevicectlDetailsResult {
+  connectionProperties: { tunnelIPAddress: string };
+}
+
 const LIBRARIES = ['reanimated', 'worklets', 'self-tests'];
 const PLATFORMS = ['ios', 'android'];
 const BOOLEAN_FLAGS = new Set([
@@ -90,7 +98,6 @@ const BOOLEAN_FLAGS = new Set([
   'headless-task',
   'help',
 ]);
-const BUNDLE_ID = 'org.reactjs.native.example.FabricExample';
 const ANDROID_APP_ID = 'com.fabricexample';
 const ANDROID_HEADLESS_TASK_SERVICE = '.RuntimeTestsHeadlessTaskService';
 const ANDROID_HEADLESS_TASK_STEP_TIMEOUT_MS = 30_000;
@@ -170,6 +177,13 @@ const HEADLESS_TASK =
 const SIMULATOR =
   typeof args.simulator === 'string' ? args.simulator : 'iPhone 17';
 const UDID = typeof args.udid === 'string' ? args.udid : null;
+const DEVICE = typeof args.device === 'string' ? args.device : null;
+const TEAM = typeof args.team === 'string' ? args.team : null;
+const APP = typeof args.app === 'string' ? args.app : null;
+const BUNDLE_ID =
+  typeof args['bundle-id'] === 'string'
+    ? args['bundle-id']
+    : 'org.reactjs.native.example.FabricExample';
 const SERIAL = typeof args.serial === 'string' ? args.serial : null;
 const AVD = typeof args.avd === 'string' ? args.avd : null;
 const SANITIZER = args.sanitizer ? String(args.sanitizer).toLowerCase() : null;
@@ -192,6 +206,23 @@ if (!BUILD_ONLY && !LIBRARIES.includes(LIBRARY)) {
 if (!PLATFORMS.includes(PLATFORM)) {
   console.error(
     `[runtime-tests] --platform must be one of: ${PLATFORMS.join(', ')} (got: ${PLATFORM})`
+  );
+  process.exit(1);
+}
+
+if (
+  DEVICE !== null &&
+  (!DEVICE || PLATFORM !== 'ios' || !(TEAM || APP) || SANITIZER)
+) {
+  console.error(
+    '[runtime-tests] --device needs a UDID and --team or --app, and runs on ios with no --sanitizer'
+  );
+  process.exit(1);
+}
+
+if (APP !== null && (!APP || !DEVICE || !SHOULD_LAUNCH || BUILD_ONLY)) {
+  console.error(
+    '[runtime-tests] --app needs a path, --device and --launch, and no --build-only'
   );
   process.exit(1);
 }
@@ -547,7 +578,8 @@ function clampInteger(
   return Math.min(Math.max(Math.trunc(value), min), max);
 }
 
-const HOST = typeof args.host === 'string' ? args.host : '0.0.0.0';
+const HOST =
+  typeof args.host === 'string' ? args.host : DEVICE ? '::' : '0.0.0.0';
 
 const httpServer = http.createServer(handleEchoRequest);
 const wss = new WebSocketServer({ noServer: true });
@@ -1258,6 +1290,12 @@ function dumpCrashDiagnostics(): Promise<void> {
 }
 
 async function dumpIOSCrashDiagnostics() {
+  if (DEVICE) {
+    console.error(
+      `[runtime-tests] crash reports stay on the device ${DEVICE} (Settings > Privacy & Security > Analytics & Improvements > Analytics Data)`
+    );
+    return;
+  }
   if (process.platform !== 'darwin') {
     const remoteUdid = process.env.RUNTIME_TESTS_REMOTE_UDID;
     if (remoteUdid) {
@@ -2029,8 +2067,6 @@ function sanitizerBuildArgs() {
   return SANITIZER ? SANITIZERS[SANITIZER].buildArgs : [];
 }
 
-// A simulator build compiles only its architecture. Without one (a CI artifact
-// built for another machine) it compiles every simulator architecture.
 function xcodebuildArgs(udid: string | null) {
   return [
     '-workspace',
@@ -2041,15 +2077,32 @@ function xcodebuildArgs(udid: string | null) {
     CONFIGURATION,
     '-derivedDataPath',
     derivedDataDir,
-    ...(udid
+    ...destinationArgs(udid),
+    ...(args['bundle-id'] ? [`PRODUCT_BUNDLE_IDENTIFIER=${BUNDLE_ID}`] : []),
+    ...(TEAM
       ? [
-          '-destination',
-          `platform=iOS Simulator,id=${udid}`,
-          'ONLY_ACTIVE_ARCH=YES',
+          `DEVELOPMENT_TEAM=${TEAM}`,
+          'CODE_SIGN_STYLE=Automatic',
+          '-allowProvisioningUpdates',
         ]
-      : ['-destination', 'generic/platform=iOS Simulator']),
+      : []),
     ...sanitizerBuildArgs(),
   ];
+}
+
+function destinationArgs(udid: string | null) {
+  if (DEVICE) {
+    return ['-destination', `id=${DEVICE}`];
+  }
+  // A simulator build compiles only its architecture. Without one (a CI artifact
+  // built for another machine) it compiles every simulator architecture.
+  return udid
+    ? [
+        '-destination',
+        `platform=iOS Simulator,id=${udid}`,
+        'ONLY_ACTIVE_ARCH=YES',
+      ]
+    : ['-destination', 'generic/platform=iOS Simulator'];
 }
 
 async function buildApp(udid: string | null) {
@@ -2122,6 +2175,98 @@ async function installAndLaunch(udid: string) {
       ...(SANITIZER ? SANITIZERS[SANITIZER].launchEnv : {}),
     },
   });
+}
+
+async function installAndLaunchOnDevice(device: string) {
+  const app = APP ?? (await appPath(null));
+  const host = await macAddressOnDeviceTunnel(device);
+  console.log(`[runtime-tests] installing ${app} on ${device}`);
+  const installed = await devicectlResult<DevicectlInstallResult>([
+    'device',
+    'install',
+    'app',
+    '--device',
+    device,
+    app,
+  ]);
+  const bundleId = installed.installedApplications[0].bundleID;
+  const wsUrl = `ws://[${host}]:${PORT}`;
+  console.log(
+    `[runtime-tests] launching ${bundleId} with RUNTIME_TESTS_LIBRARY=${LIBRARY} RUNTIME_TESTS_WS_URL=${wsUrl}`
+  );
+  await run('xcrun', [
+    'devicectl',
+    'device',
+    'process',
+    'launch',
+    '--device',
+    device,
+    '--terminate-existing',
+    '--environment-variables',
+    JSON.stringify({
+      RUNTIME_TESTS_LIBRARY: LIBRARY,
+      RUNTIME_TESTS_WS_URL: wsUrl,
+    }),
+    bundleId,
+    '--',
+    '-RCT_jsLocation',
+    propertyListString(`[${host}]:${METRO_PORT}`),
+  ]);
+}
+
+async function macAddressOnDeviceTunnel(device: string): Promise<string> {
+  const deviceAddress = await tunnelAddressOf(device);
+  const address = Object.values(os.networkInterfaces())
+    .flat()
+    .find((entry) => {
+      if (entry?.family !== 'IPv6' || entry.cidr === null) {
+        return false;
+      }
+      const subnet = new net.BlockList();
+      subnet.addSubnet(entry.address, Number(entry.cidr.split('/')[1]), 'ipv6');
+      return (
+        entry.address !== deviceAddress && subnet.check(deviceAddress, 'ipv6')
+      );
+    })?.address;
+  if (!address) {
+    throw new Error(`No address of this Mac on the tunnel to ${deviceAddress}`);
+  }
+  return address;
+}
+
+async function tunnelAddressOf(device: string): Promise<string> {
+  const details = await devicectlResult<DevicectlDetailsResult>([
+    'device',
+    'info',
+    'details',
+    '--device',
+    device,
+  ]);
+  return details.connectionProperties.tunnelIPAddress;
+}
+
+async function devicectlResult<Result>(
+  devicectlArgs: string[]
+): Promise<Result> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-tests-'));
+  try {
+    const output = path.join(dir, 'output.json');
+    await run('xcrun', [
+      'devicectl',
+      ...devicectlArgs,
+      '--quiet',
+      '--json-output',
+      output,
+    ]);
+    return (JSON.parse(fs.readFileSync(output, 'utf8')) as { result: Result })
+      .result;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function propertyListString(value: string): string {
+  return `"${value}"`;
 }
 
 function sdkTool(dir: string, name: string): string {
@@ -2231,12 +2376,14 @@ async function buildAndroidApp(serial: string) {
   const abi = await adb(serial, ['shell', 'getprop', 'ro.product.cpu.abi'])
     .then(({ stdout }) => stdout.trim())
     .catch(() => null);
+  const mountThreadPull = mountThreadPullOf(args['mount-thread-pull']);
   console.log(
-    `[runtime-tests] building with gradle (assemble${CONFIGURATION}${abi ? `, ABI ${abi}` : ''})… this can take a while`
+    `[runtime-tests] building with gradle (assemble${CONFIGURATION}${abi ? `, ABI ${abi}` : ''}, mount-thread pull ${mountThreadPull})… this can take a while`
   );
   const gradleArgs = [
     `assemble${CONFIGURATION}`,
     '-PreanimatedRuntimeTestHooks=true',
+    `-PfabricExampleMountThreadPull=${mountThreadPull}`,
   ];
   if (!IS_RELEASE) {
     gradleArgs.push(`-PreactNativeDevServerPort=${METRO_PORT}`);
@@ -2381,6 +2528,11 @@ if (SHOULD_LAUNCH) {
         await buildAndroidApp(serial);
       }
       await installAndLaunchAndroid(serial);
+    } else if (DEVICE) {
+      if (!SKIP_BUILD && !APP) {
+        await buildApp(null);
+      }
+      await installAndLaunchOnDevice(DEVICE);
     } else {
       const device = await resolveSimulator();
       iosUdid = device.udid;
@@ -2473,6 +2625,14 @@ Target
   --simulator <name>        iOS simulator to boot. Default: iPhone 17.
   --udid <udid>             iOS simulator to reuse, instead of --simulator.
                             Needed for crash reports in server mode on macOS.
+  --device <udid>           Cabled iPhone, instead of a simulator. The app
+                            reaches Metro and this server over the USB tunnel.
+  --team <id>               Signing team for --device (automatic signing).
+  --app <path>              Signed .app or .ipa to install on --device instead
+                            of a build. Needs --launch and no --team; pass the
+                            --configuration of that app.
+  --bundle-id <id>          Bundle identifier of the app. Needed when the team
+                            cannot use the default one.
   --serial <serial>         Android device already running (see \`adb devices\`).
                             Pass --serial or --avd when more than one device
                             is connected.
@@ -2500,6 +2660,12 @@ Build and run
                             describe() suite, e.g. a cloud keepalive ping.
                             Overlapping runs are coalesced into one pending
                             call; a failing command only logs a warning.
+  --mount-thread-pull <true|false>
+                            Android: build the app with the mount-thread pull
+                            model of React Native, which the native layout
+                            route needs. Default: the value of the static flag
+                            ANDROID_NATIVE_LAYOUT_ANIMATIONS of this app.
+                            No effect with --skip-build.
 
 Ports and timeouts
   --metro-port <port>       Default: 8081.
@@ -2515,6 +2681,24 @@ Environment
   RUNTIME_TESTS_CI_REPORT=0 On GitHub Actions the results are also reported
                             as annotations and in the job summary. Set this
                             for a run that is expected to fail.`);
+}
+
+function mountThreadPullOf(value: string | true | undefined): boolean {
+  if (value === undefined) {
+    const { reanimated } = JSON.parse(
+      fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')
+    );
+    return (
+      reanimated?.staticFeatureFlags?.ANDROID_NATIVE_LAYOUT_ANIMATIONS === true
+    );
+  }
+  if (value !== 'true' && value !== 'false') {
+    console.error(
+      `[runtime-tests] --mount-thread-pull must be true or false (got: ${value})`
+    );
+    process.exit(1);
+  }
+  return value === 'true';
 }
 
 function parseArgs(argv: string[]): Record<string, string | true> {
