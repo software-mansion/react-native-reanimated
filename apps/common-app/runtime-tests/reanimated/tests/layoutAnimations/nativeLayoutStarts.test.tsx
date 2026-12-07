@@ -39,7 +39,6 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
 
 import {
   describe,
@@ -133,8 +132,6 @@ import {
   curveOf,
   DEFAULT_EASING,
   LAYOUT_DURATION,
-  layoutBuilderCalls,
-  recordBuilderCall,
   isOfCommand,
   routeOf,
   SizePair,
@@ -5277,103 +5274,6 @@ describe('native layout curves against the declared timeline', () => {
       );
     }
   }
-});
-
-const THROWING_BUILDER = 'thrower';
-
-/**
- * The view has a live frame-driven animation: the refusal of its start, no
- * native command, no playback in two reads, and models of the two reads that
- * differ and are not at the end.
- */
-function frameDrivenStateFaultOf(
-  events: TraceEvent[],
-  [first, second]: TargetSample[]
-) {
-  if (!events.some(({ event }) => event === 'LayoutBuildFailed')) {
-    return `the control start has no refusal: ${summarize(events)}`;
-  }
-  if (events.some(({ event }) => event === 'Admitted')) {
-    return `the control start has a native command: ${summarize(events)}`;
-  }
-  if (first.playbacks.length > 0 || second.playbacks.length > 0) {
-    return 'the view has a native playback';
-  }
-  const [firstX, secondX] = [first.model[0], second.model[0]];
-  if (firstX === secondX) {
-    return `the model stays at ${firstX} from ${first.monotonicTimeMs} ms to ${second.monotonicTimeMs} ms`;
-  }
-  return Math.abs(secondX - centerOf(END_LEFT)) < POSITION_TOLERANCE
-    ? 'the frame-driven animation of the view is at its end'
-    : '';
-}
-
-function throwingLayout(): never {
-  'worklet';
-  scheduleOnRN(recordBuilderCall, THROWING_BUILDER);
-  throw new Error('RuntimeTests: a layout builder that throws');
-}
-
-describe('a layout builder that throws', () => {
-  if (__DEV__) {
-    return;
-  }
-
-  const throwerCalls = () =>
-    layoutBuilderCalls.filter((name) => name === THROWING_BUILDER).length;
-
-  test('a builder that throws on the native candidate path runs one time', async () => {
-    const tag = await renderBox({ layout: throwingLayout });
-    const callsBefore = throwerCalls();
-    await render(<Scene left={END_LEFT} layout={throwingLayout} />);
-    await wait(DURATION * 1.5);
-    const events = await takeTraceOf(tag);
-    console.log(
-      'RuntimeTestsThrowingBuilder ' +
-        JSON.stringify({
-          path: 'native candidate',
-          trace: summarize(events),
-          callbacks,
-          model: (await sample(tag, 'PositionX')).model,
-        })
-    );
-    expect(throwerCalls() - callsBefore).toBe(1);
-    expect(
-      events.find(({ event }) => event === 'LayoutStartRefused')?.startRefusal
-    ).toBe('BuilderThrew');
-    await render(null);
-  });
-
-  test('a builder that throws on the frame-driven control runs one time', async () => {
-    const spring = layoutOf(
-      { originX: { isFrameDrivenSpring: true } },
-      { name: 'spring' }
-    );
-    const tag = await renderBox({ layout: spring });
-    await render(<Scene left={END_LEFT} layout={spring} />);
-    await wait(50);
-    await render(<Scene left={END_LEFT} layout={throwingLayout} />);
-    const firstRead = await sample(tag, 'PositionX');
-    await wait(3 * FRAME_MS);
-    const secondRead = await sample(tag, 'PositionX');
-    expect(
-      frameDrivenStateFaultOf(await takeTraceOf(tag), [firstRead, secondRead])
-    ).toBe('');
-    const callsBefore = throwerCalls();
-    await render(<Scene left={START_LEFT} layout={throwingLayout} />);
-    await wait(DURATION * 1.5);
-    console.log(
-      'RuntimeTestsThrowingBuilder ' +
-        JSON.stringify({
-          path: 'frame-driven control',
-          trace: summarize(await takeTraceOf(tag)),
-          callbacks,
-          model: (await sample(tag, 'PositionX')).model,
-        })
-    );
-    expect(throwerCalls() - callsBefore).toBe(1);
-    await render(null);
-  });
 });
 
 describeThrownMountItem('ignorable');

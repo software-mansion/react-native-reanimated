@@ -3529,7 +3529,7 @@ function missingEntriesOf(received: string[], expected: string[]) {
 export let builderCalls = 0;
 /** The name of the layout of each builder call of a layout with a name. */
 export const layoutBuilderCalls: string[] = [];
-export function recordBuilderCall(name?: string) {
+function recordBuilderCall(name?: string) {
   builderCalls++;
   if (name !== undefined) {
     layoutBuilderCalls.push(name);
