@@ -39,12 +39,15 @@ export class TestComponent {
     });
   }
 
-  /** Changes whenever a committed text style of this `Text` changes. */
-  public async getTextAttributesHash(): Promise<string | null> {
+  /**
+   * Reads the committed text style of this `Text` and of each `Text` nested in
+   * it, as a string that changes whenever one of them changes.
+   */
+  public async getCommittedTextAttributes(): Promise<string | null> {
     const tag = this.getTag();
     return runOnUIBlocking(() => {
       'worklet';
-      return global._obtainTextAttributesHash(tag);
+      return global._obtainCommittedTextAttributes(tag);
     });
   }
 

@@ -1,5 +1,5 @@
 import type { TextStyle } from 'react-native';
-import { Platform } from 'react-native';
+import { Platform, Text } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import Animated, {
   useAnimatedStyle,
@@ -13,7 +13,6 @@ import {
   render,
   test,
   useTestRef,
-  waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
 
 const TIMEOUT_MS = 500;
@@ -70,21 +69,46 @@ const STYLE_CHANGES: [name: string, from: TextStyle, to: TextStyle][] = [
   ['textTransform', { textTransform: 'none' }, { textTransform: 'uppercase' }],
 ];
 
+// A Text nested in another Text has no view that draws it, so even these reach
+// the screen only through the attributed string of the outer paragraph.
+const NESTED_STYLE_CHANGES: [name: string, from: TextStyle, to: TextStyle][] = [
+  ['nested opacity', { opacity: 1 }, { opacity: 0.5 }],
+  [
+    'nested backgroundColor',
+    { backgroundColor: 'white' },
+    { backgroundColor: 'yellow' },
+  ],
+];
+
+const ROWS = [
+  ...STYLE_CHANGES.map((row) => ({ row, nested: false })),
+  ...NESTED_STYLE_CHANGES.map((row) => ({ row, nested: true })),
+];
+
 let progressOfScreen: SharedValue<number> | null = null;
 
 function StyledText({
   name,
   from,
   to,
+  nested,
   progress,
 }: {
   name: string;
   from: TextStyle;
   to: TextStyle;
+  nested: boolean;
   progress: SharedValue<number>;
 }) {
   const ref = useTestRef(name);
   const animatedStyle = useAnimatedStyle(() => (progress.value ? to : from));
+  if (nested) {
+    return (
+      <Text ref={ref}>
+        Abc <Animated.Text style={animatedStyle}>123</Animated.Text>
+      </Text>
+    );
+  }
   return (
     <Animated.Text ref={ref} style={animatedStyle}>
       Abc 123
@@ -95,49 +119,53 @@ function StyledText({
 function Screen() {
   const progress = useSharedValue(0);
   progressOfScreen = progress;
-  return STYLE_CHANGES.map(([name, from, to]) => (
+  return ROWS.map(({ row: [name, from, to], nested }) => (
     <StyledText
       key={name}
       name={name}
       from={from}
       to={to}
+      nested={nested}
       progress={progress}
     />
   ));
 }
 
-async function readHashes() {
+async function readTextAttributes() {
   return Promise.all(
-    STYLE_CHANGES.map(([name]) =>
-      getTestComponent(name).getTextAttributesHash()
+    ROWS.map(({ row: [name] }) =>
+      getTestComponent(name).getCommittedTextAttributes()
     )
   );
 }
 
 async function propsWhere(
-  isWrong: (hash: string | null, index: number) => boolean
+  isWrong: (attributes: string | null, index: number) => boolean
 ) {
-  const hashes = await readHashes();
-  return STYLE_CHANGES.filter((_, index) => isWrong(hashes[index], index))
-    .map(([name]) => name)
+  const attributes = await readTextAttributes();
+  return ROWS.filter((_, index) => isWrong(attributes[index], index))
+    .map(({ row: [name] }) => name)
     .join(', ');
 }
 
 describe('Animated.Text style', () => {
   test('commits every animated text style prop without a React render', async () => {
     await render(<Screen />);
-    await waitForFrames();
-    const initial = await readHashes();
+    await expectEventually(
+      () => propsWhere((attributes) => attributes === null),
+      TIMEOUT_MS
+    ).toBe('');
+    const initial = await readTextAttributes();
 
     progressOfScreen!.value = 1;
     await expectEventually(
-      () => propsWhere((hash, index) => hash === initial[index]),
+      () => propsWhere((attributes, index) => attributes === initial[index]),
       TIMEOUT_MS
     ).toBe('');
 
     progressOfScreen!.value = 0;
     await expectEventually(
-      () => propsWhere((hash, index) => hash !== initial[index]),
+      () => propsWhere((attributes, index) => attributes !== initial[index]),
       TIMEOUT_MS
     ).toBe('');
   });

@@ -6,6 +6,7 @@
 #include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <jsi/jsi.h>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -134,6 +135,11 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     AnimatedProps animatedProps,
     bool hasLayoutUpdates) {
+  // A Text nested in another Text has no view that draws it. Its outer paragraph draws all of its props from the
+  // attributed string, which only a commit rebuilds.
+  if (std::strcmp(shadowNodeFamily->getComponentName(), "Text") == 0) {
+    hasLayoutUpdates = true;
+  }
   if (!hasLayoutUpdates) {
     for (const auto &prop : animatedProps.props) {
       if (isLayoutProp(prop->propName)) {
