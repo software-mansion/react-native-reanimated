@@ -1,1 +1,1 @@
-Lower the CPU cost of CSS animations with the animation backend by assigning the props into the existing updates registry entry, which reuses its memory, instead of replacing the entry with a new pair on each frame.
+Reduce the CPU cost of CSS animations by copying props directly into the existing registry entry.
