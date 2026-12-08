@@ -9,7 +9,11 @@ import type {
   DerivedValue,
   SharedValue,
 } from '..';
-import Animated, { useAnimatedRef, useAnimatedStyle } from '..';
+import Animated, {
+  useAnimatedProps,
+  useAnimatedRef,
+  useAnimatedStyle,
+} from '..';
 
 declare const stringValue: SharedValue<string>;
 declare const numberValue: SharedValue<number>;
@@ -68,6 +72,13 @@ describe('Animated.Text', () => {
       style: [{ color: 'red' }, animatedStyle],
       children: stringValue,
     });
+  });
+
+  test('accepts text children in animatedProps', () => {
+    const animatedProps = useAnimatedProps(() => ({
+      children: stringValue.value as string | null,
+    }));
+    expect(Animated.Text).type.toBeCallableWith({ animatedProps });
   });
 
   test('rejects unknown props', () => {
