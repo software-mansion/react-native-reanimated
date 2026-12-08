@@ -230,7 +230,9 @@ void UpdatesRegistry::setInUpdatesRegistry(
 #ifdef ANDROID
   updatePropsToRevert(tag, &props);
 #endif
-  updatesRegistry_[tag] = std::make_pair(shadowNodeFamily, props);
+  auto &[registryFamily, registryProps] = updatesRegistry_[tag];
+  registryFamily = shadowNodeFamily;
+  registryProps = props;
 }
 
 folly::dynamic UpdatesRegistry::getUpdatesFromRegistry(const Tag tag) const {
