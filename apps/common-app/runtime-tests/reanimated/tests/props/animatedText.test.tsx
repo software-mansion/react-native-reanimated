@@ -374,17 +374,19 @@ function StringText({ text }: { text: SharedValue<string> }) {
   );
 }
 
+const AnimatedTextBase = Animated.createAnimatedComponent(Text);
+
 function AnimatedPropsText({ text }: { text: SharedValue<string | null> }) {
   const ref = useTestRef(TEXT_REF);
   const animatedProps = useAnimatedProps(() => ({ children: text.value }));
   return (
     <View style={styles.container}>
-      <Animated.Text
+      <AnimatedTextBase
         ref={ref}
         style={styles.text}
         animatedProps={animatedProps}>
         xyz
-      </Animated.Text>
+      </AnimatedTextBase>
     </View>
   );
 }
