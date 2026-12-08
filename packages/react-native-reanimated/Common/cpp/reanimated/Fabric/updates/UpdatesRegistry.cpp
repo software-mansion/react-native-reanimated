@@ -309,7 +309,7 @@ void UpdatesRegistry::updatePropsToRevert(const Tag tag, const folly::dynamic *n
   for (const auto &propName : registryProps.keys()) {
     const bool isKept = newProps != nullptr && newProps->count(propName);
     if (!isKept) {
-      auto &propsToRevert = propsToRevertMap_.try_emplace(tag, PropsToRevert{shadowNodeFamily, {}}).first->second;
+      auto &propsToRevert = propsToRevertMap_.try_emplace(tag, shadowNodeFamily).first->second;
       propsToRevert.props.emplace(propName.asString());
     }
   }
