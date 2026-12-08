@@ -12,23 +12,33 @@ const GRADIENT = {
   direction: 'to right',
   colorStops: [{ color: 'red' }, { color: 'blue' }],
 } as const;
+const GRADIENT_CSS = 'linear-gradient(to right, red, blue)';
+const LEGACY_KEY = 'experimental_backgroundImage';
+
+const component = {};
+const viewDescriptors = {
+  value: [{ tag: component }],
+} as unknown as ViewDescriptorsWrapper;
 
 describe(updateProps, () => {
-  test.each(['backgroundImage', 'experimental_backgroundImage'])(
-    'converts %s objects to CSS',
-    (key) => {
-      const component = {};
-      const viewDescriptors = {
-        value: [{ tag: component }],
-      } as unknown as ViewDescriptorsWrapper;
+  test.each([
+    [{ backgroundImage: [GRADIENT] }, { backgroundImage: GRADIENT_CSS }],
+    [{ [LEGACY_KEY]: [GRADIENT] }, { backgroundImage: GRADIENT_CSS }],
+    [
+      { backgroundImage: [GRADIENT], [LEGACY_KEY]: 'none' },
+      { backgroundImage: GRADIENT_CSS },
+    ],
+    [
+      { backgroundImage: undefined, opacity: 0.5 },
+      { backgroundImage: undefined, opacity: 0.5 },
+    ],
+  ])('converts %p to %p', (updates, expected) => {
+    updateProps(viewDescriptors, { ...updates });
 
-      updateProps(viewDescriptors, { [key]: [GRADIENT] });
-
-      expect(_updatePropsJS).toHaveBeenCalledWith(
-        { [key]: 'linear-gradient(to right, red, blue)' },
-        component,
-        undefined
-      );
-    }
-  );
+    expect(_updatePropsJS).toHaveBeenLastCalledWith(
+      expected,
+      component,
+      undefined
+    );
+  });
 });

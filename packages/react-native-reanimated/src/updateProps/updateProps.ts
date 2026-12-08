@@ -10,10 +10,7 @@ import type { PropUpdates } from '../createAnimatedComponent/commonTypes';
 import type { ReanimatedHTMLElement } from '../ReanimatedModule/js-reanimated';
 import { _updatePropsJS } from '../ReanimatedModule/js-reanimated';
 
-const BACKGROUND_IMAGE_KEYS = [
-  'backgroundImage',
-  'experimental_backgroundImage',
-] as const;
+const LEGACY_BACKGROUND_IMAGE_KEY = 'experimental_backgroundImage';
 
 const updateProps: (
   viewDescriptors: ViewDescriptorsWrapper,
@@ -29,10 +26,14 @@ const updateProps: (
     if ('filter' in updates) {
       updates.filter = processFilterWeb(updates.filter);
     }
-    for (const key of BACKGROUND_IMAGE_KEYS) {
-      if (key in updates) {
-        updates[key] = processBackgroundImageWeb(updates[key]);
-      }
+    if (LEGACY_BACKGROUND_IMAGE_KEY in updates) {
+      updates.backgroundImage ??= updates[LEGACY_BACKGROUND_IMAGE_KEY];
+      delete updates[LEGACY_BACKGROUND_IMAGE_KEY];
+    }
+    if (updates.backgroundImage != null) {
+      updates.backgroundImage = processBackgroundImageWeb(
+        updates.backgroundImage
+      );
     }
     _updatePropsJS(updates, component, isAnimatedProps);
   });
