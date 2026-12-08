@@ -21,27 +21,14 @@ import {
   useTestRef,
   waitUntilSettled,
 } from '../../../ReJest/RuntimeTestsApi';
-import type { TestValue } from '../../../ReJest/types';
+import type { MountedViewProps, TestValue } from '../../../ReJest/types';
 import { ComparisonMode, isValidPropName } from '../../../ReJest/types';
 import { convertDecimalColor } from '../../../ReJest/utils/util';
 
 // Replaces the InlineStylesAndPropsExample screen (#10147, fixed in #10151).
-// The screen showed View, Circle, Switch and TextInput twice: once animated
-// with useAnimatedStyle/useAnimatedProps, once with a shared value passed
-// inline (`style={{ backgroundColor: sv }}`, `value={sv}`). Pressing Toggle
-// had to change both copies. Here `toggle()` plays the Toggle button.
-//
-// - "one path": one component. It must start with the initial value and
-//   follow each toggle.
-// - "hook and inline together": both copies share one shared value, as on the
-//   screen. One toggle must update both.
-// - "inline style and prop on one component": not on the screen. A Switch gets
-//   `value={sv}` and `style={{ opacity: sv }}`, so #10151's split into style
-//   and top-level props runs both halves in one update. Both must apply.
-//
-// The test checks what JS sends to native for every component. For View it
-// also checks the shadow tree and the color on screen. Circle fill, Switch
-// value and TextInput text can't be read back from native yet.
+// `toggle()` plays its Toggle button: it flips a shared value with `set`, so no
+// React render takes part in an update. The hook-and-inline tests count the
+// updates after a toggle because the recorder cannot tell the two views apart.
 
 const BOX_REF = 'INLINE_STYLES_AND_PROPS_BOX';
 const HOOK_REF = 'INLINE_STYLES_AND_PROPS_HOOK';
@@ -143,8 +130,14 @@ const PATH_CASES = KIND_CASES.flatMap((kindCase) =>
   }))
 );
 
-// Set by the rendered component, called by the test.
 let toggle: (() => void) | null = null;
+
+function pressToggle() {
+  if (!toggle) {
+    throw new Error('Toggle control was not set');
+  }
+  toggle();
+}
 
 // Spies record the props React passes to the real component, so the test can
 // check the initial value.
@@ -459,10 +452,13 @@ function createReaders(updates: Updates, prop: string, mode: ComparisonMode) {
       isValidPropName(prop)
         ? getTestComponent(refName).getAnimatedStyle(prop)
         : `${prop} is not readable from the shadow tree`,
-    // The color on screen. View only.
-    mounted: async (refName: string) =>
-      (await getTestComponent(refName).getMountedViewProps())
-        ?.backgroundColor ?? 'not mounted',
+    // On screen. Only the props in `MountedViewProps` can be read there.
+    mounted: async (refName: string) => {
+      const props = await getTestComponent(refName).getMountedViewProps();
+      return props && prop in props
+        ? (props[prop as keyof MountedViewProps] as TestValue)
+        : 'not mounted';
+    },
   };
 }
 
@@ -499,13 +495,8 @@ describe('inline styles and props, one path', () => {
         await expectEventually(() => mounted(BOX_REF)).toBe(off, mode);
       }
 
-      expect(typeof toggle).toBe('function');
-      if (!toggle) {
-        // Matchers don't throw, so stop here instead of timing out below.
-        return;
-      }
       for (const expected of [on, off]) {
-        toggle();
+        pressToggle();
         await expectEventually(lastSent).toBe(expected, mode);
         if (shadowTree) {
           await expectEventually(() => committed(BOX_REF)).toBe(expected, mode);
@@ -547,11 +538,6 @@ describe('inline styles and props, hook and inline together', () => {
         expect(await mounted(INLINE_REF)).toBe(off, mode);
       }
 
-      expect(typeof toggle).toBe('function');
-      if (!toggle) {
-        // Matchers don't throw, so stop here instead of timing out below.
-        return;
-      }
       // A component can send its initial value a few frames after mount.
       // Let that land first, so it isn't counted as a toggle update.
       await waitUntilSettled(async () => (await sentValues()).length, {
@@ -559,12 +545,16 @@ describe('inline styles and props, hook and inline together', () => {
       });
       for (const expected of [on, off]) {
         const sentBefore = (await sentValues()).length;
-        toggle();
-        // Expect one update from each component. If the inline path is
-        // broken, only the hook's update arrives.
-        await expectEventually(
-          async () => (await sentValues()).length - sentBefore
-        ).toBe(2, ComparisonMode.NUMBER);
+        pressToggle();
+        // Exactly one update from each component: the count reaches 2 and,
+        // once it stops changing, is still 2.
+        const sentAfter = async () => (await sentValues()).length - sentBefore;
+        await expectEventually(sentAfter).toBe(
+          PATHS.length,
+          ComparisonMode.NUMBER
+        );
+        await waitUntilSettled(sentAfter, { stableFrames: 5 });
+        expect(await sentAfter()).toBe(PATHS.length, ComparisonMode.NUMBER);
         for (const sent of (await sentValues()).slice(sentBefore)) {
           expect(sent).toBe(expected, mode);
         }
@@ -593,9 +583,7 @@ describe('inline styles and props, inline style and prop on one component', () =
       'opacity',
       ComparisonMode.FLOAT_DISTANCE
     );
-    const mountedOpacity = async () =>
-      (await getTestComponent(MIXED_REF).getMountedViewProps())?.opacity ??
-      'not mounted';
+    const mountedOpacity = () => opacity.mounted(MIXED_REF);
 
     await render(<MixedInlineScenario />);
 
@@ -608,16 +596,11 @@ describe('inline styles and props, inline style and prop on one component', () =
       ComparisonMode.FLOAT_DISTANCE
     );
 
-    expect(typeof toggle).toBe('function');
-    if (!toggle) {
-      // Matchers don't throw, so stop here instead of timing out below.
-      return;
-    }
     for (const [expectedValue, expectedOpacity] of [
       [true, ON_OPACITY],
       [false, OFF_OPACITY],
     ] as const) {
-      toggle();
+      pressToggle();
       await expectEventually(value.lastSent).toBe(
         expectedValue,
         ComparisonMode.AUTO
