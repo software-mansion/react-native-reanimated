@@ -218,6 +218,12 @@ describe(processBackgroundImageWeb, () => {
     ).toBe('url("https://example.com/a \\"b\\"\\\\c.png?x=(1)")');
   });
 
+  test('escapes line breaks in a URL image uri', () => {
+    expect(processBackgroundImageWeb([{ type: 'url', uri: 'a\nb' }])).toBe(
+      'url("a\\a b")'
+    );
+  });
+
   test('skips a URL image with an asset uri and keeps the other layers', () => {
     expect(
       processBackgroundImageWeb([
