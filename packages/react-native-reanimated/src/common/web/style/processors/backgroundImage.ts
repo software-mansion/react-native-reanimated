@@ -137,4 +137,7 @@ const processGradientPosition = (position: RadialGradientValue['position']) =>
     .map(([edge, offset]) => `${edge} ${maybeAddSuffix(offset, 'px')}`)
     .join(' ');
 
-const escapeCSSString = (value: string) => value.replace(/["\\]/g, '\\$&');
+const escapeCSSString = (value: string) =>
+  value
+    .replace(/["\\]/g, '\\$&')
+    .replace(/[\n\r\f]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `);
