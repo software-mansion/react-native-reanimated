@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["src/index.ts", "mock.js"],
+  "entry": ["src/index.ts", "mock.js", "src/testUtils/getViewProp.ts"],
   "jest": true,
   "project": ["src/**"],
   "include": ["files", "exports", "types"],

@@ -164,7 +164,8 @@ pub fn build_closure_array<'a, 'n>(
 
 // We don't want to pollute tests with current version number so we mock it
 // for all tests (except one)
-pub fn body_references_name(
+pub fn function_references_name(
+    params: &FormalParameters<'_>,
     body: &FunctionBody<'_>,
     name: &str,
     scoping: &Scoping,
@@ -206,6 +207,7 @@ pub fn body_references_name(
         function_scope_id,
         found: false,
     };
+    probe.visit_formal_parameters(params);
     probe.visit_function_body(body);
     probe.found
 }

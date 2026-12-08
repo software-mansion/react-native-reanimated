@@ -27,7 +27,9 @@ export function ensureWorkletHandlers(
 ) {
   const nonWorkletNames = Object.entries(handlers).reduce<string[]>(
     (acc, [name, handler]) => {
-      if (!isWorkletFunction(handler)) acc.push(name);
+      if (handler !== undefined && !isWorkletFunction(handler)) {
+        acc.push(name);
+      }
       return acc;
     },
     []
@@ -72,10 +74,9 @@ export function areWorkletHandlersEqual(
     return false;
   }
 
-  const nextKeys = Object.keys(next);
-  const prevKeys = Object.keys(prev);
+  const nextKeys = getDefinedKeys(next);
 
-  if (nextKeys.length !== prevKeys.length) {
+  if (nextKeys.length !== getDefinedKeys(prev).length) {
     return false;
   }
 
@@ -89,6 +90,10 @@ export function areWorkletHandlersEqual(
 
     return areWorkletsEqual(nextValue, prevValue);
   });
+}
+
+function getDefinedKeys(record: Partial<Record<string, unknown>>): string[] {
+  return Object.keys(record).filter((key) => record[key] !== undefined);
 }
 
 export function areDependenciesEqual(

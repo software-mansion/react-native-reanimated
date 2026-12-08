@@ -1,8 +1,8 @@
 import { findNodeHandle } from 'react-native';
-import { getViewProp } from 'react-native-reanimated';
 
 import RuntimeTestObserver from './native/NativeRuntimeTestObserver';
 import type { ComponentRef, MountedViewProps, ValidPropNames } from './types';
+import { getViewProp } from './utils/getViewProp';
 import { runOnUIBlocking } from './utils/runOnUIBlocking';
 
 export class TestComponent {
@@ -36,6 +36,18 @@ export class TestComponent {
     return runOnUIBlocking(() => {
       'worklet';
       return global._obtainMountedViewProps(tag, true);
+    });
+  }
+
+  /**
+   * Reads the committed text style of this `Text` and of each `Text` nested in
+   * it, as a string that changes whenever one of them changes.
+   */
+  public async getCommittedTextAttributes(): Promise<string | null> {
+    const tag = this.getTag();
+    return runOnUIBlocking(() => {
+      'worklet';
+      return global._obtainCommittedTextAttributes(tag);
     });
   }
 

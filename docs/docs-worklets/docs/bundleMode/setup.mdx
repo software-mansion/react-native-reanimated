@@ -53,6 +53,14 @@ To use `react-native-worklets`'s Bundle Mode feature, you need to make the follo
   </TabItem>
 </Tabs>
 
+If you use Expo, `babel-preset-expo` already adds the Worklet Syntax plugin on its own, without your options. With Reanimated installed, it adds the same plugin through `react-native-reanimated/plugin`. Turn both off in the preset, so the plugin doesn't run twice:
+
+```javascript
+presets: [
+  ['babel-preset-expo', { worklets: false, reanimated: false }],
+],
+```
+
 ## Configure Metro
 
 2. **Modify your Metro configuration**. Metro needs to be configured to pre-load Bundle Mode entry points into your JavaScript bundle. In your `metro.config.js` file, apply the config required for the bundle mode. For example:
@@ -76,45 +84,24 @@ To use `react-native-worklets`'s Bundle Mode feature, you need to make the follo
   </TabItem>
 
   <TabItem value="react-native-community" label="React Native Community">
-    ```javascript {6,12-16}
+    ```javascript {6,12-14}
     const {
       getDefaultConfig,
       mergeConfig,
     } = require('@react-native/metro-config');
 
-    const { bundleModeMetroConfig } = require('react-native-worklets/bundleMode');
+    const { getBundleModeMetroConfig } = require('react-native-worklets/bundleMode');
 
     const config = {
       // Your Metro config
     };
 
-    module.exports = mergeConfig(
-      getDefaultConfig(__dirname),
-      bundleModeMetroConfig,
-      config
+    module.exports = getBundleModeMetroConfig(
+      mergeConfig(getDefaultConfig(__dirname), config)
     );
     ```
   </TabItem>
 </Tabs>
-
-`bundleModeMetroConfig` sets `serializer.polyfillModuleNames`. `mergeConfig` replaces this array, it does not concatenate it. If your Metro config sets `serializer.polyfillModuleNames` too, use `getBundleModeMetroConfig`, which appends to your list:
-
-```javascript
-const {
-  getDefaultConfig,
-  mergeConfig,
-} = require('@react-native/metro-config');
-
-const { getBundleModeMetroConfig } = require('react-native-worklets/bundleMode');
-
-const config = {
-  // Your Metro config
-};
-
-module.exports = getBundleModeMetroConfig(
-  mergeConfig(getDefaultConfig(__dirname), config)
-);
-```
 
 ## Enable seamless Metro bundling
 
@@ -161,6 +148,43 @@ To fix this issue you can do one of the following:
 1. Patch `metro-runtime` package for it to send Fast Refresh updates to Worklet Runtimes. This is the recommended approach. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
 
 This patch is a temporary workaround until necessary changes are merged into Metro.
+
+## Reduce development memory usage
+
+_This step is optional and experimental._
+
+Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
+
+To work around this, you can send the development bundle as bytecode instead of source code. [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds this feature.
+
+Until the feature is released, you can patch Metro locally. Apply the prepared Metro 0.88.0 development-bytecode patches using the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). Then add the Hermes compiler bundled with React Native to the framework-specific Metro config from the previous section:
+
+```javascript title="metro.config.js"
+const path = require('node:path');
+
+config.serializer ??= {};
+config.serializer.unstable_hermesCompilerPath = getHermesCompilerPath();
+
+function getHermesCompilerPath() {
+  const binary = {
+    darwin: 'osx-bin/hermesc',
+    linux: 'linux64-bin/hermesc',
+    win32: 'win64-bin/hermesc.exe',
+  }[process.platform];
+
+  return require.resolve(`hermes-compiler/hermesc/${binary}`, {
+    paths: [path.dirname(require.resolve('react-native/package.json'))],
+  });
+}
+```
+
+Restart Metro with a cleared cache. Rebuild the native app after changing React Native so that its Hermes runtime matches the compiler.
+
+This option is experimental and supports Android and iOS Hermes builds. The bundled Linux compiler requires an x86-64 host.
+
+React Native DevTools can connect to the app, but it **cannot display or source-debug the initial bytecode bundle. Breakpoints and stepping in that bundle are unavailable.**
+
+Fast Refresh, console evaluation, and error symbolication still work.
 
 ## Final steps
 

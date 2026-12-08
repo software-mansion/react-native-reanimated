@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  getStaticFeatureFlag,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -52,9 +51,6 @@ function SpikeNode({ index, onDone }: { index: number; onDone: () => void }) {
 }
 
 export default function ExitingTagReuseStressExample() {
-  const legacyLayoutAnimationsProxyEnabled = getStaticFeatureFlag(
-    'USE_LEGACY_LAYOUT_ANIMATIONS_PROXY'
-  );
   const [visibleIds, setVisibleIds] = useState<Set<number>>(() => new Set());
   const [spikeIds, setSpikeIds] = useState<number[]>([]);
   const [running, setRunning] = useState(true);
@@ -157,10 +153,6 @@ export default function ExitingTagReuseStressExample() {
           Reuses the same tags under heavy entering/exiting churn to catch stale
           cleanup bugs.
         </Text>
-        <Text style={styles.debugLine}>
-          JS flag USE_LEGACY_LAYOUT_ANIMATIONS_PROXY ={' '}
-          {String(legacyLayoutAnimationsProxyEnabled)}
-        </Text>
       </View>
 
       <View style={styles.controls}>
@@ -252,11 +244,6 @@ const styles = StyleSheet.create({
   hint: {
     color: '#ff9f45',
     fontSize: 12,
-  },
-  debugLine: {
-    color: '#8fd3ff',
-    fontSize: 12,
-    marginTop: 6,
   },
   controls: {
     flexDirection: 'row',
