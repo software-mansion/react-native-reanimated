@@ -20,6 +20,12 @@ type BackgroundImageStyleValue = NonNullable<
 >;
 type BackgroundImageValue = Exclude<BackgroundImageStyleValue, string>[number];
 type GradientValue = Extract<BackgroundImageValue, { colorStops: unknown }>;
+
+// TODO: Use Extract when all supported React Native versions include URL images.
+type URLImageValue = {
+  type: 'url';
+  uri: string | number;
+};
 type RadialGradientValue = Extract<
   BackgroundImageValue,
   { type: 'radial-gradient' }
@@ -101,6 +107,10 @@ export type ProcessedBackgroundImageValue =
       size: RadialGradientSize;
       position: RadialGradientPosition;
       colorStops: ProcessedColorStop[];
+    }
+  | {
+      type: 'url';
+      uri: string;
     };
 
 const getDirectionForKeyword = (
@@ -624,7 +634,7 @@ const parseBackgroundImageCSSString = (
 };
 
 export const processBackgroundImage: ValueProcessor<
-  BackgroundImageStyleValue,
+  string | readonly (BackgroundImageValue | URLImageValue)[],
   ProcessedBackgroundImageValue[] | undefined
 > = (value, context) => {
   'worklet';
@@ -652,6 +662,11 @@ export const processBackgroundImage: ValueProcessor<
         position: processRadialPosition(backgroundImage.position),
         colorStops: processColorStops(backgroundImage.colorStops, context),
       });
+    } else if (
+      backgroundImage.type === 'url' &&
+      typeof backgroundImage.uri === 'string'
+    ) {
+      result.push({ type: 'url', uri: backgroundImage.uri });
     }
   }
 

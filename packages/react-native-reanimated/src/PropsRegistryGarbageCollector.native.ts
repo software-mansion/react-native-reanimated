@@ -168,6 +168,9 @@ function unprocessBackgroundImage(value: unknown) {
     return value;
   }
   return (value as ProcessedBackgroundImageValue[]).map((backgroundImage) => {
+    if (backgroundImage.type === 'url') {
+      return backgroundImage;
+    }
     const colorStops = backgroundImage.colorStops.map(unprocessColorStop);
     if (backgroundImage.type === 'linear-gradient') {
       return {

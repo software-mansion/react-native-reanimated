@@ -200,6 +200,30 @@ describe('unprocessSettledUpdate', () => {
     });
 
     test.each(['backgroundImage', 'experimental_backgroundImage'])(
+      'keeps URL layers of a %s last written by animated style',
+      (key) => {
+        const urlImage = { type: 'url' as const, uri: 'image.png' };
+        const style: StyleProps = {
+          [key]: processBackgroundImage(
+            [...RAW_BACKGROUND_IMAGE, urlImage],
+            context
+          ),
+        };
+
+        unprocessSettledUpdate({
+          props: {},
+          style,
+          keysLastWrittenByAnimatedStyle: [key],
+        });
+
+        expect(style[key]).toEqual([
+          expect.objectContaining({ type: 'linear-gradient' }),
+          urlImage,
+        ]);
+      }
+    );
+
+    test.each(['backgroundImage', 'experimental_backgroundImage'])(
       'unprocesses a %s last written by animated style in props and in style',
       (key) => {
         const props: StyleProps = {

@@ -6,6 +6,7 @@
 #include <reanimated/CSS/common/values/CSSLength.h>
 #include <reanimated/CSS/common/values/CSSNumber.h>
 #include <reanimated/CSS/common/values/CSSPlatformColor.h>
+#include <reanimated/CSS/common/values/CSSURLImage.h>
 #include <reanimated/CSS/common/values/CSSValueVariant.h>
 #include <reanimated/CSS/common/values/complex/CSSBoxShadow.h>
 #include <reanimated/CSS/common/values/complex/CSSGradient.h>
@@ -145,7 +146,7 @@ template class CSSValueVariant<CSSBoolean>;
 template class CSSValueVariant<CSSColor, CSSPlatformColor>;
 template class CSSValueVariant<CSSDisplay>;
 template class CSSValueVariant<CSSBoxShadow>;
-template class CSSValueVariant<CSSGradient>;
+template class CSSValueVariant<CSSGradient, CSSURLImage>;
 template class CSSValueVariant<CSSDiscreteArray<CSSKeyword>>;
 
 template class CSSValueVariant<SVGPath>;

@@ -6,6 +6,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <unordered_set>
 #include <variant>
 
@@ -109,10 +110,35 @@ jsi::Object PropValueProcessor::boxShadowPreprocessing(const BoxShadow &boxShado
 }
 
 jsi::Object PropValueProcessor::backgroundImagePreprocessing(const BackgroundImage &backgroundImage, jsi::Runtime &rt) {
-  if (std::holds_alternative<LinearGradient>(backgroundImage)) {
-    return linearGradientPreprocessing(std::get<LinearGradient>(backgroundImage), rt);
+  return std::visit(
+      [&rt](const auto &image) -> jsi::Object {
+        using Image = std::decay_t<decltype(image)>;
+        if constexpr (std::is_same_v<Image, LinearGradient>) {
+          return linearGradientPreprocessing(image, rt);
+        } else if constexpr (std::is_same_v<Image, RadialGradient>) {
+          return radialGradientPreprocessing(image, rt);
+        } else if constexpr (requires { image.uri; }) {
+          return urlImagePreprocessing(image.uri, image.intrinsicWidth, image.intrinsicHeight, rt);
+        } else {
+          throw std::runtime_error("Getting this background image type with function `getViewProp` is not supported");
+        }
+      },
+      backgroundImage);
+}
+
+jsi::Object PropValueProcessor::urlImagePreprocessing(
+    const std::string &uri,
+    const Float intrinsicWidth,
+    const Float intrinsicHeight,
+    jsi::Runtime &rt) {
+  jsi::Object result(rt);
+  result.setProperty(rt, "type", "url");
+  result.setProperty(rt, "uri", uri);
+  if (intrinsicWidth != 0 && intrinsicHeight != 0) {
+    result.setProperty(rt, "intrinsicWidth", static_cast<double>(intrinsicWidth));
+    result.setProperty(rt, "intrinsicHeight", static_cast<double>(intrinsicHeight));
   }
-  return radialGradientPreprocessing(std::get<RadialGradient>(backgroundImage), rt);
+  return result;
 }
 
 jsi::Object PropValueProcessor::linearGradientPreprocessing(const LinearGradient &linearGradient, jsi::Runtime &rt) {
