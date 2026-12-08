@@ -96,9 +96,9 @@ export const ERROR_MESSAGES = {
     'worklet';
     return `Invalid position ${JSON.stringify(position)} in gradient.`;
   },
-  invalidConicFrom(from: string) {
+  invalidConicFrom(from: unknown) {
     'worklet';
-    return `Invalid angle "${from}" in conic gradient.`;
+    return `Invalid angle "${String(from)}" in conic gradient.`;
   },
   invalidTransitionHint(position: unknown) {
     'worklet';
@@ -329,12 +329,12 @@ const processRadialSize = (size?: RadialGradientSize): RadialGradientSize => {
   throw new Error(`[Reanimated] ${ERROR_MESSAGES.invalidSize(size)}`);
 };
 
-const processConicFrom = (from?: string): number => {
+const processConicFrom = (from: unknown): number => {
   'worklet';
   if (from == null) {
     return DEFAULT_CONIC_FROM;
   }
-  const angle = parseConicAngle(from);
+  const angle = typeof from === 'string' ? parseConicAngle(from) : null;
   if (angle === null) {
     throw new Error(`[Reanimated] ${ERROR_MESSAGES.invalidConicFrom(from)}`);
   }

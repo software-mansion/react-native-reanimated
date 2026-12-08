@@ -827,10 +827,10 @@ describe(processBackgroundImage, () => {
       ).toMatchObject({ from: 0, position: { bottom: '10%', right: 20 } });
     });
 
-    test.each(['90', '90px', 'to right'])(
+    test.each(['90', '90px', 'to right', 90])(
       'throws on invalid from %p',
       (from) => {
-        expect(() => process([conic({ from })])).toThrow(
+        expect(() => process([conic({ from: from as string })])).toThrow(
           new Error(`[Reanimated] ${ERROR_MESSAGES.invalidConicFrom(from)}`)
         );
       }
