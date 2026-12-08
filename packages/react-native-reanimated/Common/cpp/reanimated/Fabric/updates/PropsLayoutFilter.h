@@ -8,6 +8,9 @@
 #include <react/renderer/animationbackend/AnimatedProps.h>
 
 #include <set>
+#include <string>
+#include <string_view>
+#include <unordered_set>
 
 namespace reanimated {
 
@@ -34,6 +37,39 @@ inline bool isLayoutProp(facebook::react::PropName propName) {
       facebook::react::DIRECTION,    facebook::react::Z_INDEX,
   };
   return layoutPropNames.contains(propName);
+}
+
+// Text draws these from the paragraph's attributed string, which only a commit rebuilds.
+inline bool isTextAttributePropName(std::string_view name) {
+  static const std::unordered_set<std::string_view> textAttributePropNames = {
+      "color",
+      "textDecorationColor",
+      "textShadowColor",
+      "fontFamily",
+      "fontSize",
+      "fontWeight",
+      "fontStyle",
+      "fontVariant",
+      "fontVariationSettings",
+      "letterSpacing",
+      "lineHeight",
+      "textAlign",
+      "writingDirection",
+      "textDecorationLine",
+      "textDecorationStyle",
+      "textShadowOffset",
+      "textShadowRadius",
+      "textTransform",
+  };
+  return textAttributePropNames.contains(name);
+}
+
+inline bool isLayoutPropName(const std::string &name, bool isText) {
+  if (isText && isTextAttributePropName(name)) {
+    return true;
+  }
+  const auto propName = propNameFromString(name);
+  return propName.has_value() && isLayoutProp(propName.value());
 }
 
 inline bool shouldSkipNonLayoutProp(facebook::react::PropName propName) {
@@ -65,25 +101,22 @@ inline bool animatedPropsContainLayoutProps(const facebook::react::AnimatedProps
   return false;
 }
 
-inline bool hasLayoutProps(const folly::dynamic &props) {
+inline bool hasLayoutProps(const folly::dynamic &props, bool isText) {
   for (const auto &key : props.keys()) {
-    const auto propName = propNameFromString(key.asString());
-    if (propName.has_value() && isLayoutProp(propName.value())) {
+    if (isLayoutPropName(key.asString(), isText)) {
       return true;
     }
   }
   return false;
 }
 
-inline bool hasLayoutProps(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value) {
+inline bool hasLayoutProps(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value, bool isText) {
   facebook::jsi::Object obj = value.asObject(rt);
   facebook::jsi::Array names = obj.getPropertyNames(rt);
   const size_t n = names.size(rt);
   for (size_t ki = 0; ki < n; ++ki) {
     facebook::jsi::Value keyVal = names.getValueAtIndex(rt, ki);
-    const auto keyStr = keyVal.asString(rt).utf8(rt);
-    const auto propName = propNameFromString(keyStr);
-    if (propName.has_value() && isLayoutProp(propName.value())) {
+    if (isLayoutPropName(keyVal.asString(rt).utf8(rt), isText)) {
       return true;
     }
   }

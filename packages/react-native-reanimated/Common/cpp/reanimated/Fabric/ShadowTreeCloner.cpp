@@ -10,13 +10,14 @@
 
 namespace reanimated {
 
+bool isTextComponent(ComponentName componentName) {
+  return !strcmp(componentName, "Paragraph") || !strcmp(componentName, "SelectableParagraph") ||
+      !strcmp(componentName, "Text");
+}
+
 namespace {
 
 using ChildrenList = std::vector<std::shared_ptr<const ShadowNode>>;
-
-bool isTextComponent(const ShadowNode &shadowNode) {
-  return !strcmp(shadowNode.getComponentName(), "Paragraph") || !strcmp(shadowNode.getComponentName(), "Text");
-}
 
 std::shared_ptr<const ShadowNode> cloneRawTextWithNewText(const ShadowNode &rawTextNode, const std::string &text) {
   PropsParserContext propsParserContext{rawTextNode.getSurfaceId(), *rawTextNode.getContextContainer()};
@@ -38,7 +39,7 @@ Props::Shared mergeProps(
     newPropsDynamic.update(props);
   }
 
-  if (isTextComponent(shadowNode)) {
+  if (isTextComponent(shadowNode.getComponentName())) {
     if (const auto *childrenProp = newPropsDynamic.get_ptr("children")) {
       const auto &currentChildren = children ? *children : shadowNode.getChildren();
       if ((childrenProp->isString() || childrenProp->isNumber()) && !currentChildren.empty()) {

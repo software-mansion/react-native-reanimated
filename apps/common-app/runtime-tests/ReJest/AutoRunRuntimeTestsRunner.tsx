@@ -1,12 +1,13 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 import type { ReactNode } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RuntimeTestSuite } from '../types';
 import type { TestConfiguration, TestProgress, TestRunSummary } from './types';
 import { setFullRun } from './utils/fullRun';
 import { applyIsolationCheck } from './utils/isolationCheck';
+import type { DeclaredSuite } from './utils/remoteProtocol';
 import { runWithRemoteReporter } from './utils/remoteReporter';
 import { RenderLock } from './utils/RenderLock';
 import { declareSuites, selectSuitesToRun } from './utils/suiteSelection';
@@ -45,6 +46,16 @@ export default function AutoRunRuntimeTestsRunner({
     `Connecting to ${autoRun.wsUrl}…`
   );
   const [progress, setProgress] = useState<TestProgress | null>(null);
+  const testsRef = useRef(tests);
+  const forbidReanimatedRef = useRef(forbidReanimated);
+  const warmUpRef = useRef(warmUp);
+  const declaredSuites = JSON.stringify(declareSuites(tests));
+
+  useLayoutEffect(() => {
+    testsRef.current = tests;
+    forbidReanimatedRef.current = forbidReanimated;
+    warmUpRef.current = warmUp;
+  });
 
   useEffect(() => {
     if (renderLock) {
@@ -58,7 +69,7 @@ export default function AutoRunRuntimeTestsRunner({
     const teardown = runWithRemoteReporter({
       wsUrl: autoRun.wsUrl,
       library,
-      declaredSuites: declareSuites(tests),
+      declaredSuites: JSON.parse(declaredSuites) as DeclaredSuite[],
       onStatus: (message) => {
         if (!cancelled) {
           setStatus(message);
@@ -66,7 +77,8 @@ export default function AutoRunRuntimeTestsRunner({
       },
       onStart: async ({ only, full, reportSuiteFinished, requestReload }) => {
         setFullRun(!!full);
-        const selected = selectSuitesToRun(tests, only, full);
+        const selected = selectSuitesToRun(testsRef.current, only, full);
+        const forbidReanimatedInRun = !!forbidReanimatedRef.current;
 
         const { configure, importRuntimeTestSuite, runTests } =
           require('./RuntimeTestsApi') as {
@@ -88,13 +100,14 @@ export default function AutoRunRuntimeTestsRunner({
           onReloadRequested: (resumeFromSuite, summarySoFar) =>
             requestReload(
               resumeFromSuite,
-              applyIsolationCheck(summarySoFar, !!forbidReanimated)
+              applyIsolationCheck(summarySoFar, forbidReanimatedInRun)
             ),
         });
-        if (warmUp) {
-          await warmUp();
+        const currentWarmUp = warmUpRef.current;
+        if (currentWarmUp) {
+          await currentWarmUp();
         }
-        return applyIsolationCheck(await runTests(), !!forbidReanimated);
+        return applyIsolationCheck(await runTests(), forbidReanimatedInRun);
       },
     });
 
@@ -102,7 +115,7 @@ export default function AutoRunRuntimeTestsRunner({
       cancelled = true;
       teardown();
     };
-  }, [autoRun.wsUrl, tests, library, forbidReanimated, warmUp]);
+  }, [autoRun.wsUrl, library, declaredSuites]);
 
   return (
     <View style={styles.flexOne}>

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use oxc_span::Span;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::options::PluginOptions;
@@ -41,6 +42,8 @@ pub struct State<'a> {
 
     pub imports_by_symbol: HashMap<SymbolId, ImportInfo>,
 
+    pub this_param_spans: HashMap<u32, Span>,
+
     pub error: Option<String>,
 }
 
@@ -66,6 +69,7 @@ impl<'a> State<'a> {
             source_text,
             emitted_files: Vec::new(),
             imports_by_symbol: HashMap::new(),
+            this_param_spans: HashMap::new(),
             error: None,
         }
     }

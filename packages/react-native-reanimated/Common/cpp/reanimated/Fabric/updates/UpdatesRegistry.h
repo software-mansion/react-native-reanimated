@@ -2,6 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <reanimated/Compat/ReactNativeRendererCore.h>
+#include <reanimated/Compat/ReactNativeVersionCompat.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
 
 #include <react/renderer/animationbackend/AnimatedProps.h>
@@ -70,14 +71,17 @@ class UpdatesRegistry {
   // Drains pending typed animated props.
   void flushUpdates(UpdatesBatchAnimatedProps &updatesBatch);
 
-  // Get only non-layout updates (for android event handling) in the animation backend path.
-  void flushNonLayoutUpdates(jsi::Runtime &rt, facebook::react::AnimationMutations &mutations);
+  // Drains the pending typed animated props of the views that have no pending layout update.
+  void flushUpdatesWithoutLayout(UpdatesBatchAnimatedProps &updatesBatch);
   bool hasPendingAnimatedPropsUpdates() const;
   void addAnimatedPropsToBatch(
       const ShadowNodeFamily::Shared &shadowNodeFamily,
       AnimatedProps animatedProps,
       bool hasLayoutUpdates = false);
   void addRawPropsToAnimatedPropsBatch(const ShadowNodeFamily::Shared &shadowNodeFamily, folly::dynamic props);
+#if REACT_NATIVE_VERSION_MINOR >= 89
+  void addTextToAnimatedPropsBatch(const ShadowNodeFamily::Shared &shadowNodeFamily, std::string text);
+#endif
   void addJSIPropsToAnimatedPropsBatch(
       const ShadowNodeFamily::Shared &shadowNodeFamily,
       jsi::Runtime &rt,

@@ -57,7 +57,13 @@ var require_directives = __commonJS({
     }
     function replaceImplicitReturnWithBlock(path) {
       if (!(0, types_12.isBlockStatement)(path.body)) {
-        path.body = (0, types_12.blockStatement)([(0, types_12.returnStatement)(path.body)]);
+        const expression = path.body;
+        const block = (0, types_12.blockStatement)([(0, types_12.returnStatement)(expression)]);
+        block.start = expression.start;
+        block.end = expression.end;
+        block.loc = expression.loc;
+        block.extra = Object.assign(Object.assign({}, block.extra), { workletsExpressionBody: true });
+        path.body = block;
       }
     }
   }
@@ -905,15 +911,16 @@ var require_classMethod = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.processIfWorkletMethod = processIfWorkletMethod;
     var types_12 = require("@babel/types");
-    var assert_1 = require("assert");
     function processIfWorkletMethod(path) {
       if (path.node.kind !== "method") {
         return;
       }
       if (path.node.body.directives.some((d) => d.value.value === "worklet")) {
-        (0, assert_1.strict)((0, types_12.isIdentifier)(path.node.key), "ClassMethod key must be an Identifier");
-        const methodIdentifier = path.node.key;
-        path.replaceWith((0, types_12.classProperty)((0, types_12.cloneNode)(methodIdentifier, true), (0, types_12.functionExpression)((0, types_12.cloneNode)(methodIdentifier, true), path.node.params.filter((p) => (0, types_12.isFunctionParameter)(p)).map((p) => (0, types_12.cloneNode)(p, true)), (0, types_12.cloneNode)(path.node.body, true), path.node.generator, path.node.async)));
+        const method = (0, types_12.functionExpression)(null, path.node.params.filter((p) => (0, types_12.isFunctionParameter)(p)), path.node.body, path.node.generator, path.node.async);
+        if (!path.node.computed && (0, types_12.isIdentifier)(path.node.key)) {
+          method.extra = Object.assign(Object.assign({}, method.extra), { workletsMethodName: path.node.key.name });
+        }
+        path.replaceWith((0, types_12.classProperty)((0, types_12.cloneNode)(path.node.key, true), method, null, null, path.node.computed, path.node.static));
       }
     }
   }
@@ -1505,12 +1512,16 @@ var require_closure = __commonJS({
       const moduleBindingsToImport = /* @__PURE__ */ new Set();
       const relativeBindingsToImport = /* @__PURE__ */ new Set();
       let recrawled = false;
+      const computedKeyPath = funPath.isObjectMethod() && funPath.node.computed ? funPath.get("key") : null;
       funPath.traverse({
         "TSType|TSTypeAliasDeclaration|TSInterfaceDeclaration"(typePath) {
           typePath.skip();
         },
         ReferencedIdentifier(idPath) {
           if (idPath.isJSXIdentifier() && !state.opts.bundleMode) {
+            return;
+          }
+          if (computedKeyPath && (idPath === computedKeyPath || idPath.isDescendant(computedKeyPath))) {
             return;
           }
           const name = idPath.node.name;
@@ -1617,7 +1628,37 @@ var require_generate = __commonJS({
       const withSourceMap = (transformed === null || transformed === void 0 ? void 0 : transformed.map) ? (0, workletFileSourceMap_12.appendWorkletSourceMap)(transformedProg, transformed.map) : transformedProg;
       const output = process.env.WORKLETS_WRITE_ORIGIN ? `// __workletOrigin: ${(_b = state.file.opts.filename) !== null && _b !== void 0 ? _b : "unknown"}
 ${withSourceMap}` : withSourceMap;
-      (0, fs_1.writeFileSync)(dedicatedFilePath, output);
+      writeFileAtomically(dedicatedFilePath, output);
+    }
+    function writeFileAtomically(filePath, content) {
+      const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+      try {
+        (0, fs_1.writeFileSync)(tempFilePath, content);
+      } catch (error) {
+        (0, fs_1.rm)(tempFilePath, { force: true }, () => {
+        });
+        throw error;
+      }
+      try {
+        (0, fs_1.renameSync)(tempFilePath, filePath);
+      } catch (error) {
+        (0, fs_1.rm)(tempFilePath, { force: true }, () => {
+        });
+        if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
+          throw error;
+        }
+      }
+    }
+    function isSameFileAfterFailedReplaceOnWindows(error, filePath, content) {
+      const code = error === null || error === void 0 ? void 0 : error.code;
+      return process.platform === "win32" && (code === "EPERM" || code === "EACCES" || code === "EBUSY") && fileHasContent(filePath, content);
+    }
+    function fileHasContent(filePath, content) {
+      try {
+        return (0, fs_1.readFileSync)(filePath, "utf8") === content;
+      } catch (_a) {
+        return false;
+      }
     }
     function resolvePresetTypescript() {
       try {
@@ -1654,19 +1695,20 @@ var require_hermesBytecode = __commonJS({
     exports2.compileWorkletToHbc = compileWorkletToHbc;
     var core_1 = require("@babel/core");
     var child_process_1 = require("child_process");
-    function compileWorkletToHbc(funString, workletHash, state) {
-      if (compilationCache.has(workletHash)) {
-        return compilationCache.get(workletHash);
-      }
-      const result = compile(funString, state);
-      compilationCache.set(workletHash, result);
-      return result;
-    }
-    function compile(funString, state) {
+    function compileWorkletToHbc(funString, state) {
       const hermesc = resolveHbcBinary(state);
       if (!hermesc) {
         return null;
       }
+      const cacheKey = `${hermesc}\0${funString}`;
+      if (compilationCache.has(cacheKey)) {
+        return compilationCache.get(cacheKey);
+      }
+      const result = compile(funString, hermesc);
+      compilationCache.set(cacheKey, result);
+      return result;
+    }
+    function compile(funString, hermesc) {
       try {
         return runHermesc(hermesc, funString);
       } catch (error) {
@@ -1714,7 +1756,8 @@ var require_hermesBytecode = __commonJS({
       return (0, child_process_1.execFileSync)(hermesc, ["-g0", "-emit-binary", "-O", "-w", "-"], {
         input: source,
         maxBuffer: MAX_BYTECODE_BYTES,
-        stdio: ["pipe", "pipe", "pipe"]
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true
       });
     }
     function getErrorOutput(error) {
@@ -1922,6 +1965,39 @@ var require_workletStringCode = __commonJS({
         path.node.body.body.unshift(closureDeclaration);
       }
     }
+    function moveParametersAfterPrelude(path, preludeLength) {
+      if (preludeLength === 0 || !(0, types_12.isProgram)(path.parent)) {
+        return;
+      }
+      const body = path.node.body;
+      (0, types_12.assertBlockStatement)(body);
+      const prelude = body.body.slice(0, preludeLength);
+      const preludeNames = new Set(prelude.flatMap((statement) => (0, types_12.isVariableDeclaration)(statement) ? statement.declarations.flatMap((declarator) => Object.keys((0, types_12.getBindingIdentifiers)(declarator.id))) : []));
+      let readsPrelude = false;
+      for (const param of path.get("params")) {
+        param.traverse({
+          Identifier(identifierPath) {
+            if (identifierPath.isReferencedIdentifier() && preludeNames.has(identifierPath.node.name)) {
+              readsPrelude = true;
+              identifierPath.stop();
+            }
+          }
+        });
+      }
+      if (!readsPrelude) {
+        return;
+      }
+      const args = path.scope.generateUidIdentifier("args");
+      const original = (0, types_12.functionExpression)(null, path.node.params, (0, types_12.blockStatement)(body.body.slice(preludeLength)), path.node.generator, path.node.async);
+      const call = (0, types_12.callExpression)((0, types_12.memberExpression)(original, (0, types_12.identifier)("apply")), [
+        (0, types_12.thisExpression)(),
+        args
+      ]);
+      path.node.params = [(0, types_12.restElement)(args)];
+      path.node.generator = false;
+      path.node.async = false;
+      body.body = [...prelude, (0, types_12.returnStatement)(call)];
+    }
     function prependRecursiveDeclaration(path) {
       var _a;
       if ((0, types_12.isProgram)(path.parent) && !(0, types_12.isArrowFunctionExpression)(path.node) && !(0, types_12.isObjectMethod)(path.node) && path.node.id && path.scope.parent) {
@@ -1940,8 +2016,12 @@ var require_workletStringCode = __commonJS({
       return {
         visitor: {
           "FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ObjectMethod": (path) => {
+            const bodyLength = (0, types_12.isBlockStatement)(path.node.body) ? path.node.body.body.length : 0;
             prependClosure(path, closureVariables, closureDeclaration);
             prependRecursiveDeclaration(path);
+            if ((0, types_12.isBlockStatement)(path.node.body)) {
+              moveParametersAfterPrelude(path, path.node.body.body.length - bodyLength);
+            }
           }
         }
       };
@@ -1978,11 +2058,11 @@ var require_workletFactory = __commonJS({
       const limitInitDataHoisting = hasDirective(fun, "limit-init-data-hoisting");
       stripWorkletDirectives(fun);
       (0, assert_1.strict)(state.file.opts.filename, "`state.file.opts.filename` is undefined.");
-      const codeObject = (0, generator_1.default)(fun.node, {
+      const codeObject = (0, generator_1.default)((0, types_12.isObjectMethod)(fun.node) ? (0, types_12.functionExpression)(null, fun.node.params, fun.node.body, fun.node.generator, fun.node.async) : fun.node, {
         sourceMaps: true,
         sourceFileName: state.file.opts.filename
       });
-      const prefix = "(" + (fun.isObjectMethod() ? "function " : "");
+      const prefix = "(";
       codeObject.code = prefix + codeObject.code + "\n)";
       if (codeObject.map) {
         codeObject.map = (0, workletStringCode_1.shiftFirstLine)(codeObject.map, prefix.length);
@@ -2007,11 +2087,17 @@ var require_workletFactory = __commonJS({
       const funExpression = (0, types_12.isBlockStatement)(clone.body) ? (0, types_12.functionExpression)(null, clone.params, clone.body, clone.generator, clone.async) : clone;
       const { workletName, reactName: initialReactName } = makeWorkletName(fun, state);
       let reactName = initialReactName;
-      if (state.opts.bundleMode && closureVariables.length === 0) {
-        const importedNames = new Set([...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name));
-        while (importedNames.has(reactName)) {
-          reactName = `_${reactName}`;
-        }
+      const reservedNames = /* @__PURE__ */ new Set([
+        ...closureVariables.map((variable) => variable.name),
+        ...state.opts.bundleMode ? [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name) : [],
+        ...outerReferenceNames(fun),
+        ...!(0, utils_12.isRelease)(state) && !state.opts.bundleMode ? ["_e", "global"] : []
+      ]);
+      while (reservedNames.has(reactName)) {
+        reactName = `_${reactName}`;
+      }
+      if (reactName !== initialReactName && ((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id) && (0, types_12.isFunctionExpression)(funExpression) && !funExpression.id) {
+        funExpression.id = (0, types_12.identifier)(fun.node.id.name);
       }
       let mutatedClosureVariables;
       if (state.opts.bundleMode) {
@@ -2021,7 +2107,7 @@ var require_workletFactory = __commonJS({
       }
       let [funString, sourceMapString] = (0, workletStringCode_1.buildWorkletString)(transformed.ast, state, mutatedClosureVariables, workletName, codeObject.map);
       (0, assert_1.strict)(funString, "`funString` is undefined.");
-      const workletHash = hash(funString);
+      const workletHash = hash(makeWorkletHashKey(fun, state, closureVariables.map((variable) => variable.name), [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name)));
       let lineOffset = 1;
       if (closureVariables.length > 0) {
         lineOffset -= closureVariables.length + 2;
@@ -2035,7 +2121,7 @@ var require_workletFactory = __commonJS({
       const initDataId = pathForStringDefinitions.parentPath.scope.generateUidIdentifier(`worklet_${workletHash}_init_data`);
       const shouldIncludeInitData = !state.opts.omitNativeOnlyData && !state.opts.bundleMode;
       const shouldEmitBytecode = !!state.opts.hermesBytecode && (0, utils_12.isRelease)(state) && shouldIncludeInitData;
-      const bytecode = shouldEmitBytecode ? (0, hermesBytecode_1.compileWorkletToHbc)(funString, workletHash, state) : null;
+      const bytecode = shouldEmitBytecode ? (0, hermesBytecode_1.compileWorkletToHbc)(funString, state) : null;
       const initDataObjectExpression = (0, types_12.objectExpression)(bytecode ? [
         (0, types_12.objectProperty)((0, types_12.identifier)("bytecode"), (0, types_12.memberExpression)((0, types_12.newExpression)((0, types_12.identifier)("Uint8Array"), [
           (0, types_12.arrayExpression)(Array.from(bytecode, (byte) => (0, types_12.numericLiteral)(byte)))
@@ -2141,6 +2227,44 @@ var require_workletFactory = __commonJS({
     function shouldMockVersion() {
       return process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION === "1";
     }
+    function makeWorkletHashKey(fun, state, closureNames, importNames) {
+      var _a, _b, _c;
+      const filename = state.file.opts.filename;
+      const root = (_b = (_a = resolveWorkletsPackageDir()) !== null && _a !== void 0 ? _a : state.file.opts.cwd) !== null && _b !== void 0 ? _b : process.cwd();
+      const source = filename ? (0, path_1.relative)(root, filename).split(path_1.sep).join("/") : "unknownFile";
+      const code = state.file.code;
+      const parts = [...fun.node.params, fun.node.body].map((node) => node.start == null || node.end == null ? null : code.slice(node.start, node.end));
+      if (parts.some((part) => part === null)) {
+        return `${source}#[${closureNames.join(",")}]${(0, generator_1.default)(fun.node, { compact: true }).code}`;
+      }
+      const body = parts.pop();
+      const prefix = `${fun.node.async ? "async " : ""}${fun.node.generator ? "*" : ""}`;
+      const isExpressionBody = !(0, types_12.isBlockStatement)(fun.node.body) || ((_c = fun.node.body.extra) === null || _c === void 0 ? void 0 : _c.workletsExpressionBody) === true;
+      const arrow = isExpressionBody ? "=>" : "";
+      const imports = importNames.length > 0 ? `{${[...new Set(importNames)].sort().join(",")}}` : "";
+      return `${source}:${workletSelfName(fun)}[${closureNames.join(",")}]${imports}${prefix}(${parts.join(",")})${arrow}${body}`.replace(/\r\n?/g, "\n");
+    }
+    function workletSelfName(fun) {
+      const methodName = workletMethodName(fun);
+      if (methodName !== null) {
+        return `.${methodName}`;
+      }
+      if (((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id)) {
+        return fun.node.id.name;
+      }
+      return "";
+    }
+    var cachedWorkletsPackageDir;
+    function resolveWorkletsPackageDir() {
+      if (cachedWorkletsPackageDir === void 0) {
+        try {
+          cachedWorkletsPackageDir = (0, path_1.dirname)(require.resolve("react-native-worklets/package.json"));
+        } catch (_a) {
+          cachedWorkletsPackageDir = null;
+        }
+      }
+      return cachedWorkletsPackageDir;
+    }
     function hash(str) {
       let i = str.length;
       let hash1 = 5381;
@@ -2151,6 +2275,20 @@ var require_workletFactory = __commonJS({
         hash2 = hash2 * 33 ^ char;
       }
       return (hash1 >>> 0) * 4096 + (hash2 >>> 0);
+    }
+    function outerReferenceNames(fun) {
+      const names = /* @__PURE__ */ new Set();
+      fun.traverse({
+        ReferencedIdentifier(path) {
+          const name = path.node.name;
+          const binding = path.scope.getBinding(name);
+          if (binding && (binding.path === fun || binding.path.isDescendant(fun))) {
+            return;
+          }
+          names.add(name);
+        }
+      });
+      return [...names];
     }
     function makeWorkletName(fun, state) {
       let source = "unknownFile";
@@ -2166,8 +2304,9 @@ var require_workletFactory = __commonJS({
       }
       const suffix = `${source}${state.workletNumber++}`;
       let reactName = "";
-      if ((0, types_12.isObjectMethod)(fun.node) && (0, types_12.isIdentifier)(fun.node.key)) {
-        reactName = fun.node.key.name;
+      const methodName = workletMethodName(fun);
+      if (methodName !== null) {
+        reactName = methodName;
       } else if (((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id)) {
         reactName = fun.node.id.name;
       }
@@ -2188,6 +2327,14 @@ var require_workletFactory = __commonJS({
         { loose: true }
       ]
     ];
+    function workletMethodName(fun) {
+      var _a;
+      if ((0, types_12.isObjectMethod)(fun.node) && !fun.node.computed && (0, types_12.isIdentifier)(fun.node.key)) {
+        return fun.node.key.name;
+      }
+      const name = (_a = fun.node.extra) === null || _a === void 0 ? void 0 : _a.workletsMethodName;
+      return typeof name === "string" ? name : null;
+    }
   }
 });
 
@@ -2279,7 +2426,7 @@ var require_workletSubstitution = __commonJS({
       }
     }
     function substituteObjectMethodWithObjectProperty(path, workletFactoryCall) {
-      const replacement = (0, types_12.objectProperty)(path.node.key, workletFactoryCall);
+      const replacement = (0, types_12.objectProperty)(path.node.key, workletFactoryCall, path.node.computed);
       path.replaceWith(replacement);
     }
   }

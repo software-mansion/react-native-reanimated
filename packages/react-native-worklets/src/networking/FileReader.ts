@@ -34,7 +34,8 @@ export class FileReader {
   readAsText(blob: Blob, encoding?: string) {
     this.read(() => {
       const bytes = readBytes(blob);
-      const resolvedEncoding = encoding ?? extractCharset(blob.type);
+      const resolvedEncoding =
+        encoding === undefined ? extractCharset(blob.type) : String(encoding);
       const networking = globalThis.__workletsNetworking;
       if (networking !== undefined) {
         return networking.decodeText(toArrayBuffer(bytes), resolvedEncoding);

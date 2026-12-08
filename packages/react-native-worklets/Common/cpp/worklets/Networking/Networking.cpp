@@ -307,8 +307,8 @@ uint64_t Networking::sendRequest(jsi::Runtime &rt, const jsi::Object &config, js
   const auto *hostIdentity = findRuntimeIdentity(rt);
   react_native_assert(hostIdentity != nullptr && "[Worklets] A Worklet Runtime must have a runtime identity.");
 
-  const auto serializableCallback = std::make_shared<SerializableRemoteFunction>(
-      rt, "workletsNetworkingCallback", std::move(callback), *hostIdentity);
+  const auto serializableCallback =
+      std::make_shared<SerializableRemoteFunction>("workletsNetworkingCallback", std::move(callback), *hostIdentity);
 
   RequestConfig requestConfig{
       .method = config.getProperty(rt, "method").asString(rt).utf8(rt),
@@ -421,7 +421,7 @@ uint64_t Networking::connectWebSocket(jsi::Runtime &rt, const jsi::Object &confi
   react_native_assert(hostIdentity != nullptr && "[Worklets] A Worklet Runtime must have a runtime identity.");
 
   const auto serializableCallback =
-      std::make_shared<SerializableRemoteFunction>(rt, "workletsWebSocketCallback", std::move(callback), *hostIdentity);
+      std::make_shared<SerializableRemoteFunction>("workletsWebSocketCallback", std::move(callback), *hostIdentity);
 
   std::vector<std::string> protocols;
   auto protocolsArray = config.getProperty(rt, "protocols").asObject(rt).asArray(rt);
