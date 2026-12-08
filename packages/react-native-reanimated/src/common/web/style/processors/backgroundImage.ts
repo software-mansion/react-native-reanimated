@@ -50,16 +50,17 @@ export const processBackgroundImageWeb: ValueProcessor<
     return value;
   }
 
-  const layers: string[] = [];
-  for (const image of value) {
-    if (image.type !== 'url') {
-      layers.push(processGradient(image));
-    } else if (typeof image.uri === 'string') {
-      layers.push(`url("${escapeCSSString(image.uri)}")`);
-    }
-  }
-  return layers.join(', ');
+  return value.map(processImage).join(', ');
 };
+
+function processImage(image: ImageValue): string {
+  if (image.type !== 'url') {
+    return processGradient(image);
+  }
+  return typeof image.uri === 'string'
+    ? `url("${escapeCSSString(image.uri)}")`
+    : 'none';
+}
 
 function processGradient(gradient: GradientValue): string {
   switch (gradient.type) {

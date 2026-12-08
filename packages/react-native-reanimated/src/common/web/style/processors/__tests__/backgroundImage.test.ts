@@ -224,7 +224,7 @@ describe(processBackgroundImageWeb, () => {
     );
   });
 
-  test('skips a URL image with an asset uri and keeps the other layers', () => {
+  test('writes none for a URL image with an asset uri', () => {
     expect(
       processBackgroundImageWeb([
         { type: 'url', uri: 'top.png' },
@@ -234,6 +234,6 @@ describe(processBackgroundImageWeb, () => {
           colorStops: [{ color: 'red' }, { color: 'blue' }],
         },
       ])
-    ).toBe('url("top.png"), linear-gradient(to bottom, red, blue)');
+    ).toBe('url("top.png"), none, linear-gradient(to bottom, red, blue)');
   });
 });
