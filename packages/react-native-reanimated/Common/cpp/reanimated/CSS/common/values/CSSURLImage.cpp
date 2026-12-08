@@ -32,8 +32,8 @@ std::string CSSURLImage::toString() const {
   return "url(" + uri + ")";
 }
 
-CSSURLImage CSSURLImage::interpolate(double progress, const CSSURLImage &to) const {
-  return progress < 0.5 ? *this : to;
+CSSURLImage CSSURLImage::interpolate(double /*progress*/, const CSSURLImage &to) const {
+  return to;
 }
 
 bool CSSURLImage::canInterpolateTo(const CSSURLImage & /*to*/) const {
