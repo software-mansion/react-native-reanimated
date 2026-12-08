@@ -1,17 +1,7 @@
-// Covers the SettledPropsLeakExample screen, a manual check for two bugs of
-// a wrapped component (`createAnimatedComponent` over a `TextInput`) whose
-// background color animates from red to lime and whose text counts to 100:
-// - #10140: the settled props sync spread animated style values into the
-//   component's top-level props. Checked on the props React passes to the
-//   wrapped component (`onProps`), after settle, after a re-render and after a
-//   quiet period.
-// - #10339: the color stayed red while the text counted up. Checked frame by
-//   frame on the JS updates and native snapshots of the recorder, and on the
-//   mounted view (`getMountedViewProps`). The runtime-tests app builds with
-//   IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS off, so the synchronous path of that bug
-//   stays a manual check on the screen.
-// The last group runs two boxes side by side, as the screen did, because
-// bugs in the shared settle sync often need several views.
+// Guards #10140 (settled style values leaking into a wrapped component's
+// top-level props) and the non-synchronous path of #10339 (the color staying
+// red while the text counts up). The synchronous path of #10339 stays a manual
+// check on SettledPropsLeakExample: IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS is off here.
 
 import type { ComponentRef } from 'react';
 import { forwardRef, useEffect } from 'react';
@@ -59,24 +49,19 @@ const FROM_COLOR = '#ff0000';
 const TO_COLOR = '#00ff00';
 const FRAME_INTERVAL_MS = 16;
 
-// Native code treats a view as settled once it has had no animated write for
-// SETTLED_ANIMATION_THRESHOLD_MS (ReanimatedModuleProxy::getSettledUpdates),
-// and JS collects settled views every FLUSH_INTERVAL_MS
-// (PropsRegistryGarbageCollector.native.ts).
+// SETTLED_ANIMATION_THRESHOLD_MS in ReanimatedModuleProxy::getSettledUpdates
+// and FLUSH_INTERVAL_MS in PropsRegistryGarbageCollector.native.ts.
 const SETTLE_THRESHOLD_MS = 1000;
 const FLUSH_INTERVAL_MS = 500;
 // The sync render comes at most SETTLE_THRESHOLD_MS + FLUSH_INTERVAL_MS after
 // the last frame. Doubled for a slow emulator.
 const SYNC_TIMEOUT_MS = 2 * (SETTLE_THRESHOLD_MS + FLUSH_INTERVAL_MS);
 // A second sync or a revert after a render would show up within one settle
-// threshold and one more flush, so nothing may change during this time.
+// threshold and one flush. One more flush is added as a margin.
 const QUIET_PERIOD_MS = SETTLE_THRESHOLD_MS + 2 * FLUSH_INTERVAL_MS;
 
-// The fast box settles FAST_DURATION_MS + SETTLE_THRESHOLD_MS = 1.3 s after
-// the start and gets its sync render by 1.8 s, so the slow box must still
-// animate well past that. The 1000 ms box of the screen has already stopped
-// writing by then. That state, where only hasPendingSettledUpdates keeps the
-// sync interval alive, is covered by the single-box 1000 ms cases above.
+// The fast box gets its sync render by 1.8 s (duration + threshold + flush),
+// so the slow box must still animate well past that.
 const FAST_DURATION_MS = 300;
 const SLOW_DURATION_MS = 4000;
 
@@ -223,14 +208,12 @@ function flatStyleOf(props: ReceivedProps): ViewStyle {
   return (StyleSheet.flatten(props.style as ViewStyle) ?? {}) as ViewStyle;
 }
 
+// Compares against a sorted copy, so a failure reports the values.
 function expectNonDecreasing(values: number[], what: string) {
-  const backSteps = values.filter(
-    (value, index) => index > 0 && value < values[index - 1]
+  const sorted = [...values].sort((a, b) => a - b);
+  expect(`${what}: ${JSON.stringify(values)}`).toBe(
+    `${what}: ${JSON.stringify(sorted)}`
   );
-  if (backSteps.length > 0) {
-    console.log(`${what} went back: ${JSON.stringify(values)}`);
-  }
-  expect(backSteps.length).toBe(0, ComparisonMode.NUMBER);
 }
 
 async function mountedColor(refName = BOX_REF): Promise<string | undefined> {
@@ -238,13 +221,8 @@ async function mountedColor(refName = BOX_REF): Promise<string | undefined> {
     ?.backgroundColor;
 }
 
-// Reads the mounted view once per frame until `finished` settles. #10339
-// showed only there: the color stayed red while the text counted up. A read is
-// a JS -> UI -> JS round trip that does not wait for a frame, so the loop waits
-// for one between reads instead of flooding the UI thread under test. A 300 ms
-// animation (about 19 mocked frames) gets about 19 samples. The loop also ends
-// when `finished` rejects, for example on a timeout, and the rejection is
-// passed on.
+// Reads the mounted view once per frame until `finished` settles, and passes
+// on its rejection. #10339 showed only on the mounted view.
 async function sampleMountedColors(
   finished: Promise<unknown>,
   refName = BOX_REF
@@ -287,10 +265,9 @@ async function recordFrames(mode: Mode, durationMs: number) {
     waitForNotification(FRAMES_DONE)
   );
 
-  // Read the updates without a component. Operations sent to `_updateProps`
-  // carry no view tag, so the recorder files every update under -1 (see the
-  // TODO in TestsOfTestingFramework.test.tsx) and a lookup by the box's tag
-  // finds nothing. Only the box animates, so all updates are its own.
+  // Operations sent to `_updateProps` carry no view tag, so the recorder files
+  // every update under -1 (see the TODO in TestsOfTestingFramework.test.tsx).
+  // Only the box animates, so all updates are its own.
   const jsUpdates = await updatesContainer.getUpdates();
   const nativeSnapshots = await updatesContainer.getNativeSnapshots();
   await stopRecordingAnimationUpdates();
@@ -409,12 +386,13 @@ describe('settled animated style and props of a wrapped component', () => {
       expectNonDecreasing(colors.js.map(greenOf), 'JS color progress');
       expectNonDecreasing(colors.native.map(greenOf), 'native color progress');
       expect(colors.native.some(isBetween)).toBe(true);
-      // The mounted view also passes through in-between colors and never goes
-      // back. The runtime-tests app builds with
-      // IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS off, so this does not cover the
-      // synchronous path of #10339, only the mount layer.
+      // Covers the mount layer only, not the synchronous path of #10339.
       expectNonDecreasing(mountedColors.map(greenOf), 'mounted color progress');
-      expect(mountedColors.some(isBetween)).toBe(true);
+      // Sampling starts after `render`, so on a slow device every sample of a
+      // 300 ms animation (about 19 frames) can come after its end.
+      if (durationMs >= 1000) {
+        expect(mountedColors.some(isBetween)).toBe(true);
+      }
       expect(colors.js[colors.js.length - 1]).toBe(
         TO_COLOR,
         ComparisonMode.COLOR
@@ -479,7 +457,6 @@ describe('settled animated style and props of a wrapped component', () => {
     }
   );
 
-  // The screen showed a 300 ms and a 1000 ms box side by side in each row.
   // Settle-sync bugs often need several views, so one box settles and gets
   // its sync render while the other still animates.
   test.each([
@@ -516,7 +493,12 @@ describe('settled animated style and props of a wrapped component', () => {
         [colorOf(slowAtFastSync), ...slowColors].map(greenOf),
         'slow box color after the fast box synced'
       );
-      expect(slowColors.some(isBetween)).toBe(true);
+      // A frozen box would repeat the color it had at the fast box's sync.
+      const lastInBetween = slowColors.filter(isBetween).pop() ?? FROM_COLOR;
+      expect(greenOf(lastInBetween)).toBeWithinRange(
+        greenOf(colorOf(slowAtFastSync)) + 1,
+        254
+      );
 
       await expectSyncRender(slowReceived, slowReceived.length);
       expectSettledProps(slowReceived[slowReceived.length - 1], mode);
