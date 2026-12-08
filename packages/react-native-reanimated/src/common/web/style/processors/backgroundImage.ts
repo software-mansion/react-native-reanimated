@@ -1,6 +1,7 @@
 'use strict';
 import type { ColorValue, ViewStyle } from 'react-native';
 
+import type { URLImageValue } from '../../../style/processors/backgroundImage';
 import { isNumber, maybeAddSuffix } from '../../../utils';
 import type { ValueProcessor } from '../types';
 import { processColor } from './colors';
@@ -30,12 +31,6 @@ type ConicGradientValue = {
     | { color: ColorValue; positions?: readonly string[] }
     | { color?: null; positions: readonly [string] }
   >;
-};
-
-// TODO: Use Extract when all supported React Native versions include URL images.
-type URLImageValue = {
-  type: 'url';
-  uri: string | number;
 };
 
 type ImageValue = BackgroundImageValue | ConicGradientValue | URLImageValue;

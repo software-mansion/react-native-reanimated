@@ -22,7 +22,7 @@ type BackgroundImageValue = Exclude<BackgroundImageStyleValue, string>[number];
 type GradientValue = Extract<BackgroundImageValue, { colorStops: unknown }>;
 
 // TODO: Use Extract when all supported React Native versions include URL images.
-type URLImageValue = {
+export type URLImageValue = {
   type: 'url';
   uri: string | number;
 };

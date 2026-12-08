@@ -36,7 +36,7 @@ CSSURLImage CSSURLImage::interpolate(double progress, const CSSURLImage &to) con
   return progress < 0.5 ? *this : to;
 }
 
-bool CSSURLImage::canInterpolateTo(const CSSURLImage &to) const {
+bool CSSURLImage::canInterpolateTo(const CSSURLImage & /*to*/) const {
   return false;
 }
 
