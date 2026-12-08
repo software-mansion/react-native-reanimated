@@ -10,8 +10,9 @@
 
 namespace reanimated {
 
-bool isTextComponent(const ShadowNode &shadowNode) {
-  return !strcmp(shadowNode.getComponentName(), "Paragraph") || !strcmp(shadowNode.getComponentName(), "Text");
+bool isTextComponent(ComponentName componentName) {
+  return !strcmp(componentName, "Paragraph") || !strcmp(componentName, "SelectableParagraph") ||
+      !strcmp(componentName, "Text");
 }
 
 namespace {
@@ -38,7 +39,7 @@ Props::Shared mergeProps(
     newPropsDynamic.update(props);
   }
 
-  if (isTextComponent(shadowNode)) {
+  if (isTextComponent(shadowNode.getComponentName())) {
     if (const auto *childrenProp = newPropsDynamic.get_ptr("children")) {
       const auto &currentChildren = children ? *children : shadowNode.getChildren();
       if ((childrenProp->isString() || childrenProp->isNumber()) && !currentChildren.empty()) {

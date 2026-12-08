@@ -1,11 +1,13 @@
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
+#include <reanimated/Fabric/ShadowTreeCloner.h>
 #include <reanimated/Fabric/updates/PropsLayoutFilter.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 
 #include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <jsi/jsi.h>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -134,6 +136,11 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     AnimatedProps animatedProps,
     bool hasLayoutUpdates) {
+  // A Text nested in another Text has no view that draws it. Its outer paragraph draws all of its props from the
+  // attributed string, which only a commit rebuilds.
+  if (std::strcmp(shadowNodeFamily->getComponentName(), "Text") == 0) {
+    hasLayoutUpdates = true;
+  }
   if (!hasLayoutUpdates) {
     for (const auto &prop : animatedProps.props) {
       if (isLayoutProp(prop->propName)) {
@@ -149,7 +156,7 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
 void UpdatesRegistry::addRawPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     folly::dynamic props) {
-  const bool hasLayoutUpdates = hasLayoutProps(props);
+  const bool hasLayoutUpdates = hasLayoutProps(props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeDynamic(props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
@@ -165,7 +172,7 @@ void UpdatesRegistry::addJSIPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     jsi::Runtime &rt,
     jsi::Value &props) {
-  const bool hasLayoutUpdates = hasLayoutProps(rt, props);
+  const bool hasLayoutUpdates = hasLayoutProps(rt, props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeJSI(rt, props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }

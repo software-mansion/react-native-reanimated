@@ -1,5 +1,7 @@
 #include <jsi/JSIDynamic.h>
 #include <jsi/jsi.h>
+#include <react/renderer/components/text/ParagraphShadowNode.h>
+#include <react/renderer/components/text/TextProps.h>
 #include <react/renderer/scheduler/Scheduler.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 #include <react/renderer/uimanager/primitives.h>
@@ -27,6 +29,7 @@
 #endif // __ANDROID__
 
 #include <algorithm>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <string>
@@ -67,6 +70,22 @@ void mergeAnimatedProps(AnimatedProps &target, AnimatedProps &&source) {
     target.text = std::move(source.text);
   }
 #endif
+}
+
+// The committed text attributes of a paragraph and of each Text nested in it, for runtime tests.
+std::string committedTextAttributes(const ShadowNode &shadowNode) {
+  std::string result;
+  if (std::strcmp(shadowNode.getComponentName(), "Paragraph") == 0) {
+    result = std::to_string(
+        std::hash<TextAttributes>{}(static_cast<const ParagraphProps &>(*shadowNode.getProps()).textAttributes));
+  } else if (std::strcmp(shadowNode.getComponentName(), "Text") == 0) {
+    result = std::to_string(
+        std::hash<TextAttributes>{}(static_cast<const TextProps &>(*shadowNode.getProps()).textAttributes));
+  }
+  for (const auto &child : shadowNode.getChildren()) {
+    result += " " + committedTextAttributes(*child);
+  }
+  return result;
 }
 
 #ifdef ANDROID
@@ -420,6 +439,21 @@ void ReanimatedModuleProxy::init(const PlatformDepMethodsHolder &platformDepMeth
               "backgroundColor",
               jsi::String::createFromUtf8(rt, PropValueProcessor::intColorToHex(props->backgroundColor)));
           return result;
+        });
+    jsi_utils::installJsiFunction(
+        uiRuntime,
+        "_obtainCommittedTextAttributes",
+        [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &tag) -> jsi::Value {
+          auto strongThis = weakThis.lock();
+          if (!strongThis) {
+            return jsi::Value::null();
+          }
+          const auto shadowNode =
+              strongThis->uiManager_->findShadowNodeByTag_DEPRECATED(static_cast<Tag>(tag.asNumber()));
+          if (!shadowNode || std::strcmp(shadowNode->getComponentName(), "Paragraph") != 0) {
+            return jsi::Value::null();
+          }
+          return jsi::String::createFromUtf8(rt, committedTextAttributes(*shadowNode));
         });
   }
 }
