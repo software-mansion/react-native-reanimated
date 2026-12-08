@@ -13,12 +13,14 @@ import Animated, {
 import { runOnUISync, scheduleOnUI } from 'react-native-worklets';
 
 import {
+  advanceAnimationTimer,
   afterAll,
   beforeEach,
   describe,
   expect,
   expectEventually,
   getTestComponent,
+  mockAnimationTimer,
   render,
   test,
   useTestRef,
@@ -27,17 +29,13 @@ import {
 import { ComparisonMode } from '../../../../ReJest/types';
 
 // One useAnimatedStyle shared by views that mount at different times (#2851).
-// A late view shows the current width, the React commit does not revert views
-// already mounted (also after the settled sync-back), and later animations
-// reach every view. A late view is full width on each of its first frames on
-// screen, read from the mounted view every frame. The easing is not covered.
+// The easing is not covered.
 
 const ALWAYS_REF = 'SHARED_STYLE_ALWAYS';
 const TOGGLED_REF = 'SHARED_STYLE_TOGGLED';
 const SCOPED_REF = 'SHARED_STYLE_SCOPED';
 const counterRef = (index: number) => `SHARED_STYLE_COUNTER_${index}`;
 const storedRef = (index: number) => `SHARED_STYLE_STORED_${index}`;
-/** One color per way a view is added, to tell them apart on screen. */
 const COLORS = {
   always: 'orange',
   toggled: 'black',
@@ -50,40 +48,36 @@ const FIRST_WIDTH = 250;
 const SECOND_WIDTH = 180;
 const THIRD_WIDTH = 220;
 const FOURTH_WIDTH = 140;
-const DURATION_MS = 300;
-/**
- * Frames for the React commit, the native mount and one mapper run, with slack
- * for a dropped frame.
- */
-const FRAMES_AFTER_MOUNT = 5;
-/** Frames on screen recorded for each late view, starting with its first one. */
+const TIMING_CONFIG = { duration: 300 };
+// Also the frames a view that stays mounted is watched for after a render.
 const RECORDED_FRAMES = 5;
 
-/** Without the sync, React never gets the settled width. */
 const isSettledPropsSyncEnabled =
   getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
   !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
+// No CI build turns the settled sync off.
+const syncBackTest = isSettledPropsSyncEnabled ? test : test.skip;
 
-/** Written in an effect, called by the test. Reset in beforeEach. */
-let setWidth: (width: number) => void = () => {};
-/** The width React last passed to the always-mounted view. Reset in beforeEach. */
+let applyWidth: ((width: number) => void) | undefined;
 let reactWidthOfAlwaysView: number | undefined;
-/**
- * Elements created once, with the style of the render that first needed them,
- * and reused in later renders. Reset in beforeEach.
- */
+// Each element keeps the style of the render that first needed it.
 const storedViews = new Map<number, ReactNode>();
 
-type ScenarioState = { toggled: boolean; counter: number; stored: number };
-type FirstFrames = Record<string, { tag: number; widths: number[] }>;
-/** Recorded on the UI runtime, read with runOnUISync, as in scrollDrivenStyle. */
-type FirstFramesGlobal = typeof globalThis & {
-  __sharedStyleFirstFrames?: FirstFrames;
+type ScenarioState = {
+  toggled: boolean;
+  counter: number;
+  stored: number;
+  // A new config object in each render makes the render restart the mapper.
+  configPerRender?: boolean;
+};
+// `range` is [min, max] of the frames seen since watchWidths, empty before the first one.
+type RecordedView = { tag: number; firstWidths: number[]; range?: number[] };
+type RecorderGlobal = typeof globalThis & {
+  __sharedStyleViews?: Record<string, RecordedView>;
 };
 
 type ReportingViewProps = ViewProps & { onStyle?: (style: ViewStyle) => void };
 
-/** Reports the style React passes to it, so the test sees the settled sync-back. */
 const ReportingView = forwardRef<ComponentRef<typeof View>, ReportingViewProps>(
   ({ onStyle, ...props }, ref) => {
     onStyle?.(StyleSheet.flatten(props.style) ?? {});
@@ -93,7 +87,6 @@ const ReportingView = forwardRef<ComponentRef<typeof View>, ReportingViewProps>(
 
 const AnimatedReportingView = Animated.createAnimatedComponent(ReportingView);
 
-/** Every view except the always-mounted one records its first frames. */
 function SharedBox({
   name,
   animatedStyle,
@@ -106,13 +99,9 @@ function SharedBox({
   onStyle?: (style: ViewStyle) => void;
 }) {
   const testRef = useTestRef(name);
-  const isLate = name !== ALWAYS_REF;
   const setRef = useCallback(
     (view: ComponentRef<typeof AnimatedReportingView> | null) => {
       testRef.current = view;
-      if (!isLate) {
-        return;
-      }
       const tag = findNodeHandle(view);
       if (typeof tag === 'number') {
         startRecording(name, tag);
@@ -122,7 +111,7 @@ function SharedBox({
         stopRecording(name);
       }
     },
-    [testRef, name, isLate]
+    [testRef, name]
   );
   return (
     <AnimatedReportingView
@@ -139,33 +128,49 @@ function reportAlwaysViewStyle(style: ViewStyle) {
     typeof style.width === 'number' ? style.width : undefined;
 }
 
-function Scenario({ toggled, counter, stored }: ScenarioState) {
+function Scenario({
+  toggled,
+  counter,
+  stored,
+  configPerRender,
+}: ScenarioState) {
   const width = useSharedValue(INITIAL_WIDTH);
 
   useEffect(() => {
-    setWidth = (value) => {
+    applyWidth = (value) => {
       width.value = value;
     };
   }, [width]);
 
+  const config = configPerRender ? { ...TIMING_CONFIG } : TIMING_CONFIG;
   const style = useAnimatedStyle(() => ({
-    width: withTiming(width.value, { duration: DURATION_MS }),
+    width: withTiming(width.value, config),
   }));
 
   // Runs from the first render, so a late view is sampled from the frame its
   // ref reports it, before the test reads anything.
   useFrameCallback(() => {
-    const views = (globalThis as FirstFramesGlobal).__sharedStyleFirstFrames;
+    const views = (globalThis as RecorderGlobal).__sharedStyleViews;
     if (!views) {
       return;
     }
     for (const name of Object.keys(views)) {
       const view = views[name];
-      if (view.widths.length < RECORDED_FRAMES) {
-        const props = global._obtainMountedViewProps(view.tag, false);
-        if (props) {
-          view.widths.push(props.width);
-        }
+      const props = global._obtainMountedViewProps(view.tag, false);
+      if (!props) {
+        continue;
+      }
+      const mountedWidth: number = props.width;
+      if (view.firstWidths.length < RECORDED_FRAMES) {
+        view.firstWidths.push(mountedWidth);
+      }
+      if (view.range) {
+        view.range = view.range.length
+          ? [
+              Math.min(view.range[0], mountedWidth),
+              Math.max(view.range[1], mountedWidth),
+            ]
+          : [mountedWidth, mountedWidth];
       }
     }
   });
@@ -183,7 +188,6 @@ function Scenario({ toggled, counter, stored }: ScenarioState) {
       );
     }
   }
-  // Created before the JSX, rendered only while toggled on.
   const scopedView = (
     <SharedBox name={SCOPED_REF} animatedStyle={style} color={COLORS.toggled} />
   );
@@ -240,93 +244,193 @@ async function expectShadowTreeWidths(state: ScenarioState, width: number) {
   }
 }
 
+async function readMountedWidths(refs: string[]) {
+  const widths = [];
+  for (const ref of refs) {
+    widths.push(await readMountedWidth(ref));
+  }
+  return widths;
+}
+
 async function expectAllWidths(state: ScenarioState, width: number) {
+  await expectShadowTreeWidths(state, width);
   for (const ref of mountedRefs(state)) {
-    expect(await readShadowTreeWidth(ref)).toBe(width, ComparisonMode.PIXEL);
     expect(await readMountedWidth(ref)).toBe(width, ComparisonMode.PIXEL);
   }
+}
+
+function setWidth(width: number) {
+  if (!applyWidth) {
+    throw new Error('The scenario is not mounted');
+  }
+  applyWidth(width);
 }
 
 function startRecording(name: string, tag: number) {
   scheduleOnUI(() => {
     'worklet';
-    const global = globalThis as FirstFramesGlobal;
-    global.__sharedStyleFirstFrames ??= {};
-    global.__sharedStyleFirstFrames[name] = { tag, widths: [] };
+    const global = globalThis as RecorderGlobal;
+    global.__sharedStyleViews ??= {};
+    global.__sharedStyleViews[name] = { tag, firstWidths: [] };
   });
 }
 
 function stopRecording(name: string) {
   scheduleOnUI(() => {
     'worklet';
-    delete (globalThis as FirstFramesGlobal).__sharedStyleFirstFrames?.[name];
+    delete (globalThis as RecorderGlobal).__sharedStyleViews?.[name];
   });
 }
 
 function readFirstFrames(name: string) {
   return runOnUISync(() => {
     'worklet';
-    const views = (globalThis as FirstFramesGlobal).__sharedStyleFirstFrames;
-    return [...(views?.[name]?.widths ?? [])];
+    const views = (globalThis as RecorderGlobal).__sharedStyleViews;
+    return [...(views?.[name]?.firstWidths ?? [])];
   });
 }
 
-function resetFirstFrames() {
+function resetRecorder() {
   runOnUISync(() => {
     'worklet';
-    (globalThis as FirstFramesGlobal).__sharedStyleFirstFrames = {};
+    (globalThis as RecorderGlobal).__sharedStyleViews = {};
   });
 }
 
-/** A late view must have the full width on every recorded frame, not only later. */
-async function expectFirstFramesAt(refs: string[], width: number) {
+function watchWidths(names: string[]) {
+  runOnUISync(() => {
+    'worklet';
+    const views = (globalThis as RecorderGlobal).__sharedStyleViews;
+    for (const name of names) {
+      const view = views?.[name];
+      if (view) {
+        view.range = [];
+      }
+    }
+  });
+}
+
+function stopWatchingWidth(name: string) {
+  return runOnUISync(() => {
+    'worklet';
+    const view = (globalThis as RecorderGlobal).__sharedStyleViews?.[name];
+    const range = [...(view?.range ?? [])];
+    delete view?.range;
+    return range;
+  });
+}
+
+// A revert by a React commit can show for one frame only, so a read after the render would miss it.
+function expectWatchedWidths(names: string[], width: number) {
+  for (const name of names) {
+    expect(stopWatchingWidth(name)).toBe([width, width], ComparisonMode.ARRAY);
+  }
+}
+
+// While the width animates, a view mounts with `animationTarget` from
+// initialUpdaterRun and gets the animated width on the next frame.
+async function expectFirstFramesAt(
+  refs: string[],
+  width: number,
+  animationTarget?: number
+) {
+  const skippedFrames = animationTarget === undefined ? 0 : 1;
   for (const ref of refs) {
     await expectEventually(() => readFirstFrames(ref).length).toBe(
       RECORDED_FRAMES,
       ComparisonMode.NUMBER
     );
-    for (const frameWidth of readFirstFrames(ref)) {
-      expect(frameWidth).toBe(width, ComparisonMode.PIXEL);
+    const frames = readFirstFrames(ref);
+    if (animationTarget !== undefined) {
+      expect(frames[0]).toBeWithinRange(
+        Math.min(width, animationTarget) - 0.5,
+        Math.max(width, animationTarget) + 0.5
+      );
     }
+    expect(frames.slice(skippedFrames)).toBe(
+      Array.from({ length: RECORDED_FRAMES - skippedFrames }, () => width),
+      ComparisonMode.ARRAY
+    );
   }
 }
 
-/**
- * Renders the state and checks the shadow tree right away, then the first
- * frames on screen of the views that mounted, then every view.
- */
 async function renderAndExpectWidths(
   state: ScenarioState,
   width: number,
-  previous?: ScenarioState
+  previous?: ScenarioState,
+  animationTarget?: number
 ) {
   const before = previous ? mountedRefs(previous) : [];
-  const mountedNow = mountedRefs(state).filter(
-    (ref) => ref !== ALWAYS_REF && !before.includes(ref)
-  );
+  const after = mountedRefs(state);
+  const mountedNow = after.filter((ref) => !before.includes(ref));
+  const alreadyMounted = before.filter((ref) => after.includes(ref));
+  watchWidths(alreadyMounted);
   await render(<Scenario {...state} />);
-  await expectShadowTreeWidths(state, width);
-  await expectFirstFramesAt(mountedNow, width);
-  await waitForFrames(FRAMES_AFTER_MOUNT);
+  if (animationTarget === undefined) {
+    await expectShadowTreeWidths(state, width);
+  }
+  await expectFirstFramesAt(mountedNow, width, animationTarget);
+  if (mountedNow.length === 0) {
+    await waitForFrames(RECORDED_FRAMES);
+  }
+  expectWatchedWidths(alreadyMounted, width);
   await expectAllWidths(state, width);
 }
 
-/** Changes the value without a React render and waits until every view has it. */
-async function animateTo(state: ScenarioState, width: number) {
+async function animateTo(
+  state: ScenarioState,
+  width: number,
+  onAnimationEnd?: () => void
+) {
   setWidth(width);
-  for (const ref of mountedRefs(state)) {
-    await expectEventually(() => readMountedWidth(ref)).toBe(
-      width,
+  const refs = mountedRefs(state);
+  await expectEventually(() => readMountedWidths(refs)).toBe(
+    refs.map(() => width),
+    ComparisonMode.ARRAY
+  );
+  onAnimationEnd?.();
+  await expectAllWidths(state, width);
+}
+
+async function expectLateMountsToFollow(syncBack: boolean) {
+  const initial = { toggled: false, counter: 0, stored: 0 };
+  await renderAndExpectWidths(initial, INITIAL_WIDTH);
+  // The sync runs SETTLED_ANIMATION_THRESHOLD_MS (1000 ms) after the last
+  // update at the earliest, so React still has the initial width here.
+  await animateTo(initial, FIRST_WIDTH, () => {
+    if (!syncBack) {
+      expect(reactWidthOfAlwaysView).toBe(INITIAL_WIDTH, ComparisonMode.PIXEL);
+    }
+  });
+  if (syncBack) {
+    await expectEventually(() => reactWidthOfAlwaysView).toBe(
+      FIRST_WIDTH,
       ComparisonMode.PIXEL
     );
   }
-  await expectAllWidths(state, width);
+
+  const firstMount = { toggled: true, counter: 1, stored: 1 };
+  await renderAndExpectWidths(firstMount, FIRST_WIDTH, initial);
+  await animateTo(firstMount, SECOND_WIDTH);
+
+  // Nothing mounts, so ViewDescriptorsSet.add does not re-apply the width and
+  // only ReanimatedCommitHook keeps the views that stay.
+  const removal = { toggled: false, counter: 1, stored: 1 };
+  await renderAndExpectWidths(removal, SECOND_WIDTH, firstMount);
+
+  const secondMount = { toggled: false, counter: 2, stored: 2 };
+  await renderAndExpectWidths(secondMount, SECOND_WIDTH, removal);
+  await animateTo(secondMount, THIRD_WIDTH);
+
+  const remount = { toggled: true, counter: 2, stored: 2 };
+  await renderAndExpectWidths(remount, THIRD_WIDTH, secondMount);
+  await animateTo(remount, FOURTH_WIDTH);
 }
 
 describe('animated style shared by views that mount at different times', () => {
   beforeEach(() => {
-    setWidth = () => {};
-    resetFirstFrames();
+    applyWidth = undefined;
+    resetRecorder();
     reactWidthOfAlwaysView = undefined;
     storedViews.clear();
   });
@@ -334,56 +438,44 @@ describe('animated style shared by views that mount at different times', () => {
   afterAll(() => {
     runOnUISync(() => {
       'worklet';
-      delete (globalThis as FirstFramesGlobal).__sharedStyleFirstFrames;
+      delete (globalThis as RecorderGlobal).__sharedStyleViews;
     });
   });
 
-  test.each(
-    [
-      {
-        description: 'before the settled value reaches React',
-        syncBack: false,
-      },
-      { description: 'after the settled value reaches React', syncBack: true },
-    ].filter(({ syncBack }) => !syncBack || isSettledPropsSyncEnabled)
-  )(
-    'views that mount ${description} get the current width and follow later animations',
-    async ({ syncBack }) => {
-      const initial = { toggled: false, counter: 0, stored: 0 };
-      await renderAndExpectWidths(initial, INITIAL_WIDTH);
-      await animateTo(initial, FIRST_WIDTH);
+  test('views that mount before the settled value reaches React get the current width and follow later animations', async () => {
+    await expectLateMountsToFollow(false);
+  });
 
-      if (syncBack) {
-        // PropsRegistryGarbageCollector passes the settled width to React.
-        await expectEventually(() => reactWidthOfAlwaysView).toBe(
-          FIRST_WIDTH,
-          ComparisonMode.PIXEL
-        );
-      } else {
-        // The value settles SETTLED_ANIMATION_THRESHOLD_MS (1000 ms) after the
-        // animation ends, so React still has the initial width here.
-        expect(reactWidthOfAlwaysView).toBe(
-          INITIAL_WIDTH,
-          ComparisonMode.PIXEL
-        );
-      }
-
-      // Every kind of late view mounts at once.
-      const firstMount = { toggled: true, counter: 1, stored: 1 };
-      await renderAndExpectWidths(firstMount, FIRST_WIDTH, initial);
-      await animateTo(firstMount, SECOND_WIDTH);
-
-      // The toggled views unmount while more views mount.
-      const secondMount = { toggled: false, counter: 2, stored: 2 };
-      await renderAndExpectWidths(secondMount, SECOND_WIDTH, firstMount);
-      await animateTo(secondMount, THIRD_WIDTH);
-
-      // The toggled views mount again.
-      const remount = { toggled: true, counter: 2, stored: 2 };
-      await renderAndExpectWidths(remount, THIRD_WIDTH, secondMount);
-      await animateTo(remount, FOURTH_WIDTH);
+  syncBackTest(
+    'views that mount after the settled value reaches React get the current width and follow later animations',
+    async () => {
+      await expectLateMountsToFollow(true);
     }
   );
+
+  test('views that mount while the width animates join the animation', async () => {
+    await mockAnimationTimer({ autoAdvance: false });
+    const initial = {
+      toggled: false,
+      counter: 0,
+      stored: 0,
+      configPerRender: true,
+    };
+    await renderAndExpectWidths(initial, INITIAL_WIDTH);
+    setWidth(FIRST_WIDTH);
+    // The mapper starts the animation on the UI thread, before the clock moves. One frame is enough, 3 is slack.
+    await waitForFrames(3);
+    await advanceAnimationTimer(TIMING_CONFIG.duration / 2);
+    const midWidth = Number(await readMountedWidth(ALWAYS_REF));
+    expect(midWidth).toBeWithinRange(INITIAL_WIDTH + 1, FIRST_WIDTH - 1);
+
+    const lateMount = { ...initial, toggled: true, counter: 1, stored: 1 };
+    await renderAndExpectWidths(lateMount, midWidth, initial, FIRST_WIDTH);
+
+    // An animation restarted by the mount would not be over yet.
+    await advanceAnimationTimer(TIMING_CONFIG.duration / 2);
+    await expectAllWidths(lateMount, FIRST_WIDTH);
+  });
 });
 
 const styles = StyleSheet.create({
