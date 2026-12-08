@@ -37,6 +37,7 @@ export type URLImageValue = {
 const NEWLINE_REGEX = /\n/g;
 const WHITESPACE_NORMALIZE_REGEX = /\s+/g;
 const GRADIENT_REGEX = /^(linear|radial)-gradient\(((?:\([^)]*\)|[^()])*)\)/;
+const URL_REGEX = /^url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"'()]*))\s*\)$/i;
 const COLOR_STOP_PARTS_REGEX = /\S+\([^)]*\)|\S+/g;
 const PX_LENGTH_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}px$`);
 const LINEAR_GRADIENT_DIRECTION_REGEX =
@@ -613,10 +614,18 @@ const parseBackgroundImageCSSString = (
   'worklet';
   const result: ProcessedBackgroundImageValue[] = [];
 
-  for (const gradientString of splitByComma(
-    value.replace(NEWLINE_REGEX, ' ')
-  )) {
-    const match = GRADIENT_REGEX.exec(gradientString.toLowerCase());
+  for (const imageString of splitByComma(value.replace(NEWLINE_REGEX, ' '))) {
+    const urlMatch = URL_REGEX.exec(imageString);
+    if (urlMatch) {
+      const [, doubleQuotedUri, singleQuotedUri, unquotedUri] = urlMatch;
+      result.push({
+        type: 'url',
+        uri: doubleQuotedUri ?? singleQuotedUri ?? unquotedUri,
+      });
+      continue;
+    }
+
+    const match = GRADIENT_REGEX.exec(imageString.toLowerCase());
     if (!match) {
       continue;
     }
