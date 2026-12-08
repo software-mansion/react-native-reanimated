@@ -77,18 +77,6 @@ const CombinedTest: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/Combined').default as React.FC
   );
-const ComposedHandlerConditionalExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerConditionalExample').default as React.FC
-  );
-const ComposedHandlerDifferentEventsExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerDifferentEventsExample').default
-  );
-const ComposedHandlerInternalMergingExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerInternalMergingExample').default
-  );
 const CustomLayoutAnimationScreen: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/CustomLayout').default as React.FC
@@ -105,8 +93,6 @@ const DetachAnimatedStylesExample: React.FC = () =>
   React.createElement(
     require('./DetachAnimatedStylesExample').default as React.FC
   );
-const DispatchCommandExample: React.FC = () =>
-  React.createElement(require('./DispatchCommandExample').default as React.FC);
 const DurationZeroExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/DurationZero').default as React.FC
@@ -133,10 +119,6 @@ const FadeContentExample: React.FC = () =>
   );
 const SettledPropsLeakExample: React.FC = () =>
   React.createElement(require('./SettledPropsLeakExample').default as React.FC);
-const InlineStylesAndPropsExample: React.FC = () =>
-  React.createElement(
-    require('./InlineStylesAndPropsExample').default as React.FC
-  );
 const SuspenseLayoutAnimationCrashExample: React.FC = () =>
   React.createElement(
     require('./SuspenseLayoutAnimationCrashExample').default as React.FC
@@ -145,10 +127,12 @@ const NestedExitingCleanupExample: React.FC = () =>
   React.createElement(
     require('./NestedExitingCleanupExample').default as React.FC
   );
-const ExtrapolationExample: React.FC = () =>
-  React.createElement(require('./ExtrapolationExample').default as React.FC);
 const FilterExample: React.FC = () =>
   React.createElement(require('./FilterExample').default as React.FC);
+const LayoutTextSizeExample: React.FC = () =>
+  React.createElement(
+    require('./LayoutAnimations/TextSize').default as React.FC
+  );
 const FinalFrameAccuracyExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/FinalFrameAccuracy').default as React.FC
@@ -165,8 +149,6 @@ const FlatListWithLayoutAnimations: React.FC = () =>
   React.createElement(
     require('./FlatListWithLayoutAnimationsExample').default as React.FC
   );
-const FrameCallbackExample: React.FC = () =>
-  React.createElement(require('./FrameCallbackExample').default as React.FC);
 const GalleryExample: React.FC = () =>
   React.createElement(
     require('./SharedElementTransitions/Gallery').default as React.FC
@@ -319,6 +301,10 @@ const TabNavigatorExample: React.FC = () =>
   React.createElement(
     require('./SharedElementTransitions/TabNavigatorExample').default
   );
+const TextSizeExample: React.FC = () =>
+  React.createElement(
+    require('./SharedElementTransitions/TextSize').default as React.FC
+  );
 const ThirdPartyComponentsExample: React.FC = () =>
   React.createElement(
     require('./ThirdPartyComponentsExample').default as React.FC
@@ -360,12 +346,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     icon: '🚿',
     title: 'Settled props leak',
     screen: SettledPropsLeakExample,
-  },
-
-  InlineStylesAndPropsExample: {
-    icon: '🎛️',
-    title: 'Inline styles and props',
-    screen: InlineStylesAndPropsExample,
   },
   SlowAnimationsExample: {
     icon: '🐢',
@@ -518,11 +498,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'useAnimatedSensor',
     screen: AnimatedSensorExample,
   },
-  FrameCallbackExample: {
-    icon: '🗣',
-    title: 'useFrameCallback',
-    screen: FrameCallbackExample,
-  },
   ScrollToExample: {
     icon: '🦘',
     title: 'scrollTo',
@@ -541,11 +516,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     section: REGRESSIONS,
     screen: StickyHeaderExample,
     disabledPlatforms: [REAPlatform.WEB],
-  },
-  DispatchCommandExample: {
-    icon: '🫡',
-    title: 'Dispatch command',
-    screen: DispatchCommandExample,
   },
   WidthExample: {
     icon: '🌲',
@@ -617,21 +587,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Performance monitor',
     section: REGRESSIONS,
     screen: PerformanceMonitorExample,
-  },
-  ComposedHandlerConditionalExample: {
-    icon: '🎛️',
-    title: 'Composed handler conditional compose',
-    screen: ComposedHandlerConditionalExample,
-  },
-  ComposedHandlerDifferentEventsExample: {
-    icon: '📣',
-    title: 'Composed handler different events',
-    screen: ComposedHandlerDifferentEventsExample,
-  },
-  ComposedHandlerInternalMergingExample: {
-    icon: '🪢',
-    title: 'Composed handler internal merging',
-    screen: ComposedHandlerInternalMergingExample,
   },
   BBExample: {
     icon: '💀',
@@ -706,10 +661,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Color interpolation',
     section: SHOW_CASES,
     screen: ColorInterpolationExample,
-  },
-  ExtrapolationExample: {
-    title: 'Extrapolation example',
-    screen: ExtrapolationExample,
   },
   InvertedFlatListExample: {
     title: 'Inverted FlatList example',
@@ -828,6 +779,11 @@ const ALL_EXAMPLES: Record<string, Example> = {
   EnteringMovedBeforeFirstPaint: {
     title: '[LA] Entering view moved before first paint',
     screen: EnteringMovedBeforeFirstPaint,
+    disabledPlatforms: [REAPlatform.WEB],
+  },
+  LayoutTextSizeExample: {
+    title: '[LA] Text size',
+    screen: LayoutTextSizeExample,
     disabledPlatforms: [REAPlatform.WEB],
   },
 
@@ -980,6 +936,15 @@ const ALL_EXAMPLES: Record<string, Example> = {
   FadeContentExample: {
     title: '[SET] Fade content',
     screen: FadeContentExample,
+    disabledPlatforms: [REAPlatform.WEB],
+    shouldWork: {
+      ios: true,
+      android: true,
+    },
+  },
+  TextSizeExample: {
+    title: '[SET] Text size',
+    screen: TextSizeExample,
     disabledPlatforms: [REAPlatform.WEB],
     shouldWork: {
       ios: true,

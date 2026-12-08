@@ -12,6 +12,7 @@ import { scheduleOnRuntime, scheduleOnUI } from 'react-native-worklets';
 
 import {
   advanceAnimationTimer,
+  allowUncaughtFatalErrors,
   mockAnimationTimer,
   waitForFrames,
   callTracker,
@@ -25,6 +26,7 @@ import {
   getWorkletRuntimesFromPool,
   notify,
   Presets,
+  recordAnimationUpdates,
   registerValue,
   reloadAndResume,
   render,
@@ -83,6 +85,26 @@ const AnimatedComponent = () => {
         ref={ref2}
         style={[styles.greenComponent, animatedStyle2]}
       />
+    </View>
+  );
+};
+
+const RECORDED_ANIMATION_MS = 500;
+
+const SingleAnimatedView = () => {
+  const widthSV = useSharedValue(0);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    width: withTiming(widthSV.value, { duration: RECORDED_ANIMATION_MS }),
+  }));
+
+  useEffect(() => {
+    widthSV.value = 100;
+  }, [widthSV]);
+
+  return (
+    <View style={styles.container}>
+      <Animated.View style={[styles.brownComponent, animatedStyle]} />
     </View>
   );
 };
@@ -370,6 +392,30 @@ describe('Tests of Test Framework', () => {
     expect(await component.getAnimatedStyle('opacity')).toBe(1);
   });
 
+  test('getUpdates and getNativeSnapshots - a second read sees updates recorded after the first - ✅', async () => {
+    const updates = await recordAnimationUpdates();
+    await render(<SingleAnimatedView />);
+    await wait(RECORDED_ANIMATION_MS / 5);
+    const firstCount = (await updates.getUpdates()).length;
+    const firstNativeCount = (await updates.getNativeSnapshots()).length;
+    await wait(RECORDED_ANIMATION_MS);
+    const secondCount = (await updates.getUpdates()).length;
+    const secondNativeCount = (await updates.getNativeSnapshots()).length;
+    expect(secondCount > firstCount).toBe(true);
+    expect(secondNativeCount > firstNativeCount).toBe(true);
+  });
+
+  test('getUpdates - reports that nothing was recorded - ✅', async () => {
+    const updates = await recordAnimationUpdates();
+    let message = '';
+    try {
+      await updates.getUpdates();
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message.includes('No updates were recorded')).toBe(true);
+  });
+
   // TODO: Fix these tests - tag is not passed to _updateProps, so the recordAnimationUpdates function always receives tag as undefined
   // Uncomment tests when fixed
   // test('withTiming - match snapshot - ✅', async () => {
@@ -418,6 +464,78 @@ describe('Tests of Test Framework', () => {
     await waitForNotification('notifyJS');
     await waitForNotification('notifyUI');
     expect(await component.getAnimatedStyle('width')).toBe(100);
+  });
+
+  describe('Uncaught fatal errors', () => {
+    test.failing(
+      'a fatal error passed to the global error handler fails the test - ❌',
+      () => {
+        const { ErrorUtils } = globalThis as unknown as {
+          ErrorUtils: {
+            getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+          };
+        };
+        ErrorUtils.getGlobalHandler()(new Error('OH, NO!'), true);
+      }
+    );
+
+    test('a non-fatal error passed to the global error handler does not fail the test - ✅', () => {
+      const { ErrorUtils } = globalThis as unknown as {
+        ErrorUtils: {
+          getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+        };
+      };
+      ErrorUtils.getGlobalHandler()(new Error('OH, NO!'), false);
+    });
+
+    test('an allowed fatal error does not fail the test - ✅', () => {
+      allowUncaughtFatalErrors('OH, NO! (allowed)');
+      const { ErrorUtils } = globalThis as unknown as {
+        ErrorUtils: {
+          getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+        };
+      };
+      ErrorUtils.getGlobalHandler()(new Error('OH, NO! (allowed)'), true);
+    });
+
+    (__DEV__ ? test.failing : test.skip)(
+      'an error thrown in a worklet on the UI Runtime fails the test - ❌',
+      async () => {
+        scheduleOnUI(() => {
+          'worklet';
+          throw new Error('OH, NO! (UI Runtime)');
+        });
+        await waitForFrames(5);
+      }
+    );
+  });
+
+  describe('Test .toThrowSynchronously()', () => {
+    test('Throw error with error message - ✅', () => {
+      expect(() => {
+        throw new Error('OH, NO!');
+      }).toThrowSynchronously('OH, NO!');
+    });
+
+    test('Throw error with no error message - ✅', () => {
+      expect(() => {
+        throw new Error('OH, NO!');
+      }).toThrowSynchronously();
+    });
+
+    test.failing('Throw error with a different message - ❌', () => {
+      expect(() => {
+        throw new Error('OH, NO!');
+      }).toThrowSynchronously('OH, YES!');
+    });
+
+    test.failing('No throw - ❌', () => {
+      expect(() => {}).toThrowSynchronously();
+    });
+
+    test('No throw with negation - ✅', () => {
+      expect(() => {}).not.toThrowSynchronously();
+    });
   });
 
   describe('Test .toThrow()', () => {

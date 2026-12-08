@@ -25,9 +25,9 @@ jsi::Value SerializableArray::toJSValue(jsi::Runtime &rt) {
   return ary;
 }
 
-jsi::Value makeSerializableArray(jsi::Runtime &rt, const jsi::Array &array, const jsi::Value &shouldRetainRemote) {
+jsi::Value makeSerializableArray(jsi::Runtime &rt, const jsi::Array &array, const bool shouldRetainRemote) {
   std::shared_ptr<Serializable> serializable;
-  if (shouldRetainRemote.isBool() && shouldRetainRemote.getBool()) {
+  if (shouldRetainRemote) {
     serializable = std::make_shared<RetainingSerializable<SerializableArray>>(rt, array);
   } else {
     serializable = std::make_shared<SerializableArray>(rt, array);

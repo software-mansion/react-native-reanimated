@@ -6,6 +6,8 @@
 #include <worklets/SharedItems/SynchronizableAccess.h>
 
 #include <memory>
+#include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <variant>
 
@@ -77,4 +79,64 @@ class Synchronizable : public SynchronizableAccess,
   const bool isFixed_;
 };
 
+inline facebook::jsi::Value synchronizableValueToJSValue(facebook::jsi::Runtime &rt, const SynchronizableValue &value) {
+  return std::visit(
+      [&rt](const auto &alternative) -> facebook::jsi::Value {
+        using TAlternative = std::decay_t<decltype(alternative)>;
+        if constexpr (std::is_same_v<TAlternative, std::shared_ptr<Serializable>>) {
+          return alternative->toJSValue(rt);
+        } else {
+          return facebook::jsi::Value(alternative);
+        }
+      },
+      value);
+}
+
+inline SynchronizableFixedValue toSynchronizableFixedValue(const SynchronizableValue &value) {
+  if (const auto *number = std::get_if<double>(&value)) {
+    return *number;
+  }
+  if (const auto *boolean = std::get_if<bool>(&value)) {
+    return *boolean;
+  }
+  throw std::runtime_error("[Worklets] Expected a number or boolean for a fixed-type Synchronizable.");
+}
+
+inline std::shared_ptr<Serializable> toSynchronizableSerializable(const SynchronizableValue &value) {
+  if (const auto *serializable = std::get_if<std::shared_ptr<Serializable>>(&value)) {
+    return *serializable;
+  }
+  throw std::runtime_error("[Worklets] Value must be a Serializable.");
+}
+
 } // namespace worklets
+
+namespace worklets::jsi_utils {
+
+template <>
+inline SynchronizableFixedValue get<SynchronizableFixedValue>(
+    facebook::jsi::Runtime &,
+    const facebook::jsi::Value *value) {
+  if (value->isBool()) {
+    return value->getBool();
+  }
+#ifndef NDEBUG
+  if (!value->isNumber()) {
+    throw std::runtime_error("[Worklets] Expected a number or boolean for a fixed-type Synchronizable.");
+  }
+#endif // NDEBUG
+  return value->getNumber();
+}
+
+template <>
+inline SynchronizableValue get<SynchronizableValue>(facebook::jsi::Runtime &rt, const facebook::jsi::Value *value) {
+  if (value->isBool()) {
+    return value->getBool();
+  }
+  if (value->isNumber()) {
+    return value->getNumber();
+  }
+  return extractSerializableOrThrow(rt, *value);
+}
+
+} // namespace worklets::jsi_utils

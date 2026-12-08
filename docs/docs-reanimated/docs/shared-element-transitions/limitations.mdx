@@ -20,7 +20,7 @@ Check these points:
 - The tag is on a component with its own native view. A `Text` inside another `Text` has no native view, so it cannot be a shared view.
 - The view is not in a native header. React Navigation renders `headerTitle`, `headerLeft` and `headerRight` outside of the screen, so they are outside of its boundary. Put the view in the content of the screen, or hide the native header and render your own header in the screen.
 - Both views are in the same window. See [Modals and windows](#modals-and-windows).
-- The [`USE_LEGACY_LAYOUT_ANIMATIONS_PROXY`](../guides/feature-flags.md#use_legacy_layout_animations_proxy) feature flag is off. The legacy layout animations proxy does not support Shared Element Transitions.
+- The [`ENABLE_SHARED_ELEMENT_TRANSITIONS`](../guides/feature-flags.md#enable_shared_element_transitions) feature flag is enabled.
 
 When Reanimated cannot run a transition, the two views show in their own places, and the callback of [`.withCallback()`](./shared-transition.mdx) gets `false`.
 
