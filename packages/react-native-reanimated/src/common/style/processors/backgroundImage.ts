@@ -25,10 +25,10 @@ type RadialGradientValue = Extract<
 >;
 type RadialGradientShape = RadialGradientValue['shape'];
 type RadialGradientSize = RadialGradientValue['size'];
-type RadialGradientPosition = RadialGradientValue['position'];
+type GradientPosition = RadialGradientValue['position'];
 
 // TODO: Use Extract when all supported React Native versions include URL images.
-export type URLImageValue = {
+type URLImageValue = {
   type: 'url';
   uri: string | number;
 };
@@ -37,16 +37,19 @@ export type URLImageValue = {
 export type ConicGradientValue = {
   type: 'conic-gradient';
   from?: string;
-  position?: RadialGradientPosition;
+  position?: GradientPosition;
   colorStops: ReadonlyArray<
     | { color: ColorValue; positions?: readonly string[] }
     | { color?: null; positions: readonly [string] }
   >;
 };
 
-type ImageValue = BackgroundImageValue | ConicGradientValue | URLImageValue;
-type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
-type PositionParser = (position: unknown) => number | string | null;
+export type ImageValue =
+  | BackgroundImageValue
+  | ConicGradientValue
+  | URLImageValue;
+export type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
+type PositionParser<T = unknown> = (position: T) => number | string | null;
 
 const NEWLINE_REGEX = /\n/g;
 const WHITESPACE_NORMALIZE_REGEX = /\s+/g;
@@ -129,13 +132,13 @@ export type ProcessedBackgroundImageValue =
       type: 'radial-gradient';
       shape: RadialGradientShape;
       size: RadialGradientSize;
-      position: RadialGradientPosition;
+      position: GradientPosition;
       colorStops: ProcessedColorStop[];
     }
   | {
       type: 'conic-gradient';
       from: number;
-      position: RadialGradientPosition;
+      position: GradientPosition;
       colorStops: ProcessedColorStop[];
     }
   | {
@@ -228,8 +231,8 @@ const isValidRadialSize = (size: unknown): size is number | string => {
 };
 
 const processGradientPosition = (
-  position?: RadialGradientPosition
-): RadialGradientPosition => {
+  position?: GradientPosition
+): GradientPosition => {
   'worklet';
   if (position == null) {
     return { ...DEFAULT_GRADIENT_POSITION };
@@ -383,7 +386,7 @@ const isLengthOrPercentageToken = (token: string): boolean => {
 
 const parseColorStopsCSSString = (
   parts: string[],
-  parsePosition: (value: string) => number | string | null,
+  parsePosition: PositionParser<string>,
   context?: ValueProcessorContext
 ): ProcessedColorStop[] | null => {
   'worklet';
@@ -497,9 +500,7 @@ const getKeywordPosition = (
     : null;
 };
 
-const parseGradientPosition = (
-  tokens: string[]
-): RadialGradientPosition | null => {
+const parseGradientPosition = (tokens: string[]): GradientPosition | null => {
   'worklet';
   let top: string | number | undefined;
   let left: string | number | undefined;
@@ -612,7 +613,7 @@ const parseRadialGradientCSSString = (
   'worklet';
   let shape: RadialGradientShape = DEFAULT_RADIAL_SHAPE;
   let size: RadialGradientSize = DEFAULT_RADIAL_SIZE;
-  let position: RadialGradientPosition = { ...DEFAULT_GRADIENT_POSITION };
+  let position: GradientPosition = { ...DEFAULT_GRADIENT_POSITION };
 
   const parts = splitByComma(content);
   const tokens = splitByWhitespace(parts[0]);
@@ -691,7 +692,7 @@ const parseConicGradientCSSString = (
 ): ProcessedBackgroundImageValue | null => {
   'worklet';
   let from = DEFAULT_CONIC_FROM;
-  let position: RadialGradientPosition = { ...DEFAULT_GRADIENT_POSITION };
+  let position: GradientPosition = { ...DEFAULT_GRADIENT_POSITION };
 
   const parts = splitByComma(content);
   const prelude = CONIC_GRADIENT_PRELUDE_REGEX.exec(parts[0]);

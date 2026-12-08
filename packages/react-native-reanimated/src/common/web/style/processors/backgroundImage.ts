@@ -1,32 +1,15 @@
 'use strict';
-import type { ViewStyle } from 'react-native';
-
 import type {
-  ConicGradientValue,
-  URLImageValue,
+  GradientValue,
+  ImageValue,
 } from '../../../style/processors/backgroundImage';
 import { isNumber, maybeAddSuffix } from '../../../utils';
 import type { ValueProcessor } from '../types';
 import { processColor } from './colors';
 
-type BackgroundImageStyleValue = NonNullable<
-  ViewStyle[Extract<
-    keyof ViewStyle,
-    'backgroundImage' | 'experimental_backgroundImage'
-  >]
->;
-type BackgroundImageValue = Exclude<BackgroundImageStyleValue, string>[number];
-type LinearGradientValue = Extract<
-  BackgroundImageValue,
-  { type: 'linear-gradient' }
->;
-type RadialGradientValue = Extract<
-  BackgroundImageValue,
-  { type: 'radial-gradient' }
->;
-
-type ImageValue = BackgroundImageValue | ConicGradientValue | URLImageValue;
-type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
+type LinearGradientValue = Extract<GradientValue, { type: 'linear-gradient' }>;
+type RadialGradientValue = Extract<GradientValue, { type: 'radial-gradient' }>;
+type ConicGradientValue = Extract<GradientValue, { type: 'conic-gradient' }>;
 
 const DEFAULT_POSITION = { top: '50%', left: '50%' } as const;
 
@@ -80,7 +63,7 @@ function processConicGradient({
   from = '0deg',
   position = DEFAULT_POSITION,
   colorStops,
-}: Extract<GradientValue, { type: 'conic-gradient' }>) {
+}: ConicGradientValue) {
   const stops = processColorStops(colorStops, (positions) =>
     positions.join(' ')
   );
