@@ -4,6 +4,7 @@ import type { ViewProps, ViewStyle } from 'react-native';
 import { findNodeHandle, StyleSheet, View } from 'react-native';
 import type { AnimatedStyle } from 'react-native-reanimated';
 import Animated, {
+  getStaticFeatureFlag,
   useAnimatedStyle,
   useFrameCallback,
   useSharedValue,
@@ -12,6 +13,7 @@ import Animated, {
 import { runOnUISync, scheduleOnUI } from 'react-native-worklets';
 
 import {
+  afterAll,
   beforeEach,
   describe,
   expect,
@@ -56,6 +58,11 @@ const DURATION_MS = 300;
 const FRAMES_AFTER_MOUNT = 5;
 /** Frames on screen recorded for each late view, starting with its first one. */
 const RECORDED_FRAMES = 5;
+
+/** Without the sync, React never gets the settled width. */
+const isSettledPropsSyncEnabled =
+  getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
+  !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
 /** Written in an effect, called by the test. Reset in beforeEach. */
 let setWidth: (width: number) => void = () => {};
@@ -103,9 +110,16 @@ function SharedBox({
   const setRef = useCallback(
     (view: ComponentRef<typeof AnimatedReportingView> | null) => {
       testRef.current = view;
+      if (!isLate) {
+        return;
+      }
       const tag = findNodeHandle(view);
-      if (isLate && typeof tag === 'number') {
+      if (typeof tag === 'number') {
         startRecording(name, tag);
+      } else {
+        // The view unmounted. A view that mounts again under this name must
+        // not be checked against the frames of the previous mount.
+        stopRecording(name);
       }
     },
     [testRef, name, isLate]
@@ -242,6 +256,13 @@ function startRecording(name: string, tag: number) {
   });
 }
 
+function stopRecording(name: string) {
+  scheduleOnUI(() => {
+    'worklet';
+    delete (globalThis as FirstFramesGlobal).__sharedStyleFirstFrames?.[name];
+  });
+}
+
 function readFirstFrames(name: string) {
   return runOnUISync(() => {
     'worklet';
@@ -310,10 +331,22 @@ describe('animated style shared by views that mount at different times', () => {
     storedViews.clear();
   });
 
-  test.each([
-    { description: 'before the settled value reaches React', syncBack: false },
-    { description: 'after the settled value reaches React', syncBack: true },
-  ])(
+  afterAll(() => {
+    runOnUISync(() => {
+      'worklet';
+      delete (globalThis as FirstFramesGlobal).__sharedStyleFirstFrames;
+    });
+  });
+
+  test.each(
+    [
+      {
+        description: 'before the settled value reaches React',
+        syncBack: false,
+      },
+      { description: 'after the settled value reaches React', syncBack: true },
+    ].filter(({ syncBack }) => !syncBack || isSettledPropsSyncEnabled)
+  )(
     'views that mount ${description} get the current width and follow later animations',
     async ({ syncBack }) => {
       const initial = { toggled: false, counter: 0, stored: 0 };
