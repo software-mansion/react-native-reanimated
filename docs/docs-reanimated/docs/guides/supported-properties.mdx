@@ -6,7 +6,7 @@ id: supported-properties
 
 Not all CSS properties are available and animatable in React Native. The following table lists, in alphabetical order, which style properties can be animated on which platform. A supported cell without a version label means the property has been animatable on that platform since Reanimated 4.0.0; a label shows the version that added the support.
 
-For animating `react-native-svg` components, see [Animating SVG](/docs/guides/animating-svg).
+For animating `react-native-svg` components, see [Animating SVG](./animating-svg.mdx).
 
 <div className="compatibility fixed">
   | Property                | Android            | iOS                | Web    |
@@ -20,7 +20,10 @@ For animating `react-native-svg` components, see [Animating SVG](/docs/guides/an
   | backgroundImage         | <Yes since="4.8"/> | <Yes since="4.8"/> | <Yes since="4.8"/> |
   | borderBlockColor        | <Yes/>             | <Yes/>             | <Yes/> |
   | borderBlockEndColor     | <Yes/>             | <Yes/>             | <Yes/> |
+  | borderBlockEndWidth     | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
   | borderBlockStartColor   | <Yes/>             | <Yes/>             | <Yes/> |
+  | borderBlockStartWidth   | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
+  | borderBlockWidth        | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
   | borderBottomColor       | <Yes/>             | <Yes/>             | <Yes/> |
   | borderBottomEndRadius   | <Yes/>             | <Yes/>             | <Yes/> |
   | borderBottomLeftRadius  | <Yes/>             | <Yes/>             | <Yes/> |
@@ -28,11 +31,17 @@ For animating `react-native-svg` components, see [Animating SVG](/docs/guides/an
   | borderBottomStartRadius | <Yes/>             | <Yes/>             | <Yes/> |
   | borderBottomWidth       | <Yes/>             | <Yes/>             | <Yes/> |
   | borderColor             | <Yes/>             | <Yes/>             | <Yes/> |
-  | borderCurve             | <No/>              | <No/>              | <No/>  |
+  | borderCurve             | <No/>              | <Yes since="4.8"/> | <No/>  |
   | borderEndColor          | <Yes/>             | <Yes/>             | <Yes/> |
   | borderEndEndRadius      | <Yes/>             | <Yes/>             | <Yes/> |
   | borderEndStartRadius    | <Yes/>             | <Yes/>             | <Yes/> |
   | borderEndWidth          | <Yes/>             | <Yes/>             | <Yes/> |
+  | borderInlineColor       | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
+  | borderInlineEndColor    | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
+  | borderInlineEndWidth    | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
+  | borderInlineStartColor  | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
+  | borderInlineStartWidth  | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
+  | borderInlineWidth       | <Yes since="4.9"/> | <Yes since="4.9"/> | <Yes since="4.9"/> |
   | borderLeftColor         | <Yes/>             | <Yes/>             | <Yes/> |
   | borderLeftWidth         | <Yes/>             | <Yes/>             | <Yes/> |
   | borderRadius            | <Yes/>             | <Yes/>             | <Yes/> |
@@ -107,7 +116,7 @@ For animating `react-native-svg` components, see [Animating SVG](/docs/guides/an
   | minHeight               | <Yes/>             | <Yes/>             | <Yes/> |
   | minWidth                | <Yes/>             | <Yes/>             | <Yes/> |
   | mixBlendMode            | <Yes/>             | <Yes/>             | <Yes/> |
-  | objectFit               | <No/>              | <No/>              | <No/>  |
+  | objectFit               | <Yes since="4.8"/> | <Yes since="4.8"/> | <No/>  |
   | opacity                 | <Yes/>             | <Yes/>             | <Yes/> |
   | outlineColor            | <Yes/>             | <Yes/>             | <Yes/> |
   | outlineOffset           | <Yes/>             | <Yes/>             | <Yes/> |
@@ -160,9 +169,9 @@ For animating `react-native-svg` components, see [Animating SVG](/docs/guides/an
   | translateX              | <No/>              | <No/>              | <No/>  |
   | translateY              | <No/>              | <No/>              | <No/>  |
   | userSelect              | <No/>              | <No/>              | <Yes/> |
-  | verticalAlign           | <No/>              | <No/>              | <Yes/> |
+  | verticalAlign           | <Yes since="4.8"/> | <No/>              | <Yes/> |
   | width                   | <Yes/>             | <Yes/>             | <Yes/> |
-  | writingDirection        | <No/>              | <No/>              | <No/>  |
+  | writingDirection        | <No/>              | <Yes since="4.8"/> | <No/>  |
   | zIndex                  | <Yes/>             | <Yes/>             | <Yes/> |
 </div>
 
@@ -174,7 +183,7 @@ Style inheritance is not supported. Properties that would normally inherit value
 
 ### Invalid values
 
-A style value that Reanimated cannot process on native, such as `backgroundColor: 'notacolor'` or a transform string with an unknown function, is ignored the way an invalid declaration is ignored in CSS: the property is left out of the keyframe or style it appears in, so the view keeps its current value. In development builds a warning describing the value is logged through the [Reanimated logger](/docs/debugging/logger-configuration) as long as its strict mode is enabled.
+A style value that Reanimated cannot process on native, such as `backgroundColor: 'notacolor'` or a transform string with an unknown function, is ignored the way an invalid declaration is ignored in CSS: the property is left out of the keyframe or style it appears in, so the view keeps its current value. In development builds a warning describing the value is logged through the [Reanimated logger](../debugging/logger-configuration.mdx) as long as its strict mode is enabled.
 
 ### Relative Margins
 
@@ -193,6 +202,10 @@ Yoga calculates borders in different ways for numeric values and relative (%) va
 ### flexBasis
 
 Even though changes of this property are calculated properly during the animation, they aren't applied to the view. Other flex properties, such as `flexGrow` and `flexShrink` work fine, so they could be used for animations.
+
+### Logical border properties
+
+On Android and iOS, the `borderBlock*Width`, `borderInline*Width` and `borderInline*Color` properties need React Native 0.90 or newer. Reanimated sends these properties to React Native unchanged. React Native resolves them from the layout direction and decides which property applies when a logical and a physical property set the same edge. On the web, React Native Web changes `borderInlineStart*` and `borderInlineEnd*` into physical properties from the app direction, not from the `direction` style. If these two directions are different, a transition of these properties can change the wrong edge.
 
 ### Animating text shadow styles
 

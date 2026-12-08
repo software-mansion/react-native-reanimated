@@ -46,15 +46,8 @@ class NativeWorklets implements IWorkletsModule {
 See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting#native-part-of-worklets-doesnt-seem-to-be-initialized for more details.`
       );
     }
-    if (__DEV__) {
-      if (bundleModeEnabled) {
-        console.log(
-          '[Worklets] Bundle mode initialization: Downloaded the bundle for Worklet Runtimes.'
-        );
-      }
-      if (onRNRuntime) {
-        checkCppVersion();
-      }
+    if (__DEV__ && onRNRuntime) {
+      checkCppVersion();
     }
     this.#workletsModuleProxy = globalThis.__workletsModuleProxy;
     this.#serializableNull = this.#workletsModuleProxy.createSerializableNull();
@@ -67,7 +60,7 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   }
 
   createSerializableImport<TValue>(
-    from: string,
+    from: number,
     to: string
   ): SerializableRef<TValue> {
     return this.#workletsModuleProxy.createSerializableImport(from, to);
@@ -193,11 +186,28 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     );
   }
 
-  createSerializableWorklet(worklet: object, shouldPersistRemote: boolean) {
+  createSerializableWorklet(
+    workletHash: number,
+    closure: SerializableRef | undefined,
+    initData: SerializableRef | undefined,
+    shouldPersistRemote: boolean
+  ) {
     return this.#workletsModuleProxy.createSerializableWorklet(
-      worklet,
+      workletHash,
+      closure,
+      initData,
       shouldPersistRemote
     );
+  }
+
+  makeWeakSerializableRef(serializable: SerializableRef<unknown>): object {
+    return this.#workletsModuleProxy.makeWeakSerializableRef(serializable);
+  }
+
+  derefWeakSerializableRef(
+    marker: object
+  ): SerializableRef<unknown> | undefined {
+    return this.#workletsModuleProxy.derefWeakSerializableRef(marker);
   }
 
   createCustomSerializable(
@@ -225,8 +235,8 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     hostRuntimeId: number,
     initial: SerializableRef<TValue>,
     initSynchronously: boolean,
-    decorateHost: SerializableRef,
-    decorateRef: SerializableRef
+    decorateHost: SerializableRef | undefined,
+    decorateRef: SerializableRef | undefined
   ): SerializableRef<TValue> {
     return this.#workletsModuleProxy.createShareable(
       hostRuntimeId,
@@ -267,9 +277,14 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 
   runOnUISync<TValue, TReturn>(
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
-    return this.#workletsModuleProxy.runOnUISync(worklet, scheduleStack);
+    return this.#workletsModuleProxy.runOnUISync(
+      worklet,
+      argumentsRef,
+      scheduleStack
+    );
   }
 
   createWorkletRuntime(
@@ -279,7 +294,8 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     customQueue: object | undefined,
     enableEventLoop: boolean,
     enableLocking: boolean,
-    enableNetworking: boolean
+    enableNetworking: boolean,
+    abortable: boolean
   ) {
     return this.#workletsModuleProxy.createWorkletRuntime(
       name,
@@ -288,18 +304,25 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
       customQueue,
       enableEventLoop,
       enableLocking,
-      enableNetworking
+      enableNetworking,
+      abortable
     );
   }
 
   scheduleOnRuntime<TValue>(
     workletRuntime: WorkletRuntime,
     serializableWorklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    resolve?: SerializableRef,
+    reject?: SerializableRef,
+    scheduleStack?: string
   ) {
     return this.#workletsModuleProxy.scheduleOnRuntime(
       workletRuntime,
       serializableWorklet,
+      argumentsRef,
+      resolve,
+      reject,
       scheduleStack
     );
   }
@@ -307,23 +330,35 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   scheduleOnRuntimeWithId<TValue>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    resolve?: SerializableRef,
+    reject?: SerializableRef,
+    scheduleStack?: string
   ) {
     return this.#workletsModuleProxy.scheduleOnRuntimeWithId(
       runtimeId,
       worklet,
+      argumentsRef,
+      resolve,
+      reject,
       scheduleStack
     );
+  }
+
+  abortWorkletRuntime(runtimeId: number): boolean {
+    return this.#workletsModuleProxy.abortWorkletRuntime(runtimeId);
   }
 
   runOnRuntimeSync<TValue, TReturn>(
     workletRuntime: WorkletRuntime,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
     return this.#workletsModuleProxy.runOnRuntimeSync(
       workletRuntime,
       worklet,
+      argumentsRef,
       scheduleStack
     );
   }
@@ -331,11 +366,13 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   runOnRuntimeSyncWithId<TValue, TReturn>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
     return this.#workletsModuleProxy.runOnRuntimeSyncWithId(
       runtimeId,
       worklet,
+      argumentsRef,
       scheduleStack
     );
   }
@@ -353,7 +390,7 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   }
 
   createSynchronizable<TValue>(
-    value: SerializableRef<TValue> | TValue,
+    value: SerializableRef<TValue> | number | boolean,
     isFixed: boolean
   ): SynchronizableRef<TValue> {
     return this.#workletsModuleProxy.createSynchronizable(value, isFixed);
@@ -375,7 +412,7 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 
   synchronizableSetBlocking<TValue>(
     synchronizableRef: SynchronizableRef<TValue>,
-    value: SerializableRef<TValue> | TValue
+    value: SerializableRef<TValue> | number | boolean
   ) {
     return this.#workletsModuleProxy.synchronizableSetBlocking(
       synchronizableRef,
@@ -415,6 +452,10 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 
   setDynamicFeatureFlag(name: string, value: boolean) {
     this.#workletsModuleProxy.setDynamicFeatureFlag(name, value);
+  }
+
+  isRuntimeAlive(runtimeId: number): boolean {
+    return this.#workletsModuleProxy.isRuntimeAlive(runtimeId);
   }
 
   getCurrentThreadId(): string {

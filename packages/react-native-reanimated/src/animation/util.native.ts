@@ -3,6 +3,7 @@ import {
   isWorkletFunction,
   RuntimeKind,
   scheduleOnUI,
+  setSerializableMapping,
 } from 'react-native-worklets';
 
 import type {
@@ -21,7 +22,11 @@ export {
   initialUpdaterRun,
   isValidLayoutAnimationProp,
   recognizePrefixSuffix,
+  safeMergeConfigs,
 } from './utilCommon';
+
+// is-tree-shakable-suppress
+setSerializableMapping(IN_STYLE_UPDATER, { current: false });
 
 export function assertEasingIsWorklet(
   easing: EasingFunction | EasingFunctionFactory
@@ -71,6 +76,11 @@ export function defineAnimation<
   return create;
 }
 
+function cancelAnimationOnUI<TValue>(sharedValue: SharedValue<TValue>): void {
+  'worklet';
+  sharedValue.value = sharedValue.value; // eslint-disable-line no-self-assign
+}
+
 /**
  * Lets you cancel a running animation paired to a shared value. The
  * cancellation is asynchronous.
@@ -87,9 +97,6 @@ export function cancelAnimation<TValue>(
   if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
     sharedValue.value = sharedValue.value; // eslint-disable-line no-self-assign
   } else {
-    scheduleOnUI(() => {
-      'worklet';
-      sharedValue.value = sharedValue.value; // eslint-disable-line no-self-assign
-    });
+    scheduleOnUI(cancelAnimationOnUI, sharedValue);
   }
 }

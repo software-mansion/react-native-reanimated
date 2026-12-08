@@ -3,27 +3,16 @@ import '../src/jestMatchers';
 import type { TransformOptions } from '@babel/core';
 import { transformSync } from '@babel/core';
 import traverse from '@babel/traverse';
+import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import { strict as assert } from 'assert';
 import { html } from 'code-tag';
 import type { PluginOptions } from 'react-native-worklets/plugin';
 import plugin from 'react-native-worklets/plugin';
+import { runInThisContext } from 'vm';
 
 import { version as packageVersion } from '../../package.json';
 
 const MOCK_LOCATION = '/dev/null';
-
-jest.mock('fs', () => {
-  const actual = jest.requireActual('fs');
-  const nodePath = jest.requireActual('path');
-  const target = nodePath.resolve('/dev/null');
-  return {
-    ...actual,
-    readFileSync: (file: unknown, ...args: unknown[]) =>
-      typeof file === 'string' && nodePath.resolve(file) === target
-        ? Buffer.from('')
-        : actual.readFileSync(file, ...args),
-  };
-});
 
 expect.addSnapshotSerializer({
   test: (v: unknown): v is string =>
@@ -59,6 +48,23 @@ function runPlugin(
   const transformed = transformSync(strippedInput, config);
   assert(transformed);
   return transformed;
+}
+
+function workletPositionOf(code: string, needle: string) {
+  const workletCode = code.match(/code: ("(?:[^"\\]|\\.)*")/)?.[1];
+  const sourceMap = code.match(/sourceMap: ("(?:[^"\\]|\\.)*")/)?.[1];
+  assert(workletCode && sourceMap);
+  const { line, column } = originalPositionFor(
+    new TraceMap(JSON.parse(JSON.parse(sourceMap))),
+    { line: 1, column: JSON.parse(workletCode).indexOf(needle) }
+  );
+  return { line, column };
+}
+
+function inputPositionOf(input: string, needle: string) {
+  const lines = input.split('\n');
+  const line = lines.findIndex((text) => text.includes(needle));
+  return { line: line + 1, column: lines[line].indexOf(needle) };
 }
 
 describe('babel plugin', () => {
@@ -129,7 +135,57 @@ describe('babel plugin', () => {
       // Expect a string that contains (including the backslash): sourceMap: \"{
       expect(code).toMatch(/sourceMap: /gm);
       // this non-mocked source map is hard-coded, feel free to update it accordingly
-      expect(code).toContain('AACQ,SAAAA,SAAeA,CAAA,MAAAA,SAAA,O');
+      expect(code).toContain('qBACuB,CAEb,GAAI,CAAAA,SAAG,CAAG,KAAK,CACjB');
+    });
+
+    test('maps worklet statements to their original lines', () => {
+      process.env.WORKLETS_JEST_SHOULD_MOCK_SOURCE_MAP = '0';
+      const input = html`<script>
+        function foo(width) {
+          'worklet';
+          const doubled = width * 2;
+          throw new Error(doubled);
+        }
+      </script>`;
+
+      const { code } = runPlugin(input);
+      for (const statement of ['const doubled', 'throw new Error']) {
+        expect(workletPositionOf(code, statement)).toEqual(
+          inputPositionOf(input, statement)
+        );
+      }
+    });
+
+    test('maps the header of an object method worklet to its original columns', () => {
+      process.env.WORKLETS_JEST_SHOULD_MOCK_SOURCE_MAP = '0';
+      const input = html`<script>
+        const o = {
+          foo(width) {
+            'worklet';
+            throw new Error(width);
+          },
+        };
+      </script>`;
+
+      const { code } = runPlugin(input);
+      expect(workletPositionOf(code, 'width')).toEqual(
+        inputPositionOf(input, 'width')
+      );
+    });
+
+    test('maps single-character identifiers to their own column', () => {
+      process.env.WORKLETS_JEST_SHOULD_MOCK_SOURCE_MAP = '0';
+      const input = html`<script>
+        function foo(x) {
+          'worklet';
+          return x.y;
+        }
+      </script>`;
+
+      const { code } = runPlugin(input);
+      expect(workletPositionOf(code, 'x.y')).toEqual(
+        inputPositionOf(input, 'x.y')
+      );
     });
 
     test('strips queries from filename when injecting source maps', () => {
@@ -169,6 +225,24 @@ describe('babel plugin', () => {
 
       const matches = code?.match(new RegExp(`..${MOCK_LOCATION}`, 'g'));
       expect(matches).toHaveLength(2);
+    });
+
+    test('a worklet compiles when its file is not on disk', () => {
+      const input = html`<script>
+        function foo() {
+          'worklet';
+          return 1;
+        }
+      </script>`;
+
+      const { code } = runPlugin(
+        input,
+        undefined,
+        {},
+        'no-such-directory/no-such-file.js'
+      );
+
+      expect(code).toMatch(/function foo_noSuchFileJs[0-9]+\(\)/gm);
     });
 
     test('removes comments from worklets', () => {
@@ -248,11 +322,9 @@ describe('babel plugin', () => {
         };
       </script>`;
 
-      // TODO: this is an edge case that wasn't ever handled.
-      expect(() => runPlugin(input)).toThrow();
-      // const { code } = runPlugin(input);
-      // expect(code).toMatch(/function foo_null[0-9]+\(\)/gm);
-      // expect(code).toMatchSnapshot();
+      const { code } = runPlugin(input);
+      expect(code).toHaveWorkletData();
+      expect(code).toMatch(/function null[0-9]+\(\)/gm);
     });
 
     test('appends file name to function name', () => {
@@ -382,6 +454,86 @@ describe('babel plugin', () => {
   });
 
   describe('for closure capturing', () => {
+    function runWorkletCode(input: string, args: unknown[] = []) {
+      const { code } = runPlugin(input, {}, { disableSourceMaps: true });
+      assert(code);
+      const workletCode = code.match(/code: ("(?:[^"\\]|\\.)*")/)?.[1];
+      assert(workletCode);
+      const fun = runInThisContext(JSON.parse(workletCode));
+      const self: { __closure: unknown[]; _recur?: unknown } = {
+        __closure: [5],
+      };
+      self._recur = fun.bind(self);
+      return fun.apply(self, args);
+    }
+
+    test('lets parameter defaults read captured values', () => {
+      expect(
+        runWorkletCode(html`<script>
+          const k = 5;
+          const w = (x = k) => {
+            'worklet';
+            return x;
+          };
+        </script>`)
+      ).toBe(5);
+    });
+
+    test('lets destructuring defaults read captured values', () => {
+      expect(
+        runWorkletCode(html`<script>
+          const k = 5;
+          const w = ({ y = k } = {}) => {
+            'worklet';
+            return y;
+          };
+        </script>`)
+      ).toBe(5);
+    });
+
+    test('keeps generators working when a default reads a captured value', () => {
+      expect([
+        ...runWorkletCode(html`<script>
+          const k = 5;
+          function* g(x = k) {
+            'worklet';
+            yield x;
+            yield x + 1;
+          }
+        </script>`),
+      ]).toEqual([5, 6]);
+    });
+
+    test('initializes generator parameters when the worklet is called', () => {
+      expect(() =>
+        runWorkletCode(
+          html`<script>
+            const k = 5;
+            function* g(x = k, { y } = {}) {
+              'worklet';
+              yield x;
+            }
+          </script>`,
+          [1, null]
+        )
+      ).toThrow(/Cannot destructure/);
+    });
+
+    test('keeps an explicit argument over a captured default', () => {
+      expect(
+        runWorkletCode(
+          html`<script>
+            const k = 5;
+            const w = (x = k) => {
+              'worklet';
+              return x;
+            };
+          </script>`,
+          [1]
+        )
+      ).toBe(1);
+    });
+
     test('captures worklets environment', () => {
       const input = html`<script>
         const x = 5;
@@ -2467,6 +2619,26 @@ describe('babel plugin', () => {
   });
 
   describe('for worklet classes', () => {
+    test('changes the hash when a method changes', () => {
+      const hashesOf = (value: number) => {
+        const { code } = runPlugin(html`<script>
+          class Clazz {
+            __workletClass = true;
+            foo() {
+              return ${String(value)};
+            }
+          }
+        </script>`);
+        assert(code);
+        return [...code.matchAll(/__workletHash\s*=\s*(\d+)/g)].map(
+          (match) => match[1]
+        );
+      };
+      const before = hashesOf(1);
+      expect(before.length).toBeGreaterThan(0);
+      expect(hashesOf(2)).not.toEqual(before);
+    });
+
     test('removes marker', () => {
       const input = html`<script>
         class Clazz {

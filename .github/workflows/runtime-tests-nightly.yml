@@ -4,12 +4,15 @@ on:
     # 03:53 UTC — offset from other nightly crons to spread runner load
     - cron: '53 3 * * *'
   pull_request:
+    branches:
+      - main
     paths:
       - .github/workflows/runtime-tests-nightly.yml
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   ios-argent:
@@ -17,12 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        configuration: [DebugRuntimeTests, ReleaseRuntimeTests]
+        configuration: [Debug, ReleaseRuntimeTests]
         bundleMode: [false, true]
-    uses: ./.github/workflows/runtime-tests-ios-argent.yml
+    uses: $/.github/workflows/runtime-tests-ios-argent.yml
     with:
       configuration: ${{ matrix.configuration }}
       bundleMode: ${{ matrix.bundleMode }}
+      full: true
     secrets:
       SIM_ROUTER_USERNAME: ${{ secrets.SIM_ROUTER_USERNAME }}
       SIM_ROUTER_API_KEY: ${{ secrets.SIM_ROUTER_API_KEY }}
@@ -32,9 +36,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        configuration: [DebugRuntimeTests, ReleaseRuntimeTests]
+        configuration: [Debug, ReleaseRuntimeTests]
         bundleMode: [false, true]
-    uses: ./.github/workflows/runtime-tests-android.yml
+    uses: $/.github/workflows/runtime-tests-android.yml
     with:
       configuration: ${{ matrix.configuration }}
       bundleMode: ${{ matrix.bundleMode }}
+      full: true

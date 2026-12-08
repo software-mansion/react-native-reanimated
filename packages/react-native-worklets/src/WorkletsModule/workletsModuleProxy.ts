@@ -41,7 +41,7 @@ export interface WorkletsModuleProxy {
   ): void;
 
   createSerializableImport<TValue>(
-    source: string,
+    source: number,
     imported: string
   ): SerializableRef<TValue>;
 
@@ -115,9 +115,25 @@ export interface WorkletsModuleProxy {
   ): SerializableRef<(...args: TArgs) => TReturn>;
 
   createSerializableWorklet(
-    worklet: object,
+    workletHash: number,
+    closure: SerializableRef | undefined,
+    initData: SerializableRef | undefined,
     shouldPersistRemote: boolean
   ): SerializableRef<object>;
+
+  /**
+   * Returns an opaque marker that refers to `serializable` without owning it.
+   * `serializableMappingCache` stores it for clones that hold a JS function.
+   */
+  makeWeakSerializableRef(serializable: SerializableRef<unknown>): object;
+
+  /**
+   * Returns a new reference to the marker's serializable while something else
+   * keeps it alive, or `undefined` once it was released.
+   */
+  derefWeakSerializableRef(
+    marker: object
+  ): SerializableRef<unknown> | undefined;
 
   createCustomSerializable(
     data: SerializableRef<unknown>,
@@ -135,8 +151,8 @@ export interface WorkletsModuleProxy {
     hostRuntimeId: number,
     initial: SerializableRef<TValue>,
     initSynchronously: boolean,
-    decorateHost: SerializableRef,
-    decorateGuest: SerializableRef
+    decorateHost: SerializableRef | undefined,
+    decorateGuest: SerializableRef | undefined
   ): SerializableRef<TValue>;
 
   scheduleOnRN<TArgs extends unknown[]>(
@@ -159,7 +175,8 @@ export interface WorkletsModuleProxy {
 
   runOnUISync<TValue, TReturn>(
     serializable: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn;
 
   createWorkletRuntime(
@@ -169,30 +186,41 @@ export interface WorkletsModuleProxy {
     customQueue: object | undefined,
     enableEventLoop: boolean,
     enableLocking: boolean,
-    enableNetworking: boolean
+    enableNetworking: boolean,
+    abortable: boolean
   ): WorkletRuntime;
 
   scheduleOnRuntime<TValue>(
     workletRuntime: WorkletRuntime,
     worklet: SerializableRef<TValue>,
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    resolve?: SerializableRef,
+    reject?: SerializableRef,
     scheduleStack?: string
   ): void;
 
   scheduleOnRuntimeWithId<TValue>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    resolve?: SerializableRef,
+    reject?: SerializableRef,
     scheduleStack?: string
   ): void;
+
+  abortWorkletRuntime(runtimeId: number): boolean;
 
   runOnRuntimeSync<TValue, TReturn>(
     workletRuntime: WorkletRuntime,
     worklet: SerializableRef<TValue>,
+    argumentsRef: SerializableRef<unknown[]> | undefined,
     scheduleStack?: string
   ): TReturn;
 
   runOnRuntimeSyncWithId<TValue, TReturn>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
+    argumentsRef: SerializableRef<unknown[]> | undefined,
     scheduleStack?: string
   ): TReturn;
 
@@ -206,7 +234,7 @@ export interface WorkletsModuleProxy {
   reportFatalErrorOnJS(message: string, stack: string, name: string): void;
 
   createSynchronizable<TValue>(
-    value: SerializableRef<TValue> | TValue,
+    value: SerializableRef<TValue> | number | boolean,
     isFixed: boolean
   ): SynchronizableRef<TValue>;
 
@@ -220,7 +248,7 @@ export interface WorkletsModuleProxy {
 
   synchronizableSetBlocking<TValue>(
     synchronizableRef: SynchronizableRef<TValue>,
-    value: SerializableRef<TValue> | TValue
+    value: SerializableRef<TValue> | number | boolean
   ): void;
 
   synchronizableSetDirty<TValue extends number | boolean>(
@@ -240,11 +268,19 @@ export interface WorkletsModuleProxy {
 
   setDynamicFeatureFlag(name: string, value: boolean): void;
 
+  /**
+   * Test-only. Returns `true` until the Worklet Runtime with the given id is
+   * destroyed.
+   */
+  isRuntimeAlive(runtimeId: number): boolean;
+
   getCurrentThreadId(): string;
 
   getUIRuntimeHolder(): object;
 
   getUISchedulerHolder(): object;
+
+  propagateModuleUpdate?(code: string, sourceUrl: string): void;
 
   /** @deprecated Don't use unless you have to. */
   createSerializableLEGACY<TValue>(
@@ -256,6 +292,7 @@ export interface WorkletsModuleProxy {
 type InternalMethods =
   | 'loadUnpackersWithCode'
   | 'loadUnpackersWithBytecode'
+  | 'propagateModuleUpdate'
   | 'createSerializableLEGACY';
 
 type TurboModulePublic = {

@@ -127,6 +127,12 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderLeftColor: colorAttributes,
   borderStartColor: { as: 'borderLeftColor' },
   borderBlockColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndColor: colorAttributes,
   // Other
   outlineColor: colorAttributes,
   shadowColor: boxShadowBuilder,
@@ -167,14 +173,27 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderWidth: 'px',
   // top
   borderTopWidth: 'px',
-  borderStartWidth: { as: 'borderLeftWidth' },
+  // @ts-ignore Available since RN 0.90
+  borderBlockStartWidth: 'px',
   // bottom
   borderBottomWidth: 'px',
-  borderEndWidth: { as: 'borderRightWidth' },
+  // @ts-ignore Available since RN 0.90
+  borderBlockEndWidth: 'px',
   // left
   borderLeftWidth: 'px',
   // right
   borderRightWidth: 'px',
+  // logical
+  borderStartWidth: { as: 'borderLeftWidth' },
+  borderEndWidth: { as: 'borderRightWidth' },
+  // @ts-ignore Available since RN 0.90
+  borderBlockWidth: 'px',
+  // @ts-ignore Available since RN 0.90
+  borderInlineWidth: 'px',
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartWidth: 'px',
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndWidth: 'px',
 
   // Decoration
   borderCurve: true,
@@ -193,6 +212,7 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   backfaceVisibility: true,
   opacity: true,
   mixBlendMode: true,
+  // @ts-ignore Available since RN 0.87
   backgroundImage: { process: processBackgroundImageWeb },
   // eslint-disable-next-line eslint-core/camelcase
   experimental_backgroundImage: {

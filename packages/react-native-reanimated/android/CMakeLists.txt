@@ -22,7 +22,8 @@ if(${REANIMATED_PROFILING})
 endif()
 
 if(${IS_REANIMATED_EXAMPLE_APP})
-  string(APPEND CMAKE_CXX_FLAGS " -DIS_REANIMATED_EXAMPLE_APP -Wpedantic")
+  string(APPEND CMAKE_CXX_FLAGS " -DIS_REANIMATED_EXAMPLE_APP -Wpedantic\
+    -Werror=deprecated-declarations")
 endif()
 
 if(NOT ${CMAKE_BUILD_TYPE} MATCHES "Debug")
@@ -35,7 +36,11 @@ set(ANDROID_CPP_DIR "${CMAKE_SOURCE_DIR}/src/main/cpp")
 set(COMMON_CPP_DIR "${CMAKE_SOURCE_DIR}/../Common/cpp")
 set(NATIVEVIEW_DIR "${CMAKE_SOURCE_DIR}/../Common/NativeView")
 set(PACKAGE_ROOT_DIR "${CMAKE_SOURCE_DIR}/..")
-set(CODEGEN_OUTPUT_DIR "${BUILD_DIR}/generated/source/codegen/jni")
+if(DEFINED REANIMATED_CODEGEN_DIR)
+  set(CODEGEN_OUTPUT_DIR "${REANIMATED_CODEGEN_DIR}")
+else()
+  set(CODEGEN_OUTPUT_DIR "${BUILD_DIR}/generated/source/codegen/jni")
+endif()
 
 file(GLOB_RECURSE REANIMATED_COMMON_CPP_SOURCES CONFIGURE_DEPENDS
      "${COMMON_CPP_DIR}/reanimated/*.cpp")
@@ -53,8 +58,8 @@ add_library(
   ${REANIMATED_COMMON_CPP_SOURCES} ${REANIMATED_ANDROID_CPP_SOURCES}
   ${REANIMATED_NATIVEVIEW_CPP_SOURCES})
 
-target_precompile_headers(reanimated PRIVATE
-                          "${ANDROID_CPP_DIR}/ReanimatedPCH.h")
+include("${CMAKE_SOURCE_DIR}/cmake/pch-ccache.cmake")
+pch_ccache_precompile_headers(reanimated "${ANDROID_CPP_DIR}/ReanimatedPCH.h")
 
 # Stop Clang from embedding a build timestamp in the .pch. Without this the PCH
 # is non-reproducible across builds, so ccache can't reuse it and translation
@@ -64,20 +69,26 @@ target_compile_options(
 
 include("${REACT_NATIVE_DIR}/ReactCommon/cmake-utils/react-native-flags.cmake")
 target_compile_reactnative_options(reanimated PUBLIC)
+# Acknowledge framework-tier APIs when the app opts into RN_STRICT_API.
+target_compile_definitions(reanimated PRIVATE RN_ALLOW_FRAMEWORKS)
+target_compile_definitions(reanimated
+                           PRIVATE "WORKLETS_STABLE_API_TARGET=\"0.14.0\"")
 
 target_include_directories(
   reanimated
-  PRIVATE "${COMMON_CPP_DIR}"
-          "${ANDROID_CPP_DIR}"
-          "${PACKAGE_ROOT_DIR}"
-          "${CODEGEN_OUTPUT_DIR}"
-          "${REACT_NATIVE_DIR}/ReactCommon"
-          "${REACT_NATIVE_DIR}/ReactCommon/yoga"
-          "${REACT_NATIVE_DIR}/ReactAndroid/src/main/jni/react/turbomodule"
-          "${REACT_NATIVE_DIR}/ReactCommon/callinvoker"
-          "${REACT_NATIVE_DIR}/ReactCommon/runtimeexecutor"
-          "${REACT_NATIVE_DIR}/ReactCommon/jsiexecutor"
-          "${REACT_NATIVE_DIR}/ReactCommon/react/renderer/graphics/platform/cxx"
+  PRIVATE
+    "${COMMON_CPP_DIR}"
+    "${ANDROID_CPP_DIR}"
+    "${PACKAGE_ROOT_DIR}"
+    "${CODEGEN_OUTPUT_DIR}"
+    "${REACT_NATIVE_DIR}/ReactCommon"
+    "${REACT_NATIVE_DIR}/ReactCommon/yoga"
+    "${REACT_NATIVE_DIR}/ReactAndroid/src/main/jni/react/turbomodule"
+    "${REACT_NATIVE_DIR}/ReactCommon/callinvoker"
+    "${REACT_NATIVE_DIR}/ReactCommon/runtimeexecutor"
+    "${REACT_NATIVE_DIR}/ReactCommon/jsiexecutor"
+    "${REACT_NATIVE_DIR}/ReactCommon/react/renderer/graphics/platform/android"
+    "${REACT_NATIVE_DIR}/ReactCommon/react/renderer/components/text/platform/android"
 )
 
 set_target_properties(reanimated PROPERTIES LINKER_LANGUAGE CXX)

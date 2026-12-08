@@ -1,10 +1,5 @@
 /* eslint-disable @typescript-eslint/no-shadow */
 'use strict';
-import {
-  createSerializable,
-  serializableMappingCache,
-} from 'react-native-worklets';
-
 import type { ParsedColorArray } from '../Colors';
 import {
   clampRGBA,
@@ -25,19 +20,11 @@ import type {
 import { ReduceMotion } from '../commonTypes';
 import { ReducedMotionManager } from '../ReducedMotion';
 import type { HigherOrderAnimation, StyleLayoutAnimation } from './commonTypes';
-import type {
-  AffineMatrix,
-  AffineMatrixFlat,
-} from './transformationMatrix/matrixUtils';
+import type { AffineMatrixFlat } from './transformationMatrix/matrixUtils';
 import {
-  addMatrices,
-  decomposeMatrixIntoMatricesAndAngles,
-  flatten,
-  getRotationMatrix,
+  interpolateMatrix,
+  prepareMatrixInterpolation,
   isAffineMatrixFlat,
-  multiplyMatrices,
-  scaleMatrix,
-  subtractMatrices,
 } from './transformationMatrix/matrixUtils';
 
 /**
@@ -46,9 +33,6 @@ import {
  * object to prevent from freezing it in development.
  */
 export const IN_STYLE_UPDATER = { current: false };
-const IN_STYLE_UPDATER_UI = createSerializable({ current: false });
-// is-tree-shakable-suppress
-serializableMappingCache.set(IN_STYLE_UPDATER, IN_STYLE_UPDATER_UI);
 
 const LAYOUT_ANIMATION_SUPPORTED_PROPS = {
   originX: true,
@@ -61,6 +45,15 @@ const LAYOUT_ANIMATION_SUPPORTED_PROPS = {
   opacity: true,
   transform: true,
   backgroundColor: true,
+  contentOpacity: true,
+  fontSize: true,
+  sharedTransitionGeometryProgress: true,
+  sharedTransitionClipProgress: true,
+  clipOriginX: true,
+  clipOriginY: true,
+  clipWidth: true,
+  clipHeight: true,
+  clipBorderRadius: true,
 };
 
 type LayoutAnimationProp = keyof typeof LAYOUT_ANIMATION_SUPPORTED_PROPS;
@@ -140,18 +133,25 @@ export function getReduceMotionForAnimation(config?: ReduceMotion) {
   return getReduceMotionFromConfig(config);
 }
 
-function applyProgressToMatrix(
-  progress: number,
-  a: AffineMatrix,
-  b: AffineMatrix
-) {
+export function safeMergeConfigs<TConfig extends object>(
+  defaults: TConfig,
+  userConfig?: Partial<TConfig>
+): TConfig {
   'worklet';
-  return addMatrices(a, scaleMatrix(subtractMatrices(b, a), progress));
-}
+  if (!userConfig) {
+    return defaults;
+  }
 
-function applyProgressToNumber(progress: number, a: number, b: number) {
-  'worklet';
-  return a + progress * (b - a);
+  const merged = { ...defaults };
+  const keys = Object.keys(userConfig) as (keyof TConfig)[];
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    const value = userConfig[key];
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return merged;
 }
 
 export function decorateAnimation<
@@ -310,8 +310,7 @@ export function decorateAnimation<
   ): void => {
     const toValue = animation.toValue as AffineMatrixFlat;
 
-    animation.startMatrices = decomposeMatrixIntoMatricesAndAngles(value);
-    animation.stopMatrices = decomposeMatrixIntoMatricesAndAngles(toValue);
+    animation.matrixInterpolation = prepareMatrixInterpolation(value, toValue);
 
     // We create an animation copy to animate single value between 0 and 100
     // We set limits from 0 to 100 (instead of 0-1) to make spring look good
@@ -341,51 +340,10 @@ export function decorateAnimation<
 
     const progress = animation[0].current / 100;
 
-    const transforms = ['translationMatrix', 'scaleMatrix', 'skewMatrix'];
-    const mappedTransforms: Array<AffineMatrix> = [];
-
-    transforms.forEach((key, _) =>
-      mappedTransforms.push(
-        applyProgressToMatrix(
-          progress,
-          animation.startMatrices[key],
-          animation.stopMatrices[key]
-        )
-      )
+    animation.current = interpolateMatrix(
+      progress,
+      animation.matrixInterpolation
     );
-
-    const [currentTranslation, currentScale, skewMatrix] = mappedTransforms;
-
-    const rotations: Array<'x' | 'y' | 'z'> = ['x', 'y', 'z'];
-    const mappedRotations: Array<AffineMatrix> = [];
-
-    rotations.forEach((key, _) => {
-      const angle = applyProgressToNumber(
-        progress,
-        animation.startMatrices['r' + key],
-        animation.stopMatrices['r' + key]
-      );
-      mappedRotations.push(getRotationMatrix(angle, key));
-    });
-
-    const [rotationMatrixX, rotationMatrixY, rotationMatrixZ] = mappedRotations;
-
-    const rotationMatrix = multiplyMatrices(
-      rotationMatrixX,
-      multiplyMatrices(rotationMatrixY, rotationMatrixZ)
-    );
-
-    const updated = flatten(
-      multiplyMatrices(
-        multiplyMatrices(
-          currentScale,
-          multiplyMatrices(skewMatrix, rotationMatrix)
-        ),
-        currentTranslation
-      )
-    );
-
-    animation.current = updated;
 
     return finished;
   };

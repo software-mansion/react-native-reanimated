@@ -12,8 +12,10 @@ import {
   processInset,
   processInsetBlock,
   processInsetInline,
+  processObjectFit,
   processTransform,
   processTransformOrigin,
+  processVerticalAlign,
 } from './processors';
 import type { AllStyleProps, PropsBuilderConfig } from './types';
 
@@ -125,6 +127,12 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderLeftColor: colorAttributes,
   borderStartColor: colorAttributes,
   borderBlockColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndColor: colorAttributes,
   // Other
   outlineColor: colorAttributes,
   shadowColor: colorAttributes,
@@ -165,17 +173,30 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   borderWidth: true,
   // top
   borderTopWidth: true,
-  borderStartWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockStartWidth: true,
   // bottom
   borderBottomWidth: true,
-  borderEndWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockEndWidth: true,
   // left
   borderLeftWidth: true,
   // right
   borderRightWidth: true,
+  // logical
+  borderStartWidth: true,
+  borderEndWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndWidth: true,
 
   // Decoration
-  borderCurve: false,
+  borderCurve: true,
   borderStyle: true,
 
   // OUTLINES
@@ -220,7 +241,7 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   // Alignment
   textAlign: true,
   textAlignVertical: true,
-  verticalAlign: false,
+  verticalAlign: { process: processVerticalAlign },
   // Decoration
   letterSpacing: true,
   lineHeight: true,
@@ -229,7 +250,7 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   textDecorationStyle: true,
   // Others
   userSelect: true,
-  writingDirection: false,
+  writingDirection: true,
   // @ts-ignore Available since RN 0.89
   experimental_textWidthMode: false, // TODO
   includeFontPadding: true,
@@ -237,7 +258,7 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   /** Others */
   // Image
   resizeMode: true,
-  objectFit: false,
+  objectFit: { process: processObjectFit },
   // Cursor
   cursor: true,
   pointerEvents: true,

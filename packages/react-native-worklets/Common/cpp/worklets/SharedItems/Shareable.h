@@ -2,6 +2,8 @@
 
 #include <jsi/jsi.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
+#include <worklets/SharedItems/Serializable/SerializableWorklet.h>
+#include <worklets/WorkletRuntime/RuntimeIdentity.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 
 #include <memory>
@@ -15,29 +17,29 @@ class Shareable : public Serializable, public std::enable_shared_from_this<Share
 
   Shareable(
       const std::shared_ptr<WorkletRuntime> &hostRuntime,
+      RuntimeIdentity hostIdentity,
       const std::shared_ptr<Serializable> &initial,
       const bool initSynchronously,
-      const std::shared_ptr<Serializable> &decorateHost,
-      const std::shared_ptr<Serializable> &decorateGuest);
+      const std::shared_ptr<SerializableWorklet> &decorateHost,
+      const std::shared_ptr<SerializableWorklet> &decorateGuest);
 
   ~Shareable() override;
 
   jsi::Value toJSValue(jsi::Runtime &rt) override;
 
  private:
-  jsi::Value hostJSValue();
+  bool isHostRuntime(jsi::Runtime &rt) const;
+  jsi::Value hostJSValue(jsi::Runtime &rt);
   jsi::Value guestJSValue(jsi::Runtime &rt);
-  void initHostValue();
+  void initHostValue(jsi::Runtime &rt);
 
-  const std::weak_ptr<WorkletRuntime> weakHostRuntime_;
-  const RuntimeData::RuntimeId hostRuntimeId_;
-  jsi::Runtime &hostJSIRuntime_;
+  const RuntimeIdentity hostIdentity_;
   std::shared_ptr<Serializable> initial_;
   const bool initSynchronously_;
   std::mutex initializationMutex_;
   std::unique_ptr<jsi::Value> hostValue_;
-  std::shared_ptr<Serializable> decorateHost_;
-  const std::shared_ptr<Serializable> decorateGuest_;
+  std::shared_ptr<SerializableWorklet> decorateHost_;
+  const std::shared_ptr<SerializableWorklet> decorateGuest_;
 };
 
 } // namespace worklets

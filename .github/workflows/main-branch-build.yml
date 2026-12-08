@@ -4,12 +4,15 @@ on:
     # 02:17 UTC — offset from other nightly crons to spread runner load
     - cron: '17 2 * * *'
   pull_request:
+    branches:
+      - main
     paths:
       - .github/workflows/main-branch-build.yml
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   android:
@@ -18,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         configuration: [Debug, Release]
-    uses: ./.github/workflows/example-android-build-check.yml
+    uses: $/.github/workflows/example-android-build-check.yml
     with:
       configuration: ${{ matrix.configuration }}
 
@@ -28,7 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         configuration: [Debug, Release]
-    uses: ./.github/workflows/example-ios-build-check.yml
+    uses: $/.github/workflows/example-ios-build-check.yml
     with:
       configuration: ${{ matrix.configuration }}
 
@@ -41,6 +44,6 @@ jobs:
       fail-fast: false
       matrix:
         configuration: [Debug, Release]
-    uses: ./.github/workflows/example-tvos-build-check.yml
+    uses: $/.github/workflows/example-tvos-build-check.yml
     with:
       configuration: ${{ matrix.configuration }}

@@ -2,14 +2,16 @@
 #include <jsi/jsi.h>
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/Networking/NetworkingInstaller.h>
+#include <worklets/Tools/FeatureFlags.h>
 #include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/RuntimeHolder.h>
 #include <worklets/WorkletRuntime/ScriptLoader.h>
 #include <worklets/WorkletRuntime/WorkletHermesRuntime.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
-#include <worklets/WorkletRuntime/WorkletRuntimeCollector.h>
 #include <worklets/WorkletRuntime/WorkletRuntimeDecorator.h>
 
+#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -51,13 +53,24 @@ class LockableRuntime : public jsi::WithRuntimeDecorator<AroundLock> {
     const std::lock_guard<std::recursive_mutex> lock(*runtimeMutex_);
     runtime_.reset();
   }
+
+  jsi::ICast *castInterface(const jsi::UUID &interfaceUUID) override {
+    if (interfaceUUID == IRuntimeIdentityProvider::uuid) {
+      return plain().castInterface(interfaceUUID);
+    }
+    return jsi::WithRuntimeDecorator<AroundLock>::castInterface(interfaceUUID);
+  }
 };
 
-static std::shared_ptr<jsi::Runtime>
-makeRuntime(const std::shared_ptr<std::recursive_mutex> &runtimeMutex, bool enableLocking, bool enableMicrotaskQueue) {
+static std::shared_ptr<jsi::Runtime> makeRuntime(
+    const std::shared_ptr<std::recursive_mutex> &runtimeMutex,
+    bool enableLocking,
+    bool enableMicrotaskQueue,
+    RuntimeIdentity identity) {
   auto config = ::hermes::vm::RuntimeConfig::Builder().withMicrotaskQueue(enableMicrotaskQueue).build();
   auto hermesRuntime = facebook::hermes::makeHermesRuntime(config);
-  std::shared_ptr<jsi::Runtime> jsiRuntime = std::make_shared<WorkletHermesRuntime>(std::move(hermesRuntime));
+  std::shared_ptr<jsi::Runtime> jsiRuntime =
+      std::make_shared<WorkletHermesRuntime>(std::move(hermesRuntime), std::move(identity));
   if (!enableLocking) {
     return jsiRuntime;
   }
@@ -66,18 +79,26 @@ makeRuntime(const std::shared_ptr<std::recursive_mutex> &runtimeMutex, bool enab
 
 WorkletRuntime::WorkletRuntime(
     uint64_t runtimeId,
+    const std::weak_ptr<RuntimeManager> &runtimeManager,
     const RuntimeData::RuntimeKind runtimeKind,
     const std::string &name,
     const std::shared_ptr<AsyncQueue> &queue,
     bool enableEventLoop,
     bool enableLocking,
-    bool enableNetworking)
+    bool enableNetworking,
+    bool abortable)
     : runtimeId_(runtimeId),
       enableLocking_(enableLocking),
       enableNetworking_(enableNetworking),
+      abortable_(abortable),
+      enableEventLoop_(enableEventLoop),
       runtimeMutex_(std::make_shared<std::recursive_mutex>()),
       microtaskQueueEnabled_(enableEventLoop || runtimeKind == RuntimeData::RuntimeKind::UI),
-      runtime_(makeRuntime(runtimeMutex_, enableLocking_, microtaskQueueEnabled_)),
+      runtime_(makeRuntime(
+          runtimeMutex_,
+          enableLocking_,
+          microtaskQueueEnabled_,
+          RuntimeIdentity::forWorkletRuntime(runtimeManager, runtimeId))),
       runtimeKind_(runtimeKind),
       name_(name),
       queue_(queue) {
@@ -85,12 +106,9 @@ WorkletRuntime::WorkletRuntime(
       (enableLocking || !enableEventLoop) &&
       "[Worklets] The Event Loop cannot be enabled on a Worklet Runtime with "
       "locking disabled.");
-  jsi::Runtime &rt = *runtime_;
-  WorkletRuntimeCollector::install(rt);
-  if (enableEventLoop) {
-    eventLoop_ = std::make_shared<EventLoop>(name_, abortToken(), runtime_, queue_, runtimeMutex_);
-    eventLoop_->run();
-  }
+  react_native_assert(
+      (queue_ || !enableEventLoop) &&
+      "[Worklets] The Event Loop cannot be enabled on a Worklet Runtime without a queue.");
 }
 
 WorkletRuntime::~WorkletRuntime() {
@@ -102,6 +120,22 @@ WorkletRuntime::~WorkletRuntime() {
   if (queue_) {
     queue_->abortPending(abortToken());
     queue_.reset();
+  }
+}
+
+void WorkletRuntime::abort() {
+  react_native_assert(abortable_ && "[Worklets] Tried to abort a Worklet Runtime that is not abortable.");
+  if (aborted_.exchange(true)) [[unlikely]] {
+    return;
+  }
+  if (eventLoop_) {
+    eventLoop_->abortPending();
+  }
+  if (queue_) {
+    queue_->stop(abortToken());
+  }
+  if (const auto networking = networking_.lock()) {
+    networking->abortAllForRuntime(runtimeId_);
   }
 }
 
@@ -123,6 +157,11 @@ void WorkletRuntime::init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWork
   const auto nativeLoggingHook =
       bundleModeEnabled ? runtimeBindings->nativeLoggingHook : RuntimeBindings::NativeLoggingHook{};
 
+  if (enableEventLoop_ && queue_) {
+    eventLoop_ = std::make_shared<EventLoop>(name_, weak_from_this());
+    eventLoop_->run();
+  }
+
   WorkletRuntimeDecorator::decorate(
       rt,
       runtimeKind_,
@@ -133,10 +172,21 @@ void WorkletRuntime::init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWork
       eventLoop_,
       nativeLoggingHook);
 
-  if (bundleModeEnabled) {
-    bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
-  } else {
-    legacyModeInit(unpackerLoader);
+  if constexpr (StaticFeatureFlags::getFlag("RUNTIME_TEST_FLAG")) {
+    jsi_utils::installJsiFunction(rt, "__getRootTaskId", [taskState = taskState_](jsi::Runtime &) {
+      return jsi::Value(static_cast<double>(taskState->rootTaskId));
+    });
+  }
+
+  try {
+    if (bundleModeEnabled) {
+      bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
+    } else {
+      legacyModeInit(unpackerLoader);
+    }
+  } catch (jsi::JSError &e) {
+    throw std::runtime_error(
+        std::string("[Worklets] Failed to load the bundle on the ") + name_ + " Runtime. Reason: " + e.getMessage());
   }
 
   try {
@@ -159,7 +209,10 @@ void WorkletRuntime::bundleModeInit(
 
   if (networking && enableNetworking_) {
     NetworkingInstaller::install(rt, networking, runtimeId_);
+    networking_ = networking;
   }
+
+  rt.global().setProperty(rt, "_WORKLETS_SOURCE_URL", jsi::String::createFromUtf8(rt, sourceUrl));
 
   ScriptLoader::loadScript(rt, script, sourceUrl);
 }
@@ -176,9 +229,23 @@ void WorkletRuntime::schedule(jsi::Function &&function) const {
   });
 }
 
-void WorkletRuntime::schedule(std::shared_ptr<SerializableWorklet> worklet) const {
-  scheduleImpl([worklet = std::move(worklet)](const WorkletRuntime &workletRuntime) {
+void WorkletRuntime::schedule(std::shared_ptr<SerializableWorklet> worklet, std::shared_ptr<void> dropGuard) const {
+  scheduleImpl([worklet = std::move(worklet), dropGuard = std::move(dropGuard)](const WorkletRuntime &workletRuntime) {
     workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>(worklet);
+  });
+}
+
+void WorkletRuntime::schedule(
+    std::shared_ptr<SerializableWorklet> worklet,
+    std::shared_ptr<SerializableArray> arguments,
+    std::shared_ptr<void> dropGuard) const {
+  scheduleImpl([worklet = std::move(worklet), arguments = std::move(arguments), dropGuard = std::move(dropGuard)](
+                   const WorkletRuntime &workletRuntime) {
+    workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>([&](jsi::Runtime &rt) {
+      const auto scope = jsi::Scope(rt);
+      const auto args = arguments->getJSIValueArr(rt);
+      workletRuntime.runSyncImpl(worklet, args.data(), args.size());
+    });
   });
 }
 
@@ -206,10 +273,30 @@ void WorkletRuntime::schedule(
 #ifndef NDEBUG
 void WorkletRuntime::scheduleWithStack(
     std::shared_ptr<SerializableWorklet> worklet,
-    std::optional<std::string> scheduleStack) const {
+    std::optional<std::string> scheduleStack,
+    std::shared_ptr<void> dropGuard) const {
   scheduleImpl([worklet = std::move(worklet),
-                scheduleStack = std::move(scheduleStack)](const WorkletRuntime &workletRuntime) {
+                scheduleStack = std::move(scheduleStack),
+                dropGuard = std::move(dropGuard)](const WorkletRuntime &workletRuntime) {
     workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run, jsi::Value, ScheduleStack::Requested>(worklet, scheduleStack);
+  });
+}
+
+void WorkletRuntime::scheduleWithStack(
+    std::shared_ptr<SerializableWorklet> worklet,
+    std::shared_ptr<SerializableArray> arguments,
+    std::optional<std::string> scheduleStack,
+    std::shared_ptr<void> dropGuard) const {
+  scheduleImpl([worklet = std::move(worklet),
+                arguments = std::move(arguments),
+                scheduleStack = std::move(scheduleStack),
+                dropGuard = std::move(dropGuard)](const WorkletRuntime &workletRuntime) {
+    workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>([&](jsi::Runtime &rt) {
+      const auto scope = jsi::Scope(rt);
+      const auto args = arguments->getJSIValueArr(rt);
+      workletRuntime.runSyncImpl<MicrotaskCheckpoint::Skip, jsi::Value, ScheduleStack::Requested>(
+          worklet, scheduleStack, args.data(), args.size());
+    });
   });
 }
 
@@ -231,11 +318,13 @@ void WorkletRuntime::scheduleWithStack(
       const auto &argumentArrays = serializableArrayOfArguments->getList();
       react_native_assert(worklets.size() == argumentArrays.size());
       for (size_t i = 0; i < worklets.size(); i++) {
-        const auto worklet = std::static_pointer_cast<SerializableWorklet>(worklets[i]);
-        const auto argumentArray = std::static_pointer_cast<SerializableArray>(argumentArrays[i]);
-        const auto args = argumentArray->getJSIValueArr(rt);
-        workletRuntime.runSyncImpl<MicrotaskCheckpoint::Skip, jsi::Value, ScheduleStack::Requested>(
-            worklet, scheduleStacks[i], args.data(), args.size());
+        workletRuntime.runReportingErrors(scheduleStacks[i], [&] {
+          const auto worklet = std::static_pointer_cast<SerializableWorklet>(worklets[i]);
+          const auto argumentArray = std::static_pointer_cast<SerializableArray>(argumentArrays[i]);
+          const auto args = argumentArray->getJSIValueArr(rt);
+          workletRuntime.runSyncImpl<MicrotaskCheckpoint::Skip, jsi::Value, ScheduleStack::Requested>(
+              worklet, scheduleStacks[i], args.data(), args.size());
+        });
       }
     });
   });
@@ -244,11 +333,25 @@ void WorkletRuntime::scheduleWithStack(
 
 void WorkletRuntime::schedule(std::function<void(jsi::Runtime &)> job) const {
   scheduleImpl([job = std::move(job)](const WorkletRuntime &workletRuntime) {
-    workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>(job);
+    workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>([&](jsi::Runtime &rt) {
+#ifndef NDEBUG
+      try {
+        job(rt);
+      } catch (jsi::JSError &e) {
+        JSLogger::handleJSError(workletRuntime.jsScheduler_, rt, workletRuntime.name_, e, std::nullopt);
+      }
+#else
+      job(rt);
+#endif // NDEBUG
+    });
   });
 }
 
 void WorkletRuntime::scheduleImpl(ScheduledJob job) const {
+  if (aborted_) [[unlikely]] {
+    return;
+  }
+
   react_native_assert(
       queue_ &&
       "[Worklets] Tried to invoke `schedule` on a Worklet Runtime but the "
@@ -262,10 +365,45 @@ void WorkletRuntime::scheduleImpl(ScheduledJob job) const {
         }
 
         auto lock = strongThis->acquireRuntimeLock();
+        if (strongThis->isAborted()) [[unlikely]] {
+          return;
+        }
+#ifndef NDEBUG
+        strongThis->runReportingErrors(std::nullopt, [&] { job(*strongThis); });
+#else
         job(*strongThis);
+#endif // NDEBUG
       },
       abortToken());
 }
+
+auto WorkletRuntime::runSyncAndDrainMicrotasksSerializedWithArguments(
+    const std::shared_ptr<SerializableWorklet> &worklet,
+    const std::shared_ptr<SerializableArray> &arguments) const -> std::shared_ptr<Serializable> {
+  auto lock = acquireRuntimeLock();
+  auto &rt = getJSIRuntime();
+  const auto scope = jsi::Scope(rt);
+  return runSyncImpl<MicrotaskCheckpoint::Run>([&](jsi::Runtime &innerRt) {
+    const auto args = arguments->getJSIValueArr(innerRt);
+    return runSyncImpl<MicrotaskCheckpoint::Skip, std::shared_ptr<Serializable>>(worklet, args.data(), args.size());
+  });
+}
+
+#ifndef NDEBUG
+auto WorkletRuntime::runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
+    const std::shared_ptr<SerializableWorklet> &worklet,
+    const std::shared_ptr<SerializableArray> &arguments,
+    const std::optional<std::string> &scheduleStack) const -> std::shared_ptr<Serializable> {
+  auto lock = acquireRuntimeLock();
+  auto &rt = getJSIRuntime();
+  const auto scope = jsi::Scope(rt);
+  return runSyncImpl<MicrotaskCheckpoint::Run>([&](jsi::Runtime &innerRt) {
+    const auto args = arguments->getJSIValueArr(innerRt);
+    return runSyncImpl<MicrotaskCheckpoint::Skip, std::shared_ptr<Serializable>, ScheduleStack::Requested>(
+        worklet, scheduleStack, args.data(), args.size());
+  });
+}
+#endif // NDEBUG
 
 /* #endregion */
 
@@ -317,21 +455,6 @@ void scheduleOnRuntime(
       "[Worklets] Function passed to `_scheduleOnRuntime` is not a serializable worklet.");
   workletRuntime->schedule(serializableWorklet);
 }
-
-#ifndef NDEBUG
-void scheduleOnRuntime(
-    jsi::Runtime &rt,
-    const jsi::Value &workletRuntimeValue,
-    const jsi::Value &serializableWorkletValue,
-    const std::optional<std::string> &scheduleStack) {
-  auto workletRuntime = extractWorkletRuntime(rt, workletRuntimeValue);
-  auto serializableWorklet = extractSerializableOrThrow<SerializableWorklet>(
-      rt,
-      serializableWorkletValue,
-      "[Worklets] Function passed to `_scheduleOnRuntime` is not a serializable worklet.");
-  workletRuntime->scheduleWithStack(serializableWorklet, scheduleStack);
-}
-#endif // NDEBUG
 
 std::weak_ptr<WorkletRuntime> WorkletRuntime::getWeakRuntimeFromJSIRuntime(jsi::Runtime &rt) {
   auto runtimeData = rt.getRuntimeData(RuntimeData::weakRuntimeUUID);

@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.LibraryExtension
 import groovy.json.JsonSlurper
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -114,15 +115,6 @@ fun getReanimatedStaticFeatureFlags(): String {
 }
 
 fun validateConflictingFeatureFlags(featureFlags: HashMap<String, String>) {
-    val legacyLayoutAnimationsProxy = featureFlags["USE_LEGACY_LAYOUT_ANIMATIONS_PROXY"] == "true"
-    val sharedElementTransitions = featureFlags["ENABLE_SHARED_ELEMENT_TRANSITIONS"] == "true"
-
-    if (legacyLayoutAnimationsProxy && sharedElementTransitions) {
-        throw GradleException(
-            "[Reanimated] The feature flags `USE_LEGACY_LAYOUT_ANIMATIONS_PROXY` and `ENABLE_SHARED_ELEMENT_TRANSITIONS` cannot be enabled simultaneously. The legacy layout animations proxy does not support shared element transitions. Please disable one of them in your package.json."
-        )
-    }
-
     val useAnimationBackend = featureFlags["USE_ANIMATION_BACKEND"] == "true"
     val forceReactRenderForSettledAnimations = featureFlags["FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS"] == "true"
 
@@ -149,6 +141,7 @@ val REANIMATED_FEATURE_FLAGS: String = getReanimatedStaticFeatureFlags()
 version = REANIMATED_VERSION
 
 val reanimatedPrefabHeadersDir: File = project.file("${layout.buildDirectory.get().asFile.absolutePath}/prefab-headers/reanimated")
+val reanimatedCodegenDir: File = project.file("${layout.buildDirectory.get().asFile.absolutePath}/generated/source/codegen/jni")
 
 fun reactNativeArchitectures(): List<String> {
     val value = project.findProperty("reactNativeArchitectures") as String?
@@ -170,7 +163,7 @@ if (project == rootProject) {
 
 apply(from = "./generate-stub-pch.gradle.kts")
 
-android {
+extensions.configure<LibraryExtension> {
     compileSdk = safeExtGet("compileSdkVersion", 37) as Int
 
     namespace = "com.swmansion.reanimated"
@@ -217,6 +210,7 @@ android {
                     "-DREANIMATED_PROFILING=$REANIMATED_PROFILING",
                     "-DREANIMATED_VERSION=$REANIMATED_VERSION",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    "-DREANIMATED_CODEGEN_DIR=${toPlatformFileString(reanimatedCodegenDir.path)}",
                     "-DREANIMATED_FEATURE_FLAGS=$REANIMATED_FEATURE_FLAGS"
                 )
                 abiFilters.addAll(reactNativeArchitectures())
@@ -275,6 +269,9 @@ if (project != rootProject) {
     extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension> {
         compilerOptions {
             jvmTarget = JvmTarget.fromTarget("17")
+            if (IS_REANIMATED_EXAMPLE_APP) {
+                freeCompilerArgs.add("-Xwarning-level=DEPRECATION:error")
+            }
         }
     }
 }
