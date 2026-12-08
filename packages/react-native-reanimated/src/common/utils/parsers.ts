@@ -10,7 +10,7 @@ const LENGTH_MAPPINGS = [
   'spreadDistance',
 ] as const;
 
-export const CSS_NUMBER_PATTERN = String.raw`[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?`;
+export const CSS_NUMBER_PATTERN = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?`;
 const ANGLE_UNIT_REGEX = new RegExp(
   `^(${CSS_NUMBER_PATTERN})(deg|grad|rad|turn)$`,
   'i'
