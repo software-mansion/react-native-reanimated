@@ -154,6 +154,13 @@ void UpdatesRegistry::addRawPropsToAnimatedPropsBatch(
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
 
+#if REACT_NATIVE_VERSION_MINOR >= 89
+void UpdatesRegistry::addTextToAnimatedPropsBatch(const ShadowNodeFamily::Shared &shadowNodeFamily, std::string text) {
+  animatedPropsBuilder_.setText(std::move(text));
+  addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), /*hasLayoutUpdates=*/true);
+}
+#endif
+
 void UpdatesRegistry::addJSIPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     jsi::Runtime &rt,

@@ -15,6 +15,8 @@ namespace reanimated {
 
 using PropsMap = std::unordered_map<ShadowNodeFamily::Shared, std::vector<folly::dynamic>>;
 
+bool isTextComponent(const ShadowNode &shadowNode);
+
 RootShadowNode::Unshared cloneShadowTreeWithNewProps(const RootShadowNode &oldRootNode, const PropsMap &propsMap);
 
 } // namespace reanimated
