@@ -11,6 +11,13 @@
 #include <variant>
 
 namespace reanimated {
+namespace {
+
+template <typename T>
+concept URLImage = requires(const T &image) { image.uri; };
+
+} // namespace
+
 const std::unordered_set<std::string> PropValueProcessor::layoutProps = {"width", "height", "top", "left"};
 const std::unordered_set<std::string> PropValueProcessor::styleProps =
     {"opacity", "zIndex", "backgroundColor", "boxShadow", "backgroundImage"};
@@ -117,17 +124,8 @@ jsi::Object PropValueProcessor::backgroundImagePreprocessing(const BackgroundIma
           return linearGradientPreprocessing(image, rt);
         } else if constexpr (std::is_same_v<Image, RadialGradient>) {
           return radialGradientPreprocessing(image, rt);
-        } else if constexpr (requires { image.uri; }) {
-          jsi::Object result(rt);
-          result.setProperty(rt, "type", "url");
-          result.setProperty(rt, "uri", image.uri);
-          if (image.intrinsicWidth > 0) {
-            result.setProperty(rt, "intrinsicWidth", static_cast<double>(image.intrinsicWidth));
-          }
-          if (image.intrinsicHeight > 0) {
-            result.setProperty(rt, "intrinsicHeight", static_cast<double>(image.intrinsicHeight));
-          }
-          return result;
+        } else if constexpr (URLImage<Image>) {
+          return urlImagePreprocessing(image, rt);
         } else {
           throw std::runtime_error("Getting this background image type with function `getViewProp` is not supported");
         }
@@ -209,6 +207,14 @@ jsi::Object PropValueProcessor::radialGradientPreprocessing(const RadialGradient
   result.setProperty(rt, "position", position);
 
   result.setProperty(rt, "colorStops", colorStopsPreprocessing(radialGradient.colorStops, rt));
+  return result;
+}
+
+template <typename Image>
+jsi::Object PropValueProcessor::urlImagePreprocessing(const Image &urlImage, jsi::Runtime &rt) {
+  jsi::Object result(rt);
+  result.setProperty(rt, "type", "url");
+  result.setProperty(rt, "uri", urlImage.uri);
   return result;
 }
 

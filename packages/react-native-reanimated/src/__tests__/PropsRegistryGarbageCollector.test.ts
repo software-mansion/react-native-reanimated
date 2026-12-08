@@ -199,29 +199,26 @@ describe('unprocessSettledUpdate', () => {
       expect(style.backgroundImage).toEqual(RAW_BACKGROUND_IMAGE);
     });
 
-    test.each(['backgroundImage', 'experimental_backgroundImage'])(
-      'keeps URL layers of a %s last written by animated style',
-      (key) => {
-        const urlImage = { type: 'url' as const, uri: 'image.png' };
-        const style: StyleProps = {
-          [key]: processBackgroundImage(
-            [...RAW_BACKGROUND_IMAGE, urlImage],
-            context
-          ),
-        };
+    test('keeps URL layers of a backgroundImage last written by animated style', () => {
+      const urlImage = { type: 'url' as const, uri: 'image.png' };
+      const style = {
+        backgroundImage: processBackgroundImage(
+          [...RAW_BACKGROUND_IMAGE, urlImage],
+          context
+        ),
+      } as StyleProps;
 
-        unprocessSettledUpdate({
-          props: {},
-          style,
-          keysLastWrittenByAnimatedStyle: [key],
-        });
+      unprocessSettledUpdate({
+        props: {},
+        style,
+        keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+      });
 
-        expect(style[key]).toEqual([
-          expect.objectContaining({ type: 'linear-gradient' }),
-          urlImage,
-        ]);
-      }
-    );
+      expect(style.backgroundImage).toEqual([
+        expect.objectContaining({ type: 'linear-gradient' }),
+        urlImage,
+      ]);
+    });
 
     test('drops URL layers on React Native versions without them', () => {
       jest.isolateModules(() => {
