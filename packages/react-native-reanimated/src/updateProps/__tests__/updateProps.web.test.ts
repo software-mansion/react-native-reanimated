@@ -29,6 +29,14 @@ describe(updateProps, () => {
       { backgroundImage: GRADIENT_CSS },
     ],
     [
+      { backgroundImage: null, [LEGACY_KEY]: [GRADIENT] },
+      { backgroundImage: null },
+    ],
+    [
+      { backgroundImage: undefined, [LEGACY_KEY]: [GRADIENT] },
+      { backgroundImage: undefined },
+    ],
+    [
       { backgroundImage: undefined, opacity: 0.5 },
       { backgroundImage: undefined, opacity: 0.5 },
     ],

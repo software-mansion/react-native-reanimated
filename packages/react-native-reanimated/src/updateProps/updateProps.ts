@@ -27,7 +27,9 @@ const updateProps: (
       updates.filter = processFilterWeb(updates.filter);
     }
     if (LEGACY_BACKGROUND_IMAGE_KEY in updates) {
-      updates.backgroundImage ??= updates[LEGACY_BACKGROUND_IMAGE_KEY];
+      if (!('backgroundImage' in updates)) {
+        updates.backgroundImage = updates[LEGACY_BACKGROUND_IMAGE_KEY];
+      }
       delete updates[LEGACY_BACKGROUND_IMAGE_KEY];
     }
     if (updates.backgroundImage != null) {
