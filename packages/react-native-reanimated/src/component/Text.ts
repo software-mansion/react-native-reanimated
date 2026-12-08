@@ -101,11 +101,7 @@ export const AnimatedText = AnimatedTextWithRef as AnimatedComponentType<
   ComponentRef<typeof Text>,
   {
     children?: AnimatedTextChild | AnimatedTextChild[];
-    animatedProps?: AnimatedProps<
-      Readonly<
-        Omit<TextProps, 'children'> & { children?: string | number | null }
-      >
-    >['animatedProps'];
+    animatedProps?: AnimatedProps<Readonly<TextProps>>['animatedProps'];
   }
 >;
 

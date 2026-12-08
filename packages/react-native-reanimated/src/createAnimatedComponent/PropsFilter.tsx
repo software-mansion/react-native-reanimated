@@ -1,5 +1,7 @@
 'use strict';
 
+import { Text } from 'react-native';
+
 import { initialUpdaterRun } from '../animation';
 import type { StyleProps } from '../commonTypes';
 import { isCSSConfigProp, isPseudoSelectorValue } from '../css/utils';
@@ -105,8 +107,19 @@ export class PropsFilter implements IPropsFilter {
         }
         if (animatedProps.viewDescriptors && animatedProps.initial) {
           const initialValue = animatedProps.initial.value;
+          const isText = component.ChildComponent === Text;
           for (const initialValueKey in initialValue) {
-            props[initialValueKey] = initialValue[initialValueKey];
+            const value = initialValue[initialValueKey];
+            if (isText && initialValueKey === 'children') {
+              if (value === undefined) {
+                continue;
+              }
+              if (value === null) {
+                props.children = '\u200b';
+                continue;
+              }
+            }
+            props[initialValueKey] = value;
           }
         } else {
           for (const animatedPropKey in animatedProps) {

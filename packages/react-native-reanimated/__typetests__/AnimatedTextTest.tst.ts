@@ -1,6 +1,6 @@
 import type { ComponentRef } from 'react';
 import { createRef } from 'react';
-import type { Text } from 'react-native';
+import type { Text, TextProps } from 'react-native';
 import { describe, expect, test } from 'tstyche';
 
 import type {
@@ -77,6 +77,13 @@ describe('Animated.Text', () => {
   test('accepts text children in animatedProps', () => {
     const animatedProps = useAnimatedProps(() => ({
       children: stringValue.value as string | null,
+    }));
+    expect(Animated.Text).type.toBeCallableWith({ animatedProps });
+  });
+
+  test('accepts animatedProps typed with TextProps', () => {
+    const animatedProps = useAnimatedProps<TextProps>(() => ({
+      numberOfLines: 1,
     }));
     expect(Animated.Text).type.toBeCallableWith({ animatedProps });
   });

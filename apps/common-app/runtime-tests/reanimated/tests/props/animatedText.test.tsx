@@ -374,7 +374,11 @@ function StringText({ text }: { text: SharedValue<string> }) {
   );
 }
 
-function AnimatedPropsText({ text }: { text: SharedValue<string | null> }) {
+function AnimatedPropsText({
+  text,
+}: {
+  text: SharedValue<string | null | undefined>;
+}) {
   const ref = useTestRef(TEXT_REF);
   const animatedProps = useAnimatedProps(() => ({ children: text.value }));
   return (
@@ -1215,18 +1219,36 @@ describe('Animated.Text with a shared value as children', () => {
         abc: 'abc',
         xyz: 'xyz',
       });
-      const text = makeMutable<string | null>('xyz');
+      const text = makeMutable<string | null | undefined>('xyz');
       await render(<AnimatedPropsText text={text} />);
       await expectShows(references, 'xyz', 'initial text');
 
       text.value = 'abc';
       await expectShows(references, 'abc', 'text');
 
+      text.value = undefined;
+      await expectShows(references, 'abc', 'undefined keeps the text');
+
       text.value = null;
       await expectShows(references, 'empty', 'null after text');
+      await wait(SYNC_BACK_DELAY_MS);
+      await expectShows(references, 'empty', 'null after sync-back');
 
       text.value = 'abc';
       await expectShows(references, 'abc', 'text after null');
+    });
+
+    test('initial null children from useAnimatedProps show empty text', async () => {
+      const references = await measureReferences({
+        empty: EMPTY_TEXT,
+        abc: 'abc',
+      });
+      const text = makeMutable<string | null | undefined>(null);
+      await render(<AnimatedPropsText text={text} />);
+      await expectShows(references, 'empty', 'initial null');
+
+      text.value = 'abc';
+      await expectShows(references, 'abc', 'text after initial null');
     });
 
     test('remounting shows the current value', async () => {
