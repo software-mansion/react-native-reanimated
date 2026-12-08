@@ -305,29 +305,13 @@ void UpdatesRegistry::updatePropsToRevert(const Tag tag, const folly::dynamic *n
     return;
   }
 
-  const auto &shadowNodeFamily = it->second.first;
-  const auto &registryProps = it->second.second;
-  if (propsToRevertMap_.find(tag) == propsToRevertMap_.end()) {
-    propsToRevertMap_[tag] = {shadowNodeFamily, std::unordered_set<std::string>()};
-  }
-
-  if (newProps == nullptr) {
-    // If newProps is not provided, revert all props from registry
-    for (const auto &propName : registryProps.keys()) {
-      propsToRevertMap_[tag].props.emplace(propName.asString());
+  const auto &[shadowNodeFamily, registryProps] = it->second;
+  for (const auto &propName : registryProps.keys()) {
+    const bool isKept = newProps != nullptr && newProps->count(propName);
+    if (!isKept) {
+      auto &propsToRevert = propsToRevertMap_.try_emplace(tag, shadowNodeFamily).first->second;
+      propsToRevert.props.emplace(propName.asString());
     }
-  } else {
-    // If newProps is provided, revert only props that are in registry but not
-    // in newProps
-    for (const auto &propName : registryProps.keys()) {
-      if (newProps->find(propName) == newProps->items().end()) {
-        propsToRevertMap_[tag].props.emplace(propName.asString());
-      }
-    }
-  }
-
-  if (propsToRevertMap_[tag].props.empty()) {
-    propsToRevertMap_.erase(tag);
   }
 }
 
