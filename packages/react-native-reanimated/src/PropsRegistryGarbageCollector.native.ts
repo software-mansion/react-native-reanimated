@@ -185,6 +185,13 @@ function unprocessBackgroundImage(value: unknown) {
           colorStops,
         };
       }
+      if (backgroundImage.type === 'conic-gradient') {
+        return {
+          ...backgroundImage,
+          from: `${backgroundImage.from}deg`,
+          colorStops,
+        };
+      }
       return { ...backgroundImage, colorStops };
     });
 }

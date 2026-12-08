@@ -28,7 +28,7 @@ struct CSSGradientLength {
 };
 
 struct CSSGradient : public CSSSimpleValue<CSSGradient> {
-  enum class Type : std::uint8_t { Linear, Radial };
+  enum class Type : std::uint8_t { Linear, Radial, Conic };
   enum class Shape : std::uint8_t { Circle, Ellipse };
   enum class SizeKeyword : std::uint8_t { ClosestSide, ClosestCorner, FarthestSide, FarthestCorner };
 
@@ -48,6 +48,13 @@ struct CSSGradient : public CSSSimpleValue<CSSGradient> {
     std::optional<CSSGradientLength> right;
     std::optional<CSSGradientLength> bottom;
 
+    static RadialPosition fromDynamic(const folly::dynamic &value);
+
+    folly::dynamic toDynamic() const;
+    std::string toString() const;
+    RadialPosition interpolate(double progress, const RadialPosition &to) const;
+    bool canInterpolateTo(const RadialPosition &to) const;
+
     bool operator==(const RadialPosition &other) const;
   };
 
@@ -55,6 +62,7 @@ struct CSSGradient : public CSSSimpleValue<CSSGradient> {
   Direction direction{180.0};
   Shape shape{Shape::Ellipse};
   RadialSize size{SizeKeyword::FarthestCorner};
+  double from{0};
   RadialPosition position;
   std::vector<ColorStop> colorStops;
 

@@ -1,5 +1,5 @@
 'use strict';
-import type { ViewStyle } from 'react-native';
+import type { ColorValue, ViewStyle } from 'react-native';
 
 import type { ValueProcessor, ValueProcessorContext } from '../../types';
 import {
@@ -19,7 +19,6 @@ type BackgroundImageStyleValue = NonNullable<
   >]
 >;
 type BackgroundImageValue = Exclude<BackgroundImageStyleValue, string>[number];
-type GradientValue = Extract<BackgroundImageValue, { colorStops: unknown }>;
 type RadialGradientValue = Extract<
   BackgroundImageValue,
   { type: 'radial-gradient' }
@@ -34,20 +33,40 @@ export type URLImageValue = {
   uri: string | number;
 };
 
+// TODO: Use Extract when all supported React Native versions include conic gradients.
+export type ConicGradientValue = {
+  type: 'conic-gradient';
+  from?: string;
+  position?: RadialGradientPosition;
+  colorStops: ReadonlyArray<
+    | { color: ColorValue; positions?: readonly string[] }
+    | { color?: null; positions: readonly [string] }
+  >;
+};
+
+type ImageValue = BackgroundImageValue | ConicGradientValue | URLImageValue;
+type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
+type PositionParser = (position: unknown) => number | string | null;
+
 const NEWLINE_REGEX = /\r\n?|\f/g;
 const WHITESPACE_NORMALIZE_REGEX = /\s+/g;
-const GRADIENT_REGEX = /^(linear|radial)-gradient\(((?:\([^)]*\)|[^()])*)\)/;
+const GRADIENT_REGEX =
+  /^(linear|radial|conic)-gradient\(((?:\([^)]*\)|[^()])*)\)/;
 const URL_REGEX = /^url\(([\s\S]*)\)$/i;
 const HEX_ESCAPE_REGEX = /^[\da-f]{1,6}[ \t\n]?/i;
 const COLOR_STOP_PARTS_REGEX = /\S+\([^)]*\)|\S+/g;
 const PX_LENGTH_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}px$`);
 const LINEAR_GRADIENT_DIRECTION_REGEX =
   /^to\s+(?:top|bottom|left|right)(?:\s+(?:top|bottom|left|right))?/;
+const CONIC_GRADIENT_PRELUDE_REGEX =
+  /^(?:from\s+(\S+)(?:\s+at\s+(.+))?|at\s+(.+))$/;
 
 const DEFAULT_DIRECTION = { type: 'angle', value: 180 } as const;
 const DEFAULT_RADIAL_SHAPE = 'ellipse';
 const DEFAULT_RADIAL_SIZE = 'farthest-corner';
-const DEFAULT_RADIAL_POSITION = { top: '50%', left: '50%' };
+const DEFAULT_GRADIENT_POSITION = { top: '50%', left: '50%' };
+const DEFAULT_CONIC_FROM = 0;
+const DEGREES_PER_PERCENT = 3.6;
 const MIN_COLOR_STOPS = 2;
 
 const RADIAL_SIZE_KEYWORDS = [
@@ -74,9 +93,13 @@ export const ERROR_MESSAGES = {
     'worklet';
     return `Invalid size ${JSON.stringify(size)} in radial gradient.`;
   },
-  invalidRadialPosition(position: unknown) {
+  invalidGradientPosition(position: unknown) {
     'worklet';
-    return `Invalid position ${JSON.stringify(position)} in radial gradient.`;
+    return `Invalid position ${JSON.stringify(position)} in gradient.`;
+  },
+  invalidConicFrom(from: string) {
+    'worklet';
+    return `Invalid angle "${from}" in conic gradient.`;
   },
   invalidTransitionHint(position: unknown) {
     'worklet';
@@ -107,6 +130,12 @@ export type ProcessedBackgroundImageValue =
       type: 'radial-gradient';
       shape: RadialGradientShape;
       size: RadialGradientSize;
+      position: RadialGradientPosition;
+      colorStops: ProcessedColorStop[];
+    }
+  | {
+      type: 'conic-gradient';
+      from: number;
       position: RadialGradientPosition;
       colorStops: ProcessedColorStop[];
     }
@@ -175,30 +204,62 @@ const isValidPosition = (position: unknown): position is number | string => {
   return Number.isFinite(position) || isPercentage(position);
 };
 
+const parseLengthPosition = (position: unknown): number | string | null => {
+  'worklet';
+  return isValidPosition(position) ? position : null;
+};
+
+const parseConicAngle = (angle: string): number | null => {
+  'worklet';
+  return angle === '0' ? 0 : getAngleInDegrees(angle);
+};
+
+const parseAngularPosition = (position: unknown): string | null => {
+  'worklet';
+  if (isPercentage(position)) {
+    return position;
+  }
+  const angle = typeof position === 'string' ? parseConicAngle(position) : null;
+  return angle === null ? null : `${angle / DEGREES_PER_PERCENT}%`;
+};
+
 const isValidRadialSize = (size: unknown): size is number | string => {
   'worklet';
   return isValidPosition(size) && parseFloat(String(size)) >= 0;
 };
 
-const processRadialPosition = (
+const processGradientPosition = (
   position?: RadialGradientPosition
 ): RadialGradientPosition => {
   'worklet';
   if (position == null) {
-    return { ...DEFAULT_RADIAL_POSITION };
+    return { ...DEFAULT_GRADIENT_POSITION };
   }
   for (const value of Object.values(position)) {
     if (!isValidPosition(value)) {
       throw new Error(
-        `[Reanimated] ${ERROR_MESSAGES.invalidRadialPosition(position)}`
+        `[Reanimated] ${ERROR_MESSAGES.invalidGradientPosition(position)}`
       );
     }
   }
   return position;
 };
 
+const processColorStopPosition = (
+  position: unknown,
+  parsePosition: PositionParser
+): number | string => {
+  'worklet';
+  const parsed = parsePosition(position);
+  if (parsed === null) {
+    throw new Error(`[Reanimated] ${ERROR_MESSAGES.invalidPosition(position)}`);
+  }
+  return parsed;
+};
+
 const processColorStops = (
   colorStops: GradientValue['colorStops'],
+  parsePosition: PositionParser,
   context?: ValueProcessorContext
 ): ProcessedColorStop[] => {
   'worklet';
@@ -208,12 +269,10 @@ const processColorStops = (
     const { color, positions } = colorStop;
 
     if (color == null && positions?.length === 1) {
-      if (!isValidPosition(positions[0])) {
-        throw new Error(
-          `[Reanimated] ${ERROR_MESSAGES.invalidPosition(positions[0])}`
-        );
-      }
-      result.push({ color: null, position: positions[0] });
+      result.push({
+        color: null,
+        position: processColorStopPosition(positions[0], parsePosition),
+      });
       continue;
     }
 
@@ -225,12 +284,10 @@ const processColorStops = (
     }
 
     for (const position of positions) {
-      if (!isValidPosition(position)) {
-        throw new Error(
-          `[Reanimated] ${ERROR_MESSAGES.invalidPosition(position)}`
-        );
-      }
-      result.push({ color: processedColor, position });
+      result.push({
+        color: processedColor,
+        position: processColorStopPosition(position, parsePosition),
+      });
     }
   }
 
@@ -271,6 +328,18 @@ const processRadialSize = (size?: RadialGradientSize): RadialGradientSize => {
     return { x: size.x, y: size.y };
   }
   throw new Error(`[Reanimated] ${ERROR_MESSAGES.invalidSize(size)}`);
+};
+
+const processConicFrom = (from?: string): number => {
+  'worklet';
+  if (from == null) {
+    return DEFAULT_CONIC_FROM;
+  }
+  const angle = parseConicAngle(from);
+  if (angle === null) {
+    throw new Error(`[Reanimated] ${ERROR_MESSAGES.invalidConicFrom(from)}`);
+  }
+  return angle;
 };
 
 const processRadialShape = (
@@ -315,6 +384,7 @@ const isLengthOrPercentageToken = (token: string): boolean => {
 
 const parseColorStopsCSSString = (
   parts: string[],
+  parsePosition: (value: string) => number | string | null,
   context?: ValueProcessorContext
 ): ProcessedColorStop[] | null => {
   'worklet';
@@ -330,8 +400,8 @@ const parseColorStopsCSSString = (
 
     if (colorStopParts.length === 3) {
       const color = parseCSSColor(colorStopParts[0], context);
-      const position1 = getPositionFromCSSValue(colorStopParts[1]);
-      const position2 = getPositionFromCSSValue(colorStopParts[2]);
+      const position1 = parsePosition(colorStopParts[1]);
+      const position2 = parsePosition(colorStopParts[2]);
       if (color === null || position1 === null || position2 === null) {
         return null;
       }
@@ -340,14 +410,14 @@ const parseColorStopsCSSString = (
       previousWasHint = false;
     } else if (colorStopParts.length === 2) {
       const color = parseCSSColor(colorStopParts[0], context);
-      const position = getPositionFromCSSValue(colorStopParts[1]);
+      const position = parsePosition(colorStopParts[1]);
       if (color === null || position === null) {
         return null;
       }
       result.push({ color, position });
       previousWasHint = false;
     } else if (colorStopParts.length === 1) {
-      const position = getPositionFromCSSValue(colorStopParts[0]);
+      const position = parsePosition(colorStopParts[0]);
       if (position !== null) {
         if (previousWasHint || i === 0 || i === stops.length - 1) {
           return null;
@@ -395,7 +465,11 @@ const parseLinearGradientCSSString = (
     parts.shift();
   }
 
-  const colorStops = parseColorStopsCSSString(parts, context);
+  const colorStops = parseColorStopsCSSString(
+    parts,
+    getPositionFromCSSValue,
+    context
+  );
   if (colorStops === null) {
     return null;
   }
@@ -424,7 +498,7 @@ const getKeywordPosition = (
     : null;
 };
 
-const parseRadialPosition = (
+const parseGradientPosition = (
   tokens: string[]
 ): RadialGradientPosition | null => {
   'worklet';
@@ -539,7 +613,7 @@ const parseRadialGradientCSSString = (
   'worklet';
   let shape: RadialGradientShape = DEFAULT_RADIAL_SHAPE;
   let size: RadialGradientSize = DEFAULT_RADIAL_SIZE;
-  let position: RadialGradientPosition = { ...DEFAULT_RADIAL_POSITION };
+  let position: RadialGradientPosition = { ...DEFAULT_GRADIENT_POSITION };
 
   const parts = splitByComma(content);
   const tokens = splitByWhitespace(parts[0]);
@@ -578,7 +652,7 @@ const parseRadialGradientCSSString = (
       }
     } else if (token === 'at') {
       hasShapeSizeOrPosition = true;
-      const parsedPosition = parseRadialPosition(tokens.splice(0));
+      const parsedPosition = parseGradientPosition(tokens.splice(0));
       if (parsedPosition === null) {
         return null;
       }
@@ -600,12 +674,60 @@ const parseRadialGradientCSSString = (
     }
   }
 
-  const colorStops = parseColorStopsCSSString(parts, context);
+  const colorStops = parseColorStopsCSSString(
+    parts,
+    getPositionFromCSSValue,
+    context
+  );
   if (colorStops === null) {
     return null;
   }
 
   return { type: 'radial-gradient', shape, size, position, colorStops };
+};
+
+const parseConicGradientCSSString = (
+  content: string,
+  context?: ValueProcessorContext
+): ProcessedBackgroundImageValue | null => {
+  'worklet';
+  let from = DEFAULT_CONIC_FROM;
+  let position: RadialGradientPosition = { ...DEFAULT_GRADIENT_POSITION };
+
+  const parts = splitByComma(content);
+  const prelude = CONIC_GRADIENT_PRELUDE_REGEX.exec(parts[0]);
+  if (prelude) {
+    const [, fromAngle, fromPosition, atPosition] = prelude;
+    const positionString = fromPosition ?? atPosition;
+    if (fromAngle !== undefined) {
+      const parsedFrom = parseConicAngle(fromAngle);
+      if (parsedFrom === null) {
+        return null;
+      }
+      from = parsedFrom;
+    }
+    if (positionString !== undefined) {
+      const parsedPosition = parseGradientPosition(
+        splitByWhitespace(positionString)
+      );
+      if (parsedPosition === null) {
+        return null;
+      }
+      position = parsedPosition;
+    }
+    parts.shift();
+  }
+
+  const colorStops = parseColorStopsCSSString(
+    parts,
+    parseAngularPosition,
+    context
+  );
+  if (colorStops === null) {
+    return null;
+  }
+
+  return { type: 'conic-gradient', from, position, colorStops };
 };
 
 function parseURLValue(value: string): string | null {
@@ -666,10 +788,14 @@ const parseBackgroundImageCSSString = (
       continue;
     }
     const [, type, content] = match;
-    const gradient =
-      type === 'radial'
-        ? parseRadialGradientCSSString(content, context)
-        : parseLinearGradientCSSString(content, context);
+    let gradient: ProcessedBackgroundImageValue | null;
+    if (type === 'radial') {
+      gradient = parseRadialGradientCSSString(content, context);
+    } else if (type === 'conic') {
+      gradient = parseConicGradientCSSString(content, context);
+    } else {
+      gradient = parseLinearGradientCSSString(content, context);
+    }
     if (gradient !== null) {
       result.push(gradient);
     }
@@ -679,7 +805,7 @@ const parseBackgroundImageCSSString = (
 };
 
 export const processBackgroundImage: ValueProcessor<
-  string | readonly (BackgroundImageValue | URLImageValue)[],
+  string | readonly ImageValue[],
   ProcessedBackgroundImageValue[] | undefined
 > = (value, context) => {
   'worklet';
@@ -697,15 +823,34 @@ export const processBackgroundImage: ValueProcessor<
       result.push({
         type: 'linear-gradient',
         direction: processDirection(backgroundImage.direction),
-        colorStops: processColorStops(backgroundImage.colorStops, context),
+        colorStops: processColorStops(
+          backgroundImage.colorStops,
+          parseLengthPosition,
+          context
+        ),
       });
     } else if (backgroundImage.type === 'radial-gradient') {
       result.push({
         type: 'radial-gradient',
         shape: processRadialShape(backgroundImage.shape),
         size: processRadialSize(backgroundImage.size),
-        position: processRadialPosition(backgroundImage.position),
-        colorStops: processColorStops(backgroundImage.colorStops, context),
+        position: processGradientPosition(backgroundImage.position),
+        colorStops: processColorStops(
+          backgroundImage.colorStops,
+          parseLengthPosition,
+          context
+        ),
+      });
+    } else if (backgroundImage.type === 'conic-gradient') {
+      result.push({
+        type: 'conic-gradient',
+        from: processConicFrom(backgroundImage.from),
+        position: processGradientPosition(backgroundImage.position),
+        colorStops: processColorStops(
+          backgroundImage.colorStops,
+          parseAngularPosition,
+          context
+        ),
       });
     } else if (
       backgroundImage.type === 'url' &&

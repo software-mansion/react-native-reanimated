@@ -1,7 +1,10 @@
 'use strict';
-import type { ColorValue, ViewStyle } from 'react-native';
+import type { ViewStyle } from 'react-native';
 
-import type { URLImageValue } from '../../../style/processors/backgroundImage';
+import type {
+  ConicGradientValue,
+  URLImageValue,
+} from '../../../style/processors/backgroundImage';
 import { isNumber, maybeAddSuffix } from '../../../utils';
 import type { ValueProcessor } from '../types';
 import { processColor } from './colors';
@@ -21,17 +24,6 @@ type RadialGradientValue = Extract<
   BackgroundImageValue,
   { type: 'radial-gradient' }
 >;
-
-// TODO: Use Extract when all supported React Native versions include conic gradients.
-type ConicGradientValue = {
-  type: 'conic-gradient';
-  from?: string;
-  position?: RadialGradientValue['position'];
-  colorStops: ReadonlyArray<
-    | { color: ColorValue; positions?: readonly string[] }
-    | { color?: null; positions: readonly [string] }
-  >;
-};
 
 type ImageValue = BackgroundImageValue | ConicGradientValue | URLImageValue;
 type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
