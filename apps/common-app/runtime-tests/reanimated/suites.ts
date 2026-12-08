@@ -127,6 +127,7 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'css animations',
     importTest: () => {
       require('./tests/css/animationCancellation.test');
+      require('./tests/css/animationWithoutWorklets.test');
       require('./tests/css/backgroundImage.test');
       require('./tests/css/logicalBorders.test');
       require('./tests/css/platformColor.test');
