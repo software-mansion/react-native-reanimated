@@ -16,7 +16,10 @@ import {
   wait,
 } from '../../../ReJest/RuntimeTestsApi';
 import type { Operation } from '../../../ReJest/types';
-import { leakingRegistries, NO_LEAKS } from '../reactFreeze/fixture';
+import {
+  leakingRegistries,
+  NO_LEAKS,
+} from '../../../ReJest/utils/registriesLeakCheck';
 
 type ShadowNodeWrapper = NonNullable<Operation['shadowNodeWrapper']>;
 

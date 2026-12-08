@@ -32,11 +32,15 @@ const BOX_REF = 'SYNC_BACK_RERENDER_BOX';
 
 // Settle threshold (1000 ms) + GC interval (500 ms) + slack for a slow emulator.
 const SYNC_BACK_TIMEOUT_MS = 4000;
-// Frames for the React commit to be mounted before getViewProp reads it.
+// Frames for a React commit to reach the mounted view before
+// getMountedViewProps reads it.
 const RERENDER_FRAMES = 5;
 
 const WIDTH_OFF = 50;
 const WIDTH_ON = 150;
+// A wrong alpha written back to React (#8841) shows only on a color that is
+// neither opaque nor fully transparent.
+const HALF_TRANSPARENT_BLUE = 'rgba(0, 0, 255, 0.5)';
 
 let lastReactStyle: ViewStyle = {};
 let boxRenderCount = 0;
@@ -87,6 +91,19 @@ type Case = {
   reactIncludes?: string[];
 };
 
+const dynamicColorIOSCase: Case = {
+  description: 'DynamicColorIOS backgroundColor',
+  getStyle: (on) => {
+    'worklet';
+    return {
+      backgroundColor: on
+        ? DynamicColorIOS({ light: 'blue', dark: 'orange' })
+        : DynamicColorIOS({ light: 'green', dark: 'red' }),
+    };
+  },
+  prop: 'backgroundColor',
+};
+
 const cases: Case[] = [
   {
     description: 'width animated with withSpring',
@@ -119,6 +136,16 @@ const cases: Case[] = [
     mode: ComparisonMode.COLOR,
   },
   {
+    description: 'half-transparent backgroundColor',
+    getStyle: (on) => {
+      'worklet';
+      return { backgroundColor: on ? HALF_TRANSPARENT_BLUE : 'green' };
+    },
+    prop: 'backgroundColor',
+    target: HALF_TRANSPARENT_BLUE,
+    mode: ComparisonMode.COLOR,
+  },
+  {
     description: 'PlatformColor backgroundColor',
     getStyle: (on) => {
       'worklet';
@@ -135,23 +162,7 @@ const cases: Case[] = [
     },
     prop: 'backgroundColor',
   },
-  {
-    description: 'DynamicColorIOS backgroundColor',
-    getStyle: (on) => {
-      'worklet';
-      return {
-        backgroundColor:
-          Platform.OS === 'ios'
-            ? on
-              ? DynamicColorIOS({ light: 'blue', dark: 'orange' })
-              : DynamicColorIOS({ light: 'green', dark: 'red' })
-            : on
-              ? 'blue'
-              : 'green',
-      };
-    },
-    prop: 'backgroundColor',
-  },
+  ...(Platform.OS === 'ios' ? [dynamicColorIOSCase] : []),
   {
     description: 'boxShadow',
     getStyle: (on) => {
@@ -264,7 +275,8 @@ describe('sync of settled props back to React, then a React render', () => {
         SYNC_BACK_TIMEOUT_MS
       ).not.toBe(reactStyleBefore, ComparisonMode.STRING);
       expectReactStyleIncludes(reactIncludes);
-      // From here the shadow tree holds only what React passed.
+      // The registry no longer backs the value, so the next commit takes it
+      // from React alone.
       await expectEventually(leakingRegistries, SYNC_BACK_TIMEOUT_MS).toBe(
         NO_LEAKS
       );
