@@ -99,8 +99,8 @@ export type ValueUnpacker = WorkletFunction<
 
 export interface WorkletImport {
   __bundleData: {
-    /** Name of the module which is the source of the import. */
-    source: string;
+    /** Id of the module which is the source of the import. */
+    source: number;
     /** The name of the imported value. */
     imported: string;
   };
@@ -142,7 +142,8 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          * Determines whether to enable the default Event Loop, which provides
          * `setTimeout`, `setInterval`, `requestAnimationFrame` and other
          * scheduling APIs. If not specified, it defaults to `true`. Cannot be
-         * enabled when {@link enableLocking} is set to `false`.
+         * enabled when {@link enableLocking} is set to `false` or when
+         * `queue` is `null`.
          */
         enableEventLoop?: boolean;
         /**
@@ -152,7 +153,10 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          * with the Event Loop.
          *
          * Runtime without locking doesn't receive HMR updates
-         * and new Custom Serializable registrations.
+         * and new Custom Serializable registrations. In Bundle Mode, it also
+         * doesn't receive the lazy chunks that the RN Runtime loads after the
+         * runtime was created. All of these updates run code on the runtime
+         * from another thread, which is not safe without the mutex.
          *
          * Disable only when you can guarantee thread safety of all access to the runtime.
          */
@@ -171,7 +175,10 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          * with the Event Loop.
          *
          * Runtime without locking doesn't receive HMR updates
-         * and new Custom Serializable registrations.
+         * and new Custom Serializable registrations. In Bundle Mode, it also
+         * doesn't receive the lazy chunks that the RN Runtime loads after the
+         * runtime was created. All of these updates run code on the runtime
+         * from another thread, which is not safe without the mutex.
          *
          * Disable only when you can guarantee thread safety of all access to the runtime.
          */
@@ -186,7 +193,11 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          * - `'default'` (the default): use the built-in queue implementation.
          * - An object implementing the C++ `AsyncQueue` interface from
          *   `<worklets/RunLoop/AsyncQueue.h>`: use the provided custom queue.
-         * - `null`: do not attach any queue to the runtime.
+         * - `null`: do not attach any queue to the runtime. The Event Loop is
+         *   disabled on such a runtime. In Bundle Mode, such a runtime doesn't
+         *   receive the lazy chunks that the RN Runtime loads after the runtime
+         *   was created, because they can only be delivered as a job on the
+         *   runtime's queue.
          */
         queue?: 'default' | object | null;
         useDefaultQueue?: never;

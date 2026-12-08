@@ -15,5 +15,5 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": ["**/*.mts", "source-map.d.ts"]
+  "include": ["**/*.mts"]
 }

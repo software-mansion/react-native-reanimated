@@ -31,9 +31,7 @@ class SerializableArray : public Serializable {
   std::vector<std::shared_ptr<Serializable>> data_;
 };
 
-facebook::jsi::Value makeSerializableArray(
-    facebook::jsi::Runtime &rt,
-    const facebook::jsi::Array &array,
-    const facebook::jsi::Value &shouldRetainRemote);
+facebook::jsi::Value
+makeSerializableArray(facebook::jsi::Runtime &rt, const facebook::jsi::Array &array, bool shouldRetainRemote);
 
 } // namespace worklets

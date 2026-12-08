@@ -450,7 +450,6 @@ const core = {
   executeOnUIRuntimeSync: ID,
   getDynamicFeatureFlag: () => false,
   getStaticFeatureFlag: () => false,
-  getViewProp: () => Promise.resolve(undefined),
   isConfigured: () => false,
   isReanimated3: () => false,
   isWorkletFunction,

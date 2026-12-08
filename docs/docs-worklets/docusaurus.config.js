@@ -129,6 +129,11 @@ const config = {
               banner: 'unreleased',
               noIndex: true,
             },
+            '1.0': {
+              label: '1.0 (beta)',
+              banner: 'none',
+              noIndex: true,
+            },
             0.14: { label: '0.14', banner: 'none' },
             0.13: { label: '0.13', banner: 'none' },
             '0.10-0.12': { label: '0.10-0.12', banner: 'none' },

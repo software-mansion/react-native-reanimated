@@ -40,7 +40,9 @@ export function createSynchronizable<TValue = unknown>(
   }
 
   const synchronizableRef = WorkletsModule.createSynchronizable(
-    isFixed ? initialValue : createSerializable(initialValue),
+    isFixed
+      ? (initialValue as number | boolean)
+      : createSerializable(initialValue),
     isFixed
   );
 

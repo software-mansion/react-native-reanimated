@@ -9,10 +9,10 @@
 
 namespace reanimated {
 
-LayoutAnimationsProxyRegistry::LayoutAnimationsProxyRegistry(LayoutAnimationsProxyFactory proxyFactory)
-    : proxyFactory_(std::move(proxyFactory)) {}
+LayoutAnimationsProxyRegistry::LayoutAnimationsProxyRegistry(const LayoutAnimationsProxyDependencies &dependencies)
+    : dependencies_(dependencies) {}
 
-std::shared_ptr<LayoutAnimationsProxyCommon> LayoutAnimationsProxyRegistry::registerSurface(
+std::shared_ptr<LayoutAnimationsProxy> LayoutAnimationsProxyRegistry::registerSurface(
     const facebook::react::ShadowTree &shadowTree) {
   assertUpdatesRegistryUnlocked();
   const std::lock_guard<std::mutex> lock(instancesMutex_);
@@ -22,7 +22,7 @@ std::shared_ptr<LayoutAnimationsProxyCommon> LayoutAnimationsProxyRegistry::regi
     return existing->second;
   }
 
-  auto instance = proxyFactory_(surfaceId);
+  auto instance = std::make_shared<LayoutAnimationsProxy>(surfaceId, dependencies_);
   instance->startSurface(shadowTree, instance);
   instances_.emplace(surfaceId, instance);
   return instance;
@@ -30,7 +30,7 @@ std::shared_ptr<LayoutAnimationsProxyCommon> LayoutAnimationsProxyRegistry::regi
 
 void LayoutAnimationsProxyRegistry::remove(const SurfaceId surfaceId) {
   assertUpdatesRegistryUnlocked();
-  std::shared_ptr<LayoutAnimationsProxyCommon> instance;
+  std::shared_ptr<LayoutAnimationsProxy> instance;
   {
     const std::lock_guard<std::mutex> lock(instancesMutex_);
     const auto it = instances_.find(surfaceId);
@@ -138,10 +138,10 @@ void LayoutAnimationsProxyRegistry::composeSynchronousProps(UpdatesBatch &update
   }
 }
 
-std::vector<std::shared_ptr<LayoutAnimationsProxyCommon>> LayoutAnimationsProxyRegistry::instances() const {
+std::vector<std::shared_ptr<LayoutAnimationsProxy>> LayoutAnimationsProxyRegistry::instances() const {
   assertUpdatesRegistryUnlocked();
   const std::lock_guard<std::mutex> lock(instancesMutex_);
-  std::vector<std::shared_ptr<LayoutAnimationsProxyCommon>> instances;
+  std::vector<std::shared_ptr<LayoutAnimationsProxy>> instances;
   instances.reserve(instances_.size());
   for (const auto &[_, instance] : instances_) {
     instances.push_back(instance);
