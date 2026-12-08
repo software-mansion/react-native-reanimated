@@ -43,6 +43,11 @@ class PropValueProcessor {
   template <typename Image>
   static jsi::Object urlImagePreprocessing(const Image &urlImage, jsi::Runtime &rt);
 
+  template <typename Image>
+  static jsi::Object conicGradientPreprocessing(const Image &conicGradient, jsi::Runtime &rt);
+
+  static jsi::Object gradientPositionPreprocessing(const RadialGradientPosition &position, jsi::Runtime &rt);
+
   static jsi::Array colorStopsPreprocessing(const std::vector<ColorStop> &colorStops, jsi::Runtime &rt);
 
   static jsi::Value sharedColorToJsi(const SharedColor &color, jsi::Runtime &rt);
