@@ -118,27 +118,21 @@ jsi::Object PropValueProcessor::backgroundImagePreprocessing(const BackgroundIma
         } else if constexpr (std::is_same_v<Image, RadialGradient>) {
           return radialGradientPreprocessing(image, rt);
         } else if constexpr (requires { image.uri; }) {
-          return urlImagePreprocessing(image.uri, image.intrinsicWidth, image.intrinsicHeight, rt);
+          jsi::Object result(rt);
+          result.setProperty(rt, "type", "url");
+          result.setProperty(rt, "uri", image.uri);
+          if (image.intrinsicWidth > 0) {
+            result.setProperty(rt, "intrinsicWidth", static_cast<double>(image.intrinsicWidth));
+          }
+          if (image.intrinsicHeight > 0) {
+            result.setProperty(rt, "intrinsicHeight", static_cast<double>(image.intrinsicHeight));
+          }
+          return result;
         } else {
           throw std::runtime_error("Getting this background image type with function `getViewProp` is not supported");
         }
       },
       backgroundImage);
-}
-
-jsi::Object PropValueProcessor::urlImagePreprocessing(
-    const std::string &uri,
-    const Float intrinsicWidth,
-    const Float intrinsicHeight,
-    jsi::Runtime &rt) {
-  jsi::Object result(rt);
-  result.setProperty(rt, "type", "url");
-  result.setProperty(rt, "uri", uri);
-  if (intrinsicWidth != 0 && intrinsicHeight != 0) {
-    result.setProperty(rt, "intrinsicWidth", static_cast<double>(intrinsicWidth));
-    result.setProperty(rt, "intrinsicHeight", static_cast<double>(intrinsicHeight));
-  }
-  return result;
 }
 
 jsi::Object PropValueProcessor::linearGradientPreprocessing(const LinearGradient &linearGradient, jsi::Runtime &rt) {

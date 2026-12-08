@@ -40,9 +40,6 @@ class PropValueProcessor {
 
   static jsi::Object radialGradientPreprocessing(const RadialGradient &radialGradient, jsi::Runtime &rt);
 
-  static jsi::Object
-  urlImagePreprocessing(const std::string &uri, Float intrinsicWidth, Float intrinsicHeight, jsi::Runtime &rt);
-
   static jsi::Array colorStopsPreprocessing(const std::vector<ColorStop> &colorStops, jsi::Runtime &rt);
 
   static jsi::Value sharedColorToJsi(const SharedColor &color, jsi::Runtime &rt);
