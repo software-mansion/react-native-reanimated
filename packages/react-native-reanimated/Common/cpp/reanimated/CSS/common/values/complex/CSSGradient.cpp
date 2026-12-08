@@ -261,16 +261,11 @@ CSSGradient::CSSGradient(const folly::dynamic &value) {
             CSSGradientLength::fromDynamic(sizeValue["y"]).value());
       }
     }
-    if (value.count("position") > 0) {
-      position = RadialPosition::fromDynamic(value["position"]);
-    }
-  } else {
-    if (value.count("from") > 0) {
-      from = value["from"].asDouble();
-    }
-    if (value.count("position") > 0) {
-      position = RadialPosition::fromDynamic(value["position"]);
-    }
+  } else if (value.count("from") > 0) {
+    from = value["from"].asDouble();
+  }
+  if (type != Type::Linear && value.count("position") > 0) {
+    position = RadialPosition::fromDynamic(value["position"]);
   }
 
   const auto &stops = value["colorStops"];
@@ -307,17 +302,14 @@ bool CSSGradient::canConstruct(const folly::dynamic &value) {
     if (value.count("size") > 0 && !isValidRadialSize(value["size"])) {
       return false;
     }
-    if (value.count("position") > 0 && !isValidRadialPosition(value["position"])) {
-      return false;
-    }
   } else if (type == CONIC_GRADIENT) {
     if (value.count("from") > 0 && !value["from"].isNumber()) {
       return false;
     }
-    if (value.count("position") > 0 && !isValidRadialPosition(value["position"])) {
-      return false;
-    }
   } else {
+    return false;
+  }
+  if (type != LINEAR_GRADIENT && value.count("position") > 0 && !isValidRadialPosition(value["position"])) {
     return false;
   }
 
@@ -347,10 +339,11 @@ folly::dynamic CSSGradient::toDynamic() const {
       const auto &[x, y] = std::get<std::pair<CSSGradientLength, CSSGradientLength>>(size);
       result["size"] = folly::dynamic::object("x", x.toDynamic())("y", y.toDynamic());
     }
-    result["position"] = position.toDynamic();
   } else {
     result["type"] = CONIC_GRADIENT;
     result["from"] = from;
+  }
+  if (type != Type::Linear) {
     result["position"] = position.toDynamic();
   }
 
@@ -427,9 +420,10 @@ CSSGradient CSSGradient::interpolate(const double progress, const CSSGradient &t
       result.size = std::make_pair(
           fromSize->first.interpolate(progress, toSize->first), fromSize->second.interpolate(progress, toSize->second));
     }
-    result.position = position.interpolate(progress, to.position);
   } else {
     result.from = from + (to.from - from) * progress;
+  }
+  if (type != Type::Linear) {
     result.position = position.interpolate(progress, to.position);
   }
 
@@ -472,7 +466,7 @@ bool CSSGradient::canInterpolateTo(const CSSGradient &to) const {
       return false;
     }
   } else if (type == Type::Radial) {
-    if (shape != to.shape || size.index() != to.size.index() || !position.canInterpolateTo(to.position)) {
+    if (shape != to.shape || size.index() != to.size.index()) {
       return false;
     }
     if (const auto *keyword = std::get_if<SizeKeyword>(&size)) {
@@ -486,7 +480,8 @@ bool CSSGradient::canInterpolateTo(const CSSGradient &to) const {
         return false;
       }
     }
-  } else if (!position.canInterpolateTo(to.position)) {
+  }
+  if (type != Type::Linear && !position.canInterpolateTo(to.position)) {
     return false;
   }
 
