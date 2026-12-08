@@ -77,6 +77,9 @@ static folly::dynamic propsFromValue(jsi::Runtime &rt, const jsi::Value &value) 
 
 #if REACT_NATIVE_VERSION_MINOR >= 89
 [[maybe_unused]] static std::optional<std::string> textFromChildren(jsi::Runtime &rt, const jsi::Value &children) {
+  if (children.isNull() || children.isUndefined()) {
+    return "\u200b";
+  }
   if (children.isString()) {
     return children.getString(rt).utf8(rt);
   }

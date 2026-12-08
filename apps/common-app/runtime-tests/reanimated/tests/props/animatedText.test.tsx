@@ -5,6 +5,7 @@ import type { SharedValue } from 'react-native-reanimated';
 import Animated, {
   Easing,
   makeMutable,
+  useAnimatedProps,
   useAnimatedStyle,
   useDerivedValue,
   withTiming,
@@ -368,6 +369,21 @@ function StringText({ text }: { text: SharedValue<string> }) {
     <View style={styles.container}>
       <Animated.Text ref={ref} style={styles.text}>
         {text}
+      </Animated.Text>
+    </View>
+  );
+}
+
+function AnimatedPropsText({ text }: { text: SharedValue<string | null> }) {
+  const ref = useTestRef(TEXT_REF);
+  const animatedProps = useAnimatedProps(() => ({ children: text.value }));
+  return (
+    <View style={styles.container}>
+      <Animated.Text
+        ref={ref}
+        style={styles.text}
+        animatedProps={animatedProps}>
+        xyz
       </Animated.Text>
     </View>
   );
@@ -1191,6 +1207,26 @@ describe('Animated.Text with a shared value as children', () => {
 
       text.value = undefined;
       await expectShows(references, 'empty', 'undefined after text');
+    });
+
+    test('null children from useAnimatedProps show empty text', async () => {
+      const references = await measureReferences({
+        empty: EMPTY_TEXT,
+        abc: 'abc',
+        xyz: 'xyz',
+      });
+      const text = makeMutable<string | null>('xyz');
+      await render(<AnimatedPropsText text={text} />);
+      await expectShows(references, 'xyz', 'initial text');
+
+      text.value = 'abc';
+      await expectShows(references, 'abc', 'text');
+
+      text.value = null;
+      await expectShows(references, 'empty', 'null after text');
+
+      text.value = 'abc';
+      await expectShows(references, 'abc', 'text after null');
     });
 
     test('remounting shows the current value', async () => {

@@ -42,9 +42,11 @@ Props::Shared mergeProps(
   if (isTextComponent(shadowNode.getComponentName())) {
     if (const auto *childrenProp = newPropsDynamic.get_ptr("children")) {
       const auto &currentChildren = children ? *children : shadowNode.getChildren();
-      if ((childrenProp->isString() || childrenProp->isNumber()) && !currentChildren.empty()) {
+      if ((childrenProp->isString() || childrenProp->isNumber() || childrenProp->isNull()) &&
+          !currentChildren.empty()) {
+        const auto text = childrenProp->isNull() ? std::string("\u200b") : childrenProp->asString();
         auto newChildren = std::make_shared<ChildrenList>(currentChildren);
-        (*newChildren)[0] = cloneRawTextWithNewText(*(*newChildren)[0], childrenProp->asString());
+        (*newChildren)[0] = cloneRawTextWithNewText(*(*newChildren)[0], text);
         children = std::move(newChildren);
       }
       newPropsDynamic.erase("children");
