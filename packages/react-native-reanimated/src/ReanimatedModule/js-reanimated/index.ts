@@ -61,7 +61,7 @@ export const _updatePropsJS = (
       // For Animated.Text we need to update textContent directly
       if ('children' in rawStyles) {
         // An empty element has no line height, unlike an empty native Text.
-        component.textContent = rawStyles.children || '\u200b';
+        component.textContent = String(rawStyles.children ?? '') || '\u200b';
         delete rawStyles.children;
       }
 
