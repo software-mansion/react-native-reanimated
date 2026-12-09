@@ -1,5 +1,7 @@
 'use strict';
 
+import { Text } from 'react-native';
+
 import { initialUpdaterRun } from '../animation';
 import type { StyleProps } from '../commonTypes';
 import { isCSSConfigProp, isPseudoSelectorValue } from '../css/utils';
@@ -15,7 +17,7 @@ import type {
 } from './commonTypes';
 import { getInlineStyle, hasInlineStyles } from './InlinePropManager';
 import { svgHitTestResponder } from './platform';
-import { flattenArray, has } from './utils';
+import { flattenArray, has, normalizeTextProp } from './utils';
 
 function dummyListener() {
   // empty listener we use to assign to listener properties for which animated
@@ -105,8 +107,19 @@ export class PropsFilter implements IPropsFilter {
         }
         if (animatedProps.viewDescriptors && animatedProps.initial) {
           const initialValue = animatedProps.initial.value;
+          const isText = component.ChildComponent === Text;
           for (const initialValueKey in initialValue) {
-            props[initialValueKey] = initialValue[initialValueKey];
+            const value = initialValue[initialValueKey];
+            if (isText && initialValueKey === 'children') {
+              if (value === undefined) {
+                continue;
+              }
+              if (value === null) {
+                props.children = normalizeTextProp(value);
+                continue;
+              }
+            }
+            props[initialValueKey] = value;
           }
         } else {
           for (const animatedPropKey in animatedProps) {

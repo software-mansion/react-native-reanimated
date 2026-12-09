@@ -38,7 +38,7 @@ export type AnimatedComponentType<
   Instance = unknown,
   // Extra props accepted only when passed inline on the animated component.
   // They are not part of the base component props, so they don't affect the
-  // `animatedProps` typing.
+  // `animatedProps` typing, unless they declare `animatedProps` themselves.
   ExtraProps extends object = object,
 > = {
   (
