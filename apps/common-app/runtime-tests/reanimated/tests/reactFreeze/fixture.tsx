@@ -105,7 +105,9 @@ const ALIGNMENT_SAMPLE_FRAMES = 3;
 // A thaw re-commits the first render's cached style for a frame.
 const THAW_SETTLE_FRAMES = 3;
 
-const REATTACH_TIMEOUT_MS = 3000;
+// Sanitizer builds can take over 3 s to re-attach a screen after a pop. More
+// than 5 s would leave the 6 s boxes finished before the next read.
+const REATTACH_TIMEOUT_MS = 5000;
 const CONTROL_TIMEOUT_MS = 5000;
 
 const CSS_ANIMATION_REF = 'freezeCssAnimationBox';
