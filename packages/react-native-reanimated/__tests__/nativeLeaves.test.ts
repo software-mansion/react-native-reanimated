@@ -556,6 +556,21 @@ describe('relateToLiveLeaf', () => {
     expect(relateToLiveLeaf(live(wrapped([50])), bare())).toBe('replaces');
   });
 
+  test.each([
+    [END + 0.005, END],
+    [0.409, 0.4],
+  ])(
+    'a timing to the close end value %p replaces a live timing to %p',
+    (nextEnd, liveEnd) => {
+      expect(
+        relateToLiveLeaf(
+          live(onUIRuntime(() => timing(liveEnd))),
+          onUIRuntime(() => timing(nextEnd))
+        )
+      ).toBe('replaces');
+    }
+  );
+
   test('a timing with the same end value continues only with the same duration and easing', () => {
     expect(relateToLiveLeaf(live(bare()), bare())).toBe('continues');
     expect(
