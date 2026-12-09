@@ -1117,6 +1117,13 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
     if (trackIt == tracks_.end()) {
       return;
     }
+    NSString *animationKey = animationKeyForTrack(track);
+    // Core Animation can stop an animation that holds its end value but keep it on the layer, for example in the
+    // background. The frame driver can continue only a layout hold, so a CSS hold stays.
+    const bool keepsHeldAnimation = holdsEndValue && [trackIt->second animationForKey:animationKey] != nil;
+    if (!finished && keepsHeldAnimation && track.handle.owner == AnimationOwner::CSSTransition) {
+      return;
+    }
     if (finished && holdsEndValue) {
       if (track.target == AnimationTarget::Transform) {
         // The layer shows the end value of the track until the release of the track.
@@ -1125,8 +1132,7 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
     } else {
       CALayer *layer = release(trackIt);
       if (holdsEndValue) {
-        // Core Animation stops an animation that holds its end value but keeps it on the layer.
-        [layer removeAnimationForKey:animationKeyForTrack(track)];
+        [layer removeAnimationForKey:animationKey];
       }
     }
     trackEndListener_(track, finished, std::nullopt);
