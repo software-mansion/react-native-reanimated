@@ -162,6 +162,8 @@ import {
   callbackFrameFaultOf,
   declaredDurationOf,
   firstFrameTimeAtOrAfter,
+  REFUSES_OPACITY_UNDER_FILTER,
+  sample,
 } from './nativeLayoutTestKit';
 
 type AnimatedViewProps = React.ComponentProps<typeof Animated.View>;
@@ -1660,6 +1662,66 @@ describe('native layout entering and a later change of the view', () => {
     expect(sortedCallbacks()).toBe('frame:true,native:true');
     await render(null);
   });
+
+  const unplayableStyles: {
+    styleName: string;
+    presetName: string;
+    style: ViewStyle;
+    tolerance: number;
+    testOf: typeof movingGeometryTest;
+  }[] = [
+    {
+      styleName: 'a transform origin',
+      presetName: 'ZoomIn',
+      style: { transformOrigin: 'top left' },
+      tolerance: (BOX_SIZE / 2) * twoFramesOf(SCALE, ENTER_DURATION),
+      testOf: movingGeometryTest,
+    },
+    {
+      styleName: 'an opacity filter',
+      presetName: 'FadeIn',
+      style: { filter: [{ opacity: 0.5 }] },
+      tolerance: twoFramesOf(OPACITY, ENTER_DURATION),
+      testOf: REFUSES_OPACITY_UNDER_FILTER ? test : test.skip,
+    },
+  ];
+  for (const {
+    styleName,
+    presetName,
+    style,
+    tolerance,
+    testOf,
+  } of unplayableStyles) {
+    testOf(
+      `${styleName} at 30 % of ${presetName} on a view with no layout animation gives the group to the frame driver: the native view shows what the frame-driven view shows, and each callback gets true one time`,
+      async () => {
+        const { pairOf, tracks } = CASES[presetName];
+        const target = tracks[0].sampleTarget;
+        const pair = pairOf();
+        const entered = await enter(pair);
+        await waitUntil(entered, CHANGE_AT);
+        expect((await sample(entered.nativeTag, target)).playbacks.length).toBe(
+          1
+        );
+        await render(<EnteringPair {...pair} isMounted style={style} />);
+        await waitUntil(entered, 0.5 * ENTER_DURATION);
+        const [native, frame] = await Promise.all([
+          sample(entered.nativeTag, target),
+          sample(entered.frameTag, target),
+        ]);
+        expect(native.playbacks.length).toBe(0);
+        native.presentation.forEach((value, index) => {
+          expect(isNear(value, frame.presentation[index], tolerance)).toBe(
+            true
+          );
+        });
+
+        await waitUntil(entered, ENTER_DURATION + 300);
+        expect(sortedCallbacks()).toBe('frame:true,native:true');
+        await render(null);
+      }
+    );
+  }
 });
 
 describe('native layout entering and a clip of its view', () => {

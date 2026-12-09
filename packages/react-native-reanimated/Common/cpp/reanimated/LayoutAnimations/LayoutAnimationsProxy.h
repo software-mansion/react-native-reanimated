@@ -213,6 +213,7 @@ struct LayoutAnimationsProxy : public LayoutAnimationsProxyCommon {
   /// has a native opacity track. That track shows the view until it ends; a group with no opacity track
   /// continues on the hidden view.
   void hideNativeOpacityAnimation(Tag tag) const;
+  void handNativeGroupToFrameDriver(Tag tag) const;
   /// The mount report of the pull stops the commands, after the mount of the state that the pull gives.
   void stopAfterMount(const std::vector<native_animation::AnimationHandle> &commands) const;
   void flushNativeBuildEnds() const;

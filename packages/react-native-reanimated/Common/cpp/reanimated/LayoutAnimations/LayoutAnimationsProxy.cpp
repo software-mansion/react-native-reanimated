@@ -593,7 +593,6 @@ void LayoutAnimationsProxy::updateLightTree(
       case ShadowViewMutation::Update: {
         auto &node = lightNodes_[mutation.newChildShadowView.tag];
         react_native_assert(node && "LightNode not found");
-        updateLightNodeProps(node, mutation.oldChildShadowView, mutation.newChildShadowView);
         recordMountedOpacity(mutation);
         auto tag = mutation.newChildShadowView.tag;
         const bool hasNewProps = mutation.oldChildShadowView.props != mutation.newChildShadowView.props;
@@ -605,7 +604,11 @@ void LayoutAnimationsProxy::updateLightTree(
           config = runningLayoutAnimationConfig(tag);
         }
         const bool leavesNativeRoute =
-            hasNewProps && nativeLayoutGroups_ && !nativeLayoutGroups_->canContinueOn(node->current);
+            hasNewProps && nativeLayoutGroups_ && !nativeLayoutGroups_->canContinueOn(mutation.newChildShadowView);
+        if (leavesNativeRoute && !config) {
+          handNativeGroupToFrameDriver(tag);
+        }
+        updateLightNodeProps(node, mutation.oldChildShadowView, mutation.newChildShadowView);
         const auto shouldAnimate = hasLayoutChanged(mutation) || leavesNativeRoute;
         if ((!config || !shouldAnimate) && updateEnteringAnimationTarget(tag, node->current)) {
           break;
@@ -1462,9 +1465,12 @@ void LayoutAnimationsProxy::hideNativeOpacityAnimation(const Tag tag) const {
   const auto isOpacityTrack = [](const native_animation::TrackKey &track) {
     return track.target == native_animation::AnimationTarget::Opacity;
   };
-  if (!std::ranges::any_of(nativeLayoutGroups_->members(tag), isOpacityTrack)) {
-    return;
+  if (std::ranges::any_of(nativeLayoutGroups_->members(tag), isOpacityTrack)) {
+    handNativeGroupToFrameDriver(tag);
   }
+}
+
+void LayoutAnimationsProxy::handNativeGroupToFrameDriver(const Tag tag) const {
   const auto cancelled = nativeLayoutGroups_->cancelForFrameDriver(tag);
   if (!cancelled) {
     return;
