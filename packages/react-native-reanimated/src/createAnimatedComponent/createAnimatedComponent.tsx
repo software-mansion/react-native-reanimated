@@ -7,6 +7,7 @@ import type {
   Ref,
   RefAttributes,
 } from 'react';
+import { useCallback, useInsertionEffect, useRef } from 'react';
 import type { FlatList, FlatListProps, TextInput } from 'react-native';
 
 import type {
@@ -21,6 +22,7 @@ import type { Options } from './AnimatedComponent';
 import AnimatedComponentImpl from './AnimatedComponent';
 import type {
   AnimatedComponentProps,
+  IAnimatedComponentInternal,
   InitialComponentProps,
 } from './commonTypes';
 
@@ -138,23 +140,41 @@ export function createAnimatedComponent<
     }
   }
 
-  const animatedComponent = (
+  const AnimatedComponentWrapper = (
     props: Omit<AnimatedProps<ComponentProps<TInstance>>, 'ref'> & {
       ref?: AnimatedComponentRef<TInstance>;
     }
-  ) => (
-    <AnimatedComponent
-      // TODO - fix broken reanimated types and remove type duplicates
-      {...(props as AnimatedComponentProps<InitialComponentProps>)}
-      // Needed to prevent react from signing AnimatedComponent to the ref
-      // (we want to handle the ref assignment in the AnimatedComponent)
-      ref={null}
-      {...(props.ref === null ? null : { forwardedRef: props.ref })}
-    />
-  );
+  ) => {
+    const lastInstance = useRef<IAnimatedComponentInternal>(null);
+    const keepLastInstance = useCallback(
+      (instance: AnimatedComponent | null) => {
+        if (instance) {
+          lastInstance.current = instance;
+        }
+      },
+      []
+    );
+    // A Suspense or Activity hide does not run this cleanup. A deletion runs
+    // it.
+    useInsertionEffect(
+      () => () => lastInstance.current?._reportRemoval?.(),
+      []
+    );
+    return (
+      <AnimatedComponent
+        // TODO - fix broken reanimated types and remove type duplicates
+        {...(props as Omit<
+          AnimatedComponentProps<InitialComponentProps>,
+          'ref'
+        >)}
+        ref={keepLastInstance}
+        {...(props.ref === null ? null : { forwardedRef: props.ref })}
+      />
+    );
+  };
 
-  animatedComponent.displayName =
+  AnimatedComponentWrapper.displayName =
     Component.displayName || Component.name || 'Component';
 
-  return animatedComponent;
+  return AnimatedComponentWrapper;
 }

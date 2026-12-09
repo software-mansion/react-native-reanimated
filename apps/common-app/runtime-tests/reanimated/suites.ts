@@ -322,6 +322,12 @@ export const REANIMATED_TEST_SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'native layout hidden at the create',
+    importTest: () => {
+      require('./tests/layoutAnimations/nativeLayoutHiddenAtCreate.test');
+    },
+  },
+  {
     testSuiteName: 'native layout stress',
     importTest: () => {
       require('./tests/layoutAnimations/nativeLayoutStress.test');

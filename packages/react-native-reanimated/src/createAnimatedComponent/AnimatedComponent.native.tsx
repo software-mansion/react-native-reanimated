@@ -150,7 +150,9 @@ export default class AnimatedComponent
     if (this._options?.jsProps?.length) {
       jsPropsUpdater.unregisterComponent(this);
     }
+  }
 
+  _reportRemoval() {
     const shadowNodeWrapper = this._viewInfo?.shadowNodeWrapper;
     if (shadowNodeWrapper && this._hasLayoutAnimationConfig) {
       layoutAnimationViewDidUnmount(shadowNodeWrapper, this.reanimatedID);
