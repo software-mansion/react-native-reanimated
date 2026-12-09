@@ -645,7 +645,7 @@ function relateAnimations(
     return isLiveTiming && !hasUnit(live) ? 'continues' : 'frameDriver';
   }
   if (next.type !== 'timing') {
-    // A delay runs the live leaf until it ends. Other animations have no native form.
+    // A delay runs the live leaf until it ends.
     return 'frameDriver';
   }
   const keepsStartTime =

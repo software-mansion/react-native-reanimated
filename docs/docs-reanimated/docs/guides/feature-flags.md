@@ -206,6 +206,8 @@ All three share that layer, so this is easiest to hit with a combination of them
 
 When a CSS transition and a native layout animation (see the two flags below) animate the same property of one view, the layout animation shows on screen. The value of the CSS transition goes to the view and shows when the layout animation ends. A CSS transition and a layout animation of two different properties, for example the `backgroundColor` and the position of the view, play together.
 
+The two CSS flags above and the two layout flags below are not tested with [`USE_ANIMATION_BACKEND`](#use_animation_backend).
+
 ### `IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION`
 
 This flag lets Core Animation play layout, entering, and exiting animations on iOS. React Native first mounts the final state of the view, and Core Animation then plays the animation on the layer of the view. The flag is experimental and defaults to `false`.
@@ -218,7 +220,7 @@ An animation can play with Core Animation when all these conditions are true:
 - Each animation is a `withTiming`, a `withDelay`, a `withSequence` of timings that each have a duration, or a `withSpring`. A `Keyframe` counts as a sequence. A `withSpring` plays only inside the limits that Reanimated checks: a damping ratio from 0.1 to 3, a natural frequency from about 6.9 to 44.7 rad/s, a duration from 40 ms to about 9.4 s, and limits on the initial velocity and on the rest threshold. An animation with a callback on one of its parts, `withRepeat`, and `withDecay` run on the loop.
 - The easing is linear, a Bezier curve, the default easing, or an easing function that Reanimated can fit with cubic curves (for example `Easing.quad`, `Easing.sin`, `Easing.back()`, `Easing.elastic()`, `Easing.bounce`). `Easing.circle` and `Easing.steps()` run on the loop. On a long move, `Easing.exp` or `Easing.bounce` can run on the loop.
 - A `transform` has at most 4 operations from `translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `rotateZ`, `rotateX`, `rotateY`, and a `perspective` that does not change, with no percent values. `skewX`, `skewY`, `matrix`, and `translate` run on the loop. A transform animation plays only on a `View`, a `Text`, or an `Image`.
-- A change of `width` or `height` happens on a plain `View` with no border, no outline, no shadow, no background image, no transform origin, uniform circular corners, and no filter other than `opacity`, and the size does not go below 0 during the animation. On other views a size change runs on the loop. If one of these styles comes while Core Animation plays the size, the animation continues on the loop.
+- A change of `width` or `height` happens on a plain `View` with no border, no outline, no shadow, no background image, no transform origin, uniform circular corners, and no filter other than `opacity`, and the size does not go below 0 during the animation. On other views a size change runs on the loop. If one of these styles, or a translation in percent, comes in a commit while Core Animation plays the size, the animation continues on the loop. A synchronous prop update does not move it to the loop: a translation in percent then uses the final size until the animation ends.
 - An entering or layout animation ends at the values of the mounted view. An entering view mounts in a window. A view that enters inside a new view of the same commit that is not a plain `View` (for example a `Modal` or a `ScrollView`), plays on the loop. So does a view whose nearest older ancestor, or a new ancestor of the same commit, has `removeClippedSubviews`.
 - Each animated property of an exiting animation has a duration above 0, and the exiting animation has no `withSpring`.
 - Reduce motion is off for the animation (its `reduceMotion`, which follows the system setting by default). Otherwise the animation runs on the loop, with reduced motion.
@@ -231,7 +233,7 @@ A later animation of the view (a layout animation, an exit, or a shared transiti
 
 What differs from the loop:
 
-- A value that a style, an animated style, a CSS transition or animation, or a synchronous prop update writes during the animation goes to the view at once. While Core Animation plays that property, the screen shows the animation; the written value shows when it ends. A new `left` or `top` shows at once.
+- A value that a style, an animated style, a CSS transition or animation, or a synchronous prop update writes during the animation goes to the view at once (measured for position, opacity, and transform). While Core Animation plays that property, the screen shows the animation; the written value shows when it ends. A new `left` or `top` shows at once. An entering animation ends at a value that a synchronous prop update wrote during it (measured for `opacity`); on the loop it ends at its own end value until a later commit.
 - Core Animation plays the declared times. An animation keeps its timing while the UI thread is busy, and a `withSequence` ends, and calls its callback, often one or two frames earlier than on the loop.
 - An easing function must be a pure function of its argument. Reanimated keeps the fit of a function and uses it for later animations.
 - After an exiting animation the view leaves about one frame after the callback.
@@ -241,7 +243,7 @@ What differs from the loop:
 
 This flag lets Android play layout, entering, and exiting animations with platform animators. The flag is experimental and defaults to `false`.
 
-The flag has an effect only when the app also turns on two experimental React Native feature flags: `enableMountingCoordinatorPullModelAndroid` and `enableAccumulatedUpdatesInRawPropsAndroid`. With them, React Native mounts on the UI thread in one step, and a layout animation can start in that step. Without them, every layout animation runs on Reanimated's animation loop, as before.
+The flag has an effect only when the app also turns on two experimental React Native feature flags: `enableMountingCoordinatorPullModelAndroid` and `enableAccumulatedUpdatesInRawPropsAndroid`. With them, React Native mounts on the UI thread in one step, and a layout animation can start in that step. Without them, every layout animation runs on Reanimated's animation loop.
 
 The conditions of [`IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION`](#ios_layout_animations_core_animation) apply, with these differences. These animations run on the loop on Android, also with the flag:
 
@@ -254,15 +256,19 @@ The conditions of [`IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION`](#ios_layout_animation
 
 A transform animation is not limited to a `View`, a `Text`, or an `Image` on Android, and an exiting animation can have a `withSpring`. An animation of a view that leaves the screen plays on to its end. Do not turn on `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` together with this flag.
 
+A view with an `entering` and a `layout` animation can mount inside a hidden `<Activity>`. If the `<Activity>` shows the view while a platform animator plays the entering animation, the entering animation can continue on the loop. Then the entering callback gets `false`, and the layout callback gets `true`.
+
+When an animation on the loop ends at a translation 0.01 or more away from the style value, the next native layout animation of that transform does not play: the view shows its end at once.
+
 The view has its final position and size from the first frame, so touches and accessibility use the final bounds while the view moves.
 
 #### Known costs of the two layout flags
 
-Reanimated measured these costs on its own test scenes. Measure your app before you turn the flags on.
+Reanimated measured these costs on its own test scenes. The 60 Hz and the 120 Hz numbers come from two different builds, so do not compare them with each other. Measure your app before you turn the flags on.
 
-- Energy of frequent restarts: in Pixel 9a Release runs, the energy shift (flag on minus flag off) of 20 views whose layout changes every 100 ms was +0.350 J (95 % interval -0.005 to +0.445 J) at 60 Hz and +0.436 J (+0.323 to +0.556 J) at 120 Hz. 100 views used 0.327 J more (+0.068 to +0.450 J) at 60 Hz and 1.271 J less (-1.412 to -1.106 J) at 120 Hz.
-- Energy with rapid layout changes: a scene with 20 views and a layout change in each frame used 0.215 J more (+0.045 to +0.380 J) at 60 Hz and 0.420 J more (+0.096 to +0.647 J) at 120 Hz. In the 60 Hz run, the rate check sent the animations to the loop after 19 native starts per view.
-- Refused animations: with the native layout flag on, the first write of an animation that stays on the loop can come later. 100 moving transforms about the X and Y axes: +3.918 ms (+1.783 to +6.401 ms) at 60 Hz and +2.897 ms (-0.979 to +6.558 ms) at 120 Hz. In the 60 Hz run, Reanimated called the builders of the transforms but made no native tracks.
+- Energy of frequent restarts: in Pixel 9a Release runs, the energy shift (flag on minus flag off) of 20 views whose layout changes every 100 ms was +0.409 J (95 % interval +0.315 to +0.613 J) at 60 Hz and +0.436 J (+0.323 to +0.556 J) at 120 Hz. 100 views used 0.384 J more (+0.229 to +0.601 J) at 60 Hz and 1.271 J less (-1.412 to -1.106 J) at 120 Hz.
+- Energy with rapid layout changes: a scene with 20 views and a layout change in each frame used 0.434 J more (+0.312 to +0.518 J) at 60 Hz and 0.420 J more (+0.096 to +0.647 J) at 120 Hz. In the 60 Hz run, the rate check sent the animations to the loop after 19 native starts per view.
+- Refused animations: with the native layout flag on, the first transaction that the UI thread takes after the first loop frame of an animation that stays on the loop can come later. 100 moving transforms about the X and Y axes: +1.547 ms (-2.359 to +4.413 ms) at 60 Hz and +2.897 ms (-0.979 to +6.558 ms) at 120 Hz. In the 60 Hz run, Reanimated called the builders of the transforms but made no native tracks.
 - Work in the commit frame: the start of many native layout animations in one commit adds work to the frame of that commit. On a Pixel 9a (Release build, 60 Hz), 100 views added 17.3 to 20.4 ms, more than one frame. The loop also misses that frame.
 - Android drawing: with 100 or more animated views, the render thread spends more time in its draw step on the native route, most of it in a wait for a buffer. In the measured scenes the main thread saved more time than that.
 - Bundle Mode: when Bundle Mode of `react-native-worklets` is off, Reanimated takes 1.7 to 2.6 times longer to fit an easing function at the start of an animation (Pixel 9a, Release build).
