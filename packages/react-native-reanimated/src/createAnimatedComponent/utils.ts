@@ -4,20 +4,20 @@ import type { StyleProps } from '../commonTypes';
 import type { CSSStyle } from '../css';
 import type { NestedArray } from './commonTypes';
 
-// On iOS, TextKit measures a line
-// of only zero-advance glyphs (U+200B, U+2060, ...) as 0pt tall when the text
-// is not left-aligned, so we use a hair space there.
-const EMPTY_TEXT_PLACEHOLDER = IS_IOS ? '\u200a' : '\u200b';
-
 export function normalizeTextProp(text: unknown): string {
   'worklet';
   if (typeof text === 'number') {
     return String(text);
   }
-  if (typeof text === 'string' && text !== '') {
-    return text;
-  }
-  return EMPTY_TEXT_PLACEHOLDER;
+  return typeof text === 'string' ? text : '';
+}
+
+// React creates no text node for '', so the first render needs a non-empty
+// placeholder, which the UI thread replaces on the next frame. iOS measures a
+// right-aligned line of only U+200B as 0pt tall, so it gets a hair space. See
+// https://github.com/software-mansion/react-native-reanimated/issues/11802.
+export function initialTextProp(text: unknown): string {
+  return normalizeTextProp(text) || (IS_IOS ? '\u200a' : '\u200b');
 }
 
 export function flattenArray<T>(array: NestedArray<T>): T[] {

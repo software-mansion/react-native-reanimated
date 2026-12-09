@@ -40,7 +40,9 @@ const FRAME_MS = 16;
 const MAX_STEP_PER_FRAME = 4;
 // See props/syncBackToReact.test.tsx.
 const SYNC_BACK_DELAY_MS = 2000;
-const EMPTY_TEXT = Platform.OS === 'ios' ? '\u200a' : '\u200b';
+const EMPTY_TEXT = '';
+// What React renders for empty text, see `initialTextProp`.
+const PLACEHOLDER_TEXT = Platform.OS === 'ios' ? '\u200a' : '\u200b';
 
 type UpdatesContainer = Awaited<ReturnType<typeof recordAnimationUpdates>>;
 
@@ -1240,12 +1242,12 @@ describe('Animated.Text with a shared value as children', () => {
 
     test('initial null children from useAnimatedProps show empty text', async () => {
       const references = await measureReferences({
-        empty: EMPTY_TEXT,
+        placeholder: PLACEHOLDER_TEXT,
         abc: 'abc',
       });
       const text = makeMutable<string | null | undefined>(null);
       await render(<AnimatedPropsText text={text} />);
-      await expectShows(references, 'empty', 'initial null');
+      await expectShows(references, 'placeholder', 'initial null');
 
       text.value = 'abc';
       await expectShows(references, 'abc', 'text after initial null');
