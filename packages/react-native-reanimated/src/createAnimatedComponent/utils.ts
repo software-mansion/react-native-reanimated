@@ -1,7 +1,13 @@
 'use strict';
+import { IS_IOS } from '../common';
 import type { StyleProps } from '../commonTypes';
 import type { CSSStyle } from '../css';
 import type { NestedArray } from './commonTypes';
+
+// On iOS, TextKit measures a line
+// of only zero-advance glyphs (U+200B, U+2060, ...) as 0pt tall when the text
+// is not left-aligned, so we use a hair space there.
+const EMPTY_TEXT_PLACEHOLDER = IS_IOS ? '\u200a' : '\u200b';
 
 export function normalizeTextProp(text: unknown): string {
   'worklet';
@@ -11,7 +17,7 @@ export function normalizeTextProp(text: unknown): string {
   if (typeof text === 'string' && text !== '') {
     return text;
   }
-  return '\u200b'; // use zero-width space when text is empty to prevent collapsing of the Text component
+  return EMPTY_TEXT_PLACEHOLDER;
 }
 
 export function flattenArray<T>(array: NestedArray<T>): T[] {

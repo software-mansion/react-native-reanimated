@@ -40,7 +40,7 @@ const FRAME_MS = 16;
 const MAX_STEP_PER_FRAME = 4;
 // See props/syncBackToReact.test.tsx.
 const SYNC_BACK_DELAY_MS = 2000;
-const EMPTY_TEXT = '\u200b';
+const EMPTY_TEXT = Platform.OS === 'ios' ? '\u200a' : '\u200b';
 
 type UpdatesContainer = Awaited<ReturnType<typeof recordAnimationUpdates>>;
 
