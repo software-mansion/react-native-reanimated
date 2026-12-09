@@ -98,6 +98,13 @@ export const REANIMATED_TEST_SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'css native transitions in the background',
+    importTest: () => {
+      require('./tests/css/nativeTransitionsBackground.test');
+    },
+    skipByDefault: true,
+  },
+  {
     testSuiteName: 'css native transition values',
     importTest: () => {
       const { describeTransitionValues } =
