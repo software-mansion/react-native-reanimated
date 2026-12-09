@@ -248,6 +248,54 @@ describe('the gates of a native spring', () => {
   });
 });
 
+describe('a spring with only a damping ratio', () => {
+  const RATIOS = Array.from({ length: 70 }, (_, index) => (index + 1) / 20);
+
+  test('has the track of a duration of 550 ms, and has a track only from 0.1 to 2.25', () => {
+    const withTrack = RATIOS.filter((dampingRatio) => {
+      const track = trackOf(0, 100, { dampingRatio });
+      expect(track).toEqual(trackOf(0, 100, { duration: 550, dampingRatio }));
+      return track !== undefined;
+    });
+    expect(withTrack).toEqual(
+      RATIOS.filter((ratio) => ratio >= 0.1 && ratio <= 2.25)
+    );
+  });
+
+  type Gate = keyof typeof SPRING_GATES;
+  const trackWithOpenGates = (gates: Gate[], dampingRatio: number) => {
+    const saved = gates.map((gate) => ({ ...SPRING_GATES[gate] }));
+    gates.forEach((gate) =>
+      Object.assign(SPRING_GATES[gate], { min: 0, max: Infinity })
+    );
+    try {
+      return trackOf(0, 100, { dampingRatio });
+    } finally {
+      gates.forEach((gate, index) =>
+        Object.assign(SPRING_GATES[gate], saved[index])
+      );
+    }
+  };
+
+  test.each<[Gate[], number]>([
+    [['zeta'], 0.05],
+    [['omega0'], 2.3],
+    [['omega0'], 3],
+    [['zeta', 'omega0'], 3.05],
+    [['zeta', 'omega0'], 3.5],
+  ])('only the open gates %j give %p a track', (gates, dampingRatio) => {
+    expect(trackWithOpenGates(gates, dampingRatio)).toBeDefined();
+    gates.forEach((closed) =>
+      expect(
+        trackWithOpenGates(
+          gates.filter((gate) => gate !== closed),
+          dampingRatio
+        )
+      ).toBeUndefined()
+    );
+  });
+});
+
 describe('the corpus routes', () => {
   // [case, from, to, configuration, duration in ms of a native route]
   const NATIVE: [string, number, number, Config, number][] = [
