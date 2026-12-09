@@ -105,6 +105,7 @@ enum class UnsupportedTargetCause : uint8_t {
   EdgeAntialiasing,
   Skew,
   SingularMatrix,
+  AnimatorsDisabled,
 };
 
 std::optional<TrackBuildFailure> validateTrack(const AnimationTrack &track);

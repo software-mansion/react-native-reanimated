@@ -548,6 +548,9 @@ void AndroidNativeAnimationPlatform::setTrackEndListener(TrackEndListener listen
 std::optional<UnsupportedTargetCause> AndroidNativeAnimationPlatform::unsupportedTargetCause(
     const AnimationTrack &track,
     const facebook::react::ShadowView &view) {
+  if (!animatorsEnabled()) {
+    return UnsupportedTargetCause::AnimatorsDisabled;
+  }
   if (const auto cause = playbackCause(track)) {
     return cause;
   }

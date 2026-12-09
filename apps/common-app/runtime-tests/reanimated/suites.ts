@@ -292,6 +292,12 @@ export const REANIMATED_TEST_SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'native layout system animator scale',
+    importTest: () => {
+      require('./tests/layoutAnimations/nativeLayoutAnimatorScale.test');
+    },
+  },
+  {
     testSuiteName: 'native layout live clock',
     importTest: () => {
       require('./tests/layoutAnimations/nativeLayoutLiveClock.test');

@@ -220,6 +220,8 @@ std::string_view toString(const UnsupportedTargetCause cause) {
       return "Skew";
     case UnsupportedTargetCause::SingularMatrix:
       return "SingularMatrix";
+    case UnsupportedTargetCause::AnimatorsDisabled:
+      return "AnimatorsDisabled";
   }
 }
 
