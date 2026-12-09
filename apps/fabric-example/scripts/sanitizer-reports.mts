@@ -4,6 +4,8 @@ import path from 'node:path';
 export type KnownSanitizerIssue = {
   sanitizer: string;
   summary: string;
+  /** Also matched, multiline, against the whole report, to pin the other frames. */
+  text?: string;
   reason: string;
   upstream?: string;
 };
@@ -75,7 +77,9 @@ export function classifyReports(
     const issue = knownIssues.find(
       (candidate) =>
         candidate.sanitizer === report.sanitizer &&
-        new RegExp(candidate.summary).test(report.summary)
+        new RegExp(candidate.summary).test(report.summary) &&
+        (candidate.text === undefined ||
+          new RegExp(candidate.text, 'm').test(report.text))
     );
     if (issue) {
       classified.known.push({ report, issue });
@@ -172,6 +176,9 @@ function readKnownIssues(knownFile: string): KnownSanitizerIssue[] {
       throw new Error(
         `${knownFile}: entry ${index} needs the string fields sanitizer, summary and reason`
       );
+    }
+    if (issue.text !== undefined && typeof issue.text !== 'string') {
+      throw new Error(`${knownFile}: entry ${index} has a non-string text`);
     }
     return issue as KnownSanitizerIssue;
   });

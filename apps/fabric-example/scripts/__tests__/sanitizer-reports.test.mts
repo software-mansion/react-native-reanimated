@@ -157,6 +157,30 @@ describe('classifyReports', () => {
     );
   });
 
+  it('matches a known issue with a text pattern only when the report text matches it', () => {
+    const issue = {
+      ...KNOWN[0],
+      text: '^ +Previous write of size \\d+ at \\S+ by .*\\n +#0 facebook::react::YogaLayoutableShadowNode::updateYogaChildrenOwnersIfNeeded\\(',
+    };
+    const [report] = parseSanitizerReports('tsan.1', TSAN_REPORT);
+    const [otherWriter] = parseSanitizerReports(
+      'tsan.2',
+      TSAN_REPORT.replace(
+        /#0 facebook::react::YogaLayoutableShadowNode::updateYogaChildrenOwnersIfNeeded\(\) YogaLayoutableShadowNode\.cpp:345/,
+        '#0 facebook::yoga::Node::setOwner(facebook::yoga::Node*) YGNode.h:120'
+      )
+    );
+    const { known, unknown } = classifyReports([report, otherWriter], [issue]);
+    assert.deepEqual(
+      known.map(({ report: knownReport }) => knownReport.file),
+      ['tsan.1']
+    );
+    assert.deepEqual(
+      unknown.map((unknownReport) => unknownReport.file),
+      ['tsan.2']
+    );
+  });
+
   it('does not match a known issue of another sanitizer', () => {
     const [report] = parseSanitizerReports(
       'asan.2',
