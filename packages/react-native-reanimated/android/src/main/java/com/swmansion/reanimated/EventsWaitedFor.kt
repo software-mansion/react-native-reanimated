@@ -1,39 +1,38 @@
 package com.swmansion.reanimated
 
 import com.facebook.react.uimanager.events.Event
-import java.util.Arrays
 import java.util.concurrent.ConcurrentHashMap
 
 // registerEventHandler's emitter tag for a handler of every view.
-private const val EVERY_VIEW = -1
+internal const val EVERY_VIEW = -1
 
-// The event hook asks this copy of the C++ registry, keyed by the names React Native dispatches events under, so it
-// neither crosses JNI nor resolves a name.
-internal class EventsWaitedFor {
-    // Each array of sorted emitter tags is replaced, never changed, so a reader on any thread sees a whole one.
-    private val emitterTagsByDispatchedEventName = ConcurrentHashMap<String, IntArray>()
+// Emitter tags by every name React Native dispatches an event under, so the hook needs no JNI call or name resolution.
+// Each array is replaced, never changed, so a reader on any thread sees a whole one.
+internal typealias EventsWaitedFor = ConcurrentHashMap<String, IntArray>
 
-    fun set(
-        eventName: String,
-        emitterReactTag: Int,
-        isWaitedFor: Boolean,
-    ) {
-        for (dispatchedEventName in dispatchedEventNames(eventName)) {
-            emitterTagsByDispatchedEventName.compute(dispatchedEventName) { _, emitterTags ->
-                val tags = emitterTags ?: IntArray(0)
-                val index = Arrays.binarySearch(tags, emitterReactTag)
-                when {
-                    isWaitedFor && index < 0 -> (tags + emitterReactTag).apply { sort() }
-                    !isWaitedFor && index >= 0 ->
-                        (tags.copyOfRange(0, index) + tags.copyOfRange(index + 1, tags.size)).takeIf { it.isNotEmpty() }
-                    else -> emitterTags
-                }
-            }
+internal fun EventsWaitedFor.setWaitedFor(
+    eventName: String,
+    emitterReactTag: Int,
+    isWaitedFor: Boolean,
+) {
+    for (dispatchedEventName in dispatchedEventNames(eventName)) {
+        compute(dispatchedEventName) { _, emitterTags ->
+            val otherEmitterTags = emitterTags?.filter { it != emitterReactTag }.orEmpty()
+            val waitingEmitterTags = if (isWaitedFor) otherEmitterTags + emitterReactTag else otherEmitterTags
+            waitingEmitterTags.takeIf { it.isNotEmpty() }?.toIntArray()
         }
     }
+}
 
-    fun isWaitedFor(event: Event<*>): Boolean {
-        val emitterTags = emitterTagsByDispatchedEventName[event.eventName] ?: return false
-        return Arrays.binarySearch(emitterTags, EVERY_VIEW) >= 0 || Arrays.binarySearch(emitterTags, event.viewTag) >= 0
+// Inline on a bare map: until ART compiles the app's code, every call and field read costs the hook a lookup per event.
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun EventsWaitedFor.isWaitedFor(event: Event<*>): Boolean {
+    val emitterTags = this[event.eventName] ?: return false
+    val viewTag = event.viewTag
+    for (emitterTag in emitterTags) {
+        if (emitterTag == EVERY_VIEW || emitterTag == viewTag) {
+            return true
+        }
     }
+    return false
 }

@@ -218,7 +218,7 @@ class NodesManager(
 
             val nativeProxy = mNativeProxy ?: return
             // Building the payload costs more than asking, so an event no worklet waits for stops here.
-            if (!nativeProxy.isAnyHandlerWaitingForEvent(event)) {
+            if (!nativeProxy.eventsWaitedFor.isWaitedFor(event)) {
                 return
             }
             // Events can be dispatched from any thread so we have to make sure handleEvent is run from

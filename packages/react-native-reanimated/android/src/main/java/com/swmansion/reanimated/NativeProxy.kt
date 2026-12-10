@@ -25,7 +25,6 @@ import com.facebook.react.uimanager.IllegalViewOperationException
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
-import com.facebook.react.uimanager.events.Event
 import com.facebook.react.views.view.ReactViewGroup
 import com.facebook.soloader.SoLoader
 import com.swmansion.common.GestureHandlerStateManager
@@ -82,7 +81,9 @@ open class NativeProxy {
     // Guards the C++ state that invalidateCpp() destroys against calls from the UI thread.
     private val mNativeStateLock = ReentrantReadWriteLock()
 
-    private val eventsWaitedFor = EventsWaitedFor()
+    // NodesManager.onEventDispatch reads it on every event, so it is a field rather than a getter.
+    @JvmField
+    internal val eventsWaitedFor = EventsWaitedFor()
 
     @field:DoNotStrip
     @Suppress("unused")
@@ -213,8 +214,6 @@ open class NativeProxy {
             readLock.unlock()
         }
     }
-
-    fun isAnyHandlerWaitingForEvent(event: Event<*>): Boolean = !mInvalidated.get() && eventsWaitedFor.isWaitedFor(event)
 
     fun performOperations() = ifNotInvalidated(Unit) { performOperationsCpp() }
 
@@ -530,7 +529,7 @@ open class NativeProxy {
         emitterReactTag: Int,
         isWaitedFor: Boolean,
     ) {
-        eventsWaitedFor.set(eventName, emitterReactTag, isWaitedFor)
+        eventsWaitedFor.setWaitedFor(eventName, emitterReactTag, isWaitedFor)
     }
 
     @DoNotStrip
