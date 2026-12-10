@@ -116,11 +116,14 @@ const SUITES: RuntimeTestSuite[] = [
       }
       require('./tests/props/boxShadow.test');
       require('./tests/props/animatedText.test');
+      require('./tests/props/animatedTextStyle.test');
       require('./tests/props/nonLayoutPropAndRender.test');
       require('./tests/props/mountedViewProps.test');
       require('./tests/props/hostReplacement.test');
+      require('./tests/props/childRenderKeepsParentProps.test');
       require('./tests/props/cssArrayKeyframes.test');
       require('./tests/props/unmountedViewPendingUpdates.test');
+      require('./tests/props/inlineStylesAndProps.test');
     },
   },
   {
@@ -282,6 +285,12 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'layout animations with a deferred LayoutAnimation removal',
     importTest: () => {
       require('./tests/layoutAnimations/reactNativeLayoutAnimationRemoveOrder.test');
+    },
+  },
+  {
+    testSuiteName: 'layout animations with a LayoutAnimation update on unmount',
+    importTest: () => {
+      require('./tests/layoutAnimations/reactNativeLayoutAnimationUnmount.test');
     },
   },
   {

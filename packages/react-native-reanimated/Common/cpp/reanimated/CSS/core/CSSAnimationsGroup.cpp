@@ -44,15 +44,24 @@ void CSSAnimationsGroup::unschedule(OperationsLoop &loop) const {
 
 folly::dynamic CSSAnimationsGroup::computeStyle(bool includeResetStyles) const {
   folly::dynamic style = folly::dynamic::object;
+  const auto mergeIntoStyle = [&style](folly::dynamic &&animationStyle) {
+    if (style.empty()) {
+      style = std::move(animationStyle);
+      return;
+    }
+    for (auto &[key, value] : animationStyle.items()) {
+      style[key] = std::move(value);
+    }
+  };
 
   for (const auto &animation : animations_) {
     const auto state = animation->getState();
 
     if (state == AnimationProgressState::Running || state == AnimationProgressState::Paused ||
         (state == AnimationProgressState::Finished && animation->hasForwardsFillMode())) {
-      style.update(animation->getCurrentInterpolationStyle(shadowNode_));
+      mergeIntoStyle(animation->getCurrentInterpolationStyle(shadowNode_));
     } else if (state == AnimationProgressState::Pending && animation->hasBackwardsFillMode()) {
-      style.update(animation->getBackwardsFillStyle());
+      mergeIntoStyle(animation->getBackwardsFillStyle());
     } else if (state == AnimationProgressState::Finished && includeResetStyles) {
       const auto resetStyle = animation->getResetStyle(shadowNode_);
       for (const auto &[key, value] : resetStyle.items()) {

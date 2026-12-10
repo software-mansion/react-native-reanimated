@@ -180,6 +180,7 @@ describe('Test `normalizeColor` function', () => {
       ['rgb(50,200,150, 45)', null],
       ['RGB(50,200,150)', null],
       ['rgb(50,200,150, 0.45)', null],
+      ['rgb(255255255)', null],
       ['rgb(0, 0, 255)', 0x0000ffff],
       ['rgb(0 0 255)', 0x0000ffff],
       ['rgb(100, 15, 69)', 0x640f45ff],
