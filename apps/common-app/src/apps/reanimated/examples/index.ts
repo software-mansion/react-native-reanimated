@@ -273,8 +273,6 @@ const ScrollPerformanceExample: React.FC = () =>
   );
 const ScrollToExample: React.FC = () =>
   React.createElement(require('./ScrollToExample').default as React.FC);
-const ScrollViewOffsetExample: React.FC = () =>
-  React.createElement(require('./ScrollViewOffsetExample').default as React.FC);
 const SetNativePropsExample: React.FC = () =>
   React.createElement(require('./SetNativePropsExample').default as React.FC);
 const SharedStyleExample: React.FC = () =>
@@ -503,12 +501,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'scrollTo',
     section: REGRESSIONS,
     screen: ScrollToExample,
-  },
-  ScrollViewOffsetExample: {
-    icon: '𝌍',
-    title: 'useScrollOffset',
-    section: REGRESSIONS,
-    screen: ScrollViewOffsetExample,
   },
   StickyHeaderExample: {
     icon: '🔝',
