@@ -94,6 +94,7 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'event handlers',
     importTest: () => {
       require('./tests/events/useAnimatedScrollHandlerMemo.test');
+      require('./tests/events/useScrollOffset.test');
       require('./tests/events/hostReplacement.test');
       require('./tests/events/eventLayoutProps.test');
       require('./tests/events/eventDuringScreenAttach.test');
