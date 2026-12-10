@@ -64,6 +64,9 @@ const QUIET_PERIOD_MS = SETTLE_THRESHOLD_MS + 2 * FLUSH_INTERVAL_MS;
 // so the slow box must still animate well past that.
 const FAST_DURATION_MS = 300;
 const SLOW_DURATION_MS = 4000;
+// Sampling the mounted view starts after `render`, so on a slow device every
+// sample of a 300 ms animation (about 19 frames) can come after its end.
+const FRAMES_DURATION_MS = 1000;
 
 type Mode = 'hooks' | 'inline' | 'styleOnly';
 type ReceivedProps = Record<string, unknown> & { style?: unknown };
@@ -216,9 +219,12 @@ function expectNonDecreasing(values: number[], what: string) {
   );
 }
 
-async function mountedColor(refName = BOX_REF): Promise<string | undefined> {
-  return (await getTestComponent(refName).getMountedViewProps())
-    ?.backgroundColor;
+async function mountedColor(refName = BOX_REF): Promise<string> {
+  const props = await getTestComponent(refName).getMountedViewProps();
+  if (props === null) {
+    throw new Error(`${refName} is not mounted`);
+  }
+  return props.backgroundColor;
 }
 
 // Reads the mounted view once per frame until `finished` settles, and passes
@@ -231,12 +237,13 @@ async function sampleMountedColors(
   const ended = finished.finally(() => {
     done = true;
   });
+  // `render` returns before the native view mounts.
+  await expectEventually(
+    async () => (await getTestComponent(refName).getMountedViewProps()) !== null
+  ).toBe(true);
   const samples: string[] = [];
   while (!done) {
-    const color = await mountedColor(refName);
-    if (color !== undefined) {
-      samples.push(color);
-    }
+    samples.push(await mountedColor(refName));
     await waitForFrames(1);
   }
   await ended;
@@ -334,51 +341,27 @@ async function expectSyncRender(received: ReceivedProps[], before: number) {
   ).toBeWithinRange(before + 1, Number.MAX_SAFE_INTEGER);
 }
 
-const cases = [
-  {
-    description: 'useAnimatedStyle and useAnimatedProps, 300 ms',
-    mode: 'hooks' as const,
-    durationMs: 300,
-  },
-  {
-    description: 'useAnimatedStyle and useAnimatedProps, 1000 ms',
-    mode: 'hooks' as const,
-    durationMs: 1000,
-  },
-  {
-    description: 'inline shared values in style and props, 300 ms',
-    mode: 'inline' as const,
-    durationMs: 300,
-  },
-  {
-    description: 'inline shared values in style and props, 1000 ms',
-    mode: 'inline' as const,
-    durationMs: 1000,
-  },
-  {
-    description: 'useAnimatedStyle only, 300 ms',
-    mode: 'styleOnly' as const,
-    durationMs: 300,
-  },
-  {
-    description: 'useAnimatedStyle only, 1000 ms',
-    mode: 'styleOnly' as const,
-    durationMs: 1000,
-  },
+const cases: Array<{ description: string; mode: Mode }> = [
+  { description: 'useAnimatedStyle and useAnimatedProps', mode: 'hooks' },
+  { description: 'inline shared values in style and props', mode: 'inline' },
+  { description: 'useAnimatedStyle only', mode: 'styleOnly' },
 ];
 
 describe('settled animated style and props of a wrapped component', () => {
   test.each(cases)(
     '${description} - the color and the text animate frame by frame and settle',
-    async ({ mode, durationMs }) => {
+    async ({ mode }) => {
       const { jsUpdates, nativeSnapshots, mountedColors } = await recordFrames(
         mode,
-        durationMs
+        FRAMES_DURATION_MS
       );
-      const minFrames = Math.floor(durationMs / FRAME_INTERVAL_MS / 2);
+      const minFrames = Math.floor(FRAMES_DURATION_MS / FRAME_INTERVAL_MS / 2);
 
       const colors = colorFrames(jsUpdates, nativeSnapshots);
-      expect(colors.js.length >= minFrames).toBe(true);
+      expect(colors.js.length).toBeWithinRange(
+        minFrames,
+        Number.MAX_SAFE_INTEGER
+      );
       // The shadow tree follows JS one frame behind.
       for (let i = 1; i < colors.js.length; i++) {
         expect(colors.native[i]).toBe(colors.js[i - 1], ComparisonMode.COLOR);
@@ -388,11 +371,7 @@ describe('settled animated style and props of a wrapped component', () => {
       expect(colors.native.some(isBetween)).toBe(true);
       // Covers the mount layer only, not the synchronous path of #10339.
       expectNonDecreasing(mountedColors.map(greenOf), 'mounted color progress');
-      // Sampling starts after `render`, so on a slow device every sample of a
-      // 300 ms animation (about 19 frames) can come after its end.
-      if (durationMs >= 1000) {
-        expect(mountedColors.some(isBetween)).toBe(true);
-      }
+      expect(mountedColors.some(isBetween)).toBe(true);
       expect(colors.js[colors.js.length - 1]).toBe(
         TO_COLOR,
         ComparisonMode.COLOR
@@ -402,7 +381,10 @@ describe('settled animated style and props of a wrapped component', () => {
       if (mode === 'styleOnly') {
         expect(texts.length).toBe(0, ComparisonMode.NUMBER);
       } else {
-        expect(texts.length >= minFrames).toBe(true);
+        expect(texts.length).toBeWithinRange(
+          minFrames,
+          Number.MAX_SAFE_INTEGER
+        );
         expectNonDecreasing(texts, 'text');
         expect(texts[texts.length - 1]).toBe(100, ComparisonMode.NUMBER);
       }
@@ -415,7 +397,7 @@ describe('settled animated style and props of a wrapped component', () => {
 
   test.each(cases)(
     '${description} - after settle React gets the color only in style and the text only as a prop',
-    async ({ mode, durationMs }) => {
+    async ({ mode }) => {
       const received: ReceivedProps[] = [];
       const onProps = (props: ReceivedProps) => {
         received.push(props);
@@ -423,7 +405,7 @@ describe('settled animated style and props of a wrapped component', () => {
       const renderBox = (generation: number) =>
         render(
           <SettledBox
-            durationMs={durationMs}
+            durationMs={FAST_DURATION_MS}
             generation={generation}
             mode={mode}
             notification={SETTLE_DONE}
@@ -459,11 +441,7 @@ describe('settled animated style and props of a wrapped component', () => {
 
   // Settle-sync bugs often need several views, so one box settles and gets
   // its sync render while the other still animates.
-  test.each([
-    { description: 'useAnimatedStyle and useAnimatedProps', mode: 'hooks' },
-    { description: 'inline shared values in style and props', mode: 'inline' },
-    { description: 'useAnimatedStyle only', mode: 'styleOnly' },
-  ] as const)(
+  test.each(cases)(
     '${description} - a box that settles while another still animates gets its own sync render',
     async ({ mode }) => {
       const fastReceived: ReceivedProps[] = [];
@@ -480,7 +458,7 @@ describe('settled animated style and props of a wrapped component', () => {
       await expectSyncRender(fastReceived, fastReceived.length);
       // Without this the test could pass with no overlap at all.
       const slowAtFastSync = await mountedColor(SLOW_REF);
-      expect(isBetween(colorOf(slowAtFastSync))).toBe(true);
+      expect(isBetween(slowAtFastSync)).toBe(true);
       expectSettledProps(fastReceived[fastReceived.length - 1], mode);
       expect(await mountedColor(FAST_REF)).toBe(TO_COLOR, ComparisonMode.COLOR);
 
@@ -490,13 +468,13 @@ describe('settled animated style and props of a wrapped component', () => {
         SLOW_REF
       );
       expectNonDecreasing(
-        [colorOf(slowAtFastSync), ...slowColors].map(greenOf),
+        [slowAtFastSync, ...slowColors].map(greenOf),
         'slow box color after the fast box synced'
       );
       // A frozen box would repeat the color it had at the fast box's sync.
       const lastInBetween = slowColors.filter(isBetween).pop() ?? FROM_COLOR;
       expect(greenOf(lastInBetween)).toBeWithinRange(
-        greenOf(colorOf(slowAtFastSync)) + 1,
+        greenOf(slowAtFastSync) + 1,
         254
       );
 
