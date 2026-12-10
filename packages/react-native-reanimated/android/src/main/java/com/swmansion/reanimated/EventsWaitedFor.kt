@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal const val EVERY_VIEW = -1
 
 // Emitter tags by every name React Native dispatches an event under, so the hook needs no JNI call or name resolution.
-// Each array is replaced, never changed, so a reader on any thread sees a whole one.
+// Each array is sorted, and replaced rather than changed, so a reader on any thread sees a whole one.
 internal typealias EventsWaitedFor = ConcurrentHashMap<String, IntArray>
 
 internal fun EventsWaitedFor.setWaitedFor(
@@ -17,21 +17,40 @@ internal fun EventsWaitedFor.setWaitedFor(
 ) {
     for (dispatchedEventName in dispatchedEventNames(eventName)) {
         compute(dispatchedEventName) { _, emitterTags ->
-            val otherEmitterTags = emitterTags?.filter { it != emitterReactTag }.orEmpty()
-            val waitingEmitterTags = if (isWaitedFor) otherEmitterTags + emitterReactTag else otherEmitterTags
-            waitingEmitterTags.takeIf { it.isNotEmpty() }?.toIntArray()
+            val otherEmitterTags = emitterTags?.without(emitterReactTag) ?: intArrayOf()
+            if (isWaitedFor) {
+                (otherEmitterTags + emitterReactTag).apply { sort() }
+            } else {
+                otherEmitterTags.takeIf { it.isNotEmpty() }
+            }
         }
     }
 }
 
-// Inline on a bare map: until ART compiles the app's code, every call and field read costs the hook a lookup per event.
+private fun IntArray.without(element: Int): IntArray {
+    val index = indexOf(element)
+    return if (index < 0) this else copyOfRange(0, index) + copyOfRange(index + 1, size)
+}
+
+// Inline, on a bare map and with the search written out: until ART compiles the app's code, every call and field read
+// costs the hook a lookup per event.
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun EventsWaitedFor.isWaitedFor(event: Event<*>): Boolean {
     val emitterTags = this[event.eventName] ?: return false
+    // View tags are positive, so a handler of every view sorts first.
+    if (emitterTags[0] == EVERY_VIEW) {
+        return true
+    }
     val viewTag = event.viewTag
-    for (emitterTag in emitterTags) {
-        if (emitterTag == EVERY_VIEW || emitterTag == viewTag) {
-            return true
+    var low = 0
+    var high = emitterTags.size - 1
+    while (low <= high) {
+        val middle = (low + high) ushr 1
+        val emitterTag = emitterTags[middle]
+        when {
+            emitterTag < viewTag -> low = middle + 1
+            emitterTag > viewTag -> high = middle - 1
+            else -> return true
         }
     }
     return false

@@ -31,6 +31,11 @@ const { registerEventHandler, unregisterEventHandler } =
 
 const FIRST_OFFSET = 'FIRST_HANDLER_LAST_OFFSET';
 const SECOND_OFFSET = 'SECOND_HANDLER_LAST_OFFSET';
+const VIEW_OFFSETS = [
+  'FIRST_VIEW_LAST_OFFSET',
+  'SECOND_VIEW_LAST_OFFSET',
+  'THIRD_VIEW_LAST_OFFSET',
+] as const;
 
 const ITEM_SIZE = 100;
 const ITEM_COUNT = 10;
@@ -41,10 +46,40 @@ interface RenderedScenario {
   readonly secondOffset: SharedValue<number>;
 }
 
+interface RenderedView {
+  readonly scrollRef: AnimatedRef<Animated.ScrollView>;
+  readonly offset: SharedValue<number>;
+}
+
 // Written during render, read by the test.
 let renderedScenario: RenderedScenario | null = null;
+const renderedViews = new Map<string, RenderedView>();
 
 const registrationIds: number[] = [];
+
+function ItemsScrollView({
+  scrollRef,
+}: {
+  readonly scrollRef: AnimatedRef<Animated.ScrollView>;
+}) {
+  return (
+    <Animated.ScrollView
+      ref={scrollRef}
+      scrollEventThrottle={16}
+      horizontal
+      style={styles.list}>
+      {[...Array(ITEM_COUNT).keys()].map((index) => (
+        <View
+          key={index}
+          style={[
+            styles.item,
+            { backgroundColor: `hsl(${index * 36}, 50%, 50%)` },
+          ]}
+        />
+      ))}
+    </Animated.ScrollView>
+  );
+}
 
 function Scenario() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
@@ -56,35 +91,67 @@ function Scenario() {
 
   return (
     <View style={styles.container}>
-      <Animated.ScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        horizontal
-        style={styles.list}>
-        {[...Array(ITEM_COUNT).keys()].map((index) => (
-          <View
-            key={index}
-            style={[
-              styles.item,
-              { backgroundColor: `hsl(${index * 36}, 50%, 50%)` },
-            ]}
-          />
-        ))}
-      </Animated.ScrollView>
+      <ItemsScrollView scrollRef={scrollRef} />
     </View>
   );
+}
+
+function OffsetScrollView({ offsetName }: { readonly offsetName: string }) {
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const offset = useSharedValue(-1);
+  registerValue(offsetName, offset);
+  renderedViews.set(offsetName, { scrollRef, offset });
+
+  return <ItemsScrollView scrollRef={scrollRef} />;
+}
+
+function ViewsScenario() {
+  return (
+    <View style={styles.container}>
+      {VIEW_OFFSETS.map((offsetName) => (
+        <OffsetScrollView key={offsetName} offsetName={offsetName} />
+      ))}
+    </View>
+  );
+}
+
+function viewTagOf(scrollRef: AnimatedRef<Animated.ScrollView>) {
+  const viewTag = scrollRef.getTag?.();
+  if (viewTag === null || viewTag === undefined) {
+    throw new Error('Scroll view ref was not set');
+  }
+  return viewTag;
+}
+
+// A scroll command sent before the native scroll view mounts is dropped.
+async function waitUntilMounted(viewTag: number) {
+  await expectEventually(() => isViewMountedNatively(viewTag)).toBe(true);
 }
 
 async function renderMountedScenario() {
   await render(<Scenario />);
   const scenario = renderedScenario;
-  const viewTag = scenario?.scrollRef.getTag?.();
-  if (!scenario || viewTag === null || viewTag === undefined) {
+  if (!scenario) {
     throw new Error('Scroll view ref was not set');
   }
-  // A scroll command sent before the native scroll view mounts is dropped.
-  await expectEventually(() => isViewMountedNatively(viewTag)).toBe(true);
+  const viewTag = viewTagOf(scenario.scrollRef);
+  await waitUntilMounted(viewTag);
   return { ...scenario, viewTag };
+}
+
+async function renderMountedViews() {
+  await render(<ViewsScenario />);
+  const views = VIEW_OFFSETS.map((offsetName) => {
+    const view = renderedViews.get(offsetName);
+    if (!view) {
+      throw new Error('Scroll view ref was not set');
+    }
+    return { ...view, offsetName, viewTag: viewTagOf(view.scrollRef) };
+  });
+  for (const { viewTag } of views) {
+    await waitUntilMounted(viewTag);
+  }
+  return views;
 }
 
 function registerOffsetHandler(
@@ -113,6 +180,12 @@ function scrollToOffset(
   });
 }
 
+function unregisterOffsetHandlers() {
+  registrationIds
+    .splice(0)
+    .forEach((registrationId) => unregisterEventHandler(registrationId));
+}
+
 async function expectLastOffset(name: string, offset: number) {
   await expectEventually(() => getSharedValue<number>(name)).toBe(
     offset,
@@ -120,12 +193,20 @@ async function expectLastOffset(name: string, offset: number) {
   );
 }
 
-describe('Event handlers waiting for the same event', () => {
-  afterEach(() => {
-    registrationIds
-      .splice(0)
-      .forEach((registrationId) => unregisterEventHandler(registrationId));
+describe('Event handler registered without a view tag', () => {
+  afterEach(unregisterOffsetHandlers);
+
+  test('receives the scroll events of a view with no handler of its own', async () => {
+    const { scrollRef, firstOffset } = await renderMountedScenario();
+    registerOffsetHandler(firstOffset);
+
+    scrollToOffset(scrollRef, 100);
+    await expectLastOffset(FIRST_OFFSET, 100);
   });
+});
+
+describe('Event handlers waiting for the same event', () => {
+  afterEach(unregisterOffsetHandlers);
 
   test.each([
     {
@@ -185,6 +266,25 @@ describe('Event handlers waiting for the same event', () => {
       200,
       ComparisonMode.PIXEL
     );
+  });
+
+  test('of several views: each receives only the events of its own view', async () => {
+    const views = await renderMountedViews();
+    // In descending order of view tags, so that the Android copy of the registry has to sort them.
+    [...views]
+      .sort((first, second) => second.viewTag - first.viewTag)
+      .forEach(({ offset, viewTag }) => registerOffsetHandler(offset, viewTag));
+
+    for (const [index, { scrollRef, offsetName }] of views.entries()) {
+      scrollToOffset(scrollRef, ITEM_SIZE * (index + 1));
+      await expectLastOffset(offsetName, ITEM_SIZE * (index + 1));
+    }
+    for (const [index, { offsetName }] of views.entries()) {
+      expect(await getSharedValue<number>(offsetName)).toBe(
+        ITEM_SIZE * (index + 1),
+        ComparisonMode.PIXEL
+      );
+    }
   });
 });
 
