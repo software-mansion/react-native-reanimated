@@ -1,11 +1,13 @@
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
+#include <reanimated/Fabric/ShadowTreeCloner.h>
 #include <reanimated/Fabric/updates/PropsLayoutFilter.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 
 #include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <jsi/jsi.h>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -134,6 +136,11 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     AnimatedProps animatedProps,
     bool hasLayoutUpdates) {
+  // A Text nested in another Text has no view that draws it. Its outer paragraph draws all of its props from the
+  // attributed string, which only a commit rebuilds.
+  if (std::strcmp(shadowNodeFamily->getComponentName(), "Text") == 0) {
+    hasLayoutUpdates = true;
+  }
   if (!hasLayoutUpdates) {
     for (const auto &prop : animatedProps.props) {
       if (isLayoutProp(prop->propName)) {
@@ -149,16 +156,23 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
 void UpdatesRegistry::addRawPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     folly::dynamic props) {
-  const bool hasLayoutUpdates = hasLayoutProps(props);
+  const bool hasLayoutUpdates = hasLayoutProps(props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeDynamic(props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
+
+#if REACT_NATIVE_VERSION_MINOR >= 89
+void UpdatesRegistry::addTextToAnimatedPropsBatch(const ShadowNodeFamily::Shared &shadowNodeFamily, std::string text) {
+  animatedPropsBuilder_.setText(std::move(text));
+  addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), /*hasLayoutUpdates=*/true);
+}
+#endif
 
 void UpdatesRegistry::addJSIPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     jsi::Runtime &rt,
     jsi::Value &props) {
-  const bool hasLayoutUpdates = hasLayoutProps(rt, props);
+  const bool hasLayoutUpdates = hasLayoutProps(rt, props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeJSI(rt, props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
@@ -216,7 +230,9 @@ void UpdatesRegistry::setInUpdatesRegistry(
 #ifdef ANDROID
   updatePropsToRevert(tag, &props);
 #endif
-  updatesRegistry_[tag] = std::make_pair(shadowNodeFamily, props);
+  auto &[registryFamily, registryProps] = updatesRegistry_[tag];
+  registryFamily = shadowNodeFamily;
+  registryProps = props;
 }
 
 folly::dynamic UpdatesRegistry::getUpdatesFromRegistry(const Tag tag) const {
@@ -289,29 +305,13 @@ void UpdatesRegistry::updatePropsToRevert(const Tag tag, const folly::dynamic *n
     return;
   }
 
-  const auto &shadowNodeFamily = it->second.first;
-  const auto &registryProps = it->second.second;
-  if (propsToRevertMap_.find(tag) == propsToRevertMap_.end()) {
-    propsToRevertMap_[tag] = {shadowNodeFamily, std::unordered_set<std::string>()};
-  }
-
-  if (newProps == nullptr) {
-    // If newProps is not provided, revert all props from registry
-    for (const auto &propName : registryProps.keys()) {
-      propsToRevertMap_[tag].props.emplace(propName.asString());
+  const auto &[shadowNodeFamily, registryProps] = it->second;
+  for (const auto &propName : registryProps.keys()) {
+    const bool isKept = newProps != nullptr && newProps->count(propName);
+    if (!isKept) {
+      auto &propsToRevert = propsToRevertMap_.try_emplace(tag, shadowNodeFamily).first->second;
+      propsToRevert.props.emplace(propName.asString());
     }
-  } else {
-    // If newProps is provided, revert only props that are in registry but not
-    // in newProps
-    for (const auto &propName : registryProps.keys()) {
-      if (newProps->find(propName) == newProps->items().end()) {
-        propsToRevertMap_[tag].props.emplace(propName.asString());
-      }
-    }
-  }
-
-  if (propsToRevertMap_[tag].props.empty()) {
-    propsToRevertMap_.erase(tag);
   }
 }
 

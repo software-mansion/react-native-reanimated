@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 #include <unordered_set>
+#include <utility>
 
 namespace reanimated::css {
 
@@ -101,9 +102,9 @@ folly::dynamic RecordPropertiesInterpolator::mapInterpolators(
   folly::dynamic result = folly::dynamic::object;
 
   for (const auto &[propertyName, interpolator] : interpolators_) {
-    const auto value = callback(*interpolator);
+    auto value = callback(*interpolator);
     if (!value.isNull()) {
-      result[propertyName] = value;
+      result[propertyName] = std::move(value);
     }
   }
 
