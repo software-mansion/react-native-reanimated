@@ -99,7 +99,10 @@ AnimatedTextWithRef.displayName = 'AnimatedText';
 export const AnimatedText = AnimatedTextWithRef as AnimatedComponentType<
   Readonly<Omit<TextProps, 'children'>>,
   ComponentRef<typeof Text>,
-  { children?: AnimatedTextChild | AnimatedTextChild[] }
+  {
+    children?: AnimatedTextChild | AnimatedTextChild[];
+    animatedProps?: AnimatedProps<Readonly<TextProps>>['animatedProps'];
+  }
 >;
 
 export type AnimatedText = typeof AnimatedText & AnimatedTextComplement;

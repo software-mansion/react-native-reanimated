@@ -77,6 +77,9 @@ static folly::dynamic propsFromValue(jsi::Runtime &rt, const jsi::Value &value) 
 
 #if REACT_NATIVE_VERSION_MINOR >= 89
 [[maybe_unused]] static std::optional<std::string> textFromChildren(jsi::Runtime &rt, const jsi::Value &children) {
+  if (children.isNull()) {
+    return "\u200b";
+  }
   if (children.isString()) {
     return children.getString(rt).utf8(rt);
   }
@@ -140,6 +143,11 @@ void AnimatedPropsRegistry::update(jsi::Runtime &rt, const jsi::Value &operation
     } else {
       auto dynamicUpdates = propsFromValue(rt, updates);
       roundTextMetrics(dynamicUpdates);
+      if (isTextComponent(shadowNode->getComponentName())) {
+        if (auto *children = dynamicUpdates.get_ptr("children"); children && children->isNull()) {
+          *children = "\u200b";
+        }
+      }
       // With USE_ANIMATION_BACKEND, no update reaches `updatesRegistry_`, so
       // `collectSettledUpdates` never reads `writeHistories_`.
       if constexpr (StaticFeatureFlags::getFlag("FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS")) {
