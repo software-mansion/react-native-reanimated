@@ -14,6 +14,7 @@ import { scheduleOnUI } from 'react-native-worklets';
 
 import {
   afterEach,
+  beforeEach,
   describe,
   expect,
   expectEventually,
@@ -180,6 +181,11 @@ function scrollToOffset(
   });
 }
 
+function forgetRenderedViews() {
+  renderedScenario = null;
+  renderedViews.clear();
+}
+
 function unregisterOffsetHandlers() {
   registrationIds
     .splice(0)
@@ -194,6 +200,7 @@ async function expectLastOffset(name: string, offset: number) {
 }
 
 describe('Event handler registered without a view tag', () => {
+  beforeEach(forgetRenderedViews);
   afterEach(unregisterOffsetHandlers);
 
   test('receives the scroll events of a view with no handler of its own', async () => {
@@ -206,6 +213,7 @@ describe('Event handler registered without a view tag', () => {
 });
 
 describe('Event handlers waiting for the same event', () => {
+  beforeEach(forgetRenderedViews);
   afterEach(unregisterOffsetHandlers);
 
   test.each([
