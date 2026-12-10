@@ -217,9 +217,8 @@ class NodesManager(
             }
 
             val nativeProxy = mNativeProxy ?: return
-            val eventName = resolveCustomEventName(event.eventName)
-            // Building the payload costs more than asking the registry, so an event no worklet waits for stops here.
-            if (!nativeProxy.isAnyHandlerWaitingForEvent(eventName, event.viewTag)) {
+            // Building the payload costs more than asking, so an event no worklet waits for stops here.
+            if (!nativeProxy.isAnyHandlerWaitingForEvent(event)) {
                 return
             }
             // Events can be dispatched from any thread so we have to make sure handleEvent is run from
@@ -229,7 +228,7 @@ class NodesManager(
                 val wasInsideEventDispatch = mIsInsideEventDispatch
                 mIsInsideEventDispatch = true
                 try {
-                    handleEvent(event, eventName)
+                    handleEvent(event)
                 } finally {
                     mIsInsideEventDispatch = wasInsideEventDispatch
                 }
@@ -238,7 +237,7 @@ class NodesManager(
                     performNonLayoutOperationsAndDeferTheRest()
                 }
             } else {
-                mEventQueue.offer(CopiedEvent(event, eventName))
+                mEventQueue.offer(CopiedEvent(event))
                 startUpdatingOnAnimationFrame()
             }
         } finally {
@@ -248,16 +247,13 @@ class NodesManager(
         }
     }
 
-    private fun handleEvent(
-        event: Event<*>,
-        eventName: String,
-    ) {
-        mCustomEventHandler?.handle(event, eventName)
+    private fun handleEvent(event: Event<*>) {
+        mCustomEventHandler?.let(event::dispatchModern)
     }
 
     private fun handleEvent(copiedEvent: CopiedEvent) {
         mCustomEventHandler?.handle(
-            copiedEvent.resolvedEventName,
+            copiedEvent.eventName,
             copiedEvent.targetTag,
             copiedEvent.payload,
             isInsideEventDispatch = false,

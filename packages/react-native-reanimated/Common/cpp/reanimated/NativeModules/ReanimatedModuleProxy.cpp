@@ -191,7 +191,12 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
       uiRuntime_(uiRuntime),
       uiScheduler_(uiScheduler),
       jsInvoker_(jsCallInvoker),
+#ifdef ANDROID
+      eventHandlerRegistry_(
+          std::make_unique<UIEventHandlerRegistry>(platformDepMethodsHolder.setEventWaitedForFunction)),
+#else
       eventHandlerRegistry_(std::make_unique<UIEventHandlerRegistry>()),
+#endif // ANDROID
       requestRender_(platformDepMethodsHolder.requestRender),
       animatedSensorModule_(platformDepMethodsHolder),
       layoutAnimationsManager_(std::make_shared<LayoutAnimationsManager>()),

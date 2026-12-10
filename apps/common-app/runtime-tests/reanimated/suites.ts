@@ -103,6 +103,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/events/composedHandlerConditional.test');
       require('./tests/events/composedHandlerDifferentEvents.test');
       require('./tests/events/eventHandlerWithoutViewTag.test');
+      require('./tests/events/eventHandlersOfOneEvent.test');
     },
   },
   {
