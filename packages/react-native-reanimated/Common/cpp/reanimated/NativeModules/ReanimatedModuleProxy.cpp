@@ -462,8 +462,8 @@ ReanimatedModuleProxy::~ReanimatedModuleProxy() {
   // event handler registry and frame callbacks store some JSI values from UI
   // runtime, so they have to go away before we tear down the runtime
   eventHandlerRegistry_.reset();
-  // The emitter holds a function from the RN runtime and is still reachable
-  // from a frame in flight, so stop it before that runtime goes away.
+  // The emitter is still reachable from a frame in flight, so stop it. The RN
+  // runtime may already be gone at this point.
   cssEventsEmitter_->invalidate();
 }
 
@@ -689,8 +689,8 @@ void ReanimatedModuleProxy::unregisterCSSAnimations(Tag viewTag) {
   cssAnimationsRegistry_->remove(viewTag);
 }
 
-void ReanimatedModuleProxy::setCSSEventHandler(jsi::Runtime &, jsi::Function handler) {
-  cssEventsEmitter_->setEmitFunction(std::make_shared<jsi::Function>(std::move(handler)));
+void ReanimatedModuleProxy::setCSSEventHandler(jsi::Runtime &rt, jsi::Function handler) {
+  cssEventsEmitter_->setEmitFunction(rt, std::move(handler));
 }
 
 void ReanimatedModuleProxy::runCSSTransition(
