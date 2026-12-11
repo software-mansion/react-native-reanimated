@@ -50,6 +50,22 @@ static inline std::shared_ptr<const ShadowNode> shadowNodeFromValue(
 
 namespace {
 
+class ShadowNodeFamilyHandle : public jsi::NativeState {
+ public:
+  explicit ShadowNodeFamilyHandle(ShadowNodeFamily::Shared shadowNodeFamily)
+      : shadowNodeFamily(std::move(shadowNodeFamily)) {}
+
+  const ShadowNodeFamily::Shared shadowNodeFamily;
+};
+
+ShadowNodeFamily::Shared shadowNodeFamilyFromValue(jsi::Runtime &rt, const jsi::Value &shadowNodeOrFamilyHandle) {
+  auto object = shadowNodeOrFamilyHandle.asObject(rt);
+  if (object.hasNativeState<ShadowNodeFamilyHandle>(rt)) {
+    return object.getNativeState<ShadowNodeFamilyHandle>(rt)->shadowNodeFamily;
+  }
+  return shadowNodeFromValue(rt, shadowNodeOrFamilyHandle)->getFamilyShared();
+}
+
 void mergeAnimatedProps(AnimatedProps &target, AnimatedProps &&source) {
   if (source.rawProps) {
     if (target.rawProps) {
@@ -641,10 +657,17 @@ void ReanimatedModuleProxy::setViewStyle(jsi::Runtime &rt, Tag viewTag, const js
   staticPropsRegistry_->set(rt, viewTag, viewStyle);
 }
 
-void ReanimatedModuleProxy::markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
-  auto shadowNode = shadowNodeFromValue(rt, shadowNodeWrapper);
+jsi::Value ReanimatedModuleProxy::createShadowNodeFamilyHandle(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
+  jsi::Object handle(rt);
+  handle.setNativeState(
+      rt, std::make_shared<ShadowNodeFamilyHandle>(shadowNodeFromValue(rt, shadowNodeWrapper)->getFamilyShared()));
+  return handle;
+}
+
+void ReanimatedModuleProxy::markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeOrFamilyHandle) {
+  auto shadowNodeFamily = shadowNodeFamilyFromValue(rt, shadowNodeOrFamilyHandle);
   auto lock = updatesRegistryManager_->lock();
-  updatesRegistryManager_->markNodeAsRemovable(shadowNode);
+  updatesRegistryManager_->markNodeAsRemovable(shadowNodeFamily);
 }
 
 void ReanimatedModuleProxy::unmarkNodeAsRemovable(jsi::Runtime &, Tag viewTag) {
@@ -1640,8 +1663,15 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
   });
 
   methods.addMethod(
-      "markNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper) {
-        self.markNodeAsRemovable(rt, shadowNodeWrapper);
+      "createShadowNodeFamilyHandle",
+      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper) {
+        return self.createShadowNodeFamilyHandle(rt, shadowNodeWrapper);
+      });
+
+  methods.addMethod(
+      "markNodeAsRemovable",
+      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeOrFamilyHandle) {
+        self.markNodeAsRemovable(rt, shadowNodeOrFamilyHandle);
       });
 
   methods.addMethod("unmarkNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {

@@ -1,5 +1,9 @@
 'use strict';
-import type { ShadowNodeWrapper, StyleProps } from '../../commonTypes';
+import type {
+  ShadowNodeFamilyHandle,
+  ShadowNodeWrapper,
+  StyleProps,
+} from '../../commonTypes';
 import { ReanimatedModule } from '../../ReanimatedModule';
 import type { CSSEventHandler } from './events';
 import type {
@@ -21,8 +25,16 @@ export function setCSSEventHandler(handler: CSSEventHandler) {
   ReanimatedModule.setCSSEventHandler(handler);
 }
 
-export function markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper) {
-  ReanimatedModule.markNodeAsRemovable(shadowNodeWrapper);
+export function createShadowNodeFamilyHandle(
+  shadowNodeWrapper: ShadowNodeWrapper
+) {
+  return ReanimatedModule.createShadowNodeFamilyHandle(shadowNodeWrapper);
+}
+
+export function markNodeAsRemovable(
+  shadowNodeOrFamilyHandle: ShadowNodeWrapper | ShadowNodeFamilyHandle
+) {
+  ReanimatedModule.markNodeAsRemovable(shadowNodeOrFamilyHandle);
 }
 
 export function unmarkNodeAsRemovable(viewTag: number) {

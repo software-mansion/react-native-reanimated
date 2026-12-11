@@ -68,8 +68,12 @@ bool UpdatesRegistryManager::shouldCommitAfterPause() {
 }
 
 void UpdatesRegistryManager::markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode) {
+  markNodeAsRemovable(shadowNode->getFamilyShared());
+}
+
+void UpdatesRegistryManager::markNodeAsRemovable(const ShadowNodeFamily::Shared &shadowNodeFamily) {
   react_native_assert(isLockedByCurrentThread());
-  removableShadowNodes_[shadowNode->getTag()] = shadowNode->getFamilyShared();
+  removableShadowNodes_[shadowNodeFamily->getTag()] = shadowNodeFamily;
 }
 
 void UpdatesRegistryManager::unmarkNodeAsRemovable(Tag viewTag) {
