@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 /* eslint-disable @typescript-eslint/no-var-requires */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { runOnUISync, runOnRuntimeSync } from 'react-native-worklets';
@@ -5,12 +6,15 @@ import { runOnUISync, runOnRuntimeSync } from 'react-native-worklets';
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
 describe("importing 'react-native' on Worklet Runtimes", () => {
-  const [workerRuntime] = getWorkletRuntimesFromPool(1);
+  let workerRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workerRuntime] = runtimes;
+  });
 
   const testFn = globalThis._WORKLETS_BUNDLE_MODE_ENABLED ? test : test.skip;
 

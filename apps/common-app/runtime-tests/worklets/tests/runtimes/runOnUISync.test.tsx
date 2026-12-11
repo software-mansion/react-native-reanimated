@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   runOnUISync,
   scheduleOnRN,
@@ -9,7 +10,7 @@ import {
   beforeEach,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -21,7 +22,10 @@ describe('runOnUISync', () => {
   let value = 0;
   let reason = '';
 
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   const callbackPass = (num: number) => {
     value = num;

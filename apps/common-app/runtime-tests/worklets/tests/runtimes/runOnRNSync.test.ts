@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   getCurrentThreadId,
   isBundleModeEnabled,
@@ -12,7 +13,7 @@ import {
   beforeEach,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -27,7 +28,10 @@ describe('runOnRNSync', () => {
   let callerThreadId = '';
   let rnThreadId = '';
 
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   const callbackPass = (result: number | string, threadId: string) => {
     value = result;

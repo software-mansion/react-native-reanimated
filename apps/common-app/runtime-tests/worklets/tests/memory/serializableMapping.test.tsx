@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createSerializable,
   getSerializableMapping,
@@ -12,25 +13,28 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
 describe('Test serializable mapping', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   const runtimes = [
-    { name: 'UI', runtimeId: UIRuntimeId },
-    { name: 'Worker', runtimeId: workletRuntime.runtimeId },
+    { name: 'UI', getRuntimeId: () => UIRuntimeId },
+    { name: 'Worker', getRuntimeId: () => workletRuntime.runtimeId },
   ];
 
-  runtimes.forEach(({ name, runtimeId }) => {
+  runtimes.forEach(({ name, getRuntimeId }) => {
     describe(`on ${name} Runtime`, () => {
       test('sends the mapping in place of the object', async () => {
         const flag = { current: false };
         setSerializableMapping(flag, { current: true });
 
-        const current = await runOnRuntimeAsyncWithId(runtimeId, () => {
+        const current = await runOnRuntimeAsyncWithId(getRuntimeId(), () => {
           'worklet';
           return flag.current;
         });
@@ -40,13 +44,13 @@ describe('Test serializable mapping', () => {
 
       test('overwrites the mapping created by an earlier serialization', async () => {
         const flag = { current: false };
-        const before = await runOnRuntimeAsyncWithId(runtimeId, () => {
+        const before = await runOnRuntimeAsyncWithId(getRuntimeId(), () => {
           'worklet';
           return flag.current;
         });
         setSerializableMapping(flag, { current: true });
 
-        const after = await runOnRuntimeAsyncWithId(runtimeId, () => {
+        const after = await runOnRuntimeAsyncWithId(getRuntimeId(), () => {
           'worklet';
           return flag.current;
         });
@@ -60,7 +64,7 @@ describe('Test serializable mapping', () => {
         setSerializableMapping(flag, { current: true });
         removeSerializableMapping(flag);
 
-        const current = await runOnRuntimeAsyncWithId(runtimeId, () => {
+        const current = await runOnRuntimeAsyncWithId(getRuntimeId(), () => {
           'worklet';
           return flag.current;
         });

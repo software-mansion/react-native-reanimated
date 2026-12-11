@@ -1,9 +1,9 @@
+import { createMMKV, type MMKV } from 'react-native-mmkv';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-
-import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { type HybridObject, NitroModules } from 'react-native-nitro-modules';
 import type { BoxedHybridObject } from 'react-native-nitro-modules';
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createSynchronizable,
   registerCustomSerializable,
@@ -15,7 +15,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -64,7 +64,10 @@ const getTestData = () => {
 };
 
 describe('Test HybridObject Support', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   test('passes HybridObjects from RN runtime to UI runtime', () => {
     // Arrange

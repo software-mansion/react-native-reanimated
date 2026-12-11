@@ -8,7 +8,7 @@ import {
   createOrderConstraint,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  getWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -101,7 +101,7 @@ describe('requestAnimationFrameFinalizer', () => {
   });
 
   test('is not installed on Worker Runtimes', () => {
-    const [workletRuntime] = getWorkletRuntimesFromPool(1);
+    const [workletRuntime] = getWorkletRuntimes(1);
 
     const finalizerType = runOnRuntimeSyncWithId(
       workletRuntime.runtimeId,
