@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "sanitizer": "thread",
+    "summary": "^data race (YogaLayoutableShadowNode\\.cpp:\\d+(?::\\d+)? in facebook::react::YogaLayoutableShadowNode::YogaLayoutableShadowNode\\(|YGNode\\.cpp:\\d+(?::\\d+)? in YGNodeGetOwner$)",
+    "text": "^ +(?:Write|Previous write) of size \\d+ at \\S+ by .*\\n +#0 facebook::react::YogaLayoutableShadowNode::YogaLayoutableShadowNode\\(",
+    "reason": "Two overlapping ShadowTree commits (React on the JS thread, Reanimated on the UI thread) race on Yoga Node::owner_ of shared children. The text pattern keeps this to races whose write is in YogaLayoutableShadowNode's constructor. Both write the same sentinel, so layout is unaffected. Fixed in Yoga by making owner_ a relaxed atomic; remove this entry once React Native ships it (not in 0.89).",
+    "upstream": "https://github.com/react/yoga/pull/2094"
+  }
+]
