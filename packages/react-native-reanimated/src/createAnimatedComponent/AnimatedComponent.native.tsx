@@ -72,7 +72,6 @@ export default class AnimatedComponent
   _sharedTransition?: SharedTransition;
   _defaultSharedTransition?: SharedTransition;
   _sharedTransitionTag?: string;
-  _sharedTransitionFadeContent?: SharedTransition['fadeContentV'];
 
   constructor(
     ChildComponent: AnyComponent,
@@ -471,8 +470,7 @@ export default class AnimatedComponent
     }
     if (
       this._sharedTransition === sharedTransition &&
-      this._sharedTransitionTag === sharedTransitionTag &&
-      this._sharedTransitionFadeContent === sharedTransition.fadeContentV
+      this._sharedTransitionTag === sharedTransitionTag
     ) {
       return;
     }
@@ -501,7 +499,6 @@ export default class AnimatedComponent
     }
     this._sharedTransition = sharedTransition;
     this._sharedTransitionTag = sharedTransitionTag;
-    this._sharedTransitionFadeContent = sharedTransition.fadeContentV;
   }
 
   // Android pulls the mounting transaction inside the React commit, so the
