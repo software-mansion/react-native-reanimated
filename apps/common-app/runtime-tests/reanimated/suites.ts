@@ -249,6 +249,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/layoutAnimations/sharedTransitionStart.test');
       require('./tests/layoutAnimations/sharedTransitionScreenSlide.test');
       require('./tests/layoutAnimations/sharedTransitionCallback.test');
+      require('./tests/layoutAnimations/sharedTransitionDiscardedRender.test');
     },
   },
   {
