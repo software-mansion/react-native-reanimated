@@ -49,6 +49,9 @@ using SetGestureStateFunction = std::function<void(int, int)>;
 using KeyboardEventSubscribeFunction = std::function<int(std::function<void(int, int)>, bool, bool)>;
 using KeyboardEventUnsubscribeFunction = std::function<void(int)>;
 using MaybeFlushUIUpdatesQueueFunction = std::function<void()>;
+// isWaitedFor turns true with the event's first handler and false with its last; a handler of every view has tag -1.
+using SetEventWaitedForFunction =
+    std::function<void(const std::string &eventName, int emitterReactTag, bool isWaitedFor)>;
 
 using ForceScreenSnapshotFunction = std::function<bool(Tag tag)>;
 using ReleaseViewTransitionsFunction = std::function<void(std::vector<int> &tags, bool isBatchQueued)>;
@@ -100,6 +103,7 @@ struct PlatformDepMethodsHolder {
 #ifdef ANDROID
   PreserveMountedTagsFunction filterUnmountedTagsFunction;
   ReleaseViewTransitionsFunction releaseViewTransitionsFunction;
+  SetEventWaitedForFunction setEventWaitedForFunction;
 #endif // ANDROID
 #ifdef __APPLE__
   ForceScreenSnapshotFunction forceScreenSnapshotFunction;

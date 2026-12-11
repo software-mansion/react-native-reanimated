@@ -217,6 +217,10 @@ class NodesManager(
             }
 
             val nativeProxy = mNativeProxy ?: return
+            // Building the payload costs more than asking, so an event no worklet waits for stops here.
+            if (!nativeProxy.eventsWaitedFor.isWaitedFor(event)) {
+                return
+            }
             // Events can be dispatched from any thread so we have to make sure handleEvent is run from
             // the UI thread.
             if (UiThreadUtil.isOnUiThread()) {
@@ -233,12 +237,7 @@ class NodesManager(
                     performNonLayoutOperationsAndDeferTheRest()
                 }
             } else {
-                val eventName = resolveCustomEventName(event.eventName)
-                val viewTag = event.viewTag
-                val shouldSaveEvent = nativeProxy.isAnyHandlerWaitingForEvent(eventName, viewTag)
-                if (shouldSaveEvent) {
-                    mEventQueue.offer(CopiedEvent(event))
-                }
+                mEventQueue.offer(CopiedEvent(event))
                 startUpdatingOnAnimationFrame()
             }
         } finally {

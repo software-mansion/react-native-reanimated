@@ -127,10 +127,6 @@ void NativeProxy::installJSIBindings() {
   RNRuntimeDecorator::decorate(rnRuntime, uiRuntime, reanimatedModuleProxy_);
 }
 
-bool NativeProxy::isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag) {
-  return reanimatedModuleProxy_->isAnyHandlerWaitingForEvent(eventName, emitterReactTag);
-}
-
 void NativeProxy::performOperations() {
   if constexpr (!StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     reanimatedModuleProxy_->performOperations();
@@ -174,7 +170,6 @@ void NativeProxy::registerNatives() {
   registerHybrid(
       {makeNativeMethod("initHybrid", NativeProxy::initHybrid),
        makeNativeMethod("installJSIBindings", NativeProxy::installJSIBindings),
-       makeNativeMethod("isAnyHandlerWaitingForEventCpp", NativeProxy::isAnyHandlerWaitingForEvent),
        makeNativeMethod("performOperationsCpp", NativeProxy::performOperations),
        makeNativeMethod("performNonLayoutOperationsCpp", NativeProxy::performNonLayoutOperations),
        makeNativeMethod("flushDeferredOperationsCpp", NativeProxy::flushDeferredOperations),
@@ -223,6 +218,11 @@ void NativeProxy::releaseViewTransitions(std::vector<int> &tags, bool isBatchQue
   auto jArrayInt = jni::JArrayInt::newArray(tags.size());
   jArrayInt->setRegion(0, tags.size(), tags.data());
   method(javaPart_.get(), jArrayInt, isBatchQueued);
+}
+
+void NativeProxy::setEventWaitedFor(const std::string &eventName, int emitterReactTag, bool isWaitedFor) {
+  static const auto method = getJniMethod<void(jni::local_ref<JString>, int, jboolean)>("setEventWaitedFor");
+  method(javaPart_.get(), make_jstring(eventName), emitterReactTag, isWaitedFor);
 }
 
 // Android animators write the view on every frame, so the view's props are the presented ones.
@@ -427,6 +427,8 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
 
   auto releaseViewTransitionsFunction = bindThis(&NativeProxy::releaseViewTransitions);
 
+  auto setEventWaitedForFunction = bindThis(&NativeProxy::setEventWaitedFor);
+
   auto synchronouslyUpdateUIPropsFunction = bindThis(&NativeProxy::synchronouslyUpdateUIProps);
 
   auto isSensorAvailableFunction = bindThis(&NativeProxy::isSensorAvailable);
@@ -455,6 +457,7 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
       requestRender,
       preserveMountedTags,
       releaseViewTransitionsFunction,
+      setEventWaitedForFunction,
       synchronouslyUpdateUIPropsFunction,
       getAnimationTimestamp,
       isSensorAvailableFunction,
