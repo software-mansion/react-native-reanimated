@@ -109,6 +109,9 @@ export function generateWorkletFile(
 }
 
 function writeFileAtomically(filePath: string, content: string) {
+  if (fileHasContent(filePath, content)) {
+    return;
+  }
   const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
     writeFileSync(tempFilePath, content);

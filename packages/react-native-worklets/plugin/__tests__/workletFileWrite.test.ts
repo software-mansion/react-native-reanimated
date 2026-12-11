@@ -87,6 +87,34 @@ describe('worklet file write', () => {
     expect(mockRm).not.toHaveBeenCalled();
   });
 
+  test('does not rewrite an identical worklet file', () => {
+    runPlugin();
+    const [, content] = mockWriteFileSync.mock.calls[0] as [string, string];
+    mockWorkletFileRead(() => content);
+
+    runPlugin();
+
+    expect(mockWriteFileSync).toHaveBeenCalledTimes(1);
+    expect(mockRenameSync).toHaveBeenCalledTimes(1);
+  });
+
+  test('atomically replaces a worklet file when its content differs', () => {
+    mockWorkletFileRead(() => 'stale content');
+
+    runPlugin();
+
+    expect(mockWriteFileSync).toHaveBeenCalledTimes(1);
+    expect(mockRenameSync).toHaveBeenCalledTimes(1);
+    const [tempPath, content] = mockWriteFileSync.mock.calls[0] as [
+      string,
+      string,
+    ];
+    const [from, to] = mockRenameSync.mock.calls[0] as [string, string];
+    expect(content).not.toBe('stale content');
+    expect(from).toBe(tempPath);
+    expect(to).toMatch(WORKLET_FILE);
+  });
+
   test('uses a different temporary file for each write', () => {
     runPlugin();
     runPlugin();
@@ -148,7 +176,10 @@ describe('worklet file write', () => {
           if (target === 'different') {
             return 'stale content';
           }
-          return (mockWriteFileSync.mock.calls[0] as [string, string])[1];
+          const write = mockWriteFileSync.mock.calls[0] as
+            | [string, string]
+            | undefined;
+          return write?.[1] ?? 'stale content';
         });
       });
 
@@ -178,7 +209,10 @@ describe('worklet file write', () => {
     const originalPlatform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'win32' });
     mockWorkletFileRead(
-      () => (mockWriteFileSync.mock.calls[0] as [string, string])[1]
+      () =>
+        (
+          mockWriteFileSync.mock.calls[0] as [string, string] | undefined
+        )?.[1] ?? 'stale content'
     );
     mockWriteFileSync.mockImplementation(() => {
       throw Object.assign(new Error('write failed: EPERM'), { code: 'EPERM' });

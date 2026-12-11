@@ -1631,6 +1631,9 @@ ${withSourceMap}` : withSourceMap;
       writeFileAtomically(dedicatedFilePath, output);
     }
     function writeFileAtomically(filePath, content) {
+      if (fileHasContent(filePath, content)) {
+        return;
+      }
       const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
       try {
         (0, fs_1.writeFileSync)(tempFilePath, content);
