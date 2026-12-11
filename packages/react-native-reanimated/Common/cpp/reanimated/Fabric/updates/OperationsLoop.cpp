@@ -1,5 +1,4 @@
 #include <reanimated/Fabric/updates/OperationsLoop.h>
-#include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 
 #include <utility>
 
@@ -7,13 +6,12 @@ namespace reanimated {
 
 OperationsLoop::OperationsLoop(
     const std::shared_ptr<worklets::UIScheduler> &uiScheduler,
-    const RequestRenderFunction &requestRender,
-    const GetAnimationTimestampFunction &getTimestamp,
-    const std::shared_ptr<UpdatesRegistryManager> &updatesRegistryManager)
-    : uiScheduler_(uiScheduler),
-      requestRender_(requestRender),
-      getTimestamp_(getTimestamp),
-      updatesRegistryManager_(updatesRegistryManager) {}
+    const GetAnimationTimestampFunction &getTimestamp)
+    : uiScheduler_(uiScheduler), getTimestamp_(getTimestamp) {}
+
+void OperationsLoop::setRequestRender(RequestRenderFunction requestRender) {
+  requestRender_ = std::move(requestRender);
+}
 
 double OperationsLoop::resolveTimestamp() {
   // Fast path: cache hit is lock-free.
@@ -145,7 +143,6 @@ void OperationsLoop::activateDelayedOperations(double timestamp) {
 }
 
 void OperationsLoop::updateActiveOperations(double timestamp) {
-  auto lock = updatesRegistryManager_->lock();
   std::erase_if(activeOps_, [&](auto &op) { return !op->update(timestamp, *this); });
 }
 
