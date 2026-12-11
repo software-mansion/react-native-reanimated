@@ -455,6 +455,16 @@ describe('babel plugin in bundleMode', () => {
       );
     });
 
+    test('omits the worklet source map from release output', () => {
+      const { files } = runPlugin(
+        "function foo() { 'worklet'; return 1; }",
+        { envName: 'production' },
+        { disableSourceMaps: false }
+      );
+      expect(files).toHaveLength(1);
+      expect(files[0].content).not.toContain('//# workletSourceMap=');
+    });
+
     test('restores worklet file locations once when the plugin runs twice', () => {
       const input = html`<script>
         function foo() {
