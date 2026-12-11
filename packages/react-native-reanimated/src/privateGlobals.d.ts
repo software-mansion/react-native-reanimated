@@ -3,6 +3,7 @@
 // This file works by accident - currently Builder Bob doesn't move `.d.ts` files to output types.
 // If it ever breaks, we should address it so we'd not pollute the user's global namespace.
 
+import type { AffineMatrixFlat } from './animation/transformationMatrix/matrixUtils';
 import type { LoggerConfigInternal } from './common';
 import type {
   LayoutAnimationsManager,
@@ -68,6 +69,11 @@ declare global {
     shadowNodeWrapper: ShadowNodeWrapper,
     propName: string
   ) => string;
+  var _interpolateSharedTransitionMatrix: (
+    start: AffineMatrixFlat,
+    target: AffineMatrixFlat,
+    progress: number
+  ) => AffineMatrixFlat;
   var RN$Bridgeless: boolean | undefined;
   /**
    * @deprecated Internals of `react-native-worklets`, abstain from using in the
