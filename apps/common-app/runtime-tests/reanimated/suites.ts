@@ -111,6 +111,7 @@ const SUITES: RuntimeTestSuite[] = [
       if (SETTLED_PROPS_SYNC_ENABLED) {
         require('./tests/props/syncBackToReact.test');
         require('./tests/props/settledPropsSyncInterval.test');
+        require('./tests/props/settledPropsLeak.test');
       }
       require('./tests/props/boxShadow.test');
       require('./tests/props/animatedText.test');
