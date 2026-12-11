@@ -116,6 +116,11 @@ export const withClamp = function <T extends number | string>(
         );
       }
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      function setStartTime(_animation: Animation<any>, now: Timestamp): void {
+        animationToClamp.setStartTime?.(animationToClamp, now);
+      }
+
       const callback = (finished?: boolean): void => {
         if (animationToClamp.callback) {
           animationToClamp.callback(finished);
@@ -125,6 +130,7 @@ export const withClamp = function <T extends number | string>(
       return {
         isHigherOrder: true,
         onFrame: clampOnFrame,
+        setStartTime,
         onStart,
         current: animationToClamp.current!,
         callback,

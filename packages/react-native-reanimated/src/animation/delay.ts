@@ -97,6 +97,14 @@ export const withDelay = function <T extends AnimationObject>(
         }
       }
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      function setStartTime(animation: Animation<any>, now: Timestamp): void {
+        animation.startTime = now;
+        if (animation.started) {
+          nextAnimation.setStartTime?.(nextAnimation, now);
+        }
+      }
+
       const callback = (finished?: boolean): void => {
         if (nextAnimation.callback) {
           nextAnimation.callback(finished);
@@ -106,6 +114,7 @@ export const withDelay = function <T extends AnimationObject>(
       return {
         isHigherOrder: true,
         onFrame: delay,
+        setStartTime,
         onStart,
         current: nextAnimation.current!,
         callback,

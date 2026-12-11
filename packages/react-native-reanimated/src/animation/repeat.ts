@@ -90,6 +90,10 @@ export const withRepeat = function <T extends AnimationObject>(
         return false;
       }
 
+      function setStartTime(_animation: RepeatAnimation, now: Timestamp): void {
+        nextAnimation.setStartTime?.(nextAnimation, now);
+      }
+
       const repCallback = (finished?: boolean): void => {
         if (callback) {
           callback(finished);
@@ -133,6 +137,7 @@ export const withRepeat = function <T extends AnimationObject>(
       return {
         isHigherOrder: true,
         onFrame: repeat,
+        setStartTime,
         onStart,
         reps: 0,
         current: nextAnimation.current,

@@ -234,6 +234,30 @@ export function withStyleAnimation(
       }
     };
 
+    // A finished property keeps the start it finished with, which a retarget
+    // reads to decide whether it continues that property's animation.
+    const setStartTime = (
+      animation: StyleLayoutAnimation,
+      now: Timestamp
+    ): void => {
+      const entriesToCheck: NestedObjectValues<AnimationObject>[] = [
+        animation.styleAnimations,
+      ];
+      while (entriesToCheck.length > 0) {
+        const entry = entriesToCheck.pop();
+        if (Array.isArray(entry)) {
+          entriesToCheck.push(...entry);
+        } else if (typeof entry !== 'object' || entry === null) {
+          continue;
+        } else if (entry.onFrame === undefined) {
+          entriesToCheck.push(...Object.values(entry));
+        } else if (!entry.finished) {
+          const styleAnimation = entry as AnimationObject;
+          styleAnimation.setStartTime?.(styleAnimation, now);
+        }
+      }
+    };
+
     const styleAnimationCallback = (finished: boolean): void => {
       if (!finished) {
         const animationsToCheck: NestedObjectValues<AnimationObject>[] = [
@@ -271,6 +295,7 @@ export function withStyleAnimation(
     return {
       isHigherOrder: true,
       onFrame,
+      setStartTime,
       onStart,
       current: {},
       styleAnimations,

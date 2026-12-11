@@ -126,6 +126,10 @@ export const withTiming = function (
       return false;
     }
 
+    function setStartTime(animation: TimingAnimation, now: Timestamp): void {
+      animation.startTime = now - animation.elapsedAtStart;
+    }
+
     function onStart(
       animation: TimingAnimation,
       value: number,
@@ -141,14 +145,16 @@ export const withTiming = function (
         // to maintain continuity of timing animations we check if we are starting
         // new timing over the old one with the same parameters. If so, we want
         // to copy animation timeline properties
-        animation.startTime = (previousAnimation as TimingAnimation).startTime;
+        animation.elapsedAtStart =
+          now - (previousAnimation as TimingAnimation).startTime;
         animation.startValue = (
           previousAnimation as TimingAnimation
         ).startValue;
       } else {
-        animation.startTime = now;
+        animation.elapsedAtStart = 0;
         animation.startValue = value;
       }
+      setStartTime(animation, now);
       animation.current = value;
       if (typeof config.easing === 'object') {
         animation.easing = config.easing.factory();
@@ -160,6 +166,7 @@ export const withTiming = function (
     return {
       type: 'timing',
       onFrame: timing,
+      setStartTime,
       onStart: onStart as (animation: TimingAnimation, now: number) => boolean,
       progress: 0,
       toValue,
