@@ -34,7 +34,7 @@ import type {
 import { InlinePropManager } from './InlinePropManager';
 import jsPropsUpdater from './JSPropsUpdater';
 import { PropsFilter } from './PropsFilter';
-import { filterStyles, flattenArray, normalizeTextProp } from './utils';
+import { filterStyles, flattenArray, initialTextProp } from './utils';
 
 configureWebLayoutAnimations(); // is-tree-shakable-suppress
 
@@ -395,7 +395,7 @@ export default class AnimatedComponent
       this.ChildComponent.displayName === 'Text' &&
       isSharedValue(this.props.children)
     ) {
-      filteredProps.children = normalizeTextProp(this.props.children.value);
+      filteredProps.children = initialTextProp(this.props.children.value);
     }
 
     // TODO: Remove need for this \/\/\/\/.

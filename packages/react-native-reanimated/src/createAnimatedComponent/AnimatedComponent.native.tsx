@@ -31,7 +31,7 @@ import { InlinePropManager } from './InlinePropManager';
 import jsPropsUpdater from './JSPropsUpdater';
 import { NativeEventsManager } from './NativeEventsManager';
 import { PropsFilter } from './PropsFilter';
-import { filterStyles, flattenArray, normalizeTextProp } from './utils';
+import { filterStyles, flattenArray, initialTextProp } from './utils';
 
 let id = 0;
 
@@ -161,6 +161,10 @@ export default class AnimatedComponent
   _syncStylePropsBackToReact(props: StyleProps, style: StyleProps) {
     if (!FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS) {
       return;
+    }
+    if (this.ChildComponent.displayName === 'Text' && 'children' in props) {
+      // React creates no text node for '', and later UI updates need one.
+      props = { ...props, children: initialTextProp(props.children) };
     }
     this.setState((state) => ({
       settledProps: { ...state.settledProps, ...props },
@@ -555,7 +559,7 @@ export default class AnimatedComponent
       if (this._isFirstRender) {
         this._initialTextChild = filteredProps.children;
       }
-      filteredProps.children = normalizeTextProp(this._initialTextChild);
+      filteredProps.children = initialTextProp(this._initialTextChild);
     }
 
     // TODO: Remove need for this \/\/\/\/.
