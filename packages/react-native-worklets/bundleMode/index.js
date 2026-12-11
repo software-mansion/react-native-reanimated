@@ -121,7 +121,41 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
       currentResolveRequest
     );
 
+  if (typeof config.cacheStores === 'function') {
+    const currentCacheStores = config.cacheStores;
+    config.cacheStores = (/** @type {any} */ cache) =>
+      bundleModeCacheStores(currentCacheStores(cache));
+  } else if (config.cacheStores) {
+    config.cacheStores = bundleModeCacheStores(config.cacheStores);
+  }
+
   return config;
+}
+
+const workletsDirPrefix = `${workletsDirPath}/`;
+
+// The worklet files are written as a side effect of transforming their module, so a cache hit whose files are gone must count as a miss (#11313).
+function hasMissingWorkletFiles(/** @type {any} */ result) {
+  return (result?.dependencies ?? []).some(
+    (/** @type {any} */ dep) =>
+      dep.name.startsWith(workletsDirPrefix) &&
+      !fs.existsSync(
+        path.join(generatedWorkletsDir, dep.name.slice(workletsDirPrefix.length))
+      )
+  );
+}
+
+function bundleModeCacheStores(/** @type {any[]} */ stores) {
+  return stores.map((/** @type {any} */ store) => ({
+    name: store.name ?? store.constructor.name,
+    // shortcut: one existsSync per worklet dependency on every hit; upgrade by storing the worklet sources in the cached result.
+    get: async (/** @type {any} */ key) => {
+      const result = await store.get(key);
+      return hasMissingWorkletFiles(result) ? null : result;
+    },
+    set: (/** @type {any} */ key, /** @type {any} */ value) => store.set(key, value),
+    clear: () => store.clear(),
+  }));
 }
 
 function bundleModeCreateModuleIdFactory() {
