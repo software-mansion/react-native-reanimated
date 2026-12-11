@@ -53,6 +53,7 @@ export default class AnimatedComponent<
   _componentDOMRef: AnimatableDOMElement | null = null;
   _willUnmount: boolean = false;
   _forwardedRefCleanup?: () => void;
+  _attachedForwardedRef: unknown = undefined;
 
   constructor(ChildComponent: AnyComponent, props: P) {
     super(props);
@@ -113,6 +114,7 @@ export default class AnimatedComponent<
     }
 
     this._forwardedRefCleanup = assignRef(forwardedRef, ref);
+    this._attachedForwardedRef = forwardedRef;
     if (ref !== this._rawComponentRef) {
       this._rawComponentRef = ref;
       const resolved = this._resolveComponentRef(ref);
@@ -123,6 +125,26 @@ export default class AnimatedComponent<
     }
     this._onSetLocalRef();
   };
+
+  _syncForwardedRef() {
+    // React calls `_setComponentRef` only when the child's ref changes, so a
+    // changed forwarded ref must be moved here.
+    const forwardedRef = this.props.forwardedRef;
+    if (forwardedRef === this._attachedForwardedRef) {
+      return;
+    }
+
+    if (this._forwardedRefCleanup) {
+      this._forwardedRefCleanup();
+      this._forwardedRefCleanup = undefined;
+    } else {
+      assignRef(this._attachedForwardedRef as Ref<unknown>, null);
+    }
+    this._attachedForwardedRef = forwardedRef;
+    this._forwardedRefCleanup = this._rawComponentRef
+      ? assignRef(forwardedRef as Ref<unknown>, this._rawComponentRef)
+      : undefined;
+  }
 
   _refreshComponentRef() {
     // A component exposing `getAnimatableRef` may point at a different host

@@ -326,6 +326,7 @@ export default class AnimatedComponent
   }
 
   componentDidUpdate() {
+    this._syncForwardedRef();
     this._refreshComponentRef();
 
     this._NativeEventsManager?.updateEvents();
