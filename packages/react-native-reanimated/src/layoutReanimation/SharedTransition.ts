@@ -31,13 +31,13 @@ export type FadeContentConfig = {
    * the move, more than 0 and at most 1, at which they reach opacity 0. A value
    * below 0.000001 works as 0.000001. Defaults to 1.
    */
-  fadeOut?: { end?: number };
+  fadeOut?: { end?: number | undefined } | undefined;
   /**
    * The fade-in of the children of the target view after the move. `duration`
    * is in milliseconds. Defaults to half of the transition duration, or 250 ms
    * when `springify()` gets no duration.
    */
-  fadeIn?: { duration?: number };
+  fadeIn?: { duration?: number | undefined } | undefined;
 };
 
 export type SharedTransitionContentFade = {

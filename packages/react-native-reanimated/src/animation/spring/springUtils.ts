@@ -8,7 +8,7 @@ import type { SpringConfig } from './springConfigs';
 export type DefaultSpringConfig = {
   [K in keyof Required<SpringConfig>]: K extends 'reduceMotion' | 'clamp'
     ? Required<SpringConfig>[K] | undefined
-    : Required<SpringConfig>[K];
+    : Exclude<Required<SpringConfig>[K], undefined>;
 };
 export type WithSpringConfig = SpringConfig;
 
@@ -142,7 +142,7 @@ export function initialCalculations(
  */
 export function scaleZetaToMatchClamps(
   animation: SpringAnimation,
-  clamp: { min?: number; max?: number }
+  clamp: { min?: number | undefined; max?: number | undefined }
 ): number {
   'worklet';
   const { zeta, toValue, startValue } = animation;
