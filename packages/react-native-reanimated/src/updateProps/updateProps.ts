@@ -1,10 +1,16 @@
 'use strict';
 
-import { processBoxShadowWeb, processFilterWeb } from '../common/web';
+import {
+  processBackgroundImageWeb,
+  processBoxShadowWeb,
+  processFilterWeb,
+} from '../common/web';
 import type { ViewDescriptorsWrapper } from '../commonTypes';
 import type { PropUpdates } from '../createAnimatedComponent/commonTypes';
 import type { ReanimatedHTMLElement } from '../ReanimatedModule/js-reanimated';
 import { _updatePropsJS } from '../ReanimatedModule/js-reanimated';
+
+const LEGACY_BACKGROUND_IMAGE_KEY = 'experimental_backgroundImage';
 
 const updateProps: (
   viewDescriptors: ViewDescriptorsWrapper,
@@ -19,6 +25,17 @@ const updateProps: (
     }
     if ('filter' in updates) {
       updates.filter = processFilterWeb(updates.filter);
+    }
+    if (LEGACY_BACKGROUND_IMAGE_KEY in updates) {
+      if (!('backgroundImage' in updates)) {
+        updates.backgroundImage = updates[LEGACY_BACKGROUND_IMAGE_KEY];
+      }
+      delete updates[LEGACY_BACKGROUND_IMAGE_KEY];
+    }
+    if (updates.backgroundImage != null) {
+      updates.backgroundImage = processBackgroundImageWeb(
+        updates.backgroundImage
+      );
     }
     _updatePropsJS(updates, component, isAnimatedProps);
   });
