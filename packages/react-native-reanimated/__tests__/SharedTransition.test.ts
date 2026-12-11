@@ -4,7 +4,7 @@ import { logger } from '../src/common';
 import { ReduceMotion } from '../src/commonTypes';
 import type {
   AnimationObject,
-  LayoutAnimation,
+  FrameStyleLayoutAnimation,
   LayoutAnimationsValues,
   StyleProps,
 } from '../src/commonTypes';
@@ -77,7 +77,9 @@ const VALUES = {
   windowHeight: 800,
 } as unknown as SharedTransitionAnimationsValues;
 
-function runLayoutAnimation(transition: SharedTransition): LayoutAnimation {
+function runLayoutAnimation(
+  transition: SharedTransition
+): FrameStyleLayoutAnimation {
   return transition.build()(VALUES as unknown as LayoutAnimationsValues);
 }
 
@@ -482,42 +484,64 @@ describe('SharedTransition', () => {
       .duration(100)
       .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION);
 
-    test('evaluates the progress animation at 0 first', () => {
-      const progresses: number[] = [];
-      runLayoutAnimation(
-        SharedTransition.progressAnimation((_values, progress) => {
-          'worklet';
-          progresses.push(progress);
-          return { opacity: progress };
-        }).defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
-      );
-      expect(progresses).toEqual([0]);
+    function frameStyleAt(
+      animation: FrameStyleLayoutAnimation,
+      progress: number
+    ) {
+      return animation.frameStyle!({ sharedTransitionProgress: progress });
+    }
+
+    test('drives one progress value from 0 to 1', () => {
+      const { initialValues, animations } = runLayoutAnimation(transition);
+      expect(initialValues).toEqual({ sharedTransitionProgress: 0 });
+      expect(Object.keys(animations)).toEqual(['sharedTransitionProgress']);
+      const definition = animations.sharedTransitionProgress as
+        | AnimationObject
+        | (() => AnimationObject);
+      const progress =
+        typeof definition === 'function' ? definition() : definition;
+      progress.onStart(progress, 0, 0, undefined!);
+      let finished = false;
+      for (let timestamp = 16; !finished && timestamp < 1000; timestamp += 16) {
+        finished = progress.onFrame(progress, timestamp);
+      }
+      expect(finished).toBe(true);
+      expect(progress.current).toBe(1);
     });
 
-    test('starts with the progress animation at 0', () => {
-      const { initialValues } = runLayoutAnimation(transition);
-      expect(initialValues).toEqual({
+    test('sets the style of each frame with the progress animation', () => {
+      const animation = runLayoutAnimation(transition);
+      expect(frameStyleAt(animation, 0)).toEqual({
         width: 100,
+        transform: [{ matrix: ROTATE_90 }],
+      });
+      expect(frameStyleAt(animation, 1)).toEqual({
+        width: 300,
         transform: [{ matrix: ROTATE_90 }],
       });
     });
 
-    test('drives the progress animation to 1', () => {
-      const { animations } = runLayoutAnimation(transition);
-      const definition = animations.width as
-        | AnimationObject
-        | (() => AnimationObject);
-      const width =
-        typeof definition === 'function' ? definition() : definition;
-      width.onStart(width, 0, 0, undefined!);
-      expect(width.current).toBe(100);
-      let finished = false;
-      for (let timestamp = 16; !finished && timestamp < 1000; timestamp += 16) {
-        finished = width.onFrame(width, timestamp);
-      }
-      expect(finished).toBe(true);
-      expect(width.current).toBe(300);
-      expect(Object.keys(animations).sort()).toEqual(['transform', 'width']);
+    test('sets the keys that the progress animation returns at this progress', () => {
+      const animation = runLayoutAnimation(
+        SharedTransition.progressAnimation((_values, progress) => {
+          'worklet';
+          return progress > 0.5 ? { opacity: progress } : {};
+        }).defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
+      );
+      expect(frameStyleAt(animation, 0)).toEqual({});
+      expect(frameStyleAt(animation, 0.75)).toEqual({ opacity: 0.75 });
+    });
+
+    test('keeps the style that the progress animation returns', () => {
+      const style = { backgroundColor: 'red' };
+      const animation = runLayoutAnimation(
+        SharedTransition.progressAnimation(() => {
+          'worklet';
+          return style;
+        }).defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
+      );
+      expect(frameStyleAt(animation, 0)).toEqual(frameStyleAt(animation, 1));
+      expect(style).toEqual({ backgroundColor: 'red' });
     });
   });
 });
@@ -599,19 +623,17 @@ describe('SharedTransition with fadeContent', () => {
   });
 
   test('drives the content opacity in PROGRESS_ANIMATION', () => {
-    const { initialValues, animations } = SharedTransition.progressAnimation(
-      () => {
+    const { frameStyle }: FrameStyleLayoutAnimation =
+      SharedTransition.progressAnimation(() => {
         'worklet';
         return { opacity: 0.5 };
-      }
-    )
-      .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
-      .build()(fadingLayoutValues);
-    expect(initialValues.contentOpacity).toBe(1);
-    expect(Object.keys(animations).sort()).toEqual([
-      'contentOpacity',
-      'opacity',
-    ]);
+      })
+        .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
+        .build()(fadingLayoutValues);
+    expect(frameStyle!({ sharedTransitionProgress: 0.25 })).toEqual({
+      opacity: 0.5,
+      contentOpacity: 0.75,
+    });
   });
 });
 
@@ -626,26 +648,23 @@ describe('SharedTransition with a clip', () => {
   const clippedLayoutValues =
     CLIPPED_VALUES as unknown as LayoutAnimationsValues;
 
-  test.each([
-    [
-      'a custom animation that leaves it out',
-      SharedTransition.custom((values) => {
-        'worklet';
-        return { width: withTiming(values.targetWidth) };
-      }),
-    ],
-    [
-      'the default timed progress animation',
-      new SharedTransition().defaultTransitionType(
-        SharedTransitionType.PROGRESS_ANIMATION
-      ),
-    ],
-  ])('moves the clip with one progress in %s', (_, transition) => {
-    const { initialValues, animations } =
-      transition.build()(clippedLayoutValues);
+  test('moves the clip with one progress in a custom animation that leaves it out', () => {
+    const { initialValues, animations } = SharedTransition.custom((values) => {
+      'worklet';
+      return { width: withTiming(values.targetWidth) };
+    }).build()(clippedLayoutValues);
     expect(initialValues.sharedTransitionClipProgress).toBe(0);
     expect(animations).toHaveProperty('sharedTransitionClipProgress');
     expect(animations).not.toHaveProperty('clipOriginX');
+  });
+
+  test('moves the clip with the progress in the default timed progress animation', () => {
+    const { frameStyle }: FrameStyleLayoutAnimation = new SharedTransition()
+      .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
+      .build()(clippedLayoutValues);
+    const style = frameStyle!({ sharedTransitionProgress: 0.25 });
+    expect(style.sharedTransitionClipProgress).toBe(0.25);
+    expect(style).not.toHaveProperty('clipOriginX');
   });
 
   test('keeps the clip animation of a custom animation', () => {

@@ -7,11 +7,12 @@ import { cancelAnimation, withStyleAnimation } from '../animation';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
 import type {
-  LayoutAnimation,
+  FrameStyleLayoutAnimation,
   LayoutAnimationsManager,
   LayoutAnimationValues,
   Mutable,
   SharedValue,
+  StyleProps,
 } from '../commonTypes';
 import { LayoutAnimationType } from '../commonTypes';
 import { getStaticFeatureFlag } from '../featureFlags';
@@ -30,12 +31,13 @@ const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
 function startObservingProgress(
   tag: number,
-  sharedValue: SharedValue<Record<string, unknown>>,
-  scheduleFlush: () => void
+  sharedValue: SharedValue<StyleProps>,
+  scheduleFlush: () => void,
+  frameStyle: (frame: StyleProps) => StyleProps = (frame) => frame
 ): void {
   'worklet';
   sharedValue.addListener(tag + TAG_OFFSET, () => {
-    global._notifyAboutProgress(tag, sharedValue.value);
+    global._notifyAboutProgress(tag, frameStyle(sharedValue.value));
     scheduleFlush();
   });
 }
@@ -137,7 +139,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
        * animations.
        */
       yogaValues: Partial<LayoutAnimationValues>,
-      config: (arg: Partial<LayoutAnimationValues>) => LayoutAnimation
+      config: (arg: Partial<LayoutAnimationValues>) => FrameStyleLayoutAnimation
     ) {
       try {
         const style = config(yogaValues);
@@ -187,7 +189,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           type === LayoutAnimationType.EXITING
         );
 
-        startObservingProgress(tag, value, scheduleFlush);
+        startObservingProgress(tag, value, scheduleFlush, style.frameStyle);
         const previousFrameTimestamp = global.__frameTimestamp;
         global.__frameTimestamp ??= getLayoutAnimationStartTimestamp();
         try {
