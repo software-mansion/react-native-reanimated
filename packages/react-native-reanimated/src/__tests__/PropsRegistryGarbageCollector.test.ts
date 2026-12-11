@@ -181,6 +181,27 @@ describe('unprocessSettledUpdate', () => {
       );
     });
 
+    test('round-trips a conic gradient through Reanimated', () => {
+      const processed = processBackgroundImage(
+        'conic-gradient(from 0.25turn at 10% 20px, #ff0000 0 90deg, 50%, #0000ff)',
+        context
+      );
+      const style = { backgroundImage: processed } as unknown as StyleProps;
+
+      unprocessSettledUpdate({
+        props: {},
+        style,
+        keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+      });
+
+      expect(
+        processBackgroundImage(
+          style.backgroundImage as Parameters<typeof processBackgroundImage>[0],
+          context
+        )
+      ).toEqual(processed);
+    });
+
     test('leaves a backgroundImage last written by animated props untouched', () => {
       const props = {
         backgroundImage: [...RAW_BACKGROUND_IMAGE],

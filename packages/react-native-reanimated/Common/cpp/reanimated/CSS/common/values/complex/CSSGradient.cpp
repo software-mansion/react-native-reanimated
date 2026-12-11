@@ -16,6 +16,7 @@ namespace {
 
 constexpr const char *LINEAR_GRADIENT = "linear-gradient";
 constexpr const char *RADIAL_GRADIENT = "radial-gradient";
+constexpr const char *CONIC_GRADIENT = "conic-gradient";
 
 bool isValidLength(const folly::dynamic &value) {
   return CSSGradientLength::fromDynamic(value).has_value();
@@ -165,6 +166,63 @@ bool CSSGradient::ColorStop::operator==(const ColorStop &other) const {
   return color == other.color && position == other.position;
 }
 
+CSSGradient::RadialPosition CSSGradient::RadialPosition::fromDynamic(const folly::dynamic &value) {
+  return {
+      .top = readLength(value, "top"),
+      .left = readLength(value, "left"),
+      .right = readLength(value, "right"),
+      .bottom = readLength(value, "bottom")};
+}
+
+folly::dynamic CSSGradient::RadialPosition::toDynamic() const {
+  folly::dynamic result = folly::dynamic::object();
+  if (top) {
+    result["top"] = top->toDynamic();
+  }
+  if (left) {
+    result["left"] = left->toDynamic();
+  }
+  if (right) {
+    result["right"] = right->toDynamic();
+  }
+  if (bottom) {
+    result["bottom"] = bottom->toDynamic();
+  }
+  return result;
+}
+
+std::string CSSGradient::RadialPosition::toString() const {
+  std::stringstream ss;
+  ss << "at";
+  if (top) {
+    ss << " top " << top->toString();
+  }
+  if (bottom) {
+    ss << " bottom " << bottom->toString();
+  }
+  if (left) {
+    ss << " left " << left->toString();
+  }
+  if (right) {
+    ss << " right " << right->toString();
+  }
+  return ss.str();
+}
+
+CSSGradient::RadialPosition CSSGradient::RadialPosition::interpolate(const double progress, const RadialPosition &to)
+    const {
+  return {
+      .top = interpolateOptional(progress, top, to.top),
+      .left = interpolateOptional(progress, left, to.left),
+      .right = interpolateOptional(progress, right, to.right),
+      .bottom = interpolateOptional(progress, bottom, to.bottom)};
+}
+
+bool CSSGradient::RadialPosition::canInterpolateTo(const RadialPosition &to) const {
+  return canInterpolateOptional(top, to.top) && canInterpolateOptional(left, to.left) &&
+      canInterpolateOptional(right, to.right) && canInterpolateOptional(bottom, to.bottom);
+}
+
 bool CSSGradient::RadialPosition::operator==(const RadialPosition &other) const {
   return top == other.top && left == other.left && right == other.right && bottom == other.bottom;
 }
@@ -173,7 +231,12 @@ CSSGradient::CSSGradient(jsi::Runtime &rt, const jsi::Value &jsiValue)
     : CSSGradient(jsi::dynamicFromValue(rt, jsiValue)) {}
 
 CSSGradient::CSSGradient(const folly::dynamic &value) {
-  type = value["type"].asString() == RADIAL_GRADIENT ? Type::Radial : Type::Linear;
+  const auto &typeName = value["type"].asString();
+  if (typeName == RADIAL_GRADIENT) {
+    type = Type::Radial;
+  } else if (typeName == CONIC_GRADIENT) {
+    type = Type::Conic;
+  }
 
   if (type == Type::Linear) {
     if (value.count("direction") > 0) {
@@ -184,7 +247,7 @@ CSSGradient::CSSGradient(const folly::dynamic &value) {
         direction = directionValue["value"].asString();
       }
     }
-  } else {
+  } else if (type == Type::Radial) {
     if (value.count("shape") > 0) {
       shape = value["shape"].asString() == "circle" ? Shape::Circle : Shape::Ellipse;
     }
@@ -198,13 +261,11 @@ CSSGradient::CSSGradient(const folly::dynamic &value) {
             CSSGradientLength::fromDynamic(sizeValue["y"]).value());
       }
     }
-    if (value.count("position") > 0) {
-      const auto &positionValue = value["position"];
-      position.top = readLength(positionValue, "top");
-      position.left = readLength(positionValue, "left");
-      position.right = readLength(positionValue, "right");
-      position.bottom = readLength(positionValue, "bottom");
-    }
+  } else if (value.count("from") > 0) {
+    from = value["from"].asDouble();
+  }
+  if (type != Type::Linear && value.count("position") > 0) {
+    position = RadialPosition::fromDynamic(value["position"]);
   }
 
   const auto &stops = value["colorStops"];
@@ -241,10 +302,14 @@ bool CSSGradient::canConstruct(const folly::dynamic &value) {
     if (value.count("size") > 0 && !isValidRadialSize(value["size"])) {
       return false;
     }
-    if (value.count("position") > 0 && !isValidRadialPosition(value["position"])) {
+  } else if (type == CONIC_GRADIENT) {
+    if (value.count("from") > 0 && !value["from"].isNumber()) {
       return false;
     }
   } else {
+    return false;
+  }
+  if (type != LINEAR_GRADIENT && value.count("position") > 0 && !isValidRadialPosition(value["position"])) {
     return false;
   }
 
@@ -265,7 +330,7 @@ folly::dynamic CSSGradient::toDynamic() const {
       directionValue["value"] = std::get<std::string>(direction);
     }
     result["direction"] = std::move(directionValue);
-  } else {
+  } else if (type == Type::Radial) {
     result["type"] = RADIAL_GRADIENT;
     result["shape"] = shapeToString(shape);
     if (const auto *keyword = std::get_if<SizeKeyword>(&size)) {
@@ -274,20 +339,12 @@ folly::dynamic CSSGradient::toDynamic() const {
       const auto &[x, y] = std::get<std::pair<CSSGradientLength, CSSGradientLength>>(size);
       result["size"] = folly::dynamic::object("x", x.toDynamic())("y", y.toDynamic());
     }
-    folly::dynamic positionValue = folly::dynamic::object();
-    if (position.top) {
-      positionValue["top"] = position.top->toDynamic();
-    }
-    if (position.left) {
-      positionValue["left"] = position.left->toDynamic();
-    }
-    if (position.right) {
-      positionValue["right"] = position.right->toDynamic();
-    }
-    if (position.bottom) {
-      positionValue["bottom"] = position.bottom->toDynamic();
-    }
-    result["position"] = std::move(positionValue);
+  } else {
+    result["type"] = CONIC_GRADIENT;
+    result["from"] = from;
+  }
+  if (type != Type::Linear) {
+    result["position"] = position.toDynamic();
   }
 
   folly::dynamic stops = folly::dynamic::array();
@@ -315,7 +372,7 @@ std::string CSSGradient::toString() const {
     } else {
       ss << std::get<std::string>(direction);
     }
-  } else {
+  } else if (type == Type::Radial) {
     ss << RADIAL_GRADIENT << "(" << shapeToString(shape) << " ";
     if (const auto *keyword = std::get_if<SizeKeyword>(&size)) {
       ss << sizeKeywordToString(*keyword);
@@ -323,19 +380,9 @@ std::string CSSGradient::toString() const {
       const auto &[x, y] = std::get<std::pair<CSSGradientLength, CSSGradientLength>>(size);
       ss << x.toString() << " " << y.toString();
     }
-    ss << " at";
-    if (position.top) {
-      ss << " top " << position.top->toString();
-    }
-    if (position.bottom) {
-      ss << " bottom " << position.bottom->toString();
-    }
-    if (position.left) {
-      ss << " left " << position.left->toString();
-    }
-    if (position.right) {
-      ss << " right " << position.right->toString();
-    }
+    ss << " " << position.toString();
+  } else {
+    ss << CONIC_GRADIENT << "(from " << from << "deg " << position.toString();
   }
   for (const auto &stop : colorStops) {
     ss << ", ";
@@ -366,17 +413,18 @@ CSSGradient CSSGradient::interpolate(const double progress, const CSSGradient &t
     if (fromAngle != nullptr && toAngle != nullptr) {
       result.direction = *fromAngle + (*toAngle - *fromAngle) * progress;
     }
-  } else {
+  } else if (type == Type::Radial) {
     const auto *fromSize = std::get_if<std::pair<CSSGradientLength, CSSGradientLength>>(&size);
     const auto *toSize = std::get_if<std::pair<CSSGradientLength, CSSGradientLength>>(&to.size);
     if (fromSize != nullptr && toSize != nullptr) {
       result.size = std::make_pair(
           fromSize->first.interpolate(progress, toSize->first), fromSize->second.interpolate(progress, toSize->second));
     }
-    result.position.top = interpolateOptional(progress, position.top, to.position.top);
-    result.position.left = interpolateOptional(progress, position.left, to.position.left);
-    result.position.right = interpolateOptional(progress, position.right, to.position.right);
-    result.position.bottom = interpolateOptional(progress, position.bottom, to.position.bottom);
+  } else {
+    result.from = from + (to.from - from) * progress;
+  }
+  if (type != Type::Linear) {
+    result.position = position.interpolate(progress, to.position);
   }
 
   const auto count = std::max(colorStops.size(), to.colorStops.size());
@@ -417,7 +465,7 @@ bool CSSGradient::canInterpolateTo(const CSSGradient &to) const {
         keyword && *keyword != std::get<std::string>(to.direction)) {
       return false;
     }
-  } else {
+  } else if (type == Type::Radial) {
     if (shape != to.shape || size.index() != to.size.index()) {
       return false;
     }
@@ -432,12 +480,9 @@ bool CSSGradient::canInterpolateTo(const CSSGradient &to) const {
         return false;
       }
     }
-    if (!canInterpolateOptional(position.top, to.position.top) ||
-        !canInterpolateOptional(position.left, to.position.left) ||
-        !canInterpolateOptional(position.right, to.position.right) ||
-        !canInterpolateOptional(position.bottom, to.position.bottom)) {
-      return false;
-    }
+  }
+  if (type != Type::Linear && !position.canInterpolateTo(to.position)) {
+    return false;
   }
 
   const auto count = std::max(colorStops.size(), to.colorStops.size());
@@ -460,7 +505,7 @@ bool CSSGradient::canInterpolateTo(const CSSGradient &to) const {
 
 bool CSSGradient::operator==(const CSSGradient &other) const {
   return type == other.type && direction == other.direction && shape == other.shape && size == other.size &&
-      position == other.position && colorStops == other.colorStops;
+      from == other.from && position == other.position && colorStops == other.colorStops;
 }
 
 bool CSSGradient::isNone() const {

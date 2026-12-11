@@ -2,7 +2,10 @@
 import type { ViewStyle } from 'react-native';
 
 import { ValueProcessorTarget } from '../../../types';
-import type { ProcessedBackgroundImageValue } from '../backgroundImage';
+import type {
+  ConicGradientValue,
+  ProcessedBackgroundImageValue,
+} from '../backgroundImage';
 import { ERROR_MESSAGES, processBackgroundImage } from '../backgroundImage';
 import {
   ERROR_MESSAGES as COLOR_ERROR_MESSAGES,
@@ -40,7 +43,7 @@ type RadialPrelude = Pick<
 >;
 
 const process = (
-  value: BackgroundImageInput,
+  value: Parameters<typeof processBackgroundImage>[0],
   context?: Parameters<typeof processBackgroundImage>[1]
 ) => processBackgroundImage(value, context) as ProcessedGradient[] | undefined;
 
@@ -62,6 +65,12 @@ const radial = (gradient: Partial<RadialGradientInput>): BackgroundImageValue =>
     ...gradient,
   }) as RadialGradientInput;
 
+const conic = (gradient: Partial<ConicGradientValue>): ConicGradientValue => ({
+  type: 'conic-gradient',
+  colorStops: [{ color: '#ff0000' }, { color: '#0000ff' }],
+  ...gradient,
+});
+
 const RED = processColor('#ff0000');
 const BLUE = processColor('#0000ff');
 
@@ -78,7 +87,7 @@ describe(processBackgroundImage, () => {
     expect(
       process([
         {
-          type: 'conic-gradient',
+          type: 'repeating-linear-gradient',
           colorStops: [],
         } as unknown as RadialGradientInput,
       ])
@@ -350,6 +359,40 @@ describe(processBackgroundImage, () => {
       }
     );
 
+    test('parses a conic gradient', () => {
+      expect(
+        process(
+          'conic-gradient(from 0.25turn at left 10% top 20%, #ff0000 0 90deg, 50%, #0000ff)'
+        )
+      ).toEqual([
+        {
+          type: 'conic-gradient',
+          from: 90,
+          position: { top: '20%', left: '10%' },
+          colorStops: [
+            { color: RED, position: '0%' },
+            { color: RED, position: '25%' },
+            { color: null, position: '50%' },
+            { color: BLUE, position: null },
+          ],
+        },
+      ]);
+    });
+
+    test.each([
+      ['conic-gradient(#ff0000, #0000ff)', { from: 0, position: CENTER }],
+      [
+        'conic-gradient(from 45deg, #ff0000, #0000ff)',
+        { from: 45, position: CENTER },
+      ],
+      [
+        'CONIC-GRADIENT(AT TOP, #FF0000, #0000FF)',
+        { from: 0, position: { top: '0%', left: '50%' } },
+      ],
+    ])('parses conic prelude of %p', (value, expected) => {
+      expect(process(value)?.[0]).toMatchObject(expected);
+    });
+
     test.each([
       'linear-gradient()',
       'linear-gradient(to nowhere, #ff0000, #0000ff)',
@@ -373,7 +416,12 @@ describe(processBackgroundImage, () => {
       'radial-gradient(at nowhere, #ff0000, #0000ff)',
       'radial-gradient(at 10% 20% 30%, #ff0000, #0000ff)',
       'radial-gradient(at middle 10% top 20%, #ff0000, #0000ff)',
-      'conic-gradient(#ff0000, #0000ff)',
+      'conic-gradient(from 90px, #ff0000, #0000ff)',
+      'conic-gradient(from 90degat center, #ff0000, #0000ff)',
+      'conic-gradient(at nowhere, #ff0000, #0000ff)',
+      'conic-gradient(, #ff0000, #0000ff)',
+      'conic-gradient(#ff0000 10px, #0000ff)',
+      'conic-gradient(#ff0000)',
       'linear-gradient(#ff0000)',
       'linear-gradient(to right, #ff0000)',
       'radial-gradient(circle, #ff0000)',
@@ -722,7 +770,7 @@ describe(processBackgroundImage, () => {
         ])
       ).toThrow(
         new Error(
-          `[Reanimated] ${ERROR_MESSAGES.invalidRadialPosition(position)}`
+          `[Reanimated] ${ERROR_MESSAGES.invalidGradientPosition(position)}`
         )
       );
     });
@@ -742,6 +790,62 @@ describe(processBackgroundImage, () => {
           radial({ size: size as unknown as RadialGradientInput['size'] }),
         ])
       ).toThrow(new Error(`[Reanimated] ${ERROR_MESSAGES.invalidSize(size)}`));
+    });
+  });
+
+  describe('conic gradients', () => {
+    test('converts angles to degrees and angular positions to percentages', () => {
+      expect(
+        process([
+          conic({
+            from: '0.25turn',
+            colorStops: [
+              { color: '#ff0000', positions: ['0', '90deg'] },
+              { color: null, positions: ['50%'] },
+              { color: '#0000ff' },
+            ],
+          }),
+        ])
+      ).toEqual([
+        {
+          type: 'conic-gradient',
+          from: 90,
+          position: { top: '50%', left: '50%' },
+          colorStops: [
+            { color: RED, position: '0%' },
+            { color: RED, position: '25%' },
+            { color: null, position: '50%' },
+            { color: BLUE, position: null },
+          ],
+        },
+      ]);
+    });
+
+    test('keeps explicit positions', () => {
+      expect(
+        process([conic({ position: { bottom: '10%', right: 20 } })])?.[0]
+      ).toMatchObject({ from: 0, position: { bottom: '10%', right: 20 } });
+    });
+
+    test.each(['90px', 90])('throws on invalid from %p', (from) => {
+      expect(() => process([conic({ from: from as string })])).toThrow(
+        new Error(`[Reanimated] ${ERROR_MESSAGES.invalidConicFrom(from)}`)
+      );
+    });
+
+    test.each(['10px', 10])('throws on non-angular position %p', (position) => {
+      expect(() =>
+        process([
+          conic({
+            colorStops: [
+              { color: '#ff0000', positions: [position as string] },
+              { color: '#0000ff' },
+            ],
+          }),
+        ])
+      ).toThrow(
+        new Error(`[Reanimated] ${ERROR_MESSAGES.invalidPosition(position)}`)
+      );
     });
   });
 });
