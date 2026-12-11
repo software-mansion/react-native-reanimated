@@ -5,7 +5,6 @@ import { removeElementAnimation } from '../../common/web';
 import { LayoutAnimationType, ReduceMotion } from '../../commonTypes';
 import type { AnimatableDOMElement } from '../../createAnimatedComponent/commonTypes';
 import type { EasingFunctionFactory } from '../../Easing';
-import { EasingNameSymbol } from '../../Easing';
 import type { ReanimatedHTMLElement } from '../../ReanimatedModule/js-reanimated';
 import { _updatePropsJS } from '../../ReanimatedModule/js-reanimated';
 import { ReducedMotionManager } from '../../ReducedMotion';
@@ -18,14 +17,18 @@ import type {
   AnimationConfig,
   AnimationNames,
   CustomConfig,
-  EasingType,
   KeyframeDefinitions,
 } from './config';
 import { Animations, TransitionType } from './config';
 import { TransitionGenerator } from './createAnimation';
 import { scheduleAnimationCleanup } from './domUtils';
 import type { WebEasingsNames } from './Easing';
-import { getEasingByName, maybeGetBezierEasing, WebEasings } from './Easing';
+import {
+  getEasingByName,
+  getEasingName,
+  maybeGetBezierEasing,
+  WebEasings,
+} from './Easing';
 import { prepareCurvedTransition } from './transition/Curved';
 
 function getSnapshotForElement(element: HTMLElement): ReanimatedSnapshot {
@@ -55,9 +58,9 @@ function getEasingFromConfig(config: CustomConfig): string {
     return getEasingByName('linear');
   }
 
-  const easingName = (config.easingV as EasingType)[EasingNameSymbol];
+  const easingName = getEasingName(config.easingV);
 
-  if (easingName in WebEasings) {
+  if (easingName !== undefined && easingName in WebEasings) {
     return getEasingByName(easingName as WebEasingsNames);
   }
 
