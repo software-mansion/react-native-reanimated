@@ -421,7 +421,10 @@ describe('settled animated style and props of a wrapped component', () => {
 
       const rendersBeforeRerender = received.length;
       await renderBox(1);
-      expect(received.length > rendersBeforeRerender).toBe(true);
+      expect(received.length).toBeWithinRange(
+        rendersBeforeRerender + 1,
+        Number.MAX_SAFE_INTEGER
+      );
       expectSettledProps(received[received.length - 1], mode);
       await expectEventually(() => mountedColor()).toBe(
         TO_COLOR,
