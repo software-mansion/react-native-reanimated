@@ -11,6 +11,7 @@ import {
   useRef,
 } from 'react';
 
+import { IS_WEB } from '../common';
 import { setShouldAnimateExitingForTag } from '../core';
 import type { InstanceWithViewTag } from '../createAnimatedComponent/getViewInfo';
 import { getViewTagFromInstance } from '../createAnimatedComponent/getViewInfo';
@@ -19,6 +20,11 @@ import { mergeRefs } from '../reactUtils';
 
 export const SkipEnteringContext =
   createContext<React.RefObject<boolean> | null>(null);
+
+// Web only. Tells whether a `LayoutAnimationConfig` with `skipExiting` above
+// the component is being unmounted. It unmounts before its descendants, so they
+// can check this when they unmount.
+export const SkipExitingContext = createContext<(() => boolean) | null>(null);
 
 // skipEntering - don't animate entering of children on wrapper mount
 // skipExiting - don't animate exiting of children on wrapper unmount
@@ -59,7 +65,12 @@ function SkipEntering(props: { shouldSkip: boolean; children: ReactNode }) {
  * @see https://docs.swmansion.com/react-native-reanimated/docs/layout-animations/layout-animation-config/
  */
 export class LayoutAnimationConfig extends Component<LayoutAnimationConfigProps> {
+  static contextType = SkipExitingContext;
+  context!: React.ContextType<typeof SkipExitingContext>;
   _childInstance: InstanceWithViewTag | null = null;
+  _isUnmountingWithSkipExiting = false;
+  _shouldSkipExiting = () =>
+    this._isUnmountingWithSkipExiting || (this.context?.() ?? false);
   _mergedRef?: RefCallback<InstanceWithViewTag>;
   _mergedRefSource?: Ref<InstanceWithViewTag>;
 
@@ -113,14 +124,28 @@ export class LayoutAnimationConfig extends Component<LayoutAnimationConfigProps>
     }
   }
 
+  componentDidMount(): void {
+    // StrictMode unmounts and mounts again on the first mount.
+    this._isUnmountingWithSkipExiting = false;
+  }
+
   componentWillUnmount(): void {
     if (this.props.skipExiting !== undefined) {
+      this._isUnmountingWithSkipExiting = this.props.skipExiting;
       this.setShouldAnimateExiting();
     }
   }
 
   render(): ReactNode {
-    const children = this.getMaybeWrappedChildren();
+    let children = this.getMaybeWrappedChildren();
+
+    if (IS_WEB && this.props.skipExiting !== undefined) {
+      children = (
+        <SkipExitingContext value={this._shouldSkipExiting}>
+          {children}
+        </SkipExitingContext>
+      );
+    }
 
     if (this.props.skipEntering === undefined) {
       return children;
