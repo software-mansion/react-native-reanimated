@@ -298,7 +298,12 @@ const EasingObject = {
   inOut,
 };
 
-export const EasingNameSymbol = Symbol('easingName');
+// `Symbol.for` keeps the symbol stable when Fast Refresh evaluates this module
+// again. In Bundle Mode the easing functions outlive that evaluation and are
+// non-extensible in dev once passed to a worklet, so a new symbol can't be added.
+export const EasingNameSymbol = Symbol.for(
+  'react-native-reanimated/easingName'
+);
 
 for (const [easingName, easing] of Object.entries(EasingObject)) {
   Object.defineProperty(easing, EasingNameSymbol, {
