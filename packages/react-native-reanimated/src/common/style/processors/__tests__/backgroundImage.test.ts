@@ -115,6 +115,35 @@ describe(processBackgroundImage, () => {
     const WHITE = processColor('#ffffff');
     const CENTER = { top: '50%', left: '50%' };
 
+    test.each([
+      [
+        'url(https://example.com/A.png?x=1,2)',
+        'https://example.com/A.png?x=1,2',
+      ],
+      ['URL( "a (b).png" )', 'a (b).png'],
+      ["url('a b.png')", 'a b.png'],
+      ['url()', ''],
+    ])('parses %s', (value, uri) => {
+      expect(processBackgroundImage(value)).toEqual([{ type: 'url', uri }]);
+    });
+
+    test.each(['url(a b.png)', 'url("a.png)', 'url(a.png) b'])(
+      'skips an invalid url %s',
+      (value) => {
+        expect(processBackgroundImage(value)).toEqual([]);
+      }
+    );
+
+    test('keeps the order of url and gradient layers', () => {
+      expect(
+        (
+          processBackgroundImage(
+            'linear-gradient(#ff0000, #0000ff), url(a.png)'
+          ) as ProcessedBackgroundImageValue[]
+        ).map(({ type }) => type)
+      ).toEqual(['linear-gradient', 'url']);
+    });
+
     test('parses a linear gradient', () => {
       expect(process('linear-gradient(to right, #ff0000, #0000ff)')).toEqual([
         {
