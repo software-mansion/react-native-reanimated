@@ -57,10 +57,10 @@ const SETTLED_BLUR_RADIUS = 8;
 const STYLE_BUILDER_DEFAULT_SHADOW_COLOR = '#000000';
 const SETTLED_GRADIENT_ANGLE = 225;
 
-type Gradient = Exclude<
-  NonNullable<ViewStyle['backgroundImage']>,
-  string
->[number];
+type Gradient = Extract<
+  Exclude<NonNullable<ViewStyle['backgroundImage']>, string>[number],
+  { colorStops: unknown }
+>;
 
 type BoxProps = ViewProps & {
   onStyle: (style: ViewStyle) => void;

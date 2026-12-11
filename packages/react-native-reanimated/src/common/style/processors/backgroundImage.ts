@@ -19,6 +19,7 @@ type BackgroundImageStyleValue = NonNullable<
   >]
 >;
 type BackgroundImageValue = Exclude<BackgroundImageStyleValue, string>[number];
+type GradientValue = Extract<BackgroundImageValue, { colorStops: unknown }>;
 type RadialGradientValue = Extract<
   BackgroundImageValue,
   { type: 'radial-gradient' }
@@ -185,7 +186,7 @@ const processRadialPosition = (
 };
 
 const processColorStops = (
-  colorStops: BackgroundImageValue['colorStops'],
+  colorStops: GradientValue['colorStops'],
   context?: ValueProcessorContext
 ): ProcessedColorStop[] => {
   'worklet';
