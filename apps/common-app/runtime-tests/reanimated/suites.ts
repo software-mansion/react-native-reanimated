@@ -110,6 +110,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/backgroundImage.test');
       if (SETTLED_PROPS_SYNC_ENABLED) {
         require('./tests/props/syncBackToReact.test');
+        require('./tests/props/syncBackRerender.test');
         require('./tests/props/settledPropsSyncInterval.test');
         require('./tests/props/settledPropsLeak.test');
       }
