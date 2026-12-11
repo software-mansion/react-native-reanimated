@@ -91,7 +91,10 @@ export class LayoutAnimationConfig extends Component<LayoutAnimationConfigProps>
   }
 
   getMaybeWrappedChildren() {
-    return Children.count(this.props.children) > 1 && this.props.skipExiting
+    // On web, `SkipExitingContext` reaches every child, so they need no wrappers.
+    return !IS_WEB &&
+      Children.count(this.props.children) > 1 &&
+      this.props.skipExiting
       ? Children.map(this.props.children, (child) => (
           <LayoutAnimationConfig skipExiting>{child}</LayoutAnimationConfig>
         ))
@@ -139,7 +142,9 @@ export class LayoutAnimationConfig extends Component<LayoutAnimationConfigProps>
   render(): ReactNode {
     let children = this.getMaybeWrappedChildren();
 
-    if (IS_WEB && this.props.skipExiting !== undefined) {
+    if (IS_WEB) {
+      // Rendered even without `skipExiting`, so that setting it later doesn't
+      // remount the children.
       children = (
         <SkipExitingContext value={this._shouldSkipExiting}>
           {children}

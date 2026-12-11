@@ -115,6 +115,41 @@ describe('LayoutAnimationConfig on web', () => {
     }
   );
 
+  test('still animates one of several children removed while it stays mounted', () => {
+    function RemovesSecond() {
+      const [keys, setKeys] = useState(['a', 'b']);
+      return (
+        <View>
+          <Button title="Remove" onPress={() => setKeys(['a'])} />
+          <LayoutAnimationConfig skipExiting>
+            {keys.map((key) => (
+              <Animated.View key={key} exiting={FadeOut} />
+            ))}
+          </LayoutAnimationConfig>
+        </View>
+      );
+    }
+    const screen = render(<RemovesSecond />);
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    });
+    expect(exitingAnimationCount()).toBe(1);
+  });
+
+  test('does not remount children when skipExiting is set later', () => {
+    const screen = render(
+      <LayoutAnimationConfig>
+        <View>{box}</View>
+      </LayoutAnimationConfig>
+    );
+    screen.rerender(
+      <LayoutAnimationConfig skipExiting>
+        <View>{box}</View>
+      </LayoutAnimationConfig>
+    );
+    expect(exitingAnimationCount()).toBe(0);
+  });
+
   test('runs exiting animations with skipExiting={false}', () => {
     unmountWith(
       <LayoutAnimationConfig skipExiting={false}>
