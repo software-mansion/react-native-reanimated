@@ -6,10 +6,18 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <unordered_set>
 #include <variant>
 
 namespace reanimated {
+namespace {
+
+template <typename T>
+concept URLImage = requires(const T &image) { image.uri; };
+
+} // namespace
+
 const std::unordered_set<std::string> PropValueProcessor::layoutProps = {"width", "height", "top", "left"};
 const std::unordered_set<std::string> PropValueProcessor::styleProps =
     {"opacity", "zIndex", "backgroundColor", "boxShadow", "backgroundImage"};
@@ -109,10 +117,20 @@ jsi::Object PropValueProcessor::boxShadowPreprocessing(const BoxShadow &boxShado
 }
 
 jsi::Object PropValueProcessor::backgroundImagePreprocessing(const BackgroundImage &backgroundImage, jsi::Runtime &rt) {
-  if (std::holds_alternative<LinearGradient>(backgroundImage)) {
-    return linearGradientPreprocessing(std::get<LinearGradient>(backgroundImage), rt);
-  }
-  return radialGradientPreprocessing(std::get<RadialGradient>(backgroundImage), rt);
+  return std::visit(
+      [&rt](const auto &image) -> jsi::Object {
+        using Image = std::decay_t<decltype(image)>;
+        if constexpr (std::is_same_v<Image, LinearGradient>) {
+          return linearGradientPreprocessing(image, rt);
+        } else if constexpr (std::is_same_v<Image, RadialGradient>) {
+          return radialGradientPreprocessing(image, rt);
+        } else if constexpr (URLImage<Image>) {
+          return urlImagePreprocessing(image, rt);
+        } else {
+          throw std::runtime_error("Getting this background image type with function `getViewProp` is not supported");
+        }
+      },
+      backgroundImage);
 }
 
 jsi::Object PropValueProcessor::linearGradientPreprocessing(const LinearGradient &linearGradient, jsi::Runtime &rt) {
@@ -189,6 +207,14 @@ jsi::Object PropValueProcessor::radialGradientPreprocessing(const RadialGradient
   result.setProperty(rt, "position", position);
 
   result.setProperty(rt, "colorStops", colorStopsPreprocessing(radialGradient.colorStops, rt));
+  return result;
+}
+
+template <typename Image>
+jsi::Object PropValueProcessor::urlImagePreprocessing(const Image &urlImage, jsi::Runtime &rt) {
+  jsi::Object result(rt);
+  result.setProperty(rt, "type", "url");
+  result.setProperty(rt, "uri", urlImage.uri);
   return result;
 }
 

@@ -1,5 +1,5 @@
 'use strict';
-import type { BoxShadowValue } from 'react-native';
+import type { BoxShadowValue, Platform } from 'react-native';
 import { processColor as processColorRN } from 'react-native';
 // @ts-expect-error React Native ships no type declarations for this internal module.
 import processBackgroundImageRN from 'react-native/Libraries/StyleSheet/processBackgroundImage';
@@ -197,6 +197,63 @@ describe('unprocessSettledUpdate', () => {
 
       expect(props.backgroundImage).toEqual(RAW_BACKGROUND_IMAGE);
       expect(style.backgroundImage).toEqual(RAW_BACKGROUND_IMAGE);
+    });
+
+    test('keeps URL layers of a backgroundImage last written by animated style', () => {
+      const urlImage = { type: 'url' as const, uri: 'image.png' };
+      const style = {
+        backgroundImage: processBackgroundImage(
+          [...RAW_BACKGROUND_IMAGE, urlImage],
+          context
+        ),
+      } as StyleProps;
+
+      unprocessSettledUpdate({
+        props: {},
+        style,
+        keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+      });
+
+      expect(style.backgroundImage).toEqual([
+        expect.objectContaining({ type: 'linear-gradient' }),
+        urlImage,
+      ]);
+    });
+
+    test('drops URL layers on React Native versions without them', () => {
+      jest.isolateModules(() => {
+        const reactNative = jest.requireActual<{
+          Platform: typeof Platform;
+        }>('react-native');
+        jest.spyOn(reactNative.Platform, 'constants', 'get').mockReturnValue({
+          ...reactNative.Platform.constants,
+          reactNativeVersion: {
+            major: 0,
+            minor: 89,
+            patch: 0,
+            prerelease: undefined,
+          },
+        });
+        const isolated = jest.requireActual<{
+          unprocessSettledUpdate: typeof unprocessSettledUpdate;
+        }>('../PropsRegistryGarbageCollector.native');
+        const style = {
+          backgroundImage: processBackgroundImage(
+            [{ type: 'url', uri: 'image.png' }, ...RAW_BACKGROUND_IMAGE],
+            context
+          ),
+        } as StyleProps;
+
+        isolated.unprocessSettledUpdate({
+          props: {},
+          style,
+          keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+        });
+
+        expect(style.backgroundImage).toEqual([
+          expect.objectContaining({ type: 'linear-gradient' }),
+        ]);
+      });
     });
 
     test.each(['backgroundImage', 'experimental_backgroundImage'])(
