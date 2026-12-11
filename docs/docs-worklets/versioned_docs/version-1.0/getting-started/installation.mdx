@@ -143,51 +143,63 @@ The remaining steps depend on how you build your app — pick your framework:
   </TabItem>
 </Tabs>
 
-## Step 3: Patch `metro-runtime` for Fast Refresh
+## Step 3: Install the Worklets build of Metro
 
-:::caution Temporary
+Fast Refresh on Worklet Runtimes needs `HMRClient.addModuleUpdateListener` from `metro-runtime`, proposed in [react/metro#2312](https://github.com/react/metro/pull/2312). No Metro release has it yet, so Worklets ships Metro 0.88.0 with this change as npm tarballs. The same build can also [serve development bundles as Hermes bytecode](../bundleMode/setup.mdx#reduce-development-memory-usage). Without it, a worklet function that Fast Refresh changes fails on Worklet Runtimes until you reload the app.
 
-Fast Refresh on Worklet Runtimes uses `HMRClient.addModuleUpdateListener` from `metro-runtime`. This API is proposed in [react/metro#2312](https://github.com/react/metro/pull/2312) and no Metro release has it yet. Until one does, apply the patch below to `metro-runtime` 0.88, for example with `yarn patch metro-runtime` or `patch-package`. It adds the API to `src/modules/HMRClient.js`. Without the patch, a worklet function that Fast Refresh changes fails on Worklet Runtimes until you reload the app.
+Download the tarballs into your project and commit them:
 
-```diff
-diff --git a/src/modules/HMRClient.js b/src/modules/HMRClient.js
---- a/src/modules/HMRClient.js
-+++ b/src/modules/HMRClient.js
-@@ -2,7 +2,18 @@
- 
- const EventEmitter = require("./vendor/eventemitter3");
- const HEARTBEAT_INTERVAL_MS = 20_000;
-+const moduleUpdateListeners = new Set();
- const inject = ({ module: [id, code], sourceURL }) => {
-+  Array.from(moduleUpdateListeners).forEach(({ listener }) => {
-+    try {
-+      listener(code, sourceURL);
-+    } catch (error) {
-+      console.error(
-+        `Error while calling a module update listener for module ${id}: `,
-+        error,
-+      );
-+    }
-+  });
-   if (global.globalEvalWithSourceUrl) {
-     global.globalEvalWithSourceUrl(code, sourceURL);
-   } else {
-@@ -14,6 +25,15 @@
-   update.modified.forEach(inject);
- };
- class HMRClient extends EventEmitter {
-+  static addModuleUpdateListener(listener) {
-+    const entry = { listener };
-+    moduleUpdateListeners.add(entry);
-+    return {
-+      remove: () => {
-+        moduleUpdateListeners.delete(entry);
-+      },
-+    };
-+  }
-   _isEnabled = false;
-   _pendingUpdate = null;
-   _queue = [];
+```bash
+mkdir -p vendor/worklets-metro
+for name in metro metro-config metro-runtime; do
+  curl -fL -o "vendor/worklets-metro/$name-0.88.0-worklets.1.tgz" \
+    "https://github.com/software-mansion/react-native-reanimated/raw/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro/$name-0.88.0-worklets.1.tgz"
+done
 ```
 
-:::
+Then replace `metro`, `metro-config` and `metro-runtime` in your whole dependency tree with your package manager's override field, so that exactly one copy of each is installed:
+
+<Tabs groupId="package-managers">
+  <TabItem value="npm" label="NPM">
+    ```json title="package.json"
+    "overrides": {
+      "metro": "file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz",
+      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz",
+      "metro-runtime": "file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz"
+    }
+    ```
+  </TabItem>
+
+  <TabItem value="yarn" label="YARN">
+    ```json title="package.json"
+    "resolutions": {
+      "metro": "file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz",
+      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz",
+      "metro-runtime": "file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz"
+    }
+    ```
+  </TabItem>
+
+  <TabItem value="pnpm" label="PNPM">
+    ```yaml title="pnpm-workspace.yaml"
+    overrides:
+      metro: file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz
+      metro-config: file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz
+      metro-runtime: file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz
+    ```
+  </TabItem>
+
+  <TabItem value="bun" label="BUN">
+    ```json title="package.json"
+    "overrides": {
+      "metro": "file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz",
+      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz",
+      "metro-runtime": "file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz"
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+Finally, reinstall the dependencies and restart Metro with `--reset-cache`.
+
+The [Worklets build of Metro README](https://github.com/software-mansion/react-native-reanimated/tree/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro) lists the changes, the commands that check that each package is installed once, notes for Yarn workspaces and pnpm 9, and steps for coding agents.
