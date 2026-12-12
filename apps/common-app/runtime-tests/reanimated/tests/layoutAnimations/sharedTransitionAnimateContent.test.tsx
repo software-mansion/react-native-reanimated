@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
+  FadeOut,
   LinearTransition,
   SharedTransition,
   SharedTransitionBoundary,
@@ -22,6 +23,7 @@ import {
   useTestRef,
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
+import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 describe('Shared transition with animateContent', () => {
   test('plays the entering animation on each child of the target after the landing', async () => {
@@ -197,6 +199,43 @@ describe('Shared transition with animateContent', () => {
     await expectOpacity('fadingChild', NEW_OPACITY);
   });
 
+  test('keeps a transparent child hidden during the fade', async () => {
+    await landWithFadingChild({ fade: fadeTransition, childOpacity: 0 });
+    await advanceAnimationTimer(FADE_MS / 2);
+    await expectOpacity('fadingChild', 0);
+    await advanceAnimationTimer(FADE_MS);
+    await expectOpacity('fadingChild', 0);
+  });
+
+  test('keeps the current opacity when the child starts to exit during the fade', async () => {
+    await landWithFadingChild({ fade: fadeTransition, exiting: linearExit });
+    const tag = getTestComponent('fadingChild').getTag();
+    const readOpacity = () =>
+      runOnUIBlocking(() => {
+        'worklet';
+        return global._obtainMountedViewProps(tag, false)?.opacity;
+      });
+    await advanceAnimationTimer(FADE_MS / 2);
+    await expectOpacity('fadingChild', OWN_OPACITY / 2);
+    await render(
+      <FadingChildScreens showTarget fade={fadeTransition} removeChild />
+    );
+    await waitForFrames(3);
+    expect(await readOpacity()).toBeWithinRange(
+      OWN_OPACITY / 2 - 0.01,
+      OWN_OPACITY / 2 + 0.01
+    );
+    await advanceAnimationTimer(FADE_MS / 2);
+    expect(await readOpacity()).toBeWithinRange(
+      OWN_OPACITY / 4 - 0.01,
+      OWN_OPACITY / 4 + 0.01
+    );
+    await advanceAnimationTimer(FADE_MS);
+    await expectEventually(
+      async () => (await readOpacity()) === undefined
+    ).toBe(true);
+  });
+
   test('does not multiply the opacity of the own entering animation of a child', async () => {
     await landWithFadingChild({ fade: fadeTransition, ownEntering: true });
 
@@ -233,6 +272,7 @@ const transition = SharedTransition.duration(MOVE_MS).animateContent({
   entering: slideIn,
 });
 const linearFade = FadeIn.duration(FADE_MS).easing(Easing.linear);
+const linearExit = FadeOut.duration(FADE_MS).easing(Easing.linear);
 const fadeTransition = SharedTransition.duration(MOVE_MS).animateContent({
   entering: linearFade,
 });
@@ -299,6 +339,7 @@ function SecondChild({ entering }: { entering?: typeof ownFade }) {
 
 type FadingChildProps = {
   fade: SharedTransition;
+  exiting?: typeof linearExit;
   ownEntering?: boolean;
   childOpacity?: number;
   wide?: boolean;
@@ -307,8 +348,9 @@ type FadingChildProps = {
 function FadingChildScreens({
   showTarget,
   fade,
+  removeChild = false,
   ...childProps
-}: FadingChildProps & { showTarget: boolean }) {
+}: FadingChildProps & { showTarget: boolean; removeChild?: boolean }) {
   const target = useTestRef('target');
   return (
     <View style={styles.container}>
@@ -325,7 +367,7 @@ function FadingChildScreens({
           sharedTransitionTag="animateContentOpacity"
           sharedTransitionStyle={fade}
           style={styles.target}>
-          {showTarget && <FadingChild {...childProps} />}
+          {showTarget && !removeChild && <FadingChild {...childProps} />}
         </Animated.View>
       </SharedTransitionBoundary>
     </View>
@@ -334,6 +376,7 @@ function FadingChildScreens({
 
 function FadingChild({
   ownEntering = false,
+  exiting,
   childOpacity = OWN_OPACITY,
   wide = false,
 }: Omit<FadingChildProps, 'fade'>) {
@@ -342,6 +385,7 @@ function FadingChild({
     <Animated.View
       ref={ref}
       entering={ownEntering ? linearFade : undefined}
+      exiting={exiting}
       layout={childLayout}
       style={[
         styles.fadingChild,
