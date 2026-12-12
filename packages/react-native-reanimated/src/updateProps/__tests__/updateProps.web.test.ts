@@ -1,11 +1,6 @@
 'use strict';
-import type { ViewDescriptorsWrapper } from '../../commonTypes';
-import { _updatePropsJS } from '../../ReanimatedModule/js-reanimated';
+import type { StyleProps, ViewDescriptorsWrapper } from '../../commonTypes';
 import updateProps from '../updateProps';
-
-jest.mock('../../ReanimatedModule/js-reanimated', () => ({
-  _updatePropsJS: jest.fn(),
-}));
 
 const GRADIENT = {
   type: 'linear-gradient',
@@ -15,12 +10,36 @@ const GRADIENT = {
 const GRADIENT_CSS = 'linear-gradient(to right, red, blue)';
 const LEGACY_KEY = 'experimental_backgroundImage';
 
-const component = {};
-const viewDescriptors = {
-  value: [{ tag: component }],
-} as unknown as ViewDescriptorsWrapper;
-
 describe(updateProps, () => {
+  let component: HTMLElement & { previousStyle?: StyleProps };
+  let viewDescriptors: ViewDescriptorsWrapper;
+
+  beforeEach(() => {
+    component = document.createElement('div');
+    viewDescriptors = {
+      value: [{ tag: component }],
+    } as unknown as ViewDescriptorsWrapper;
+  });
+
+  test.each([null, undefined])(
+    'clears the previous DOM image with %p',
+    (value) => {
+      updateProps(viewDescriptors, { backgroundImage: 'url("test.png")' });
+      expect(component.style.backgroundImage).toContain('test.png');
+      updateProps(viewDescriptors, {
+        backgroundImage: value,
+        [LEGACY_KEY]: [GRADIENT],
+      });
+      expect(component.style.backgroundImage).toBe('');
+    }
+  );
+
+  test('leaves the style object from the updater intact', () => {
+    const updates = Object.freeze({ [LEGACY_KEY]: [GRADIENT] });
+    updateProps(viewDescriptors, updates);
+    expect(component.previousStyle).toEqual({ backgroundImage: GRADIENT_CSS });
+  });
+
   test.each([
     [{ backgroundImage: [GRADIENT] }, { backgroundImage: GRADIENT_CSS }],
     [{ [LEGACY_KEY]: [GRADIENT] }, { backgroundImage: GRADIENT_CSS }],
@@ -43,10 +62,6 @@ describe(updateProps, () => {
   ])('converts %p to %p', (updates, expected) => {
     updateProps(viewDescriptors, { ...updates });
 
-    expect(_updatePropsJS).toHaveBeenLastCalledWith(
-      expected,
-      component,
-      undefined
-    );
+    expect(component.previousStyle).toStrictEqual(expected);
   });
 });

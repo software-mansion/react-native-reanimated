@@ -156,6 +156,9 @@ const updatePropsDOM = (
     ...styleWithoutShadow
   } = currentStyle;
 
+  if ('backgroundImage' in style && style.backgroundImage == null) {
+    styleWithoutShadow.backgroundImage = '';
+  }
   const domStyle = createReactDOMStyle(
     styleWithoutShadow,
     getWritingDirection(component)
