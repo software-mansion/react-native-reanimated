@@ -1022,31 +1022,28 @@ describe('Animated.Text with a shared value as children', () => {
           uiFrames: readUiFrames(),
         };
       };
-      const before = await read();
-
       const uiFramesWhileBlocked = createSynchronizable(0);
-      await runOnUIBlocking(() => {
+      const before = await read();
+      runOnUISync(() => {
         'worklet';
         let frames = 0;
         const onFrame = () => {
           frames += 1;
           uiFramesWhileBlocked.setBlocking(frames);
-          if (frames < BLOCKED_FRAMES * 4) {
+          if (frames < BLOCKED_FRAMES) {
             requestAnimationFrame(onFrame);
           }
         };
         requestAnimationFrame(onFrame);
       });
       const blockStart = performance.now();
-      const framesBeforeBlock = uiFramesWhileBlocked.getBlocking();
-      let blockedFrames = 0;
-      while (
-        blockedFrames < BLOCKED_FRAMES &&
-        performance.now() - blockStart < 10000
-      ) {
-        blockedFrames = uiFramesWhileBlocked.getBlocking() - framesBeforeBlock;
+      while (uiFramesWhileBlocked.getBlocking() < BLOCKED_FRAMES) {
+        if (performance.now() - blockStart >= 10000) {
+          throw new Error(
+            'The UI thread did not render 16 frames in 10 seconds'
+          );
+        }
       }
-      expect(blockedFrames >= BLOCKED_FRAMES).toBe(true);
 
       const after = await read();
       await waitForNotification(BLOCKED_ANIMATION_FINISHED, 60000);
