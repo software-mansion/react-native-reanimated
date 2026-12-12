@@ -59,6 +59,7 @@ const URL_REGEX = /^url\(([\s\S]*)\)$/i;
 const HEX_ESCAPE_REGEX = /^[\da-f]{1,6}[ \t\n]?/i;
 const COLOR_STOP_PARTS_REGEX = /\S+\([^)]*\)|\S+/g;
 const PX_LENGTH_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}px$`);
+const PERCENTAGE_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}%$`);
 const LINEAR_GRADIENT_DIRECTION_REGEX =
   /^to\s+(?:top|bottom|left|right)(?:\s+(?:top|bottom|left|right))?/;
 const CONIC_GRADIENT_PRELUDE_REGEX =
@@ -214,15 +215,19 @@ const parseLengthPosition = (position: unknown): number | string | null => {
 
 const parseConicAngle = (angle: string): number | null => {
   'worklet';
-  return angle === '0' ? 0 : getAngleInDegrees(angle);
+  const degrees = angle === '0' ? 0 : getAngleInDegrees(angle);
+  return Number.isFinite(degrees) ? degrees : null;
 };
 
 const parseAngularPosition = (position: unknown): string | null => {
   'worklet';
-  if (isPercentage(position)) {
-    return position;
+  if (typeof position !== 'string') {
+    return null;
   }
-  const angle = typeof position === 'string' ? parseConicAngle(position) : null;
+  if (PERCENTAGE_REGEX.test(position)) {
+    return Number.isFinite(parseFloat(position)) ? position : null;
+  }
+  const angle = parseConicAngle(position);
   return angle === null ? null : `${angle / DEGREES_PER_PERCENT}%`;
 };
 
