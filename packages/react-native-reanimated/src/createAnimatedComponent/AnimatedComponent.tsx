@@ -151,9 +151,7 @@ export default class AnimatedComponent
       entering.callbackV?.(true);
       return;
     }
-    // Render again without the hiding style.
-    this.forceUpdate();
-    entering.callbackV?.(false);
+    this.forceUpdate(() => entering.callbackV?.(false));
   }
 
   _isHiddenUntilEntering() {

@@ -4,6 +4,7 @@ import {
   render as originalRender,
   type RenderOptions,
   type RenderResult,
+  screen as domScreen,
 } from '@testing-library/react';
 import {
   Component,
@@ -174,8 +175,12 @@ describe('Layout Animations', () => {
 
     describe('on mount without a DOM element', () => {
       test('view with entering shows and reports that it did not animate', () => {
-        const callback = jest.fn();
-        const screen = render(
+        const callback = jest.fn(() => {
+          expect(domScreen.getByTestId('class-host').style.visibility).not.toBe(
+            'hidden'
+          );
+        });
+        render(
           <AnimatedClassHost
             entering={FadeIn.withCallback(callback)}
             testID="class-host"
@@ -186,9 +191,6 @@ describe('Layout Animations', () => {
           jest.advanceTimersByTime(1000);
         });
 
-        expect(screen.getByTestId('class-host').style.visibility).not.toBe(
-          'hidden'
-        );
         expect(callback.mock.calls).toEqual([[false]]);
       });
 
