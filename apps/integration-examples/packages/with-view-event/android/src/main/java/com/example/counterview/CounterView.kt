@@ -5,27 +5,26 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.TimeUnit
 
 class CounterView(
     private val reactContext: ThemedReactContext,
 ) : View(reactContext) {
     private var count = 0
-    private var counterThread: ScheduledExecutorService? = null
+    private val tick =
+        object : Runnable {
+            override fun run() {
+                emitCount()
+                postDelayed(this, 16)
+            }
+        }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        counterThread =
-            Executors.newSingleThreadScheduledExecutor().apply {
-                scheduleAtFixedRate(::emitCount, 0, 16, TimeUnit.MILLISECONDS)
-            }
+        post(tick)
     }
 
     override fun onDetachedFromWindow() {
-        counterThread?.shutdownNow()
-        counterThread = null
+        removeCallbacks(tick)
         super.onDetachedFromWindow()
     }
 

@@ -3,6 +3,7 @@ import {
   BackHandler,
   Button,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
 } from 'react-native';
@@ -28,32 +29,36 @@ export default function App() {
     return () => subscription.remove();
   }, [example]);
 
-  if (example !== null) {
-    return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <Button title="Back" onPress={() => setExample(null)} />
-        <Text style={styles.title}>{example.title}</Text>
-        <example.Screen />
-      </ScrollView>
-    );
-  }
-
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Worklets integration examples</Text>
-      {examples.map((item) => (
-        <Button
-          key={item.id}
-          testID={item.id}
-          title={item.title}
-          onPress={() => setExample(item)}
-        />
-      ))}
+    <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
+      <StatusBar barStyle="dark-content" />
+      {example === null ? (
+        <>
+          <Text style={styles.title}>Worklets integration examples</Text>
+          {examples.map((item) => (
+            <Button
+              key={item.id}
+              testID={item.id}
+              title={item.title}
+              onPress={() => setExample(item)}
+            />
+          ))}
+        </>
+      ) : (
+        <>
+          <Button title="Back" onPress={() => setExample(null)} />
+          <Text style={styles.title}>{example.title}</Text>
+          <example.Screen />
+        </>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    backgroundColor: 'white',
+  },
   container: {
     gap: 16,
     paddingHorizontal: 24,

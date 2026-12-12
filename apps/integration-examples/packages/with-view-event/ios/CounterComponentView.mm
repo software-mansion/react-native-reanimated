@@ -39,12 +39,10 @@ using namespace facebook::react;
 
 - (void)startCounting
 {
-  _timer = dispatch_source_create(
-      DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0));
+  _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
   dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC, 0);
   __weak CounterComponentView *weakSelf = self;
-  dispatch_source_set_event_handler(
-      _timer, ^{ dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf emitCount]; }); });
+  dispatch_source_set_event_handler(_timer, ^{ [weakSelf emitCount]; });
   dispatch_resume(_timer);
 }
 

@@ -25,6 +25,6 @@ const onCount = useCountHandler({
 
 ## Problems that the code prevents
 
-- On iOS, the view sends the event on the main thread. Reanimated ignores Fabric events from other threads ([`ReanimatedModule.mm`](https://github.com/software-mansion/react-native-reanimated/blob/4.8.0/packages/react-native-reanimated/apple/reanimated/apple/ReanimatedModule.mm#L67)). On Android, Reanimated moves the event to the UI thread, so the view sends it from the counter thread.
+- Both views start and stop the timer on the UI thread. When the view detaches, it cancels the next tick. On iOS, Reanimated [ignores Fabric events from other threads](https://github.com/software-mansion/react-native-reanimated/blob/4.8.0/packages/react-native-reanimated/apple/reanimated/apple/ReanimatedModule.mm#L67).
 - The data comes only while the view is mounted. The app renders a view with no size for it.
 - The view must be an animated component (`Animated.createAnimatedComponent`). Otherwise the handler is not registered.

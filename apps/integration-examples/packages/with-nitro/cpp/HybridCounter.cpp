@@ -1,6 +1,7 @@
 #include "HybridCounter.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <vector>
 
 #ifdef __ANDROID__
@@ -49,7 +50,9 @@ double HybridCounter::addListener(const std::function<void(double)> &listener) {
 
 void HybridCounter::removeListener(double id) {
   std::lock_guard lock(mutex_);
-  listeners_.erase(static_cast<int>(id));
+  if (id >= 1 && id <= lastListenerId_ && id == std::trunc(id)) {
+    listeners_.erase(static_cast<int>(id));
+  }
 }
 
 void HybridCounter::countUntilStopped() {
