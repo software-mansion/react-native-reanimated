@@ -17,6 +17,7 @@ import {
   toBeWithinRangeMatcher,
   toIncludeMatcher,
   toThrowMatcher,
+  toThrowSynchronouslyMatcher,
 } from './rawMatchers';
 import { compareSnapshots } from './snapshotMatchers';
 
@@ -70,6 +71,9 @@ export class Matchers {
   public toBeWithinRange = this.decorateMatcher(toBeWithinRangeMatcher);
   public toInclude = this.decorateMatcher(toIncludeMatcher);
   public toThrow = this.decorateAsyncMatcher(toThrowMatcher);
+  public toThrowSynchronously = this.decorateMatcher(
+    toThrowSynchronouslyMatcher
+  );
   public toBeCalled = this.decorateMatcher(toBeCalledMatcher);
   public toBeCalledUI = this.decorateMatcher(toBeCalledUIMatcher);
   public toBeCalledJS = this.decorateMatcher(toBeCalledJSMatcher);

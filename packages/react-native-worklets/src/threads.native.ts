@@ -49,6 +49,16 @@ function runAsyncUIJob<Args extends unknown[], ReturnValue>(
 
 let serializableRunAsyncUIJob: SerializableRef | undefined;
 
+function runSyncUIJob<Args extends unknown[], ReturnValue>(
+  worklet: WorkletFunction<Args, ReturnValue>,
+  args: Args
+): SerializableRef<ReturnValue> {
+  'worklet';
+  return makeShareableCloneOnUIRecursive(
+    worklet(...args)
+  ) as SerializableRef<ReturnValue>;
+}
+
 /**
  * Lets you schedule a function to be executed on the [UI
  * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#ui-runtime).
@@ -173,11 +183,8 @@ export function runOnUISync<Args extends unknown[], ReturnValue>(
   ...args: Args
 ): ReturnValue {
   return WorkletsModule.runOnUISync(
-    createSerializable(() => {
-      'worklet';
-      const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
-    }),
+    createSerializable(runSyncUIJob),
+    createSerializable([worklet, args]),
     SHOULD_CAPTURE_SCHEDULE_STACK ? (new Error().stack ?? '') : undefined
   );
 }
@@ -250,9 +257,49 @@ export function scheduleOnRN<Args extends unknown[], ReturnValue>(
       fun,
       (args.length > 0
         ? globalThis.__serializer(args)
-        : undefined) as SerializableRef<Args>
+        : undefined) as SerializableRef<Args>,
+      SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
     );
   }
+}
+
+/**
+ * Lets you run a function synchronously on the [RN
+ * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#rn-runtime)
+ * from any runtime and get its return value.
+ *
+ * - This function cannot be called from the [UI
+ *   Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#ui-runtime)
+ *   or a [Worker
+ *   Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#worker-runtime),
+ *   unless the [Bundle
+ *   Mode](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/) is
+ *   enabled.
+ *
+ * @param fun - A function you want to run on the RN Runtime.
+ * @param args - Arguments to pass to the function.
+ * @returns The return value of the function passed as the first argument.
+ * @see https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnRNSync/
+ */
+export function runOnRNSync<Args extends unknown[], ReturnValue>(
+  fun:
+    | ((...args: Args) => ReturnValue)
+    | RemoteFunction
+    | WorkletFunction<Args, ReturnValue>,
+  ...args: Args
+): ReturnValue {
+  if (globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative) {
+    return (fun as (...args: Args) => ReturnValue)(...args);
+  }
+  return globalThis.__workletsModuleProxy.runOnRNSync(
+    isWorkletFunction<Args, ReturnValue>(fun)
+      ? globalThis.__serializer(fun)
+      : fun,
+    (args.length > 0
+      ? globalThis.__serializer(args)
+      : undefined) as SerializableRef<Args>,
+    SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
+  );
 }
 
 /**
@@ -397,6 +444,7 @@ if (__DEV__ && !isBundleModeEnabled()) {
    * QoL guards to give a meaningful error message when the user tries to call
    * these functions on Worklet Runtimes outside of the Bundle Mode.
    */
+  addNoBundleModeGuardImplementation(runOnRNSync);
   addNoBundleModeGuardImplementation(runOnUIAsync);
   addNoBundleModeGuardImplementation(runOnUISync);
   addNoBundleModeGuardImplementation(scheduleOnUI);

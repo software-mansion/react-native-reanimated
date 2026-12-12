@@ -1,14 +1,14 @@
 diff --git a/package.json b/package.json
-index 22d196a55d..775eecb0a8 100644
+index f60a303f6e..17cd19f613 100644
 --- a/package.json
 +++ b/package.json
-@@ -89,5 +89,9 @@
-     "spacer": {
-       "spacer": "thanks to this spacer changes to dependencies won't require update of bundle mode toggling script patches"
+@@ -88,6 +88,8 @@
      }
-+  },
-+  "resolutions": {
-+    "metro": "patch:metro@npm%3A0.87.1#~/.yarn/patches/metro-npm-0.87.1-4800af9fce.patch",
-+    "metro-runtime": "patch:metro-runtime@npm%3A0.87.1#~/.yarn/patches/metro-runtime-npm-0.87.1-bd2143c917.patch"
+   },
+   "resolutions": {
+-    "react-native@npm:0.89.0-rc.3": "patch:react-native@npm%3A0.89.0-rc.3#~/.yarn/patches/react-native-npm-0.89.0-rc.3-6d24e5cea8.patch"
++    "react-native@npm:0.89.0-rc.3": "patch:react-native@npm%3A0.89.0-rc.3#~/.yarn/patches/react-native-npm-0.89.0-rc.3-6d24e5cea8.patch",
++    "metro": "patch:metro@npm%3A0.88.0#~/.yarn/patches/metro-npm-0.88.0-4800af9fce.patch",
++    "metro-runtime": "patch:metro-runtime@npm%3A0.88.0#~/.yarn/patches/metro-runtime-npm-0.88.0-bd2143c917.patch"
    }
  }

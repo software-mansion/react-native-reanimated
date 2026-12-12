@@ -3,6 +3,7 @@ import type {
   EasingFunction,
   EasingFunctionFactory,
   TimingAnimation,
+  WithTimingConfig,
 } from '../src';
 
 const START = 1_000;
@@ -63,18 +64,16 @@ describe('withTiming', () => {
     });
 
     test('does not evaluate an easing that diverges below 0', () => {
-      // x1 = 0 makes the curve's x-derivative zero at t = 0, so a ratio just
-      // below 0 sends the Newton-Raphson solver outside the output range.
-      const easing = Easing.bezier(0, 0, 0.2, 1);
+      const easing = (t: number) => {
+        'worklet';
+        return 1000 * t;
+      };
       const duration = 50;
       const runtime = -5;
       const animation = startTiming(411, duration, 0, START, easing);
 
       expect(animation.onFrame(animation, START + runtime)).toBe(false);
       expect(animation.current).toBe(0);
-
-      const extrapolated = 411 * easing.factory()(runtime / duration);
-      expect(extrapolated).toBeGreaterThan(411);
     });
   });
 
@@ -176,6 +175,27 @@ describe('withTiming', () => {
       expect(animation.current).toBe(20);
       expect(Number.isFinite(animation.current)).toBe(true);
     });
+  });
+
+  describe('an undefined config value', () => {
+    function framesOf(config: WithTimingConfig): unknown[] {
+      const animation = withTiming(100, {
+        reduceMotion: ReduceMotion.Never,
+        ...config,
+      }) as unknown as TimingAnimation;
+      animation.onStart(animation, 0, START, null);
+      return [0, 150, 300].map((runtime) => [
+        animation.onFrame(animation, START + runtime),
+        animation.current,
+      ]);
+    }
+
+    test.each(['duration', 'easing'] as const)(
+      'leaves the default %s in place',
+      (key) => {
+        expect(framesOf({ [key]: undefined })).toEqual(framesOf({}));
+      }
+    );
   });
 
   describe('a timing continued onto the same target', () => {

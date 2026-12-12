@@ -7,6 +7,9 @@
 #import <worklets/apple/AnimationFrameQueue.h>
 #import <worklets/apple/AssertJavaScriptQueue.h>
 #import <worklets/apple/AssertTurboModuleManagerQueue.h>
+#ifdef IS_REANIMATED_EXAMPLE_APP
+#import <worklets/apple/Diagnostics.h>
+#endif
 #import <worklets/apple/IOSUIScheduler.h>
 #import <worklets/apple/Networking/AppleNetworkingBackend.h>
 #import <worklets/apple/ScriptLoader.h>
@@ -28,12 +31,20 @@ using namespace worklets;
 
 namespace {
 
-BundleModeConfig makeBundleModeConfig(NSURL *bundleURL)
+BundleModeConfig makeBundleModeConfig(NSURL *bundleURL, NSURL *downloadedBundleFileURL)
 {
   return BundleModeConfig{
       .enabled = true,
-      .script = getScript(bundleURL),
+      .script = getScript(bundleURL, downloadedBundleFileURL),
       .sourceURL = bundleURL != nil ? std::string([[bundleURL absoluteString] UTF8String]) : std::string{}};
+}
+
+NSURL *getDownloadedBundleFileURL(RCTBundleManager *bundleManager)
+{
+  if (![bundleManager respondsToSelector:NSSelectorFromString(@"downloadedBundleFileURL")]) {
+    return nil;
+  }
+  return [bundleManager valueForKey:@"downloadedBundleFileURL"];
 }
 
 } // namespace
@@ -44,6 +55,9 @@ BundleModeConfig makeBundleModeConfig(NSURL *bundleURL)
   std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
   std::shared_ptr<WorkletsModuleProxyInitializer> initializer_;
   std::shared_ptr<WorkletsModuleProxy> workletsModuleProxy_;
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  id diagnostics_;
+#endif
 #ifndef NDEBUG
   SingleInstanceChecker<WorkletsModule> singleInstanceChecker_;
 #endif // NDEBUG
@@ -94,6 +108,9 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule : (BOOL)bundleModeEnab
   jsi::Runtime &rnRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
   workletsModuleProxy_ =
       initializer_->finalize(rnRuntime, static_cast<bool>(bundleModeEnabled), [self makeBundleModeConfigLoader]);
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  diagnostics_ = installDiagnostics(rnRuntime);
+#endif
   return @YES;
 }
 
@@ -114,6 +131,10 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
   AssertTurboModuleManagerQueue();
 
   [animationFrameQueue_ invalidate];
+#ifdef IS_REANIMATED_EXAMPLE_APP
+  invalidateDiagnostics(diagnostics_);
+  diagnostics_ = nil;
+#endif
 
   if (rnRuntimeStatus_) {
     rnRuntimeStatus_->setDead();
@@ -154,8 +175,9 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
 - (WorkletsModuleProxyInitializer::BundleModeConfigLoader)makeBundleModeConfigLoader
 {
   NSURL *bundleURL = bundleManager_.bundleURL;
-  return [bundleURL] {
-    return makeBundleModeConfig(bundleURL);
+  NSURL *downloadedBundleFileURL = getDownloadedBundleFileURL(bundleManager_);
+  return [bundleURL, downloadedBundleFileURL] {
+    return makeBundleModeConfig(bundleURL, downloadedBundleFileURL);
   };
 }
 

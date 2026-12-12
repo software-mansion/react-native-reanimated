@@ -28,7 +28,7 @@ jobs:
       BUILD_MARKER_DIR: .build-markers
       CACHE_KEY: android-${{ github.sha }}-${{ inputs.configuration || 'Debug' }}-${{ inputs.bundleMode || false }}
     concurrency:
-      group: android-${{ github.ref }}-${{ inputs.bundleMode }}-${{ inputs.configuration || 'Debug' }}
+      group: android-${{ github.workflow }}-${{ github.ref }}-${{ inputs.bundleMode }}-${{ inputs.configuration || 'Debug' }}
       cancel-in-progress: true
     steps:
       - name: Check out Git repository
@@ -51,6 +51,13 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: 17
+
+      - name: Set up Gradle network access
+        uses: $/.github/actions/setup-gradle-network
+
+      - name: Install Android NDK
+        if: steps.result-cache.outputs.cache-hit != 'true'
+        uses: $/.github/actions/install-android-ndk
 
       # TODO: Add caching for node_modules and artifacts that will work with monorepo setup.
       - name: Install monorepo node dependencies

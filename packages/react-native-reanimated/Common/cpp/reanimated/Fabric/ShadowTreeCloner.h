@@ -1,8 +1,8 @@
 #pragma once
 
-#include <react/renderer/core/PropsParserContext.h>
-#include <react/renderer/core/ShadowNodeFamily.h>
+#include <folly/dynamic.h>
 #include <react/renderer/uimanager/UIManager.h>
+#include <reanimated/Compat/ReactNativeRendererCore.h>
 
 #include <unordered_map>
 #include <unordered_set>
@@ -13,8 +13,9 @@ using namespace react;
 
 namespace reanimated {
 
-using PropsMap = std::unordered_map<ShadowNodeFamily::Shared, std::vector<RawProps>>;
-using ChildrenMap = std::unordered_map<ShadowNodeFamily::Shared, std::unordered_set<int>>;
+using PropsMap = std::unordered_map<ShadowNodeFamily::Shared, std::vector<folly::dynamic>>;
+
+bool isTextComponent(ComponentName componentName);
 
 RootShadowNode::Unshared cloneShadowTreeWithNewProps(const RootShadowNode &oldRootNode, const PropsMap &propsMap);
 

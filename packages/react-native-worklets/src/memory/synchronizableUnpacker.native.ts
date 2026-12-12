@@ -1,10 +1,10 @@
 /* eslint-disable n/no-missing-require */
 /* eslint-disable @typescript-eslint/no-var-requires */
-/* eslint-disable @typescript-eslint/no-require-imports */
 'use strict';
 
 import {
   type FixedSynchronizable,
+  type SerializableRef,
   type Synchronizable,
   type SynchronizableRef,
 } from './types';
@@ -36,7 +36,9 @@ export function installSynchronizableUnpacker() {
     const setBlockingValue = (newValue: TValue) => {
       proxy.synchronizableSetBlocking(
         synchronizable,
-        isFixed ? newValue : serializer(newValue)
+        isFixed
+          ? (newValue as number | boolean)
+          : (serializer(newValue) as SerializableRef<TValue>)
       );
     };
     synchronizable.setBlocking = (

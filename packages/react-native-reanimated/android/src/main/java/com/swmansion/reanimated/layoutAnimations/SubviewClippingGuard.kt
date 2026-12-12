@@ -1,90 +1,124 @@
 package com.swmansion.reanimated.layoutAnimations
 
 import android.view.View
-import com.facebook.react.bridge.UIManager
-import com.facebook.react.bridge.UIManagerListener
-import com.facebook.react.common.annotations.UnstableReactNativeAPI
+import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.fabric.FabricUIManager
 import com.facebook.react.uimanager.IllegalViewOperationException
-import com.facebook.react.uimanager.ReactClippingViewGroupHelper
 
-/**
- * Excludes views with an active layout animation from subview clipping, so a parent
- * with `removeClippedSubviews` keeps them attached until the animation ends.
- */
 internal class SubviewClippingGuard(
     private val fabricUIManager: FabricUIManager,
+    private val setExcluded: (View, Boolean) -> Unit,
 ) {
     private val lock = Any()
     private var invalidated = false
+    private var pending = HashMap<Int, Update>()
 
-    /** Per surface: tags of the views with an active or pending layout animation. */
-    private val excludedTagsBySurface = HashMap<Int, IntArray>()
+    // Only the UI thread can read or change these maps.
+    private val excludedViews = HashMap<Int, HashMap<Int, View>>()
+    private val mounting = HashMap<Int, IntArray>()
+    private var dispatching = false
 
-    /** Views that currently carry the exclusion flag. UI thread only. */
-    private val excludedViews = HashMap<Int, View>()
-
-    @OptIn(UnstableReactNativeAPI::class)
-    private val mountListener =
-        object : UIManagerListener {
-            override fun willDispatchViewUpdates(uiManager: UIManager) = Unit
-
-            override fun willMountItems(uiManager: UIManager) = applyExclusions()
-
-            override fun didMountItems(uiManager: UIManager) = Unit
-
-            override fun didDispatchMountItems(uiManager: UIManager) = Unit
-
-            override fun didScheduleMountItems(uiManager: UIManager) = Unit
-        }
-
-    init {
-        @OptIn(UnstableReactNativeAPI::class)
-        fabricUIManager.addUIManagerEventListener(mountListener)
-    }
-
-    /** Called on the JS or the UI thread. */
     fun updateClippingExclusions(
         surfaceId: Int,
-        tags: IntArray,
+        tags: IntArray?,
     ) {
         synchronized(lock) {
             if (invalidated) return
-            if (tags.isEmpty()) excludedTagsBySurface.remove(surfaceId) else excludedTagsBySurface[surfaceId] = tags
+            if (tags != null) {
+                val update = pending.getOrPut(surfaceId) { Update() }
+                update.latest = tags
+                tags.toCollection(update.additions)
+                return
+            }
+            pending.remove(surfaceId)
+        }
+        UiThreadUtil.runOnUiThread {
+            mounting.remove(surfaceId)
+            excludedViews.remove(surfaceId)?.forEach { (tag, view) -> clear(tag, view) }
         }
     }
 
-    fun invalidate() {
-        @OptIn(UnstableReactNativeAPI::class)
-        fabricUIManager.removeUIManagerEventListener(mountListener)
-        synchronized(lock) {
-            invalidated = true
-            excludedTagsBySurface.clear()
-        }
+    fun beginMount() {
+        dispatching = true
+        applyExclusions()
+    }
+
+    fun onBatchScheduled() {
+        if (UiThreadUtil.isOnUiThread() && dispatching) applyExclusions()
     }
 
     private fun applyExclusions() {
-        val excludedTags = synchronized(lock) { excludedTagsBySurface.values.flatMap { it.asIterable() }.toHashSet() }
-        if (excludedTags.isEmpty() && excludedViews.isEmpty()) return
-        val stale = excludedViews.entries.iterator()
-        while (stale.hasNext()) {
-            val (tag, view) = stale.next()
-            if (tag in excludedTags) continue
-            ReactClippingViewGroupHelper.setExcludedFromClipping(view, false)
-            stale.remove()
-        }
-        for (tag in excludedTags) {
-            if (tag in excludedViews) continue
-            val view = viewForTag(tag) ?: continue
-            ReactClippingViewGroupHelper.setExcludedFromClipping(view, true)
-            excludedViews[tag] = view
+        val updates =
+            synchronized(lock) {
+                if (pending.isEmpty()) return
+                pending.also { pending = HashMap() }
+            }
+        for ((surfaceId, update) in updates) {
+            mounting[surfaceId] = update.latest
+            val views = excludedViews.getOrPut(surfaceId) { HashMap() }
+            // One dispatch can contain several pulls. Keep all their tags until the dispatch ends.
+            for (tag in update.additions) exclude(views, tag)
         }
     }
 
-    private fun viewForTag(tag: Int): View? =
-        try {
-            fabricUIManager.resolveView(tag)
-        } catch (e: IllegalViewOperationException) {
-            null
+    fun finishMount() {
+        dispatching = false
+        if (mounting.isEmpty()) return
+        for ((surfaceId, tags) in mounting) {
+            val views = excludedViews[surfaceId] ?: continue
+            views.entries.removeAll { (tag, view) ->
+                if (view.id == tag && tags.binarySearch(tag) >= 0) {
+                    false
+                } else {
+                    clear(tag, view)
+                    true
+                }
+            }
+            for (tag in tags) exclude(views, tag)
+            if (views.isEmpty()) excludedViews.remove(surfaceId)
         }
+        mounting.clear()
+    }
+
+    fun invalidate() {
+        synchronized(lock) {
+            invalidated = true
+            pending.clear()
+        }
+        UiThreadUtil.runOnUiThread {
+            mounting.clear()
+            for (views in excludedViews.values) {
+                views.forEach { (tag, view) -> clear(tag, view) }
+            }
+            excludedViews.clear()
+        }
+    }
+
+    private fun exclude(
+        views: HashMap<Int, View>,
+        tag: Int,
+    ) {
+        if (views[tag]?.id == tag) return
+        val view =
+            try {
+                fabricUIManager.resolveView(tag)
+            } catch (e: IllegalViewOperationException) {
+                null
+            } ?: return
+        if (view.id != tag) return
+        setExcluded(view, true)
+        views[tag] = view
+    }
+
+    private fun clear(
+        tag: Int,
+        view: View,
+    ) {
+        if (view.id == tag) setExcluded(view, false)
+    }
+
+    private class Update {
+        val additions = HashSet<Int>()
+        var latest = IntArray(0)
+    }
 }

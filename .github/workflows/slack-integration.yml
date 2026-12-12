@@ -92,6 +92,10 @@ jobs:
         if: matrix.reanimatedRange != 'main' && matrix.bundleMode
         run: node --experimental-strip-types .github/workflows/helper/patch-worklets-attribution.ts
 
+      - name: Make the released Worklets plugin rewrite relative imports in worklets
+        if: matrix.reanimatedRange != 'main' && matrix.bundleMode
+        run: node --experimental-strip-types .github/workflows/helper/patch-worklets-relative-imports.ts
+
       - name: Report what is actually installed
         id: installed
         run: |
@@ -118,7 +122,6 @@ jobs:
         run: |
           node scripts/measure-bundle-cost.mts \
             --platform=ios,android \
-            --bundle-mode=${{ matrix.bundleMode }} \
             --json > /tmp/raw.json
           cat /tmp/raw.json
 
@@ -135,12 +138,12 @@ jobs:
             --arg worklets "$WORKLETS_VERSION" \
             --arg reactNative "$REACT_NATIVE_VERSION" \
             --argjson bundleMode "$BUNDLE_MODE" \
-            'del(.mode) as $results | {
+            '{
                reanimatedVersion: $reanimated,
                workletsVersion: $worklets,
                reactNativeVersion: $reactNative,
                bundleMode: $bundleMode,
-               results: $results
+               results: .
              }' /tmp/raw.json > "/tmp/bundle-cost-results/${REANIMATED_VERSION}-bundle-mode-${BUNDLE_MODE}.json"
 
       - name: Upload result
@@ -185,6 +188,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EXPECTED_MATRIX: ${{ needs.read-bundle-cost-matrix.outputs.matrix }}
           MEASURE_RESULT: ${{ needs.measure-bundle-cost.result }}
+          NIGHTLY_OWNER_SLACK_IDS: ${{ secrets.NIGHTLY_OWNER_SLACK_IDS }}
         run: node --experimental-strip-types .github/workflows/helper/daily-report-notification.ts
 
   issue-opened-report:

@@ -3,24 +3,24 @@ use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
 use oxc_ast::ast::{Argument, Expression, FormalParameters, FunctionBody};
 use oxc_semantic::Scoping;
-use oxc_span::SPAN;
+use oxc_span::{SPAN, Span};
 use oxc_syntax::node::NodeId;
 use oxc_syntax::reference::{Reference, ReferenceFlags, ReferenceId};
 use oxc_syntax::scope::ScopeId;
 
 use crate::closure::get_closure;
 use crate::factory_expression::{
-    body_references_name, build_closure_array, build_factory_expression,
+    build_closure_array, build_factory_expression, function_references_name,
 };
 use crate::imports::update_relative_requires;
 use crate::naming::make_worklet_name;
-use crate::naming::worklet_hash;
-use crate::types::State;
+use crate::naming::{worklet_hash, worklet_hash_key};
+use crate::types::{ImportInfo, State};
 use crate::worklet_file::{generate_worklet_file, write_worklet_file};
-use crate::worklet_string_code::build_worklet_string;
 
 pub struct WorkletInput<'a, 'b> {
     pub params: &'b FormalParameters<'a>,
+    pub this_param: Option<Span>,
     pub body: &'b FunctionBody<'a>,
     pub is_async: bool,
     pub is_generator: bool,
@@ -54,7 +54,7 @@ pub struct FactoryContext<'a, 'b> {
 
 pub fn make_worklet_factory<'a>(
     input: WorkletInput<'a, '_>,
-    state: &mut State,
+    state: &mut State<'a>,
     scoping: &mut Scoping,
     ctx: FactoryContext<'a, '_>,
 ) -> FactoryOutput<'a> {
@@ -70,42 +70,33 @@ pub fn make_worklet_factory<'a>(
 
     let closure = get_closure(&input, scoping, state, filename);
 
-    // Closure-free worklets share module scope with forwarded imports.
-    if closure.closure_variables.is_empty() {
-        while closure
+    while closure.closure_variables.contains(&names.react_name)
+        || closure
             .imports
             .iter()
             .any(|import| import.local == names.react_name)
-        {
-            names.react_name.insert(0, '_');
-        }
+        || (input.recursion_name() != Some(names.react_name.as_str())
+            && function_references_name(
+                input.params,
+                input.body,
+                &names.react_name,
+                scoping,
+                input.function_scope_id,
+            ))
+    {
+        names.react_name.insert(0, '_');
     }
 
-    let recursive_name = input.recursion_name().and_then(|name| {
-        if body_references_name(input.body, name, scoping, input.function_scope_id) {
-            Some(names.react_name.as_str())
-        } else {
-            None
-        }
-    });
-
-    if state.error.is_none() && closure.closure_variables.contains(&names.react_name) {
-        state.error = Some(format!(
-            "the `{}` worklet shadows a captured binding of the same name",
-            names.react_name
-        ));
-    }
-
-    let body_string = build_worklet_string(
-        &names.worklet_name,
-        &input,
-        &closure.closure_variables,
-        recursive_name,
-        allocator,
-        &state.source_text,
-    );
-
-    let hash = worklet_hash(&body_string);
+    let hash = worklet_hash(&worklet_hash_key(
+        filename,
+        state.opts.hash_root.as_deref(),
+        &raw_function_text(
+            &input,
+            &closure.closure_variables,
+            &closure.imports,
+            &state.source_text,
+        ),
+    ));
 
     let mut factory_expr = build_factory_expression(
         builder,
@@ -123,7 +114,6 @@ pub fn make_worklet_factory<'a>(
         update_relative_requires(
             body,
             filename,
-            &state.forwardable_relative_paths,
             state.opts.worklets_package_dir.as_deref(),
             builder,
         );
@@ -133,7 +123,9 @@ pub fn make_worklet_factory<'a>(
         factory_expr,
         &closure.imports,
         filename,
+        state.source_text,
         state.opts.worklets_package_dir.as_deref(),
+        !state.opts.disable_source_maps.unwrap_or(false),
     );
     let file_path = format!("react-native-worklets/.worklets/{hash}.js");
 
@@ -149,7 +141,12 @@ pub fn make_worklet_factory<'a>(
         .unwrap_or_else(|| scoping.root_scope_id());
     let bound_closure = bind_closure_references(scoping, call_scope, &closure.closure_variables);
 
-    let factory_call = make_worklet_factory_call(builder, &file_path, &bound_closure);
+    let factory_call = make_worklet_factory_call(
+        builder,
+        &file_path,
+        &bound_closure,
+        Span::new(input.params.span.start, input.params.span.start + 1),
+    );
     state.emitted_files.push((file_path, file_content));
 
     FactoryOutput {
@@ -189,11 +186,12 @@ fn make_worklet_factory_call<'a>(
     builder: AstBuilder<'a>,
     file_path: &str,
     closure: &[(String, Option<ReferenceId>)],
+    worklet_span: Span,
 ) -> Expression<'a> {
     let path_str = builder.str(file_path);
     let require_call = builder.expression_call(
         SPAN,
-        builder.expression_identifier(SPAN, "require"),
+        builder.expression_identifier(worklet_span, "require"),
         NONE,
         {
             let mut args = builder.vec_with_capacity(1);
@@ -221,4 +219,53 @@ fn make_worklet_factory_call<'a>(
         closure.iter().map(|(name, id)| (name.as_str(), *id)),
     )));
     builder.expression_call(SPAN, dot_default, NONE, args, false)
+}
+
+fn raw_function_text(
+    input: &WorkletInput<'_, '_>,
+    closure_variables: &[String],
+    imports: &[ImportInfo],
+    source_text: &str,
+) -> String {
+    let slice = |span: Span| {
+        source_text
+            .get(span.start as usize..span.end as usize)
+            .unwrap_or_default()
+    };
+    let mut params: Vec<&str> = input
+        .this_param
+        .into_iter()
+        .chain(input.params.items.iter().map(|param| param.span))
+        .map(slice)
+        .collect();
+    if let Some(rest) = &input.params.rest {
+        params.push(slice(rest.span));
+    }
+    let mut import_names: Vec<&str> = imports.iter().map(|import| import.local.as_str()).collect();
+    import_names.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    import_names.dedup();
+    let imports = if import_names.is_empty() {
+        String::new()
+    } else {
+        format!("{{{}}}", import_names.join(","))
+    };
+    format!(
+        "{}[{}]{}{}{}({}){}{}",
+        self_name_key(input),
+        closure_variables.join(","),
+        imports,
+        if input.is_async { "async " } else { "" },
+        if input.is_generator { "*" } else { "" },
+        params.join(","),
+        if input.is_expression_body { "=>" } else { "" },
+        slice(input.body.span)
+    )
+}
+
+fn self_name_key(input: &WorkletInput<'_, '_>) -> String {
+    match input.self_name {
+        Some(name) if input.self_name_binds => name.to_string(),
+        Some(name) => format!(".{name}"),
+        None => String::new(),
+    }
 }

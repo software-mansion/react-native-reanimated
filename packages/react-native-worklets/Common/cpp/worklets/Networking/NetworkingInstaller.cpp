@@ -5,7 +5,10 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace worklets {
 
@@ -57,13 +60,19 @@ std::string decodeWithLabel(
   return text::decodeUtf8(data, size);
 }
 
+std::optional<uint64_t> toSocketId(double id) {
+  if (!std::isfinite(id) || id < 1 || id >= 18446744073709551616.0 || std::trunc(id) != id) {
+    return std::nullopt;
+  }
+  return static_cast<uint64_t>(id);
+}
+
 jsi::Value decodeText(
     jsi::Runtime &rt,
     const std::shared_ptr<Networking> &networking,
-    const jsi::Value &bufferValue,
-    const jsi::Value &encodingValue) {
-  auto arrayBuffer = bufferValue.asObject(rt).getArrayBuffer(rt);
-  const auto label = text::normalizeEncodingLabel(encodingValue.isString() ? encodingValue.asString(rt).utf8(rt) : "");
+    const jsi::ArrayBuffer &arrayBuffer,
+    const jsi_utils::OptionalArgument<std::string> &encoding) {
+  const auto label = text::normalizeEncodingLabel(encoding.valueOr(rt, ""));
   return jsi::String::createFromUtf8(
       rt, decodeWithLabel(networking, arrayBuffer.data(rt), arrayBuffer.size(rt), label));
 }
@@ -77,45 +86,99 @@ void NetworkingInstaller::install(
   const auto weakNetworking = std::weak_ptr<Networking>(networking);
 
   auto networkingObject = jsi::Object(rt);
+  jsi_utils::MethodRegistrar methods(rt, networkingObject);
 
-  jsi_utils::addMethod<2>(
-      rt,
-      networkingObject,
+  methods.addMethod(
       "sendRequest",
-      [weakNetworking](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) -> jsi::Value {
+      [weakNetworking](jsi::Runtime &rt, const jsi::Object &config, jsi::Function onEvent) -> jsi::Value {
         const auto networking = weakNetworking.lock();
         if (!networking) {
           throw jsi::JSError(rt, "[Worklets] The networking module is no longer available.");
         }
-        const auto requestId = networking->sendRequest(rt, args[0].asObject(rt), args[1].asObject(rt).asFunction(rt));
+        const auto requestId = networking->sendRequest(rt, config, std::move(onEvent));
         return {static_cast<double>(requestId)};
       });
 
-  jsi_utils::addMethod<1>(
-      rt,
-      networkingObject,
-      "abortRequest",
-      [weakNetworking](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[1]) {
-        const auto requestId = args[0].asNumber();
-        if (!std::isfinite(requestId) || requestId < 1 || requestId >= 18446744073709551616.0 ||
-            std::trunc(requestId) != requestId) {
-          return;
-        }
-        if (const auto networking = weakNetworking.lock()) {
-          networking->abortRequest(rt, static_cast<uint64_t>(requestId));
-        }
-      });
+  methods.addMethod("abortRequest", [weakNetworking](jsi::Runtime &rt, double requestId) {
+    if (!std::isfinite(requestId) || requestId < 1 || requestId >= 18446744073709551616.0 ||
+        std::trunc(requestId) != requestId) {
+      return;
+    }
+    if (const auto networking = weakNetworking.lock()) {
+      networking->abortRequest(rt, static_cast<uint64_t>(requestId));
+    }
+  });
 
-  jsi_utils::addMethod<2>(
-      rt,
-      networkingObject,
+  methods.addMethod(
       "decodeText",
-      [weakNetworking](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) -> jsi::Value {
+      [weakNetworking](
+          jsi::Runtime &rt,
+          const jsi::ArrayBuffer &buffer,
+          const jsi_utils::OptionalArgument<std::string> &encoding) -> jsi::Value {
         const auto networking = weakNetworking.lock();
         if (!networking) {
           throw jsi::JSError(rt, "[Worklets] The networking module is no longer available.");
         }
-        return decodeText(rt, networking, args[0], args[1]);
+        return decodeText(rt, networking, buffer, encoding);
+      });
+
+  methods.addMethod(
+      "connectWebSocket",
+      [weakNetworking](jsi::Runtime &rt, const jsi::Object &config, jsi::Function onEvent) -> jsi::Value {
+        const auto networking = weakNetworking.lock();
+        if (!networking) {
+          throw jsi::JSError(rt, "[Worklets] The networking module is no longer available.");
+        }
+        const auto socketId = networking->connectWebSocket(rt, config, std::move(onEvent));
+        return {static_cast<double>(socketId)};
+      });
+
+  methods.addMethod("sendWebSocketText", [weakNetworking](jsi::Runtime &rt, double socketIdValue, std::string text) {
+    const auto socketId = toSocketId(socketIdValue);
+    if (!socketId) {
+      return;
+    }
+    if (const auto networking = weakNetworking.lock()) {
+      networking->sendWebSocketText(rt, *socketId, std::move(text));
+    }
+  });
+
+  methods.addMethod(
+      "sendWebSocketBinary",
+      [weakNetworking](jsi::Runtime &rt, double socketIdValue, const jsi::ArrayBuffer &arrayBuffer) {
+        const auto socketId = toSocketId(socketIdValue);
+        if (!socketId) {
+          return;
+        }
+        if (const auto networking = weakNetworking.lock()) {
+          const auto *data = arrayBuffer.data(rt);
+          networking->sendWebSocketBinary(rt, *socketId, std::vector<uint8_t>(data, data + arrayBuffer.size(rt)));
+        }
+      });
+
+  methods.addMethod(
+      "closeWebSocket", [weakNetworking](jsi::Runtime &rt, double socketIdValue, double code, std::string reason) {
+        const auto socketId = toSocketId(socketIdValue);
+        if (!socketId) {
+          return;
+        }
+        if (!std::isfinite(code) || std::trunc(code) != code || code < 1000 || code > 4999) {
+          return;
+        }
+        /**
+         * https://www.rfc-editor.org/rfc/rfc6455#section-7.4.1 - the codes an
+         * endpoint may put on the wire, plus 1005 which the backends turn into
+         * a Close frame with no body. The public `close()` is stricter; this
+         * also carries the internal protocol-error close.
+         */
+        const auto closeCode = static_cast<int64_t>(code);
+        const auto isReserved = (closeCode >= 1004 && closeCode <= 1006) || (closeCode >= 1015 && closeCode <= 2999);
+        if (closeCode != 1005 && (closeCode < 1000 || closeCode > 4999 || isReserved)) {
+          return;
+        }
+        if (const auto networking = weakNetworking.lock()) {
+          networking->closeWebSocket(rt, *socketId, static_cast<uint16_t>(code), std::move(reason));
+        }
       });
 
   rt.global().setProperty(rt, "__workletsNetworking", networkingObject);

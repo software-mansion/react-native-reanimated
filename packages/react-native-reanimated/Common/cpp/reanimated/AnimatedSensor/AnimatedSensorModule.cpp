@@ -1,5 +1,5 @@
-#include <react/debug/react_native_assert.h>
 #include <reanimated/AnimatedSensor/AnimatedSensorModule.h>
+#include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <memory>
 #include <utility>
@@ -7,29 +7,29 @@
 namespace reanimated {
 
 AnimatedSensorModule::AnimatedSensorModule(const PlatformDepMethodsHolder &platformDepMethodsHolder)
-    : platformRegisterSensorFunction_(platformDepMethodsHolder.registerSensor),
+    : platformIsSensorAvailableFunction_(platformDepMethodsHolder.isSensorAvailable),
+      platformRegisterSensorFunction_(platformDepMethodsHolder.registerSensor),
       platformUnregisterSensorFunction_(platformDepMethodsHolder.unregisterSensor) {}
+
+bool AnimatedSensorModule::isSensorAvailable(double sensorType) const {
+  return platformIsSensorAvailableFunction_(static_cast<int>(sensorType));
+}
 
 jsi::Value AnimatedSensorModule::registerSensor(
     jsi::Runtime &rnRuntime,
     const std::shared_ptr<WorkletRuntime> &uiWorkletRuntime,
-    const jsi::Value &sensorTypeValue,
-    const jsi::Value &interval,
-    const jsi::Value &iosReferenceFrame,
-    const jsi::Value &sensorDataHandler) {
-  SensorType sensorType = static_cast<SensorType>(sensorTypeValue.asNumber());
-
-  auto serializableHandler = extractSerializable(
-      rnRuntime,
-      sensorDataHandler,
-      "[Reanimated] Sensor event handler must be a worklet.",
-      Serializable::ValueType::WorkletType);
+    double sensorType,
+    double interval,
+    double iosReferenceFrame,
+    const std::shared_ptr<Serializable> &serializableHandler) {
 
   int sensorId = platformRegisterSensorFunction_(
       static_cast<int>(sensorType),
-      interval.asNumber(),
-      iosReferenceFrame.asNumber(),
-      [sensorType, serializableHandler, weakUiWorkletRuntime = std::weak_ptr<WorkletRuntime>(uiWorkletRuntime)](
+      interval,
+      iosReferenceFrame,
+      [sensorType = static_cast<SensorType>(sensorType),
+       serializableHandler,
+       weakUiWorkletRuntime = std::weak_ptr<WorkletRuntime>(uiWorkletRuntime)](
           double newValues[], int orientationDegrees) {
         auto uiWorkletRuntime = weakUiWorkletRuntime.lock();
         if (uiWorkletRuntime == nullptr) {
@@ -64,10 +64,10 @@ jsi::Value AnimatedSensorModule::registerSensor(
   return jsi::Value(sensorId);
 }
 
-void AnimatedSensorModule::unregisterSensor(const jsi::Value &sensorId) {
+void AnimatedSensorModule::unregisterSensor(double sensorId) {
   // It is called during sensor hook unmounting
-  sensorsIds_.erase(sensorId.getNumber());
-  platformUnregisterSensorFunction_(sensorId.asNumber());
+  sensorsIds_.erase(sensorId);
+  platformUnregisterSensorFunction_(sensorId);
 }
 
 void AnimatedSensorModule::unregisterAllSensors() {

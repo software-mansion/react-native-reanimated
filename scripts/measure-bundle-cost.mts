@@ -3,104 +3,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { SourceMapConsumer as UntypedSourceMapConsumer } from 'source-map';
-
-type Mapping = [number, number, string | null];
-
-interface MappingItem {
-  generatedLine: number;
-  generatedColumn: number;
-  source: string | null;
-}
-
-interface Consumer {
-  eachMapping(
-    callback: (mapping: MappingItem) => void,
-    context: unknown,
-    order: number
-  ): void;
-  destroy?: () => void;
-}
-
-interface SourceMapConsumerConstructor {
-  new (map: unknown): Consumer | Promise<Consumer>;
-  GENERATED_ORDER: number;
-}
-
-const SourceMapConsumer =
-  UntypedSourceMapConsumer as SourceMapConsumerConstructor;
-
-interface RawSourceMap {
-  sections?: {
-    offset: { line: number; column: number };
-    map: RawSourceMap;
-  }[];
-}
 
 const MONOREPO_ROOT = path.resolve(import.meta.dirname, '..');
 const FABRIC_APP = path.join(MONOREPO_ROOT, 'apps', 'fabric-example');
 
-const GROUPS: { label: string; test: RegExp }[] = [
-  {
-    label: 'react-native-worklets',
-    test: /(?:node_modules|packages)[/\\]react-native-worklets[/\\]/,
-  },
-  {
-    label: 'react-native-reanimated',
-    test: /(?:node_modules|packages)[/\\]react-native-reanimated[/\\]/,
-  },
-];
-
-const WORKLETS_GEN = /[/\\]react-native-worklets[/\\]\.worklets[/\\]/;
-const ORIGIN_RE = /^\/\/ __workletOrigin: (.*)$/m;
-const originCache = new Map<string, string>();
-
-function resolveWorkletOrigin(file: string, seen?: Set<string>): string {
-  const cached = originCache.get(file);
-  if (cached !== undefined) return cached;
-  let origin = file;
-  try {
-    const match = fs.readFileSync(file, 'utf8').match(ORIGIN_RE);
-    if (match) origin = match[1].trim();
-  } catch {
-    throw new Error(
-      'worklet file was cleaned up while running the bundle analysis'
-    );
-  }
-  if (origin !== file && WORKLETS_GEN.test(origin)) {
-    seen = seen || new Set();
-    if (!seen.has(origin)) {
-      seen.add(origin);
-      origin = resolveWorkletOrigin(origin, seen);
-    }
-  }
-  originCache.set(file, origin);
-  return origin;
-}
-
-function classify(source: string | null, attribute: boolean): string {
-  if (!source) return 'other';
-  const resolved =
-    attribute && WORKLETS_GEN.test(source)
-      ? resolveWorkletOrigin(source)
-      : source;
-  const group = GROUPS.find((g) => g.test.test(resolved));
-  return group ? group.label : 'other';
-}
+const METRO_CONFIG = path.join(
+  import.meta.dirname,
+  'measure-bundle-cost.metro.cjs'
+);
+const HERMESC = path.join(
+  MONOREPO_ROOT,
+  'node_modules/hermes-compiler/hermesc',
+  process.platform === 'darwin' ? 'osx-bin' : 'linux64-bin',
+  'hermesc'
+);
+const LIBRARIES = ['react-native-worklets', 'react-native-reanimated'];
 
 function fail(message: string): never {
   throw new Error(message);
 }
 
-function parseBool(value: string, name: string): boolean {
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  fail(`--${name} expects true or false (got "${value}")`);
-}
-
 interface Args {
   platforms: string[];
-  bundleMode: boolean;
   json: boolean;
   keep: boolean;
   help: boolean;
@@ -109,7 +33,6 @@ interface Args {
 function parseArgs(argv: string[]): Args {
   const args: Args = {
     platforms: [],
-    bundleMode: true,
     json: false,
     keep: false,
     help: false,
@@ -120,11 +43,6 @@ function parseArgs(argv: string[]): Args {
     else if (a === '-h' || a === '--help') {
       args.help = true;
       return args;
-    } else if (a.startsWith('--bundle-mode=')) {
-      args.bundleMode = parseBool(
-        a.slice('--bundle-mode='.length),
-        'bundle-mode'
-      );
     } else if (a.startsWith('--platform=')) {
       args.platforms = a.slice('--platform='.length).split(',').filter(Boolean);
     } else if (!a.startsWith('-')) {
@@ -139,7 +57,7 @@ function parseArgs(argv: string[]): Args {
 
 function printHelp(): void {
   console.log(
-    `Measure per-library bundle cost of the fabric example app.
+    `Measure per-library Hermes bytecode cost of the fabric example app.
 
 Usage:
   node scripts/measure-bundle-cost.mts [options] [platforms...]
@@ -147,183 +65,76 @@ Usage:
 Options:
   --platform=<ios,android>   Platform(s) to bundle (default: ios). May also be
                              passed as positional args.
-  --bundle-mode=<bool>       Build with worklets bundle mode on (default: true).
   --json                     Emit machine-readable JSON instead of a table.
-  --keep                     Keep the generated bundle/source-map artifacts.
+  --keep                     Keep the generated bundle artifacts.
   -h, --help                 Show this help.`
   );
 }
 
-const TOGGLE_SCRIPT = path.join(
-  MONOREPO_ROOT,
-  'scripts',
-  'toggle-bundle-mode.sh'
-);
-
-const BUNDLE_MODE_ASSIGN =
-  /_WORKLETS_BUNDLE_MODE_ENABLED\s*=\s*(!0|!1|true|false)/g;
-
-/** @returns Whether the built bundle has bundle mode enabled. */
-function detectBundleMode(bundleFile: string): boolean {
-  const matches = [
-    ...fs.readFileSync(bundleFile, 'utf8').matchAll(BUNDLE_MODE_ASSIGN),
-  ];
-  if (matches.length === 0) {
-    throw new Error(
-      'could not find _WORKLETS_BUNDLE_MODE_ENABLED in the bundle; ' +
-        'is react-native-worklets part of the app?'
-    );
-  }
-  return matches.some((m) => m[1] === '!0' || m[1] === 'true');
-}
-
-function toggleBundleMode(): void {
-  const res = spawnSync('bash', [TOGGLE_SCRIPT], {
-    cwd: MONOREPO_ROOT,
-    stdio: ['ignore', 2, 2],
+function run(command: string, args: string[], env = {}): void {
+  const res = spawnSync(command, args, {
+    cwd: FABRIC_APP,
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: { ...process.env, ...env },
   });
   if (res.error) throw res.error;
   if (res.status !== 0) {
     throw new Error(
-      `scripts/toggle-bundle-mode.sh failed with exit code ${res.status}`
+      `${command} ${args[0]} failed with exit code ${res.status}`
     );
   }
 }
 
-/** Build a minified production bundle with a source map for `platform`. */
-function buildBundle(
+function buildBytecode(
   platform: string,
   outDir: string,
-  attribute: boolean
-): { bundle: string; map: string } {
-  const bundle = path.join(outDir, `${platform}.bundle.js`);
-  const map = `${bundle}.map`;
-  console.error(`• building ${platform} bundle…`);
-  const res = spawnSync(
+  omit: string = ''
+): Buffer {
+  const bundle = path.join(
+    outDir,
+    `${platform}${omit && `-without-${omit}`}.js`
+  );
+  const bytecode = `${bundle}.hbc`;
+  console.error(`• building ${path.basename(bundle)}…`);
+  run(
     'yarn',
     [
       'react-native',
       'bundle',
+      '--config',
+      METRO_CONFIG,
       '--entry-file',
       'App.tsx',
       '--platform',
       platform,
       '--bundle-output',
       bundle,
-      '--sourcemap-output',
-      map,
       '--dev=false',
       '--minify=true',
-      '--reset-cache',
+      ...(omit ? [] : ['--reset-cache']),
     ],
-    {
-      cwd: FABRIC_APP,
-      stdio: ['ignore', 'ignore', 'inherit'],
-      env: attribute
-        ? { ...process.env, WORKLETS_WRITE_ORIGIN: '1' }
-        : process.env,
-    }
+    { WORKLETS_WRITE_ORIGIN: '1', BUNDLE_COST_OMIT: omit }
   );
-  if (res.error) throw res.error;
-  if (res.status !== 0) {
-    throw new Error(
-      `react-native bundle (${platform}) failed with exit code ${res.status}`
-    );
-  }
-  return { bundle, map };
+  run(HERMESC, [
+    '-O',
+    '-w',
+    '-emit-binary',
+    '-output-source-map',
+    '-out',
+    bytecode,
+    bundle,
+  ]);
+  return fs.readFileSync(bytecode);
 }
 
-/**
- * Build `platform` and make sure the result really is in the requested bundle
- * mode, toggling the repo once and rebuilding if it isn't.
- */
-function buildInRequestedMode(
-  platform: string,
-  outDir: string,
-  args: { bundleMode: boolean },
-  state: { toggled: boolean }
-): { bundle: string; map: string } {
-  const built = buildBundle(platform, outDir, args.bundleMode);
-  if (detectBundleMode(built.bundle) === args.bundleMode) return built;
-
-  if (state.toggled) {
-    throw new Error(
-      'scripts/toggle-bundle-mode.sh ran but the bundle is still ' +
-        `bundle-mode=${!args.bundleMode}`
-    );
+function measure(platform: string, outDir: string): Result {
+  const full = buildBytecode(platform, outDir);
+  const groups: Record<string, number> = {};
+  for (const library of LIBRARIES) {
+    groups[library] =
+      full.length - buildBytecode(platform, outDir, library).length;
   }
-  console.error(
-    `• bundle came out bundle-mode=${!args.bundleMode}, toggling and rebuilding…`
-  );
-  toggleBundleMode();
-  state.toggled = true;
-  return buildInRequestedMode(platform, outDir, args, state);
-}
-
-/** Read every mapping of a flat source map. */
-async function readFlatMappings(map: RawSourceMap): Promise<Mapping[]> {
-  const consumer = await new SourceMapConsumer(map);
-  const mappings: Mapping[] = [];
-  consumer.eachMapping(
-    (m) => mappings.push([m.generatedLine, m.generatedColumn, m.source]),
-    null,
-    SourceMapConsumer.GENERATED_ORDER
-  );
-  consumer.destroy?.();
-  return mappings;
-}
-
-/** Read every mapping of a source map, in generated order. */
-async function collectMappings(map: RawSourceMap): Promise<Mapping[]> {
-  if (!map.sections) return readFlatMappings(map);
-
-  const mappings: Mapping[] = [];
-  for (const section of map.sections) {
-    const { line, column } = section.offset;
-    for (const [l, c, source] of await readFlatMappings(section.map)) {
-      mappings.push([l + line, l === 1 ? c + column : c, source]);
-    }
-  }
-  mappings.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return mappings;
-}
-
-async function attributeBundle(
-  bundleFile: string,
-  mapFile: string,
-  attribute: boolean
-): Promise<{ total: number; groups: Record<string, number> }> {
-  const code: string = fs.readFileSync(bundleFile, 'utf8');
-  const lines = code.split('\n');
-
-  const lineStart = [0, 0];
-  let offset = 0;
-  for (let i = 0; i < lines.length; i++) {
-    lineStart[i + 1] = offset;
-    offset += Buffer.byteLength(lines[i], 'utf8') + 1; // +1 for the '\n'
-  }
-  const total = Buffer.byteLength(code, 'utf8');
-  const byteOf = (line: number, column: number) =>
-    lineStart[line] +
-    Buffer.byteLength(lines[line - 1].slice(0, column), 'utf8');
-
-  const mappings = await collectMappings(
-    JSON.parse(fs.readFileSync(mapFile, 'utf8'))
-  );
-
-  const groups: Record<string, number> = { other: 0 };
-  for (const g of GROUPS) groups[g.label] = 0;
-
-  for (let i = 0; i < mappings.length; i++) {
-    const [line, column, source] = mappings[i];
-    const start = byteOf(line, column);
-    const next = mappings[i + 1];
-    const end = next ? byteOf(next[0], next[1]) : total;
-    const size = Math.max(0, end - start);
-    groups[classify(source, attribute)] += size;
-  }
-
-  return { total, groups };
+  return { total: full.length, gzip: gzipSize(full), groups };
 }
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MB`;
@@ -348,7 +159,7 @@ function printReport(title: string, result: Result): void {
   }
 }
 
-async function main(): Promise<void> {
+function main(): void {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     printHelp();
@@ -356,42 +167,23 @@ async function main(): Promise<void> {
   }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'reanimated-bundle-cost-'));
 
-  const state = { toggled: false };
-
-  const modeLabel = `bundle-mode=${args.bundleMode}`;
-  console.error(`• ${modeLabel}`);
-
   const report: Record<string, Result> = {};
   try {
     for (const platform of args.platforms) {
-      const { bundle, map } = buildInRequestedMode(platform, tmp, args, state);
-      const { total, groups } = await attributeBundle(
-        bundle,
-        map,
-        args.bundleMode
-      );
-      report[platform] = {
-        total,
-        gzip: gzipSize(fs.readFileSync(bundle)),
-        groups,
-      };
+      report[platform] = measure(platform, tmp);
     }
   } finally {
-    if (state.toggled) toggleBundleMode();
     if (args.keep) console.error(`\nartifacts kept in ${tmp}`);
     else fs.rmSync(tmp, { recursive: true, force: true });
   }
 
   if (args.json) {
-    console.log(JSON.stringify({ mode: modeLabel, ...report }, null, 2));
+    console.log(JSON.stringify(report, null, 2));
   } else {
     for (const [title, result] of Object.entries(report)) {
-      printReport(`${title}  [${modeLabel}]`, result);
+      printReport(title, result);
     }
   }
 }
 
-main().catch((err: Error) => {
-  console.error(err.message || err);
-  process.exitCode = 1;
-});
+main();

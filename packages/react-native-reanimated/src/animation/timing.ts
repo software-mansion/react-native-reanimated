@@ -13,6 +13,7 @@ import {
   assertEasingIsWorklet,
   defineAnimation,
   getReduceMotionForAnimation,
+  safeMergeConfigs,
 } from './util';
 
 /**
@@ -86,17 +87,9 @@ export const withTiming = function (
 
   return defineAnimation<TimingAnimation>(toValue, () => {
     'worklet';
-    const config: Required<Omit<TimingConfig, 'reduceMotion'>> = {
-      duration: 300,
-      easing: Easing.inOut(Easing.quad),
-    };
-    if (userConfig) {
-      Object.keys(userConfig).forEach(
-        (key) =>
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ((config as any)[key] = userConfig[key as keyof typeof userConfig])
-      );
-    }
+    const config = safeMergeConfigs<
+      Required<Omit<TimingConfig, 'reduceMotion'>>
+    >({ duration: 300, easing: Easing.inOut(Easing.quad) }, userConfig);
 
     function timing(animation: InnerTimingAnimation, now: Timestamp): boolean {
       // eslint-disable-next-line @typescript-eslint/no-shadow

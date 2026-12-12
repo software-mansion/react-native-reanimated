@@ -1,19 +1,23 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 import type { ReactNode } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { RuntimeTestSuite } from '../types';
-import type { TestConfiguration, TestProgress } from './types';
+import type { TestConfiguration, TestProgress, TestRunSummary } from './types';
+import { setFullRun } from './utils/fullRun';
+import { applyIsolationCheck } from './utils/isolationCheck';
+import type { DeclaredSuite } from './utils/remoteProtocol';
 import { runWithRemoteReporter } from './utils/remoteReporter';
 import { RenderLock } from './utils/RenderLock';
+import { declareSuites, selectSuitesToRun } from './utils/suiteSelection';
 
 // IMPORTANT: do not statically import `./RuntimeTestsApi` or anything else that pulls in
 // react-native-reanimated. The framework is loaded lazily once the host sends `start`, so
 // a Worklets-only run never loads reanimated at all — the Reanimated entry point preloads
 // it explicitly at boot instead.
 //
-// `RenderLock` and `runWithRemoteReporter` are safe — they depend on
+// `RenderLock`, `runWithRemoteReporter` and `applyIsolationCheck` are safe — they depend on
 // `react-native-worklets` / `react-native` only, no reanimated.
 
 let renderLock: RenderLock = new RenderLock();
@@ -30,17 +34,6 @@ interface AutoRunRuntimeTestsRunnerProps {
   warmUp?: () => Promise<void>;
 }
 
-function isReanimatedLoaded() {
-  const globals = globalThis as {
-    _REANIMATED_VERSION_JS?: unknown;
-    __reanimatedLoggerConfig?: unknown;
-  };
-  return (
-    globals._REANIMATED_VERSION_JS !== undefined ||
-    globals.__reanimatedLoggerConfig !== undefined
-  );
-}
-
 export default function AutoRunRuntimeTestsRunner({
   tests,
   autoRun,
@@ -53,6 +46,16 @@ export default function AutoRunRuntimeTestsRunner({
     `Connecting to ${autoRun.wsUrl}…`
   );
   const [progress, setProgress] = useState<TestProgress | null>(null);
+  const testsRef = useRef(tests);
+  const forbidReanimatedRef = useRef(forbidReanimated);
+  const warmUpRef = useRef(warmUp);
+  const declaredSuites = JSON.stringify(declareSuites(tests));
+
+  useLayoutEffect(() => {
+    testsRef.current = tests;
+    forbidReanimatedRef.current = forbidReanimated;
+    warmUpRef.current = warmUp;
+  });
 
   useEffect(() => {
     if (renderLock) {
@@ -63,69 +66,48 @@ export default function AutoRunRuntimeTestsRunner({
   useEffect(() => {
     let cancelled = false;
 
-    const declaredSuites = tests.map((test) => ({
-      name: test.testSuiteName,
-      skipByDefault: !!test.skipByDefault,
-      disabled: !!test.disabled,
-    }));
-
     const teardown = runWithRemoteReporter({
       wsUrl: autoRun.wsUrl,
       library,
-      declaredSuites,
+      declaredSuites: JSON.parse(declaredSuites) as DeclaredSuite[],
       onStatus: (message) => {
         if (!cancelled) {
           setStatus(message);
         }
       },
-      onStart: async ({ only, reportSuiteFinished }) => {
-        const filterSet = only ? new Set(only) : null;
-        const selected = tests.filter((test) => {
-          if (test.disabled) {
-            return false;
-          }
-          if (filterSet) {
-            return filterSet.has(test.testSuiteName);
-          }
-          return !test.skipByDefault;
-        });
+      onStart: async ({ only, full, reportSuiteFinished, requestReload }) => {
+        setFullRun(!!full);
+        const selected = selectSuitesToRun(testsRef.current, only, full);
+        const forbidReanimatedInRun = !!forbidReanimatedRef.current;
 
-        const known = new Set(tests.map((test) => test.testSuiteName));
-        const unknown = [...(filterSet ?? [])].filter(
-          (name) => !known.has(name)
+        const { configure, importRuntimeTestSuite, runTests } =
+          require('./RuntimeTestsApi') as {
+            configure: (config: TestConfiguration) => RenderLock;
+            importRuntimeTestSuite: (
+              name: string,
+              importTest: () => void
+            ) => void;
+            runTests: () => Promise<TestRunSummary>;
+          };
+
+        selected.forEach((test) =>
+          importRuntimeTestSuite(test.testSuiteName, test.importTest)
         );
-        if (unknown.length > 0) {
-          throw new Error(`Unknown test suites: ${unknown.join(', ')}`);
-        }
-
-        const { configure, runTests } = require('./RuntimeTestsApi') as {
-          configure: (config: TestConfiguration) => RenderLock;
-          runTests: () => Promise<{
-            passed: number;
-            failed: number;
-            skipped: number;
-            failedTests: string[];
-            durationMs: number;
-          }>;
-        };
-
-        selected.forEach((test) => test.importTest());
         renderLock = configure({
           render: setComponent,
           onProgress: setProgress,
           onSuiteFinished: reportSuiteFinished,
+          onReloadRequested: (resumeFromSuite, summarySoFar) =>
+            requestReload(
+              resumeFromSuite,
+              applyIsolationCheck(summarySoFar, forbidReanimatedInRun)
+            ),
         });
-        if (warmUp) {
-          await warmUp();
+        const currentWarmUp = warmUpRef.current;
+        if (currentWarmUp) {
+          await currentWarmUp();
         }
-        const summary = await runTests();
-        if (forbidReanimated && isReanimatedLoaded()) {
-          summary.failed += 1;
-          summary.failedTests.push(
-            '[isolation] react-native-reanimated was loaded during a Worklets-only run'
-          );
-        }
-        return summary;
+        return applyIsolationCheck(await runTests(), forbidReanimatedInRun);
       },
     });
 
@@ -133,7 +115,7 @@ export default function AutoRunRuntimeTestsRunner({
       cancelled = true;
       teardown();
     };
-  }, [autoRun.wsUrl, tests, library, forbidReanimated, warmUp]);
+  }, [autoRun.wsUrl, library, declaredSuites]);
 
   return (
     <View style={styles.flexOne}>

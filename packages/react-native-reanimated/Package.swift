@@ -60,14 +60,6 @@ func findConsumerPackageJSON() -> URL? {
 }
 
 func assertNoConflictingFeatureFlags(_ flags: [String: String]) {
-    if flags["USE_LEGACY_LAYOUT_ANIMATIONS_PROXY"] == "true",
-        flags["ENABLE_SHARED_ELEMENT_TRANSITIONS"] == "true"
-    {
-        fatalError(
-            "[Reanimated] The feature flags `USE_LEGACY_LAYOUT_ANIMATIONS_PROXY` and `ENABLE_SHARED_ELEMENT_TRANSITIONS` cannot be enabled simultaneously. The legacy layout animations proxy does not support shared element transitions. Please disable one of them in your package.json"
-        )
-    }
-
     if flags["USE_ANIMATION_BACKEND"] == "true",
         flags["FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS"] == "true"
     {
@@ -145,20 +137,24 @@ let package = Package(
                 "Common/NativeView",
             ],
             cSettings: [
+                .define("RN_ALLOW_FRAMEWORKS"),
                 .headerSearchPath("."),
                 .headerSearchPath("Common/cpp"),
                 .headerSearchPath("Common/NativeView"),
                 .headerSearchPath("apple"),
                 .define("REANIMATED_VERSION", to: version),
                 .define("REANIMATED_FEATURE_FLAGS", to: featureFlags),
+                .define("WORKLETS_STABLE_API_TARGET", to: "\"0.14.0\""),
             ],
             cxxSettings: [
+                .define("RN_ALLOW_FRAMEWORKS"),
                 .headerSearchPath("."),
                 .headerSearchPath("Common/cpp"),
                 .headerSearchPath("Common/NativeView"),
                 .headerSearchPath("apple"),
                 .define("REANIMATED_VERSION", to: version),
                 .define("REANIMATED_FEATURE_FLAGS", to: featureFlags),
+                .define("WORKLETS_STABLE_API_TARGET", to: "\"0.14.0\""),
                 .define("DEBUG", .when(configuration: .debug)),
                 .define("NDEBUG", .when(configuration: .release)),
             ],

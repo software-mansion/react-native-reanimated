@@ -23,20 +23,22 @@ enum class SensorType : std::uint8_t {
 
 class AnimatedSensorModule {
   std::unordered_set<int> sensorsIds_;
+  IsSensorAvailableFunction platformIsSensorAvailableFunction_;
   RegisterSensorFunction platformRegisterSensorFunction_;
   UnregisterSensorFunction platformUnregisterSensorFunction_;
 
  public:
   explicit AnimatedSensorModule(const PlatformDepMethodsHolder &platformDepMethodsHolder);
 
+  bool isSensorAvailable(double sensorType) const;
   jsi::Value registerSensor(
       jsi::Runtime &rnRuntime,
       const std::shared_ptr<WorkletRuntime> &uiRuntime,
-      const jsi::Value &sensorType,
-      const jsi::Value &interval,
-      const jsi::Value &iosReferenceFrame,
-      const jsi::Value &sensorDataContainer);
-  void unregisterSensor(const jsi::Value &sensorId);
+      double sensorType,
+      double interval,
+      double iosReferenceFrame,
+      const std::shared_ptr<Serializable> &serializableHandler);
+  void unregisterSensor(double sensorId);
   void unregisterAllSensors();
 };
 

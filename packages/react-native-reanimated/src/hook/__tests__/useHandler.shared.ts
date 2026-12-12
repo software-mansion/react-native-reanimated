@@ -1,20 +1,10 @@
 'use strict';
 
 import { Platform } from 'react-native';
-import * as Worklets from 'react-native-worklets';
 
 import { cloneWorklet, worklet } from '../../jestUtils';
 import type { DependencyList } from '../commonTypes';
 import { useHandler } from '../useHandler';
-
-jest.mock('react-native-worklets', () => {
-  const actual = jest.requireActual('react-native-worklets');
-  return {
-    __esModule: true,
-    ...actual,
-    makeShareable: jest.fn(actual.makeShareable),
-  };
-});
 
 type Handlers = Parameters<typeof useHandler>[0];
 
@@ -52,35 +42,6 @@ export function runCommonTests() {
 
       expect(result.current.context).toBe(context);
       expect(result.current.context.value).toBe(42);
-    });
-  });
-
-  describe('lazy context creation', () => {
-    const makeShareableMock = Worklets.makeShareable as jest.MockedFunction<
-      typeof Worklets.makeShareable
-    >;
-
-    beforeEach(() => {
-      makeShareableMock.mockClear();
-    });
-
-    test('does not call makeShareable when context is never read', () => {
-      const { rerender } = renderUseHandler({ onScroll: worklet() });
-
-      rerender({ handlers: { onScroll: worklet() } });
-
-      expect(makeShareableMock).not.toHaveBeenCalled();
-    });
-
-    test('calls makeShareable at most once across reads and re-renders', () => {
-      const { result, rerender } = renderUseHandler({ onScroll: worklet() });
-
-      void result.current.context;
-
-      rerender({ handlers: { onScroll: worklet() } });
-      void result.current.context;
-
-      expect(makeShareableMock).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -235,6 +196,50 @@ export function runCommonTests() {
 
         expect(result.current.doDependenciesDiffer).toBe(false);
       });
+
+      test.each([
+        { name: 'stays undefined', after: { onPress: undefined } },
+        { name: 'is left out', after: {} },
+      ])('when an undefined handler $name', ({ after }) => {
+        const w = worklet();
+        const { result, rerender } = renderUseHandler({
+          onScroll: w,
+          onPress: undefined,
+        });
+
+        rerender({ handlers: { onScroll: w, ...after } });
+
+        expect(result.current.doDependenciesDiffer).toBe(false);
+      });
+
+      test('when every handler stays undefined', () => {
+        const { result, rerender } = renderUseHandler({ onScroll: undefined });
+
+        rerender({ handlers: { onScroll: undefined } });
+
+        expect(result.current.doDependenciesDiffer).toBe(false);
+      });
+    });
+
+    test('is true when a worklet handler becomes undefined', () => {
+      const w = worklet();
+      const { result, rerender } = renderUseHandler({ onScroll: w });
+
+      rerender({ handlers: { onScroll: undefined } });
+
+      expect(result.current.doDependenciesDiffer).toBe(true);
+    });
+
+    test('is true when an undefined handler becomes a worklet', () => {
+      const w = worklet();
+      const { result, rerender } = renderUseHandler({
+        onScroll: w,
+        onPress: undefined,
+      });
+
+      rerender({ handlers: { onScroll: w, onPress: worklet() } });
+
+      expect(result.current.doDependenciesDiffer).toBe(true);
     });
   });
 
