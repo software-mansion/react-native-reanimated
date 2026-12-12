@@ -89,10 +89,14 @@ function Card() {
 
 An object with two optional fields. A field that is absent gives a fade, so `animateContent()` fades the children out and in.
 
-- `entering` - the animation of each direct child of the target view. It takes the same values as the [`entering`](../layout-animations/entering-exiting-animations.mdx) prop: a preset with its modifiers, a [`Keyframe`](../layout-animations/keyframe-animations.mdx), or a [custom function](../layout-animations/custom-animations.mdx) with the `'worklet'` directive. It starts when the transition ends and runs with its own duration, delay and easing. Defaults to a fade-in over half of the transition duration.
-- `exiting` - the animation of each direct child of the moving view. It takes the same values as the `exiting` prop. The progress of the move drives it, also during an iOS back gesture. Without `.duration()`, a preset or a `Keyframe` keeps its delay and ends with the move. With `.duration()`, it takes that part of the transition duration, and so does its delay: in a 400 ms transition, `.duration(200)` ends at half of the move. A spring and a custom function use their own length in the same way. Defaults to a linear fade-out over the move.
+- `entering` controls each direct child of the target view. It accepts the same values as the [`entering`](../layout-animations/entering-exiting-animations.mdx) prop. Use a preset, a [`Keyframe`](../layout-animations/keyframe-animations.mdx) or a [custom function](../layout-animations/custom-animations.mdx) with the `'worklet'` directive. The animation starts when the view reaches the target. It uses its own duration, delay and easing. The default fade-in takes half of the transition duration.
+- `exiting` controls each direct child of the moving view. It accepts the same values as the `exiting` prop. The move controls the progress of the exit, including during an iOS back gesture. The default exit is a linear fade-out over the full move.
+
+Without `.duration()`, a timing preset or a `Keyframe` keeps its delay and uses the rest of the move. With `.duration()`, the delay and duration add up. In a 400 ms transition, `.delay(100).duration(200)` starts at 25% of the move and ends at 75%. A delay that lasts as long as the move leaves no time for the exit. Springs, custom functions and presets with a random delay keep their own timing.
 
 ```tsx
+import { FadeIn, SharedTransition, SlideOutLeft } from 'react-native-reanimated';
+
 const transition = SharedTransition.duration(450).animateContent({
   // highlight-next-line
   entering: FadeIn.duration(150),
@@ -102,6 +106,8 @@ const transition = SharedTransition.duration(450).animateContent({
 ```
 
 The exit adds to the own style of the child. For example, `FadeOut` takes a child with `opacity: 0.5` from 0.5 to 0. When a transition does not land, for example when the user cancels the back gesture, the exit plays backwards.
+
+Reanimated samples at most the first 10 seconds of the transition duration. For a longer move, the child keeps the last sampled style until the move ends.
 
 ## `fadeContent()`
 

@@ -22,7 +22,7 @@ const transition = SharedTransition.animateContent({
 export default function App() {
   return (
     <NavigationContainer>
-      <Stack.Navigator>
+      <Stack.Navigator id="Weather">
         <Stack.Screen name="Today" component={TodayScreen} />
         <Stack.Screen name="Details" component={DetailsScreen} />
       </Stack.Navigator>
