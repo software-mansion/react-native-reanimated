@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 90
     env:
       WORKING_DIRECTORY: apps/integration-examples
+      BUNDLE_GEMFILE: ${{ github.workspace }}/apps/fabric-example/Gemfile
       DO_NOT_TRACK: 1
     concurrency:
       group: integration-examples-e2e-ios-${{ github.ref }}
@@ -29,6 +30,11 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
+
+      - name: Install Ruby and CocoaPods
+        uses: ruby/setup-ruby@6aaa311d81eba98ae12eaffbcb63296ace0efcde
+        with:
+          bundler-cache: true
 
       - name: Use Node.js
         id: setup-node
@@ -58,7 +64,7 @@ jobs:
         run: |
           yarn prebuild --platform ios --no-install
           cd ios
-          pod install
+          bundle exec pod install
           xcodebuild build -quiet \
             -workspace Workletsexamples.xcworkspace \
             -scheme Workletsexamples \
@@ -69,7 +75,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
       - name: Install Argent
-        run: npm install --global --omit=optional @swmansion/argent@0.32.0
+        run: npm install --global --omit=optional @swmansion/argent@0.38.0
 
       - name: Install app on the simulator
         working-directory: ${{ env.WORKING_DIRECTORY }}
@@ -80,7 +86,7 @@ jobs:
       # `argent e2e run` waits only 15 s for a tool-server that it starts. On macOS runners, the start takes more time.
       - name: Start the Argent tool-server
         run: |
-          argent server start --port 0 > "$RUNNER_TEMP/argent-server.log" 2>&1 &
+          argent server start --port 0 --json > /dev/null 2> "$RUNNER_TEMP/argent-server.log" &
           for attempt in $(seq 90); do
             argent server status --json | jq -e .healthy > /dev/null && exit 0
             sleep 2
@@ -90,7 +96,7 @@ jobs:
 
       - name: Run e2e tests on the simulator
         working-directory: ${{ env.WORKING_DIRECTORY }}
-        run: argent e2e run .argent/e2e --platform ios --output "$GITHUB_WORKSPACE/argent-report"
+        run: argent e2e run .argent/e2e --platform ios --device "$SIMULATOR_UDID" --output "$GITHUB_WORKSPACE/argent-report"
 
       - name: Upload Argent report
         if: failure()

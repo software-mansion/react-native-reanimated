@@ -1,22 +1,18 @@
 import { execFile } from 'node:child_process';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
-const MAX_READS = 4;
+const MAX_READS = 5;
+const SAMPLE_INTERVAL_MS = 250;
 
 const execFileAsync = promisify(execFile);
 
-const device = await findOnlyBootedDevice();
+const device = process.env.ARGENT_DEVICE_ID;
+if (!device) {
+  throw new Error('Run the test with Argent and select a device.');
+}
 await tap(device, 'block-js-thread');
 await expectSharedValueToChangeWhileReactStateStops(device);
-
-async function findOnlyBootedDevice() {
-  const { devices } = await callArgent('list-devices', {});
-  const booted = devices.filter(isBooted);
-  if (booted.length !== 1) {
-    throw new Error(`Expected one booted device, found ${booted.length}`);
-  }
-  return booted[0].udid ?? booted[0].serial;
-}
 
 async function tap(udid, identifier) {
   const { roots } = await callArgent('ui-tree', { udid });
@@ -29,21 +25,27 @@ async function tap(udid, identifier) {
 }
 
 async function expectSharedValueToChangeWhileReactStateStops(udid) {
-  let previous = await readCounters(udid);
+  const samples = [await readCounters(udid)];
+  let consecutiveMatches = 0;
   for (let read = 1; read < MAX_READS; read++) {
+    await wait(SAMPLE_INTERVAL_MS);
+    const previous = samples.at(-1);
     const current = await readCounters(udid);
-    if (current.reactState === previous.reactState) {
-      if (current.sharedValue === previous.sharedValue) {
-        throw new Error(
-          `The shared value stays at ${current.sharedValue} while the JS thread is blocked`
-        );
+    samples.push(current);
+    if (
+      current.reactState === previous.reactState &&
+      current.sharedValue > previous.sharedValue
+    ) {
+      consecutiveMatches += 1;
+      if (consecutiveMatches === 2) {
+        return;
       }
-      return;
+    } else {
+      consecutiveMatches = 0;
     }
-    previous = current;
   }
   throw new Error(
-    `The React state does not stop in ${MAX_READS} reads after the JS thread is blocked`
+    `Expected two increases in the shared value while React state stayed fixed. Samples: ${JSON.stringify(samples)}`
   );
 }
 
@@ -58,13 +60,6 @@ async function callArgent(tool, args) {
   return JSON.parse(stdout);
 }
 
-function isBooted({ platform, state }) {
-  return (
-    (platform === 'ios' && state === 'Booted') ||
-    (platform === 'android' && state === 'device')
-  );
-}
-
 function findNode(nodes, identifier) {
   const node = findNodeOrUndefined(nodes, identifier);
   if (node === undefined) {
@@ -76,8 +71,8 @@ function findNode(nodes, identifier) {
 async function readCounters(udid) {
   const { roots } = await callArgent('ui-tree', { udid });
   return {
-    sharedValue: textOf(findNode(roots, 'shared-value-count')),
-    reactState: textOf(findNode(roots, 'react-state-count')),
+    sharedValue: countOf(findNode(roots, 'shared-value-count')),
+    reactState: countOf(findNode(roots, 'react-state-count')),
   };
 }
 
@@ -94,6 +89,10 @@ function findNodeOrUndefined(nodes, identifier) {
   return undefined;
 }
 
-function textOf(node) {
-  return node.value ?? node.label;
+function countOf(node) {
+  const text = node.value ?? node.label;
+  if (!/^\d+$/.test(text)) {
+    throw new Error(`Expected a number in ${node.identifier}, got ${text}`);
+  }
+  return Number(text);
 }

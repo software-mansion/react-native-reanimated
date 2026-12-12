@@ -66,10 +66,11 @@ jobs:
         run: |
           yarn prebuild --platform android --no-install
           cd android
-          ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=x86_64
+          ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=x86_64 \
+            '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1536m'
 
       - name: Install Argent
-        run: npm install --global --omit=optional @swmansion/argent@0.32.0
+        run: npm install --global --omit=optional @swmansion/argent@0.38.0
 
       - name: AVD cache
         id: avd-cache

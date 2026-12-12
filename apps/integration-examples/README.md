@@ -32,11 +32,11 @@ After you change [`Counter.nitro.ts`](packages/with-nitro/src/specs/Counter.nitr
 
 ## End-to-end tests
 
-Each [Argent](https://www.npmjs.com/package/@swmansion/argent) test in [`.argent/e2e`](.argent/e2e) opens one screen, blocks the JS thread and checks that the shared value changes while the React state stops. CI runs the tests with Argent 0.32.0: on Android for pull requests that change the app, Worklets or Reanimated, and on Android and iOS each night.
+Each [Argent](https://www.npmjs.com/package/@swmansion/argent) test in [`.argent/e2e`](.argent/e2e) opens one screen and blocks the JS thread. The shared value must increase twice while the React state stays the same. CI uses Argent 0.38.0. It runs the tests on Android for pull requests that affect the app, Worklets or Reanimated. It runs them on Android and iOS each night.
 
-To run the tests, install the app on one device, for example with `yarn android`. The test script uses the only booted device, so boot no other device. Then run:
+Install the app on your test device. Use Argent 0.38.0 and set `DEVICE_ID` to the ID of that device. The script reads `ARGENT_DEVICE_ID` from Argent.
 
 ```sh
 cd apps/integration-examples
-argent e2e run .argent/e2e --platform android # or: --platform ios
+argent e2e run .argent/e2e --platform android --device "$DEVICE_ID"
 ```
