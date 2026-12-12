@@ -1,1 +1,1 @@
-Follow the new native view of a shared target that React mounts during an iOS back gesture, for example after a key change.
+Follow the view that takes the shared target tag during an iOS back gesture, even if React keeps the old view mounted.

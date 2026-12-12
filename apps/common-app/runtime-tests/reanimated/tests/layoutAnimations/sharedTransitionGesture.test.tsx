@@ -46,6 +46,7 @@ function Screens({
   sourceTag = 'gesture-retained-source',
   targetScreenClips = false,
   targetKey = 'target',
+  keepOldTarget = false,
 }: {
   transitionStyle?: SharedTransition;
   sourceMounted?: boolean;
@@ -61,6 +62,7 @@ function Screens({
   sourceTag?: string;
   targetScreenClips?: boolean;
   targetKey?: string;
+  keepOldTarget?: boolean;
 }) {
   const sourceScreen = useTestRef('gestureSourceScreen');
   const targetScreen = useTestRef('gestureTargetScreen');
@@ -94,6 +96,9 @@ function Screens({
               },
             ]}
           />
+          {keepOldTarget && (
+            <Animated.View key="target" style={styles.target} />
+          )}
         </SharedTransitionBoundary>
       </Screen>
       {sourceScreenMounted && (
@@ -1546,38 +1551,53 @@ describe('Target moved during native Screen progress', () => {
 describe('Target replaced during native Screen progress', () => {
   const gestureTest = Platform.OS === 'ios' ? test : test.skip;
 
-  gestureTest('moves the carrier toward the new target view', async () => {
-    const tags = await startGesture();
-    await observer().emitScreenTransitionProgress(
-      tags.targetScreen,
-      0.5,
-      false,
-      false
-    );
-    await expectCarrier(tags.source, 105);
-    const before = await carrierY(tags.source);
-    const oldTarget = getTestComponent('gestureTarget').getTag();
+  gestureTest.each([false, true])(
+    'moves the carrier toward the new target view (old view stays: %s)',
+    async (keepOldTarget) => {
+      const tags = await startGesture();
+      await observer().emitScreenTransitionProgress(
+        tags.targetScreen,
+        0.5,
+        false,
+        false
+      );
+      await expectCarrier(tags.source, 105);
+      const before = await carrierY(tags.source);
+      const oldTarget = getTestComponent('gestureTarget').getTag();
 
-    await render(<Screens targetKey="replaced" targetOffset={100} />);
-    await expectEventually(() => isViewMountedNatively(oldTarget)).toBe(false);
-    await observer().emitScreenTransitionProgress(
-      tags.targetScreen,
-      0.5,
-      false,
-      false
-    );
-    await expectEventually(
-      async () => (await carrierY(tags.source))! - before!
-    ).toBe(50, ComparisonMode.PIXEL);
+      await render(
+        <Screens
+          targetKey="replaced"
+          targetOffset={100}
+          keepOldTarget={keepOldTarget}
+        />
+      );
+      await waitForFrames(3);
+      await expectEventually(() => isViewMountedNatively(oldTarget)).toBe(
+        keepOldTarget
+      );
+      if (keepOldTarget) {
+        await expectVisible(oldTarget);
+      }
+      await observer().emitScreenTransitionProgress(
+        tags.targetScreen,
+        0.5,
+        false,
+        false
+      );
+      await expectEventually(
+        async () => (await carrierY(tags.source))! - before!
+      ).toBe(50, ComparisonMode.PIXEL);
 
-    await observer().emitScreenTransitionProgress(
-      tags.targetScreen,
-      1,
-      false,
-      false
-    );
-    await expectTargetOpacity(1);
-  });
+      await observer().emitScreenTransitionProgress(
+        tags.targetScreen,
+        1,
+        false,
+        false
+      );
+      await expectTargetOpacity(1);
+    }
+  );
 });
 
 describe('Clip of a native Screen gesture', () => {
@@ -1827,6 +1847,10 @@ async function expectCarrier(tag: number, width: number) {
       return global._obtainMountedViewProps(tag, false)?.width;
     })
   ).toBe(width, ComparisonMode.PIXEL);
+  await expectVisible(tag);
+}
+
+async function expectVisible(tag: number) {
   await expectEventually(() =>
     runOnUIBlocking(() => {
       'worklet';
