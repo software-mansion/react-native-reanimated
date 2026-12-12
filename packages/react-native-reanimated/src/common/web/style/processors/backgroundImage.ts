@@ -43,8 +43,10 @@ type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
 
 const DEFAULT_POSITION = { top: '50%', left: '50%' } as const;
 
+type WebImageValue = ImageValue | { type: 'url'; uri: { uri: string } };
+
 export const processBackgroundImageWeb: ValueProcessor<
-  string | readonly ImageValue[]
+  string | readonly WebImageValue[]
 > = (value) => {
   if (typeof value === 'string') {
     return value;
@@ -53,13 +55,12 @@ export const processBackgroundImageWeb: ValueProcessor<
   return value.map(processImage).join(', ');
 };
 
-function processImage(image: ImageValue): string {
+function processImage(image: WebImageValue): string {
   if (image.type !== 'url') {
     return processGradient(image);
   }
-  return typeof image.uri === 'string'
-    ? `url("${escapeCSSString(image.uri)}")`
-    : 'none';
+  const uri = typeof image.uri === 'object' ? image.uri?.uri : image.uri;
+  return typeof uri === 'string' ? `url("${escapeCSSString(uri)}")` : 'none';
 }
 
 function processGradient(gradient: GradientValue): string {

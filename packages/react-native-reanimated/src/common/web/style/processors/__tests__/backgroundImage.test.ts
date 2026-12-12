@@ -224,6 +224,13 @@ describe(processBackgroundImageWeb, () => {
     );
   });
 
+  test('reads and escapes the URI of an Expo web asset', () => {
+    const asset = { uri: 'images/a "b".png', width: 40, height: 20 };
+    expect(processBackgroundImageWeb([{ type: 'url', uri: asset }])).toBe(
+      'url("images/a \\"b\\".png")'
+    );
+  });
+
   test('writes none for a URL image with an asset uri', () => {
     expect(
       processBackgroundImageWeb([
