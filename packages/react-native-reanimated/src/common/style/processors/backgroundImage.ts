@@ -34,10 +34,11 @@ export type URLImageValue = {
   uri: string | number;
 };
 
-const NEWLINE_REGEX = /\n/g;
+const NEWLINE_REGEX = /\r\n?|\f/g;
 const WHITESPACE_NORMALIZE_REGEX = /\s+/g;
 const GRADIENT_REGEX = /^(linear|radial)-gradient\(((?:\([^)]*\)|[^()])*)\)/;
-const URL_REGEX = /^url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"'()]*))\s*\)$/i;
+const URL_REGEX = /^url\(([\s\S]*)\)$/i;
+const HEX_ESCAPE_REGEX = /^[\da-f]{1,6}[ \t\n]?/i;
 const COLOR_STOP_PARTS_REGEX = /\S+\([^)]*\)|\S+/g;
 const PX_LENGTH_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}px$`);
 const LINEAR_GRADIENT_DIRECTION_REGEX =
@@ -607,6 +608,42 @@ const parseRadialGradientCSSString = (
   return { type: 'radial-gradient', shape, size, position, colorStops };
 };
 
+function parseURLValue(value: string): string | null {
+  'worklet';
+  const quote = value[0] === '"' || value[0] === "'" ? value[0] : '';
+  let uri = '';
+  for (let i = quote.length; i < value.length; i++) {
+    const char = value[i];
+    if (quote ? char === quote : /[ \t\n]/.test(char)) {
+      return value.slice(i + 1).trim() ? null : uri;
+    }
+    if (char !== '\\') {
+      if (quote ? char === '\n' : /["'()]/.test(char)) {
+        return null;
+      }
+      uri += char;
+      continue;
+    }
+
+    i++;
+    if (i === value.length || (!quote && value[i] === '\n')) {
+      return null;
+    }
+    const hex = HEX_ESCAPE_REGEX.exec(value.slice(i, i + 7))?.[0];
+    if (hex) {
+      const code = parseInt(hex, 16);
+      uri +=
+        code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
+          ? '\uFFFD'
+          : String.fromCodePoint(code);
+      i += hex.length - 1;
+    } else if (value[i] !== '\n') {
+      uri += value[i];
+    }
+  }
+  return quote ? null : uri;
+}
+
 const parseBackgroundImageCSSString = (
   value: string,
   context?: ValueProcessorContext
@@ -614,14 +651,13 @@ const parseBackgroundImageCSSString = (
   'worklet';
   const result: ProcessedBackgroundImageValue[] = [];
 
-  for (const imageString of splitByComma(value.replace(NEWLINE_REGEX, ' '))) {
+  for (const imageString of splitByComma(value.replace(NEWLINE_REGEX, '\n'))) {
     const urlMatch = URL_REGEX.exec(imageString);
     if (urlMatch) {
-      const [, doubleQuotedUri, singleQuotedUri, unquotedUri] = urlMatch;
-      result.push({
-        type: 'url',
-        uri: doubleQuotedUri ?? singleQuotedUri ?? unquotedUri,
-      });
+      const uri = parseURLValue(urlMatch[1].trimStart());
+      if (uri !== null) {
+        result.push({ type: 'url', uri });
+      }
       continue;
     }
 
