@@ -31,7 +31,7 @@ class ReanimatedCommitHook : public UIManagerCommitHook {
 
   void commitHookWasUnregistered(UIManager const &) noexcept override {}
 
-  std::shared_ptr<LayoutAnimationsProxyCommon> registerLayoutAnimations(const ShadowTree &shadowTree);
+  std::shared_ptr<LayoutAnimationsProxy> registerLayoutAnimations(const ShadowTree &shadowTree);
 
   RootShadowNode::Unshared shadowTreeWillCommit(
       ShadowTree const &shadowTree,

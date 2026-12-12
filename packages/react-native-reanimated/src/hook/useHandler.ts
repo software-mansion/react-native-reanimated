@@ -1,9 +1,9 @@
 'use strict';
 import { useEffect, useRef } from 'react';
 import type { WorkletFunction } from 'react-native-worklets';
-import { isWorkletFunction } from 'react-native-worklets';
 
 import type { UnknownRecord } from '../common';
+import { isWorkletFunction } from '../workletFunctions';
 import type { DependencyList } from './commonTypes';
 import type { GeneralHandlers, UseHandlerContext } from './useHandlerCommon';
 import {
@@ -15,7 +15,9 @@ import {
 export type { UseHandlerContext } from './useHandlerCommon';
 
 function isBabelPluginEnabled(handlers: UnknownRecord): boolean {
-  const handlerFunctions = Object.values(handlers);
+  const handlerFunctions = Object.values(handlers).filter(
+    (handler) => handler !== undefined
+  );
   // If there is no function provided, we assume that the Babel plugin is enabled.
   return (
     handlerFunctions.length === 0 || handlerFunctions.some(isWorkletFunction)

@@ -1,29 +1,21 @@
 'use strict';
 
-// react-native-web exposes these style helpers only through internal modules.
-// The dist/cjs build (with .js extensions) resolves under Metro, strict-ESM
-// bundlers and Node's ESM resolver (SSR); a runtime require() would not (#9844).
 // eslint-disable-next-line n/no-unpublished-import
-import * as createReactDOMStyleModule from 'react-native-web/dist/cjs/exports/StyleSheet/compiler/createReactDOMStyle.js';
-// eslint-disable-next-line n/no-unpublished-import
-import * as preprocessModule from 'react-native-web/dist/cjs/exports/StyleSheet/preprocess.js';
+import { StyleSheet } from 'react-native-web';
 
-// createReactDOMStyle is `module.exports = fn` (unwrap `.default`); the preprocess
-// helpers are named exports read directly (not on `.default`, a separate fn).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const interopDefault = (moduleExports: any) =>
-  moduleExports?.default ?? moduleExports;
+// Returns [className, inlineDOMStyle]
+type ResolveStyle = (
+  style: Record<string, unknown>,
+  options: { writingDirection?: 'ltr' | 'rtl' }
+) => [string, Record<string, unknown> | null | undefined, ...unknown[]];
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const createReactDOMStyle: (style: any) => any = interopDefault(
-  createReactDOMStyleModule
-);
+// react-native-web 0.22 has StyleSheet.resolve, 0.21 has StyleSheet()
+const resolveStyle =
+  (StyleSheet as unknown as { resolve?: ResolveStyle }).resolve ??
+  (StyleSheet as unknown as ResolveStyle);
 
-// React Native Web 0.19+
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const createTransformValue: (transform: any) => any =
-  preprocessModule.createTransformValue;
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const createTextShadowValue: (style: any) => void | string =
-  preprocessModule.createTextShadowValue;
+export const createReactDOMStyle = (
+  style: Record<string, unknown>,
+  writingDirection?: 'ltr' | 'rtl'
+): Record<string, unknown> =>
+  resolveStyle(style, { writingDirection })[1] ?? {};

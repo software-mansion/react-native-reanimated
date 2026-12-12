@@ -1,5 +1,4 @@
 #include <reanimated/CSS/InterpolatorRegistry.h>
-#include <reanimated/Compat/ReactNativeVersionCompat.h>
 #include <reanimated/Tools/FeatureFlags.h>
 
 #include <reanimated/CSS/common/values/CSSAngle.h>
@@ -76,8 +75,14 @@ const InterpolatorFactoriesRecord STYLE_INTERPOLATORS = {
     {"alignItems", value<CSSKeyword>("stretch")},
     {"alignSelf", value<CSSKeyword>("auto")},
     {"aspectRatio", value<CSSDouble, CSSKeyword>("auto")},
+    {"borderBlockEndWidth", value<CSSDouble>(0)},
+    {"borderBlockStartWidth", value<CSSDouble>(0)},
+    {"borderBlockWidth", value<CSSDouble>(0)},
     {"borderBottomWidth", value<CSSDouble>(0)},
     {"borderEndWidth", value<CSSDouble>(0)},
+    {"borderInlineEndWidth", value<CSSDouble>(0)},
+    {"borderInlineStartWidth", value<CSSDouble>(0)},
+    {"borderInlineWidth", value<CSSDouble>(0)},
     {"borderLeftWidth", value<CSSDouble>(0)},
     {"borderRightWidth", value<CSSDouble>(0)},
     {"borderStartWidth", value<CSSDouble>(0)},
@@ -174,9 +179,7 @@ const InterpolatorFactoriesRecord STYLE_INTERPOLATORS = {
     // View
     {"backfaceVisibility", value<CSSKeyword>("visible")},
     {"backgroundColor", value<CSSColor, CSSPlatformColor>(TRANSPARENT)},
-#if REACT_NATIVE_VERSION_MINOR >= 87
     {"backgroundImage", array({value<CSSGradient>(CSSGradient())})},
-#endif
     {"experimental_backgroundImage", array({value<CSSGradient>(CSSGradient())})},
     {"borderBlockColor", value<CSSColor, CSSPlatformColor>(BLACK)},
     {"borderBlockEndColor", value<CSSColor, CSSPlatformColor>(BLACK)},
@@ -191,6 +194,9 @@ const InterpolatorFactoriesRecord STYLE_INTERPOLATORS = {
     {"borderEndColor", value<CSSColor, CSSPlatformColor>(BLACK)},
     {"borderEndEndRadius", value<CSSLength>(0, {RelativeTo::Self, "width"})},
     {"borderEndStartRadius", value<CSSLength>(0, {RelativeTo::Self, "width"})},
+    {"borderInlineColor", value<CSSColor, CSSPlatformColor>(BLACK)},
+    {"borderInlineEndColor", value<CSSColor, CSSPlatformColor>(BLACK)},
+    {"borderInlineStartColor", value<CSSColor, CSSPlatformColor>(BLACK)},
     {"borderLeftColor", value<CSSColor, CSSPlatformColor>(BLACK)},
     {"borderRadius", value<CSSLength>(0, {RelativeTo::Self, "width"})},
     {"borderRightColor", value<CSSColor, CSSPlatformColor>(BLACK)},

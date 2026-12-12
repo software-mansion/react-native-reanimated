@@ -1,6 +1,6 @@
 declare module 'react-native-worklets/bundleMode' {
-  /** Use in React Native Community projects. */
+  /** @deprecated Use `getBundleModeMetroConfig` instead. */
   export const bundleModeMetroConfig: any;
-  /** Use in Expo projects. */
-  export function getBundleModeMetroConfig(): any;
+  /** Apply to your Metro config, in React Native Community and Expo projects. */
+  export function getBundleModeMetroConfig(config: any): any;
 }

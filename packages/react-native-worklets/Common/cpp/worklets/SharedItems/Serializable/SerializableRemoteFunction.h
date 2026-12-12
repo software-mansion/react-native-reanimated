@@ -1,7 +1,7 @@
 #pragma once
 
 #include <jsi/jsi.h>
-#include <react/debug/react_native_assert.h>
+#include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/Tools/JSScheduler.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
@@ -18,14 +18,13 @@ class SerializableRemoteFunction : public Serializable,
                                    public std::enable_shared_from_this<SerializableRemoteFunction> {
  public:
   SerializableRemoteFunction(
-      facebook::jsi::Runtime &hostRuntime,
       const std::string &name,
       facebook::jsi::Function &&function,
       RuntimeIdentity hostIdentity,
       const std::shared_ptr<JSScheduler> &jsScheduler = nullptr)
       : Serializable(ValueType::RemoteFunctionType),
         hostIdentity_(std::move(hostIdentity)),
-        function_(std::make_unique<facebook::jsi::Value>(hostRuntime, std::move(function))),
+        function_(std::make_unique<facebook::jsi::Value>(std::move(function))),
         name_(name),
         jsScheduler_(jsScheduler) {
     react_native_assert(
@@ -82,7 +81,7 @@ class PromiseDropGuard {
 facebook::jsi::Value makeSerializableRemoteFunction(
     facebook::jsi::Runtime &hostRuntime,
     const std::string &name,
-    const facebook::jsi::Function &function,
+    facebook::jsi::Function &&function,
     const RuntimeIdentity &hostIdentity,
     const std::shared_ptr<JSScheduler> &jsScheduler = nullptr);
 

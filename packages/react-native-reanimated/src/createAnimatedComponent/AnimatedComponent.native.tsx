@@ -3,7 +3,7 @@ import type React from 'react';
 import { Fragment } from 'react';
 
 import { checkStyleOverwriting, maybeBuild } from '../animationBuilder';
-import { IS_IOS, IS_JEST, logger } from '../common';
+import { IS_ANDROID, IS_IOS, IS_JEST, logger } from '../common';
 import type { StyleProps } from '../commonTypes';
 import { LayoutAnimationType, ReduceMotion } from '../commonTypes';
 import { SkipEnteringContext } from '../component/LayoutAnimationConfig';
@@ -58,6 +58,7 @@ export default class AnimatedComponent
   _animatedProps: Partial<AnimatedComponentProps<AnimatedProps>>[] = [];
   _prevAnimatedProps: Partial<AnimatedComponentProps<AnimatedProps>>[] = [];
   _isFirstRender = true;
+  _initialTextChild: unknown;
   jestInlineStyle: NestedArray<StyleProps> | undefined;
   jestAnimatedStyle: { value: StyleProps } = { value: {} };
   jestAnimatedProps: { value: AnimatedProps } = { value: {} };
@@ -95,12 +96,12 @@ export default class AnimatedComponent
     if (this.props.nativeID == null) {
       this._configureSharedTransition(true);
     }
-    if (!context?.current) {
-      this._configureLayoutAnimation(
-        LayoutAnimationType.ENTERING,
-        this.props.entering
+    if (__DEV__ && this.props.entering && this.props.nativeID != null) {
+      logger.warn(
+        `${displayName}: The entering animation does not run on a component with its own \`nativeID\`.`
       );
     }
+    this._configureEnteringAnimation(context);
   }
 
   componentDidMount() {
@@ -122,12 +123,8 @@ export default class AnimatedComponent
       jsPropsUpdater.registerComponent(this, this._options.jsProps);
     }
 
-    const skipEntering = this.context?.current;
-    if (IS_IOS && !this._isFirstRender && !skipEntering) {
-      this._configureLayoutAnimation(
-        LayoutAnimationType.ENTERING,
-        this.props.entering
-      );
+    if (IS_IOS && !this._isFirstRender) {
+      this._configureEnteringAnimation();
     }
     this._configureLayoutAnimation(
       LayoutAnimationType.LAYOUT,
@@ -370,6 +367,18 @@ export default class AnimatedComponent
       this._cssStyle = filteredStyles.cssStyle ?? {};
     }
   }
+
+  // Native moves the entering config to the view when it inserts a view with
+  // the Reanimated native ID, so a view with its own `nativeID` never gets it.
+  _configureEnteringAnimation(context = this.context) {
+    if (!context?.current && this.props.nativeID == null) {
+      this._configureLayoutAnimation(
+        LayoutAnimationType.ENTERING,
+        this.props.entering
+      );
+    }
+  }
+
   _configureLayoutAnimation(
     type: LayoutAnimationType,
     currentConfig: LayoutAnimationOrBuilder | undefined,
@@ -446,13 +455,15 @@ export default class AnimatedComponent
               : LayoutAnimationType.SHARED_ELEMENT_TRANSITION,
             undefined
           );
-          updateLayoutAnimations(
-            nativeId ? this.reanimatedID : this.getComponentViewTag(),
-            nativeId
-              ? LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID
-              : LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS,
-            undefined
-          );
+          if (!IS_ANDROID) {
+            updateLayoutAnimations(
+              nativeId ? this.reanimatedID : this.getComponentViewTag(),
+              nativeId
+                ? LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID
+                : LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS,
+              undefined
+            );
+          }
         }
         this._sharedTransitionTag = undefined;
       }
@@ -477,15 +488,17 @@ export default class AnimatedComponent
       sharedTransition.callbackV,
       sharedTransition.followsTarget?.()
     );
-    updateLayoutAnimations(
-      useNativeId ? this.reanimatedID : this.getComponentViewTag(),
-      useNativeId
-        ? LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID
-        : LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS,
-      sharedTransition.getProgressAnimation(),
-      undefined,
-      undefined
-    );
+    if (!IS_ANDROID) {
+      updateLayoutAnimations(
+        useNativeId ? this.reanimatedID : this.getComponentViewTag(),
+        useNativeId
+          ? LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID
+          : LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS,
+        sharedTransition.getProgressAnimation(),
+        undefined,
+        undefined
+      );
+    }
     this._sharedTransition = sharedTransition;
     this._sharedTransitionTag = sharedTransitionTag;
     this._sharedTransitionFadeContent = sharedTransition.fadeContentV;
@@ -537,7 +550,12 @@ export default class AnimatedComponent
       this.ChildComponent.displayName === 'Text' &&
       isSharedValue(this.props.children)
     ) {
-      filteredProps.children = normalizeTextProp(filteredProps.children);
+      // React replaces the RawText when this string changes, and the
+      // replacement loses the text that the UI thread wrote.
+      if (this._isFirstRender) {
+        this._initialTextChild = filteredProps.children;
+      }
+      filteredProps.children = normalizeTextProp(this._initialTextChild);
     }
 
     // TODO: Remove need for this \/\/\/\/.

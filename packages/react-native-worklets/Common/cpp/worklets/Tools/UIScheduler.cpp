@@ -11,12 +11,47 @@ void UIScheduler::scheduleOnUI(std::function<void()> job) {
   uiJobs_.push(std::move(job));
 }
 
-void UIScheduler::triggerUI() {
-  scheduledOnUI_ = false;
-  while (!uiJobs_.empty()) {
-    const auto job = uiJobs_.pop();
+bool UIScheduler::canInvokeSync() const {
+  return isOnUIThread() && !drainingUI_ && uiJobs_.empty();
+}
+
+void UIScheduler::invokeSync(const std::function<void()> &job, const std::function<void()> &requestTrigger) {
+  drainingUI_ = true;
+  try {
     job();
+  } catch (...) {
+    drainingUI_ = false;
+    if (!uiJobs_.empty()) {
+      requestTrigger();
+    }
+    throw;
   }
+  drainingUI_ = false;
+  if (!uiJobs_.empty()) {
+    requestTrigger();
+  }
+}
+
+void UIScheduler::triggerUI(const std::function<void()> &requestTrigger) {
+  if (drainingUI_) {
+    scheduledOnUI_ = false;
+    return;
+  }
+  drainingUI_ = true;
+  try {
+    scheduledOnUI_ = false;
+    while (!uiJobs_.empty()) {
+      const auto job = uiJobs_.pop();
+      job();
+    }
+  } catch (...) {
+    drainingUI_ = false;
+    if (!uiJobs_.empty()) {
+      requestTrigger();
+    }
+    throw;
+  }
+  drainingUI_ = false;
 }
 
 bool UIScheduler::isOnUIThread() const {

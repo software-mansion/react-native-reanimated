@@ -17,7 +17,7 @@ use crate::types::State;
 use crate::worklet_factory::{FactoryContext, WorkletInput, make_worklet_factory};
 
 pub struct WorkletPass<'a, 'b> {
-    pub state: &'b mut State,
+    pub state: &'b mut State<'a>,
     scoping: &'b mut Scoping,
     pub builder: AstBuilder<'a>,
     pub allocator: &'a Allocator,
@@ -180,7 +180,7 @@ impl<'a, 'b> VisitMut<'a> for WorkletPass<'a, 'b> {
 
 impl<'a, 'b> WorkletPass<'a, 'b> {
     pub fn new(
-        state: &'b mut State,
+        state: &'b mut State<'a>,
         scoping: &'b mut Scoping,
         builder: AstBuilder<'a>,
         allocator: &'a Allocator,
@@ -244,6 +244,7 @@ impl<'a, 'b> WorkletPass<'a, 'b> {
         }
         let input = WorkletInput {
             params: &arrow.params,
+            this_param: None,
             body: &arrow.body,
             is_async: arrow.r#async,
             is_generator: false,
@@ -267,6 +268,7 @@ impl<'a, 'b> WorkletPass<'a, 'b> {
         }
         let input = WorkletInput {
             params: &func.params,
+            this_param: self.state.this_param_spans.get(&func.span.start).copied(),
             body,
             is_async: func.r#async,
             is_generator: func.generator,

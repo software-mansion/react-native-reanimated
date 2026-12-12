@@ -34,7 +34,10 @@ class NodesManager(
     private val mEventQueue = ConcurrentLinkedQueue<CopiedEvent>()
     private var lastFrameTimeMs = 0.0
     private val mFabricUIManager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) as FabricUIManager
-    private val mDrawPassDetector: DrawPassDetector
+    private val mDrawPassObserver: DrawPassObserver
+    private var mHasDeferredLayoutOperations = false
+    private var mIsInsideEventDispatch = false
+    private val mUsesAnimationBackend: Boolean
 
     private var mNativeProxy: NativeProxy? = null
 
@@ -43,7 +46,7 @@ class NodesManager(
     init {
         context.assertOnJSQueueThread()
 
-        mDrawPassDetector = DrawPassDetector(context)
+        mDrawPassObserver = DrawPassObserver(context, ::performDeferredLayoutOperations)
 
         mReactChoreographer = ReactChoreographer.getInstance()
         mChoreographerCallback =
@@ -53,7 +56,9 @@ class NodesManager(
                 }
             }
 
-        mNativeProxy = NativeProxy(context, this)
+        val nativeProxy = NativeProxy(context, this)
+        mUsesAnimationBackend = nativeProxy.usesAnimationBackend
+        mNativeProxy = nativeProxy
         mFabricUIManager.eventDispatcher.addListener(this)
     }
 
@@ -63,7 +68,7 @@ class NodesManager(
             mNativeProxy = null
         }
 
-        mDrawPassDetector.invalidate()
+        mDrawPassObserver.invalidate()
 
         mFabricUIManager.eventDispatcher.removeListener(this)
     }
@@ -103,36 +108,61 @@ class NodesManager(
 
     fun performOperations() {
         UiThreadUtil.assertOnUiThread()
+        if (mUsesAnimationBackend) {
+            return
+        }
+        mHasDeferredLayoutOperations = false
         mNativeProxy?.performOperations()
     }
 
-    internal fun performNonLayoutOperations() {
-        UiThreadUtil.assertOnUiThread()
-        mNativeProxy?.performNonLayoutOperations()
-    }
-
     internal fun performOperationsRespectingDrawPass() {
-        mDrawPassDetector.initialize()
-        if (isInDrawPass()) {
-            performNonLayoutOperations()
-            startUpdatingOnAnimationFrame()
+        if (mIsInsideEventDispatch) {
+            return
+        }
+
+        mDrawPassObserver.initialize()
+        if (mDrawPassObserver.isInDrawPass()) {
+            performNonLayoutOperationsAndDeferTheRest()
             return
         }
 
         performOperations()
     }
 
-    internal fun isInDrawPass(): Boolean = mDrawPassDetector.isInDrawPass()
+    private fun performNonLayoutOperationsAndDeferTheRest() {
+        UiThreadUtil.assertOnUiThread()
+        if (mNativeProxy?.performNonLayoutOperations() == true) {
+            startUpdatingOnAnimationFrame()
+            deferLayoutOperations()
+        }
+    }
+
+    internal fun deferLayoutOperations() {
+        if (!mHasDeferredLayoutOperations) {
+            mHasDeferredLayoutOperations = true
+            mDrawPassObserver.requestDrawPass()
+        }
+    }
+
+    private fun performDeferredLayoutOperations() {
+        if (mHasDeferredLayoutOperations) {
+            mHasDeferredLayoutOperations = false
+            mNativeProxy?.flushDeferredOperations()
+        }
+    }
 
     private fun onAnimationFrame(frameTimeNanos: Long) {
         UiThreadUtil.assertOnUiThread()
+        if (mNativeProxy == null) {
+            return
+        }
 
         try {
             if (BuildConfig.REANIMATED_PROFILING) {
                 Trace.beginSection("onAnimationFrame")
             }
 
-            mDrawPassDetector.initialize()
+            mDrawPassObserver.initialize()
 
             var currentFrameTimeMs = frameTimeNanos / 1000000.0
             if (mSlowAnimationsEnabled) {
@@ -162,8 +192,10 @@ class NodesManager(
             }
 
             mCallbackPosted.set(false)
-            if (mFrameCallbacks.isNotEmpty() || !mEventQueue.isEmpty()) {
-                // enqueue next frame
+            if (mFrameCallbacks.isNotEmpty() ||
+                !mEventQueue.isEmpty() ||
+                (!mUsesAnimationBackend && mHasDeferredLayoutOperations)
+            ) {
                 startUpdatingOnAnimationFrame()
             }
         } finally {
@@ -188,11 +220,18 @@ class NodesManager(
             // Events can be dispatched from any thread so we have to make sure handleEvent is run from
             // the UI thread.
             if (UiThreadUtil.isOnUiThread()) {
-                // Ensure draw-pass tracking is attached before event handling; the backend reads
-                // isInDrawPass during receiveEvent.
-                mDrawPassDetector.initialize()
-                handleEvent(event)
-                performOperationsRespectingDrawPass()
+                mDrawPassObserver.initialize()
+                val wasInsideEventDispatch = mIsInsideEventDispatch
+                mIsInsideEventDispatch = true
+                try {
+                    handleEvent(event)
+                } finally {
+                    mIsInsideEventDispatch = wasInsideEventDispatch
+                }
+                if (!mUsesAnimationBackend) {
+                    // The sender can still be walking its view tree, so the layout operations wait.
+                    performNonLayoutOperationsAndDeferTheRest()
+                }
             } else {
                 val eventName = resolveCustomEventName(event.eventName)
                 val viewTag = event.viewTag
@@ -214,7 +253,12 @@ class NodesManager(
     }
 
     private fun handleEvent(copiedEvent: CopiedEvent) {
-        mCustomEventHandler?.handle(copiedEvent.eventName, copiedEvent.targetTag, copiedEvent.payload)
+        mCustomEventHandler?.handle(
+            copiedEvent.eventName,
+            copiedEvent.targetTag,
+            copiedEvent.payload,
+            isInsideEventDispatch = false,
+        )
     }
 
     fun registerEventHandler(handler: EventHandler) {

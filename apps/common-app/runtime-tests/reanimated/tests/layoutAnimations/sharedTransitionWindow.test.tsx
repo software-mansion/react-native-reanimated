@@ -10,6 +10,7 @@ import { Screen, ScreenContainer } from 'react-native-screens';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import RuntimeTestObserver from '../../../ReJest/native/NativeRuntimeTestObserver';
+import type { PresentedFrame } from '../../../ReJest/native/NativeRuntimeTestObserver';
 import {
   advanceAnimationTimer,
   describe,
@@ -17,13 +18,18 @@ import {
   expectEventually,
   getTestComponent,
   mockAnimationTimer,
+  notify,
   render,
   test,
   useTestRef,
   waitForFrames,
+  waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
 import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
+
+const MOVE_DURATION_MS = 1200;
+const BEFORE_LANDING_MS = MOVE_DURATION_MS - 0.1;
 
 const androidTest = Platform.OS === 'android' ? test : test.skip;
 const iosTest = Platform.OS === 'ios' ? test : test.skip;
@@ -234,23 +240,40 @@ function OffWindowSourceScreens({
   );
 }
 
+const MODAL_SHOWN = 'windowModalShown';
+const INSTANT_MODAL = { transparent: true, animationType: 'none' } as const;
+const PAGE_SHEET_MODAL = {
+  presentationStyle: 'pageSheet',
+  animationType: 'slide',
+} as const;
+
 function InModal({
   open = true,
+  pageSheet = false,
   children,
 }: {
   open?: boolean;
+  pageSheet?: boolean;
   children: ReactNode;
 }) {
   const ref = useTestRef('window-modal-offset');
+  const markerRef = useTestRef('window-closed-marker');
   return (
     <View style={styles.root}>
       <View ref={ref} collapsable={false} style={styles.modalOffset}>
         {open && (
-          <Modal transparent animationType="none">
+          <Modal
+            {...(pageSheet ? PAGE_SHEET_MODAL : INSTANT_MODAL)}
+            onShow={() => notify(MODAL_SHOWN)}>
             {children}
           </Modal>
         )}
       </View>
+      <View
+        ref={markerRef}
+        collapsable={false}
+        style={[styles.marker, { opacity: open ? 0 : 1 }]}
+      />
     </View>
   );
 }
@@ -304,7 +327,7 @@ describe('Shared transitions and Android layout roots', () => {
         home.parent
       );
       await expectOnScreen(home.tag, sourceOnScreen);
-      await advanceAnimationTimer(1199);
+      await advanceAnimationTimer(BEFORE_LANDING_MS);
       await expectOnScreen(home.tag, targetOnScreen);
       await advanceAnimationTimer(400);
       await expectSettledEndpoint('target', 150, 0.7);
@@ -319,6 +342,44 @@ describe('Shared transitions and Android layout roots', () => {
       await expectEventually(() => results.length).toBe(2);
       expect(results).toBe([true, true]);
       await expectLandedAtHome(target);
+    }
+  );
+
+  androidTest(
+    'keeps the source clip when a view moves into a Modal',
+    async () => {
+      const results: boolean[] = [];
+      const transition = recordingTransition(results);
+      const screens = (active: boolean) => (
+        <View style={styles.root}>
+          <SharedTransitionBoundary isActive={!active}>
+            <View style={styles.clip}>
+              <Endpoint name="source" transition={transition} />
+            </View>
+          </SharedTransitionBoundary>
+          <NativeRoot dialog>
+            <SharedTransitionBoundary isActive={active}>
+              <Endpoint name="target" transition={transition} />
+            </SharedTransitionBoundary>
+          </NativeRoot>
+        </View>
+      );
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(screens(false));
+      await waitForFrames(3);
+      const home = await homeOf('window-source');
+      await render(screens(true));
+      await waitForFrames(3);
+      const content = await RuntimeTestObserver!.observeParent(home.tag);
+      expect(content).not.toBe(home.parent);
+      const clip = await RuntimeTestObserver!.observeParent(content!);
+      expect(await mountedWidth(clip!)).toBe(40, ComparisonMode.PIXEL);
+      await advanceAnimationTimer(1600);
+      await expectLandedAtHome(home);
+      await expectSettledEndpoint('target', 150, 0.7);
+      await expectEventually(() => results.length).toBe(1);
+      expect(results).toBe([true]);
+      expect(await mountedWidth(clip!)).toBe(undefined);
     }
   );
 
@@ -340,7 +401,7 @@ describe('Shared transitions and Android layout roots', () => {
     const candidateOnScreen = await locationOnScreen(
       getTestComponent('window-candidate').getTag()
     );
-    await advanceAnimationTimer(1199);
+    await advanceAnimationTimer(BEFORE_LANDING_MS);
     await expectOnScreen(sourceTag, candidateOnScreen);
     expect(await mountedWidth(sourceTag)).toBe(210, ComparisonMode.PIXEL);
     await advanceAnimationTimer(400);
@@ -377,7 +438,7 @@ describe('Shared transitions and Android layout roots', () => {
       expect(
         await RuntimeTestObserver!.observeWindowAbove(sourceTag, candidateTag)
       ).toBe(true);
-      await advanceAnimationTimer(1199);
+      await advanceAnimationTimer(BEFORE_LANDING_MS);
       await expectOnScreen(sourceTag, candidateOnScreen);
       expect(await mountedWidth(sourceTag)).toBe(210, ComparisonMode.PIXEL);
       await advanceAnimationTimer(400);
@@ -523,7 +584,7 @@ describe('Shared transitions and Android layout roots', () => {
     await advanceAnimationTimer(300);
     await render(screens(false));
     await waitForFrames(3);
-    await advanceAnimationTimer(1199);
+    await advanceAnimationTimer(BEFORE_LANDING_MS);
     await expectOnScreen(home.tag, sourceOnScreen);
     await advanceAnimationTimer(400);
     await expectSettledEndpoint('source', 60, 0.6);
@@ -560,7 +621,7 @@ describe('Shared transitions and Android layout roots', () => {
     const width = source?.width;
     expect(width !== undefined && width > 60 && width < 150).toBe(true);
     expect(results).toBe([]);
-    await advanceAnimationTimer(1200);
+    await advanceAnimationTimer(MOVE_DURATION_MS);
     await expectEventually(() => results.length).toBe(1);
     await expectSettledEndpoint('target', 150, 0.7);
     expect(results).toBe([true]);
@@ -690,7 +751,7 @@ describe('Shared transitions and Android layout roots', () => {
           widthAfter > (widthBefore ?? 0) &&
           widthAfter < 150
       ).toBe(true);
-      await advanceAnimationTimer(1200);
+      await advanceAnimationTimer(MOVE_DURATION_MS);
       await expectEventually(() => results.length).toBe(1);
       expect(results).toBe([true]);
       expect(candidateResults).toBe([]);
@@ -847,7 +908,7 @@ describe('Shared transitions inside one Android Modal', () => {
     );
     await advanceAnimationTimer(400);
     expect(await mountedWidth(sourceTag)).toBe(120, ComparisonMode.PIXEL);
-    await advanceAnimationTimer(1200);
+    await advanceAnimationTimer(MOVE_DURATION_MS);
     await expectSettledEndpoint('target', 150, 0.7);
     await expectEventually(() => results.length).toBe(1);
     expect(results).toBe([true]);
@@ -888,7 +949,7 @@ describe('Shared transitions inside one Android Modal', () => {
     await renderInModal(transition, { active: true, sourceTransform: true });
     await expectCarrier(home.tag, SOURCE_IN_MODAL.x, SOURCE_IN_MODAL.y, 60);
     expect(await translateXOf(home.tag)).toBe(20, ComparisonMode.PIXEL);
-    await advanceAnimationTimer(1199);
+    await advanceAnimationTimer(BEFORE_LANDING_MS);
     await expectCarrier(home.tag, target?.x ?? 0, target?.y ?? 0, 150);
     expect(await translateXOf(home.tag)).toBe(0, ComparisonMode.PIXEL);
     await advanceAnimationTimer(400);
@@ -959,7 +1020,121 @@ describe('Shared transitions from a source off the window', () => {
   });
 });
 
+describe('Shared transitions inside an iOS Modal', () => {
+  iosTest('flies back to the source when the run reverses', async () => {
+    const results: boolean[] = [];
+    const transition = recordingTransition(results);
+    await mockAnimationTimer({ autoAdvance: false });
+    await renderInModal(transition, { active: false });
+    const home = await homeOf('window-source');
+    await renderInModal(transition, { active: true });
+    await advanceAnimationTimer(400);
+    await renderInModal(transition, { active: false });
+    const start = await runOnUIBlocking(() => {
+      'worklet';
+      return global._obtainMountedViewProps(home.tag, false);
+    });
+    await advanceAnimationTimer(600);
+    await expectCarrier(
+      home.tag,
+      ((start?.x ?? 0) + SOURCE_IN_MODAL.x) / 2,
+      ((start?.y ?? 0) + SOURCE_IN_MODAL.y) / 2,
+      ((start?.width ?? 0) + 60) / 2
+    );
+    await advanceAnimationTimer(599);
+    await expectCarrier(home.tag, SOURCE_IN_MODAL.x, SOURCE_IN_MODAL.y, 60);
+    await advanceAnimationTimer(400);
+    await expectSettledEndpoint('source', 60, 0.6);
+    await expectEventually(() => results.length).toBe(2);
+    expect(results).toBe([false, true]);
+    await expectLandedAtHome(home);
+  });
+
+  iosTest.each([
+    [true, false],
+    [false, false],
+    [true, true],
+  ] as const)(
+    'ends the run when the Modal closes, with the moving view where it is on screen (source kept: ${0}, page sheet: ${1})',
+    async ([keepSource, pageSheet]) => {
+      const results: boolean[] = [];
+      const transition = recordingTransition(results);
+      await render(modalScreens(transition, { active: false, pageSheet }));
+      await waitForNotification(MODAL_SHOWN);
+      const sourceOnScreen = await RuntimeTestObserver!.observeLocationOnScreen(
+        getTestComponent('window-source').getTag()
+      );
+      expect(sourceOnScreen === null).toBe(false);
+      expect(sourceOnScreen!.y > SOURCE_IN_MODAL.y).toBe(pageSheet);
+      const { sourceTag } = await startFlight((active) =>
+        modalScreens(transition, { active, pageSheet })
+      );
+      await renderInModal(transition, { active: true, keepSource, pageSheet });
+      const targetTag = getTestComponent('window-target').getTag();
+      const markerTag = getTestComponent('window-closed-marker').getTag();
+      expect(results).toBe([]);
+      const frames = await recordPresentedFrames(
+        [sourceTag, targetTag, markerTag],
+        async () => {
+          await render(
+            modalScreens(transition, {
+              active: true,
+              keepSource,
+              open: false,
+              pageSheet,
+            })
+          );
+          await expectEventually(
+            async () => (await mountedWidth(targetTag)) === undefined
+          ).toBe(true);
+        }
+      );
+      expectOnScreenUntilModalLeaves(frames);
+      await expectEventually(() => results.length).toBe(1);
+      expect(results).toBe([false]);
+      await advanceAnimationTimer(1600);
+      expect(results).toBe([false]);
+    }
+  );
+});
+
 const SOURCE_IN_MODAL = { x: 40, y: 120 };
+
+async function recordPresentedFrames(
+  tags: number[],
+  during: () => Promise<void>
+) {
+  await RuntimeTestObserver!.startFrameRecording(tags);
+  let frames: ReadonlyArray<ReadonlyArray<PresentedFrame | null>> = [];
+  try {
+    await waitForFrames(2);
+    await during();
+  } finally {
+    frames = (await RuntimeTestObserver!.takeFrameRecording()) ?? [];
+  }
+  return frames;
+}
+
+function expectOnScreenUntilModalLeaves(
+  frames: ReadonlyArray<ReadonlyArray<PresentedFrame | null>>
+) {
+  const before = frames[0]?.[0];
+  expect((before?.opacity ?? 0) > 0).toBe(true);
+  const modalShown = frames.filter(([, target]) => target !== null);
+  for (const [moving, target] of modalShown) {
+    expect(target?.opacity).toBe(0, ComparisonMode.FLOAT_DISTANCE);
+    for (const key of ['x', 'y', 'width', 'height'] as const) {
+      expect(moving?.[key]).toBe(before?.[key], ComparisonMode.PIXEL);
+    }
+    expect(moving?.opacity).toBe(
+      before?.opacity,
+      ComparisonMode.FLOAT_DISTANCE
+    );
+  }
+  expect(
+    modalShown.some(([, , closedMarker]) => closedMarker?.opacity === 1)
+  ).toBe(true);
+}
 
 async function modalHostOf(tag: number) {
   const offsetTag = getTestComponent('window-modal-offset').getTag();
@@ -999,6 +1174,7 @@ function modalScreens(
     candidateTransition = transition,
     keepSource = true,
     sourceTransform = false,
+    pageSheet = false,
   }: {
     active: boolean;
     keepTarget?: boolean;
@@ -1007,10 +1183,11 @@ function modalScreens(
     candidateTransition?: SharedTransition;
     keepSource?: boolean;
     sourceTransform?: boolean;
+    pageSheet?: boolean;
   }
 ) {
   return (
-    <InModal open={open}>
+    <InModal open={open} pageSheet={pageSheet}>
       <RetargetScreens
         active={active}
         candidate={candidate}
@@ -1081,7 +1258,7 @@ async function startFlight(
 
 function recordingTransition(results: boolean[]) {
   const record = (finished: boolean) => results.push(finished);
-  return SharedTransition.duration(1200)
+  return SharedTransition.duration(MOVE_DURATION_MS)
     .easing(Easing.linear)
     .reduceMotion(ReduceMotion.Never)
     .withCallback((finished) => {
@@ -1128,10 +1305,11 @@ function mountedWidth(tag: number) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   opaqueRoot: { flex: 1, backgroundColor: '#ffffff' },
-  marker: { width: 10, height: 10 },
+  clip: { width: 40, height: 40, overflow: 'hidden' },
   modalOffset: { flex: 1, marginTop: 80, marginLeft: 30 },
   sourceOffset: { marginTop: 120, marginLeft: 40 },
   sourceTransform: { transform: [{ translateX: 20 }] },
+  marker: { width: 10, height: 10, backgroundColor: '#222222' },
   later: {
     width: 120,
     height: 120,

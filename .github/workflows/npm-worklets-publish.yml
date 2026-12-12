@@ -11,6 +11,8 @@ on:
       - '.github/workflows/npm-package-publish.yml'
       - '.github/actions/npm-package-publish/**'
   pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/npm-worklets-publish.yml'
       - '.github/workflows/npm-package-publish.yml'
@@ -58,7 +60,7 @@ jobs:
       matrix:
         include:
           - name: darwin
-            os: macos-26
+            os: namespace-profile-ios
           - name: linux-arm64
             os: ubuntu-22.04-arm
           - name: win32

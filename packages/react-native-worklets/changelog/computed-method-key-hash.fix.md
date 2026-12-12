@@ -1,0 +1,1 @@
+The Babel plugin no longer captures the computed key of an object method worklet in its closure or uses it as the worklet name in the hash, so both Worklet Syntax plugins give such a worklet the same hash.

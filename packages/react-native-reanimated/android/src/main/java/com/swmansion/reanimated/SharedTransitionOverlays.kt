@@ -122,6 +122,10 @@ class SharedTransitionOverlays(
 
     fun didMountItems() {
         UiThreadUtil.assertOnUiThread()
+        if (overlayTags.isEmpty()) {
+            windowSync.didMount(emptyList())
+            return
+        }
         val activitiesWithMovedCarriers = overlayTags.entries.mapNotNull { (surfaceId, tag) -> update(surfaceId, tag) }
         windowSync.didMount(activitiesWithMovedCarriers.distinct())
     }
@@ -146,7 +150,12 @@ class SharedTransitionOverlays(
         }
         val overlay = resolveView(overlayTag) as? ViewGroup
         val shown = shownOverlays[surfaceId]
-        if (overlay == null || shown == null || shown.view !== overlay || shown.nativeId != nativeIdOf(overlay)) {
+        if (overlay == null ||
+            shown == null ||
+            shown.view !== overlay ||
+            overlay.parent == null ||
+            shown.nativeId != nativeIdOf(overlay)
+        ) {
             hide(surfaceId)
             return overlay?.let { show(surfaceId, it, rootView) }
         }
@@ -195,6 +204,9 @@ class SharedTransitionOverlays(
         try {
             activity.windowManager.addView(overlay, params)
         } catch (e: WindowManager.BadTokenException) {
+            Log.w("Reanimated", "Cannot show the shared transition overlay", e)
+            return null
+        } catch (e: WindowManager.InvalidDisplayException) {
             Log.w("Reanimated", "Cannot show the shared transition overlay", e)
             return null
         } catch (e: IllegalStateException) {

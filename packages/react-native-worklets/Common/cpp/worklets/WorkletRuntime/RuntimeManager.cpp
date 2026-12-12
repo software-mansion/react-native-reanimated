@@ -2,7 +2,7 @@
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 
-#include <react/debug/react_native_assert.h>
+#include <worklets/Compat/ReactNativeDebug.h>
 
 #include <memory>
 #include <stdexcept>
@@ -87,7 +87,13 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
   workletRuntime->init(targetProxy);
 
 #ifndef NDEBUG
-  withRuntimeReadyPaused([&] { loadModuleUpdates(workletRuntime); });
+  try {
+    withRuntimeReadyPaused([&] { loadModuleUpdates(workletRuntime); });
+  } catch (const jsi::JSError &error) {
+    throw std::runtime_error(
+        "[Worklets] Failed to apply the module updates on the " + workletRuntime->getRuntimeName() +
+        " Runtime. Reload the app to clear the saved updates. Reason: " + error.getMessage());
+  }
 #endif // NDEBUG
 
   if (initializer) {
@@ -109,10 +115,18 @@ void RuntimeManager::propagateModuleUpdate(const std::string &code, const std::s
 
   moduleUpdates_.push_back(ModuleUpdate{.sourceUrl = sourceUrl, .code = code});
 
+  std::string failures;
   for (const auto &runtime : getAllRuntimes()) {
     if (runtime->isLockingEnabled()) {
-      evaluateModuleUpdate(runtime, code, sourceUrl);
+      try {
+        evaluateModuleUpdate(runtime, code, sourceUrl);
+      } catch (const jsi::JSError &error) {
+        failures += "\n" + runtime->getRuntimeName() + " Runtime: " + error.getMessage();
+      }
     }
+  }
+  if (!failures.empty()) {
+    throw std::runtime_error("[Worklets] Failed to apply the module update of " + sourceUrl + "." + failures);
   }
 }
 

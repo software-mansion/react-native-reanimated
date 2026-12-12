@@ -1,11 +1,13 @@
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
+#include <reanimated/Fabric/ShadowTreeCloner.h>
 #include <reanimated/Fabric/updates/PropsLayoutFilter.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 
-#include <react/debug/react_native_assert.h>
+#include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <jsi/jsi.h>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -107,61 +109,21 @@ void UpdatesRegistry::flush(UpdatesBatchAnimatedProps &updatesBatch) {
   }
 }
 
-void UpdatesRegistry::flushNonLayoutUpdates(jsi::Runtime &rt, AnimationMutations &mutations) {
+void UpdatesRegistry::flushUpdatesWithoutLayout(UpdatesBatchAnimatedProps &updatesBatch) {
   react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
 
-  UpdatesBatchAnimatedProps remaining;
-
-  for (auto &[shadowNodeFamily, animatedProp, _hasLayout] : updatesBatchAnimatedProps_) {
-    // Split typed props by layout vs non-layout.
-    std::vector<std::unique_ptr<AnimatedPropBase>> nonLayoutTypedProps;
-    std::vector<std::unique_ptr<AnimatedPropBase>> layoutTypedProps;
-    for (auto &prop : animatedProp.props) {
-      if (isLayoutProp(prop->propName)) {
-        layoutTypedProps.push_back(std::move(prop));
-      } else {
-        nonLayoutTypedProps.push_back(std::move(prop));
-      }
-    }
-
-    // Split rawProps by layout vs non-layout.
-    std::unique_ptr<RawProps> nonLayoutRawProps;
-    std::unique_ptr<RawProps> layoutRawProps;
-    if (animatedProp.rawProps) {
-      auto propsDyn = animatedProp.rawProps->toDynamic();
-      folly::dynamic nonLayoutDyn = folly::dynamic::object();
-      folly::dynamic layoutDyn = folly::dynamic::object();
-      for (const auto &key : propsDyn.keys()) {
-        const auto keyStr = key.asString();
-        const auto propName = propNameFromString(keyStr);
-        if (propName.has_value() && isLayoutProp(propName.value())) {
-          layoutDyn[keyStr] = propsDyn[key];
-        } else {
-          nonLayoutDyn[keyStr] = propsDyn[key];
-        }
-      }
-      if (!nonLayoutDyn.empty()) {
-        nonLayoutRawProps = std::make_unique<RawProps>(rt, jsi::valueFromDynamic(rt, nonLayoutDyn));
-      }
-      if (!layoutDyn.empty()) {
-        layoutRawProps = std::make_unique<RawProps>(rt, jsi::valueFromDynamic(rt, layoutDyn));
-      }
-    }
-
-    // Non-layout part → apply now.
-    if (!nonLayoutTypedProps.empty() || nonLayoutRawProps) {
-      AnimatedProps nonLayoutProps{std::move(nonLayoutTypedProps), std::move(nonLayoutRawProps)};
-      mutations.batch.push_back(
-          AnimationMutation{shadowNodeFamily->getTag(), shadowNodeFamily, std::move(nonLayoutProps), false});
-    }
-
-    // Layout part → defer to next full flush.
-    if (!layoutTypedProps.empty() || layoutRawProps) {
-      AnimatedProps layoutProps{std::move(layoutTypedProps), std::move(layoutRawProps)};
-      remaining.push_back(AnimatedPropsEntry{shadowNodeFamily, std::move(layoutProps), true});
+  std::unordered_set<Tag> tagsWithLayoutUpdates;
+  for (const auto &entry : updatesBatchAnimatedProps_) {
+    if (entry.hasLayoutUpdates) {
+      tagsWithLayoutUpdates.insert(entry.shadowNodeFamily->getTag());
     }
   }
 
+  UpdatesBatchAnimatedProps remaining;
+  for (auto &entry : updatesBatchAnimatedProps_) {
+    const bool waitsForLayout = tagsWithLayoutUpdates.contains(entry.shadowNodeFamily->getTag());
+    (waitsForLayout ? remaining : updatesBatch).push_back(std::move(entry));
+  }
   updatesBatchAnimatedProps_ = std::move(remaining);
 }
 
@@ -174,6 +136,11 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     AnimatedProps animatedProps,
     bool hasLayoutUpdates) {
+  // A Text nested in another Text has no view that draws it. Its outer paragraph draws all of its props from the
+  // attributed string, which only a commit rebuilds.
+  if (std::strcmp(shadowNodeFamily->getComponentName(), "Text") == 0) {
+    hasLayoutUpdates = true;
+  }
   if (!hasLayoutUpdates) {
     for (const auto &prop : animatedProps.props) {
       if (isLayoutProp(prop->propName)) {
@@ -189,16 +156,23 @@ void UpdatesRegistry::addAnimatedPropsToBatch(
 void UpdatesRegistry::addRawPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     folly::dynamic props) {
-  const bool hasLayoutUpdates = hasLayoutProps(props);
+  const bool hasLayoutUpdates = hasLayoutProps(props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeDynamic(props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
+
+#if REACT_NATIVE_VERSION_MINOR >= 89
+void UpdatesRegistry::addTextToAnimatedPropsBatch(const ShadowNodeFamily::Shared &shadowNodeFamily, std::string text) {
+  animatedPropsBuilder_.setText(std::move(text));
+  addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), /*hasLayoutUpdates=*/true);
+}
+#endif
 
 void UpdatesRegistry::addJSIPropsToAnimatedPropsBatch(
     const ShadowNodeFamily::Shared &shadowNodeFamily,
     jsi::Runtime &rt,
     jsi::Value &props) {
-  const bool hasLayoutUpdates = hasLayoutProps(rt, props);
+  const bool hasLayoutUpdates = hasLayoutProps(rt, props, isTextComponent(shadowNodeFamily->getComponentName()));
   animatedPropsBuilder_.storeJSI(rt, props);
   addAnimatedPropsToBatch(shadowNodeFamily, animatedPropsBuilder_.get(), hasLayoutUpdates);
 }
@@ -207,10 +181,18 @@ UpdatesBatch UpdatesRegistry::getPendingUpdates() {
   react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
   flushUpdatesToRegistry(updatesBatch_);
 
+  // Only the views updated since the last flush, each once with its merged registry props.
   UpdatesBatch updatesBatch;
-  for (const auto &[tag, pair] : updatesRegistry_) {
-    const auto &[shadowNodeFamily, props] = pair;
-    updatesBatch.emplace_back(shadowNodeFamily, props);
+  std::unordered_set<Tag> collectedTags;
+  for (const auto &[shadowNodeFamily, _] : updatesBatch_) {
+    const auto tag = shadowNodeFamily->getTag();
+    if (!collectedTags.insert(tag).second) {
+      continue;
+    }
+    const auto it = updatesRegistry_.find(tag);
+    if (it != updatesRegistry_.end()) {
+      updatesBatch.emplace_back(it->second.first, it->second.second);
+    }
   }
   return updatesBatch;
 }
@@ -248,7 +230,9 @@ void UpdatesRegistry::setInUpdatesRegistry(
 #ifdef ANDROID
   updatePropsToRevert(tag, &props);
 #endif
-  updatesRegistry_[tag] = std::make_pair(shadowNodeFamily, props);
+  auto &[registryFamily, registryProps] = updatesRegistry_[tag];
+  registryFamily = shadowNodeFamily;
+  registryProps = props;
 }
 
 folly::dynamic UpdatesRegistry::getUpdatesFromRegistry(const Tag tag) const {
@@ -321,29 +305,13 @@ void UpdatesRegistry::updatePropsToRevert(const Tag tag, const folly::dynamic *n
     return;
   }
 
-  const auto &shadowNodeFamily = it->second.first;
-  const auto &registryProps = it->second.second;
-  if (propsToRevertMap_.find(tag) == propsToRevertMap_.end()) {
-    propsToRevertMap_[tag] = {shadowNodeFamily, std::unordered_set<std::string>()};
-  }
-
-  if (newProps == nullptr) {
-    // If newProps is not provided, revert all props from registry
-    for (const auto &propName : registryProps.keys()) {
-      propsToRevertMap_[tag].props.emplace(propName.asString());
+  const auto &[shadowNodeFamily, registryProps] = it->second;
+  for (const auto &propName : registryProps.keys()) {
+    const bool isKept = newProps != nullptr && newProps->count(propName);
+    if (!isKept) {
+      auto &propsToRevert = propsToRevertMap_.try_emplace(tag, shadowNodeFamily).first->second;
+      propsToRevert.props.emplace(propName.asString());
     }
-  } else {
-    // If newProps is provided, revert only props that are in registry but not
-    // in newProps
-    for (const auto &propName : registryProps.keys()) {
-      if (newProps->find(propName) == newProps->items().end()) {
-        propsToRevertMap_[tag].props.emplace(propName.asString());
-      }
-    }
-  }
-
-  if (propsToRevertMap_[tag].props.empty()) {
-    propsToRevertMap_.erase(tag);
   }
 }
 

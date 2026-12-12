@@ -16,13 +16,15 @@ type ToBeNullArgs = [];
 type ToBeWithinRangeArgs = [number, number];
 type ToBeCalledArgs = [number];
 type ToIncludeArgs = [string];
+type ToThrowSynchronouslyArgs = [string?];
 
 export type SyncMatcherArguments =
   | ToBeArgs
   | ToBeNullArgs
   | ToBeCalledArgs
   | ToBeWithinRangeArgs
-  | ToIncludeArgs;
+  | ToIncludeArgs
+  | ToThrowSynchronouslyArgs;
 export type AsyncMatcherArguments = ToThrowArgs;
 export type MatcherReturn = {
   pass: boolean;
@@ -191,6 +193,38 @@ export const toIncludeMatcher: Matcher<ToIncludeArgs> = (
       typeof currentValue !== 'string'
         ? `Expected a ${green('string')} received ${red(typeof currentValue)}`
         : `Expected string${negation ? ' NOT' : ''} to include ${green(substring)}, received ${red(currentValue)}`,
+  };
+};
+
+export const toThrowSynchronouslyMatcher: Matcher<ToThrowSynchronouslyArgs> = (
+  throwingFunction,
+  negation,
+  errorMessage
+) => {
+  if (typeof throwingFunction !== 'function') {
+    return {
+      pass: false,
+      message: `${String(throwingFunction)} is not a function`,
+    };
+  }
+  let thrownMessage: string | null = null;
+  try {
+    (throwingFunction as () => unknown)();
+  } catch (error) {
+    thrownMessage = error instanceof Error ? error.message : String(error);
+  }
+  const messageIsCorrect =
+    thrownMessage !== null && errorMessage
+      ? thrownMessage.includes(errorMessage)
+      : true;
+  return {
+    pass: thrownMessage !== null && messageIsCorrect,
+    message:
+      thrownMessage === null
+        ? `Function was expected${negation ? ' NOT' : ''} to throw synchronously, but it returned normally`
+        : `Function was expected${negation ? ' NOT' : ''} to throw synchronously the message "${green(errorMessage ?? '')}"${
+            negation ? '' : `, but threw "${red(thrownMessage)}"`
+          }`,
   };
 };
 
