@@ -63,7 +63,7 @@ function DirectBox({
   return (
     <Animated.View
       ref={(instance: ComponentRef<typeof View> | null) => {
-        testRef.current = instance as typeof testRef.current;
+        testRef.current = instance;
         ref(instance);
       }}
       style={[{ height: 30 }, style]}
@@ -283,6 +283,16 @@ describe('animation recording', () => {
     await expectEventually(() =>
       getTestComponent('direct').getAnimatedStyle('width')
     ).toBe(64);
+  });
+
+  test('snapshot comparison rejects invalid entries without throwing', () => {
+    expect(compareSnapshots([null], [{ opacity: 1 }], false) !== null).toBe(
+      true
+    );
+    expect(compareSnapshots([{}], [[]], false) !== null).toBe(true);
+    expect(compareSnapshots(1, [{}], false)).toBe(
+      'Unexpected type of expected snapshots: number\n'
+    );
   });
 
   test('snapshot comparison checks the last value', () => {

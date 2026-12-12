@@ -114,9 +114,19 @@ export class AnimationUpdatesRecorder {
   public async takeUnreportedErrors() {
     const recordings = this.recordings;
     this.recordings = [];
+    const results = await Promise.allSettled(
+      recordings.map((recording) => recording.getUnreportedError())
+    );
     const errors: Error[] = [];
-    for (const recording of recordings) {
-      const recorded = await recording.getUnreportedError();
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        const reason: unknown = result.reason;
+        errors.push(
+          reason instanceof Error ? reason : new Error(String(reason))
+        );
+        continue;
+      }
+      const recorded = result.value;
       if (recorded) {
         const error = new Error(recorded.message);
         error.stack = recorded.stack ?? error.stack;
@@ -196,8 +206,7 @@ export class AnimationUpdatesRecorder {
         global.originalGetAnimationTimestamp = undefined;
       }
       if (global.originalRequestAnimationFrame) {
-        (global.requestAnimationFrame as any) =
-          global.originalRequestAnimationFrame;
+        global.requestAnimationFrame = global.originalRequestAnimationFrame;
         global.originalRequestAnimationFrame = undefined;
       }
       if (global.originalNativeRequestAnimationFrame) {

@@ -124,12 +124,10 @@ function isSingleViewSnapshot(
   if (!Array.isArray(snapshot)) {
     return false;
   }
-  const allElementsAreObjects = snapshot.reduce(
-    (accumulator, currentValue) =>
-      accumulator && typeof currentValue === 'object',
-    true
+  return snapshot.every(
+    (entry) =>
+      entry !== null && typeof entry === 'object' && !Array.isArray(entry)
   );
-  return allElementsAreObjects;
 }
 
 export function compareSnapshots(
@@ -142,7 +140,7 @@ export function compareSnapshots(
   let errorMessage = '';
 
   if (!isSingleViewSnapshot(expectedSnapshots)) {
-    errorMessage += `Unexpected type of expected snapshots: ${typeof capturedSnapshots}\n`;
+    errorMessage += `Unexpected type of expected snapshots: ${typeof expectedSnapshots}\n`;
   } else if (!isSingleViewSnapshot(capturedSnapshots)) {
     errorMessage += `Unexpected type of captured snapshots: ${typeof capturedSnapshots}\n`;
   } else {

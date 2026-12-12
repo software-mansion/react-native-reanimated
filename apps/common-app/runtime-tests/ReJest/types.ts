@@ -193,9 +193,7 @@ declare global {
   var mockedAnimationTimestamp: number | undefined;
   var autoAdvanceAnimationTimer: boolean | undefined;
   var framesCount: number | undefined;
-  var originalRequestAnimationFrame:
-    | ((callback: (timestamp: number) => void) => void)
-    | undefined;
+  var originalRequestAnimationFrame: typeof requestAnimationFrame | undefined;
   var originalGetAnimationTimestamp: (() => number) | undefined;
   var UpdatePropsManager: {
     update(
@@ -226,7 +224,6 @@ declare global {
   var _getAnimationTimestamp: () => number;
   var __frameTimestamp: number | undefined;
   var _registriesLeakCheck: () => string;
-  var _maybeFlushUIUpdatesQueue: () => void;
   var _updateProps: (operations: Operation[]) => void;
   var _notifyAboutProgress: (
     tag: number,
