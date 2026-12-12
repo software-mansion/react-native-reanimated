@@ -1,3 +1,4 @@
+#include <jsi/instrumentation.h>
 #include <worklets/Tools/JSScheduler.h>
 #include <worklets/Tools/ScriptBuffer.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
@@ -105,6 +106,11 @@ void WorkletsModule::startCpp() {
   workletsModuleProxy_->start();
 }
 
+void WorkletsModule::collectUIRuntimeGarbageCpp() {
+  workletsModuleProxy_->getUIWorkletRuntime()->schedule(
+      [](jsi::Runtime &rt) { rt.instrumentation().collectGarbage("TRIM_MEMORY"); });
+}
+
 void WorkletsModule::registerNatives() {
   registerHybrid({
       makeNativeMethod("initHybrid", WorkletsModule::initHybrid),
@@ -114,6 +120,7 @@ void WorkletsModule::registerNatives() {
       makeNativeMethod("installTurboModuleCpp", WorkletsModule::installTurboModuleCpp),
       makeNativeMethod("invalidateCpp", WorkletsModule::invalidateCpp),
       makeNativeMethod("startCpp", WorkletsModule::startCpp),
+      makeNativeMethod("collectUIRuntimeGarbageCpp", WorkletsModule::collectUIRuntimeGarbageCpp),
   });
 }
 
