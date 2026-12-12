@@ -68,7 +68,7 @@ jobs:
     timeout-minutes: 720
     concurrency:
       group: benchmark-${{ inputs.phone }}
-      cancel-in-progress: false
+      queue: max
     env:
       PLATFORM: ${{ inputs.platform }}
       A_REANIMATED: ${{ inputs.a-reanimated }}
@@ -194,7 +194,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: benchmark-${{ inputs.platform }}-${{ inputs.phone }}${{ inputs.shared-element-transitions && '-shared-element-transitions' || '' }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.OUTPUT_DIR }}
+          path: |
+            ${{ env.OUTPUT_DIR }}
+            !${{ env.OUTPUT_DIR }}/**/signed/**
           if-no-files-found: warn
 
       - name: Write the report to the job summary

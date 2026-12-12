@@ -30,6 +30,7 @@ import type {
 } from './measurement.mts';
 import { renderMemoryReport } from './memory-report.mts';
 import {
+  checkSchedule,
   checkedFrameCounter,
   drawingFloor,
   exitCodeOfVerdicts,
@@ -64,8 +65,9 @@ import { countBy } from './summary.mts';
 import type { MeasurementOutcome } from './summary.mts';
 import {
   aBoolean,
+  aNonNegativeNumber,
   aNumber,
-  anInteger,
+  aPositiveInteger,
   anObject,
   both,
   listOf,
@@ -144,10 +146,10 @@ const MILLISECONDS_PER_SECOND = 1000;
 const MEMORY_FIELDS = shape({
   options: shape({
     scenario: oneOf(SCENARIOS),
-    launches: anInteger,
-    intervalSeconds: anInteger,
-    durationSeconds: anInteger,
-    slopeLimit: aNumber,
+    launches: aPositiveInteger,
+    intervalSeconds: aPositiveInteger,
+    durationSeconds: aPositiveInteger,
+    slopeLimit: aNonNegativeNumber,
     keepTraces: aBoolean,
   }),
   summary: listOf(anObject),
@@ -508,7 +510,9 @@ function checkValidLaunchReadings(
   problems: string[]
 ) {
   const result = value as MemoryResult;
-  const expected = readingTimes(result.options).length;
+  checkSchedule(result.options);
+  const expected =
+    result.options.durationSeconds / result.options.intervalSeconds;
   const outcomes = [
     ['scenarios', result.scenarios],
     ['abandonedScenarios', result.abandonedScenarios],

@@ -16,6 +16,17 @@ export const aPositiveNumber = typed(
 
 export const anInteger = typed('an integer', Number.isInteger);
 
+export const aPositiveInteger = typed(
+  'a positive integer',
+  (value) =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+);
+
+export const aNonNegativeNumber = typed(
+  'a non-negative number',
+  (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+);
+
 export const aBoolean = typed(
   'true or false',
   (value) => typeof value === 'boolean'

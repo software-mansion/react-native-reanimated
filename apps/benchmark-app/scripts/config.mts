@@ -95,11 +95,29 @@ export function validateConfig(
   const config = record(raw, 'config', problems);
   rejectUnknownFields(config, RUN_FIELDS, 'config', problems);
   const variants = readVariantsConfig(config, configDir, fileSystem, problems);
-  const scenarios = validateScenarios(config.scenarios, problems);
+  return validateRunPlan({ ...config, ...variants }, definition, problems);
+}
+
+export function validateRunPlan(
+  config: VariantsConfig & {
+    scenarios?: unknown;
+    blocks?: unknown;
+    expect?: unknown;
+  },
+  definition: PlatformDefinition,
+  problems: string[] = []
+): RunConfig {
+  const {
+    scenarios: names,
+    blocks: counts,
+    expect: entries,
+    ...variants
+  } = config;
+  const scenarios = validateScenarios(names, problems);
   checkRequiredFlags(variants, scenarios, problems);
-  const blocks = validateBlocks(config.blocks, scenarios, problems);
+  const blocks = validateBlocks(counts, scenarios, problems);
   const expect = validateExpectations(
-    config.expect,
+    entries,
     scenarios,
     definition.verdictMetrics,
     problems
@@ -343,19 +361,28 @@ function validateBlocks(
       problems.push(
         `config.blocks: "${scenario}" is not a scenario of this run (run: ${runScenarios.join(', ')})`
       );
-    } else if (
-      !Number.isInteger(count) ||
-      (count as number) < 1 ||
-      (count as number) > MAXIMUM_BLOCKS
-    ) {
-      problems.push(
-        `config.blocks.${scenario} must be an integer from 1 to ${MAXIMUM_BLOCKS}`
-      );
-    } else {
-      blocks[scenario as Scenario] = count as number;
+    } else if (checkBlockCount(count, `config.blocks.${scenario}`, problems)) {
+      blocks[scenario as Scenario] = count;
     }
   }
   return blocks;
+}
+
+export function checkBlockCount(
+  value: unknown,
+  label: string,
+  problems: string[]
+): value is number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAXIMUM_BLOCKS
+  ) {
+    problems.push(`${label} must be an integer from 1 to ${MAXIMUM_BLOCKS}`);
+    return false;
+  }
+  return true;
 }
 
 function validateExpectations(

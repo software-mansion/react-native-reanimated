@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { ToolError } from './errors.mts';
+import { TraceProcessor } from './perfetto.mts';
 import type { Processes } from './processes.mts';
 
 export interface AndroidToolVersions {
@@ -71,9 +72,11 @@ export async function readAndroidToolVersions(
       .join(', ');
   const firstLine = (command: string, args: string[]) =>
     firstLines(command, args, 1);
+  const adbVersion = await firstLines(adb, ['version'], ADB_VERSION_LINES);
+  await new TraceProcessor(processes, traceProcessor).checkSupport();
   return {
     node: process.version,
-    adb: await firstLines(adb, ['version'], ADB_VERSION_LINES),
+    adb: adbVersion,
     traceProcessor: await firstLine(traceProcessor, ['--version']),
     devicePerfetto: await firstLine(adb, [
       '-s',

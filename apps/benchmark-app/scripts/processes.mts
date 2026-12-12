@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { finished } from 'node:stream/promises';
 
 import { ToolError } from './errors.mts';
 
@@ -50,6 +52,9 @@ export class Processes {
       };
       const fail = (error: ToolError) => {
         failure ??= error;
+        if (!this.#running.has(child)) {
+          return;
+        }
         signalGroup(child, 'SIGKILL');
         if (hasExited(child)) {
           closeOutput();
@@ -66,29 +71,31 @@ export class Processes {
       );
       let stdout = '';
       let stderr = '';
-      const lines = options.onLine && lineSplitter(options.onLine);
-      log?.on('error', (error) =>
-        fail(
-          new ToolError(
-            `Cannot write the log ${options.logFile} of ${commandLine(command, args)}: ${error.message}`
+      const logFinished =
+        log &&
+        finished(log).catch((error: Error) =>
+          fail(
+            new ToolError(
+              `Cannot write the log ${options.logFile} of ${commandLine(command, args)}: ${error.message}`
+            )
           )
-        )
-      );
+        );
+      if (options.onLine) {
+        readLines(child, options.onLine);
+      }
       child.stdin?.on('error', (error) => {
         inputError = error;
       });
-      child.stdout?.on('data', (chunk: Buffer) => {
-        stdout += chunk.toString();
-        lines?.(chunk.toString());
+      child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+        stdout += chunk;
         log?.write(chunk);
       });
-      child.stderr?.on('data', (chunk: Buffer) => {
-        stderr += chunk.toString();
+      child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+        stderr += chunk;
         log?.write(chunk);
       });
       child.on('error', (error) => {
         clearTimeout(timer);
-        log?.end();
         reject(missingTool(command, error));
       });
       child.on('exit', () => {
@@ -96,9 +103,10 @@ export class Processes {
           closeOutput();
         }
       });
-      child.on('close', (code, signal) => {
+      child.on('close', async (code, signal) => {
         clearTimeout(timer);
         log?.end();
+        await logFinished;
         if (failure !== null) {
           reject(failure);
         } else if (code !== 0) {
@@ -135,10 +143,9 @@ export class Processes {
     let stopped = false;
     let failure: ToolError | null = null;
     let stderr = '';
-    const lines = lineSplitter(onLine);
-    child.stdout?.on('data', (chunk: Buffer) => lines(chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => {
-      stderr = tail(stderr + chunk.toString(), STREAM_ERROR_LINES);
+    readLines(child, onLine);
+    child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+      stderr = tail(stderr + chunk, STREAM_ERROR_LINES);
     });
     child.on('error', (error) => {
       failure ??= new ToolError(
@@ -201,14 +208,13 @@ function hasExited(child: ChildProcess): boolean {
   return child.exitCode !== null || child.signalCode !== null;
 }
 
-function lineSplitter(onLine: (line: string) => void): (text: string) => void {
-  let buffered = '';
-  return (text) => {
-    buffered += text;
-    const lines = buffered.split(/\r?\n/);
-    buffered = lines.pop() ?? '';
-    lines.forEach(onLine);
-  };
+function readLines(child: ChildProcess, onLine: (line: string) => void) {
+  if (child.stdout) {
+    createInterface({ input: child.stdout, crlfDelay: Infinity }).on(
+      'line',
+      onLine
+    );
+  }
 }
 
 function missingTool(command: string, error: NodeJS.ErrnoException): Error {

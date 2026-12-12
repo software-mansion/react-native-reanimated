@@ -151,6 +151,31 @@ describe('summary.json', () => {
     );
   });
 
+  it('checks multi-query output before building the apps', async () => {
+    const { dependencies, context, installs } = createFake();
+    const processes = {
+      run: async () => ({ stdout: '1.0\n', stderr: '' }),
+    } as unknown as typeof context.processes;
+    await assert.rejects(
+      runCommand(
+        {
+          command: 'run',
+          config: TEST_ROOT.configFile,
+          device: DEVICE,
+          outputDir: TEST_ROOT.outputDir,
+          blocks: 1,
+          keepTraces: false,
+          traceProcessor: TEST_ROOT.traceProcessor,
+        },
+        { ...context, processes },
+        dependencies
+      ),
+      /trace_processor_shell.*multiple CSV results/
+    );
+    assert.deepEqual(installs, []);
+    assert.equal(fs.existsSync(TEST_ROOT.outputDir), false);
+  });
+
   it('makes no run folder when the driver stops before the measurement', async () => {
     const { dependencies, context } = createFake();
     const failing = {
@@ -296,6 +321,62 @@ describe('runCommand with noise limits', () => {
 });
 
 describe('resumeCommand', () => {
+  it('applies the block limits to both stored counts', async () => {
+    const folder = await stoppedRun();
+    editResult(folder, (result) => {
+      result.options.blocks = 0;
+      result.config.blocks = { css: 51, 'idle-cost': 2 };
+    });
+    await assertRefused(folder, [
+      'result.options.blocks must be an integer from 1 to 50',
+      'result.config.blocks.css must be an integer from 1 to 50',
+    ]);
+  });
+
+  it('refuses a block with only part of its samples accepted', async () => {
+    const folder = await stoppedRun({ interruptAtTrace: 10 });
+    editResult(folder, (result) => {
+      assert.ok(result.incompleteScenario);
+      result.incompleteScenario.samples[2].accepted = false;
+    });
+    const { run, installs } = resume(folder);
+    await assert.rejects(run, /idle-cost.*incomplete block/);
+    assert.deepEqual(installs, []);
+  });
+
+  it('refuses a stored relative threshold for an absolute metric', async () => {
+    const folder = await stoppedRun();
+    editResult(folder, (result) => {
+      result.config.expect[0] = {
+        scenarios: ['css'],
+        metrics: ['jankyFrames'],
+        is: 'better',
+        byAtLeast: 0.02,
+      };
+    });
+    const { run, installs } = resume(folder);
+    await assert.rejects(run, /jankyFrames use an absolute difference/);
+    assert.deepEqual(installs, []);
+  });
+
+  it('checks the phone model of stored noise limits before installation', async () => {
+    const folder = await stoppedRun();
+    editResult(folder, (result) => {
+      result.noiseLimits = {
+        formatVersion: 1,
+        platform: 'android',
+        device: { model: 'Other', deviceId: 'HW9', osBuild: 'other build' },
+        measurementRevision: ANDROID_DEFINITION.measurementRevision,
+        sources: [],
+        scenarios: { css: { version: 1, load: 1 } },
+        limits: { css: { uiThreadCpu: 0.05 } },
+      };
+    });
+    const { run, installs } = resume(folder);
+    await assert.rejects(run, /device model Other, the run is on Pixel/);
+    assert.deepEqual(installs, []);
+  });
+
   it('measures the block in progress again and keeps its samples as abandoned', async () => {
     const folder = await stoppedRun();
     const { run, installs } = resume(folder);

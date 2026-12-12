@@ -1,3 +1,5 @@
+import { devNull } from 'node:os';
+
 import { countCycles, cycleSegments } from './cpu-cycles.mts';
 import type { CycleSegment } from './cpu-cycles.mts';
 import { ToolError } from './errors.mts';
@@ -75,6 +77,25 @@ export class TraceProcessor {
     app: TracedApp,
     frames: FrameBasis
   ): Promise<TraceReading> {
+    const sets = await this.#query(tracePath, metricsQuery(app));
+    return computeTraceMetrics(sets, app, frames);
+  }
+
+  async checkSupport() {
+    const message =
+      'trace_processor_shell must support multiple CSV results. Use Perfetto v59.1 or a compatible build.';
+    let sets: ResultSet[];
+    try {
+      sets = await this.#query(devNull, 'SELECT 1 AS a; SELECT 2 AS b;');
+    } catch (error) {
+      throw new ToolError(`${message} ${(error as Error).message}`);
+    }
+    if (sets[0]?.rows[0]?.[0] !== '1' || sets[1]?.rows[0]?.[0] !== '2') {
+      throw new ToolError(message);
+    }
+  }
+
+  async #query(tracePath: string, input: string): Promise<ResultSet[]> {
     const { stdout } = await this.#processes.run(
       this.#binary,
       [
@@ -87,9 +108,9 @@ export class TraceProcessor {
         '-',
         tracePath,
       ],
-      { input: metricsQuery(app), timeoutMs: TRACE_PROCESSOR_TIMEOUT_MS }
+      { input, timeoutMs: TRACE_PROCESSOR_TIMEOUT_MS }
     );
-    return computeTraceMetrics(parseQueryOutput(stdout), app, frames);
+    return parseQueryOutput(stdout);
   }
 }
 

@@ -33,8 +33,8 @@ jobs:
       noise-limits: ${{ vars.BENCHMARK_NIGHTLY_NOISE_LIMITS }}
 
   benchmark-shared-elements:
-    needs: latest-release
-    if: github.repository == 'software-mansion/react-native-reanimated' && vars.BENCHMARK_NIGHTLY_ENABLED == 'true'
+    needs: [latest-release, benchmark]
+    if: ${{ !cancelled() && needs.latest-release.result == 'success' }}
     uses: $/.github/workflows/benchmark-run.yml
     with:
       platform: ${{ vars.BENCHMARK_NIGHTLY_PLATFORM }}

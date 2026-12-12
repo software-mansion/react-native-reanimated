@@ -259,8 +259,11 @@ export function createFake(testRoot: TestRoot, options: FakeOptions = {}) {
     platform: androidPlatform(android),
   };
   const processes = {
-    run: async () => ({
-      stdout: `${options.toolVersion ?? '1.0'}\n`,
+    run: async (_command: string, args: string[]) => ({
+      stdout:
+        args[0] === 'query'
+          ? '"a"\n1\n\n"b"\n2\n'
+          : `${options.toolVersion ?? '1.0'}\n`,
       stderr: '',
     }),
   } as unknown as Processes;

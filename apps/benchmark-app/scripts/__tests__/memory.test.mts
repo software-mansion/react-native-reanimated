@@ -478,6 +478,38 @@ describe('memoryCommand', () => {
 });
 
 describe('memoryResumeCommand', () => {
+  it('rejects invalid saved options before installation', async () => {
+    const folder = await stoppedMemoryTest(3);
+    const stored = readMemoryResult(folder);
+    const initial = stored.options;
+    for (const [options, problem] of [
+      [{ intervalSeconds: 0 }, /intervalSeconds.*positive integer/],
+      [{ durationSeconds: 630 }, /duration must be a multiple/],
+      [{ launches: 0 }, /launches.*positive integer/],
+      [{ slopeLimit: -1 }, /slopeLimit.*non-negative/],
+    ] as const) {
+      stored.options = { ...initial, ...options };
+      writeResult(folder, stored);
+      const { context, dependencies, installs } = createFake(TEST_ROOT, {
+        meminfo,
+      });
+      await assert.rejects(
+        memoryResumeCommand(
+          {
+            command: 'memory-resume',
+            folder,
+            device: DEVICE,
+            traceProcessor: TEST_ROOT.traceProcessor,
+          },
+          context,
+          dependencies
+        ),
+        problem
+      );
+      assert.deepEqual(installs, []);
+    }
+  });
+
   it('continues a stopped memory test with the launch in progress, keeps the valid launches and accepts another battery level', async () => {
     const folder = await stoppedMemoryTest(3);
     const stopped = readMemoryResult(folder);

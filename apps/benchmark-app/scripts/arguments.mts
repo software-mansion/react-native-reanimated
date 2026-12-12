@@ -542,7 +542,7 @@ function positiveInteger(
   name: string
 ): number {
   const number = Number(value);
-  if (!Number.isInteger(number) || number < 1) {
+  if (!Number.isSafeInteger(number) || number < 1) {
     throw new ToolError(
       `--${name} must be a positive integer, not "${String(value)}"`
     );

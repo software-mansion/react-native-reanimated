@@ -18,6 +18,7 @@ import { REPOSITORY_ROOT } from '../paths.mts';
 import { writeResult } from '../results.mts';
 import type { RunResult } from '../results.mts';
 import type { Scenario } from '../scenarios.mts';
+import { balancedOrder } from '../session.mts';
 import type { Recorded, ScenarioOutcome } from '../session.mts';
 
 const ROOT = path.join(
@@ -74,16 +75,16 @@ function outcome(
   scenario: Scenario,
   metricsOf: (variant: 'a' | 'b', i: number) => Partial<SampleMetrics>
 ): ScenarioOutcome {
-  const samples = (['a', 'b'] as const).flatMap((variant) =>
-    Array.from(
-      { length: 10 },
-      (_, i) =>
+  const counts = { a: 0, b: 0 };
+  const samples = Array.from({ length: 5 }, (_, round) =>
+    balancedOrder(round).map(
+      (variant, position) =>
         ({
           scenario,
           variant,
-          round: Math.floor(i / 2),
+          round,
           attempt: 0,
-          position: 0,
+          position,
           segment: 0,
           batteryLevel: 80,
           accepted: true,
@@ -109,11 +110,11 @@ function outcome(
             processClockRate: 0.8,
             processInstructionsPerCycle: 1.9,
             performanceCoreShare: 0.5,
-            ...metricsOf(variant, i),
+            ...metricsOf(variant, counts[variant]++),
           },
         }) as Recorded
     )
-  );
+  ).flat();
   return { scenario, samples, failed: null };
 }
 
@@ -141,12 +142,22 @@ function runResult(
   outcomes: ScenarioOutcome[],
   b: Variant = VARIANT
 ): RunResult {
+  const scenarios: Scenario[] = [
+    ...outcomes.map((item) => item.scenario),
+    'idle-cost',
+  ];
   const config: RunConfig = {
     name,
     a: VARIANT,
     b,
-    scenarios: outcomes.map((item) => item.scenario),
-    expect: [],
+    scenarios,
+    expect: [
+      {
+        scenarios,
+        metrics: [...ANDROID_DEFINITION.verdictMetrics],
+        is: 'notWorse',
+      },
+    ],
   };
   return {
     formatVersion: 1,
@@ -239,6 +250,7 @@ describe('noise limits of each metric', () => {
       VARIANT,
       (result) => {
         result.platform = 'ios';
+        result.config.expect[0].metrics = [...IOS_DEFINITION.verdictMetrics];
         result.segments[0].device = IPHONE;
       }
     );
@@ -269,6 +281,16 @@ describe('noiseLimitsCommand', () => {
       css: { version: 1, load: 10 },
       'sticky-header': { version: 1, load: 10 },
     });
+  });
+
+  it('refuses a complete scenario with one missing sample', () => {
+    const scenario = outcome('css', () => ({}));
+    scenario.samples.pop();
+    const folder = writeRun('missing-sample', [scenario]);
+    assert.throws(
+      () => printed([folder]),
+      /css has an invalid or incomplete block at index 4/
+    );
   });
 
   it('refuses a scenario whose accepted samples have two loads', () => {

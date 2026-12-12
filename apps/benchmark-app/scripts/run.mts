@@ -101,7 +101,7 @@ export async function resumeCommand(
 ): Promise<number> {
   const folder = path.resolve(options.folder);
   const stored = readResult(folder);
-  checkStoredScenarioIdentities(stored);
+  checkStoredNoiseLimits(stored);
   return resumeMeasurement(
     folder,
     stored,
@@ -115,16 +115,20 @@ export async function resumeCommand(
   );
 }
 
-function checkStoredScenarioIdentities(result: RunResult) {
-  const { noiseLimits } = result;
-  if (noiseLimits === null) {
+function checkStoredNoiseLimits(result: RunResult) {
+  const { noiseLimits, platform } = result;
+  if (!noiseLimits) {
     return;
   }
-  const outcomes = [
-    ...result.scenarios,
-    ...(result.incompleteScenario ? [result.incompleteScenario] : []),
-  ];
-  for (const outcome of outcomes) {
+  checkNoiseLimitsRecord(
+    noiseLimits,
+    platform,
+    platformOf(platform).deviceIdentity(result.segments[0].device)
+  );
+  for (const outcome of [...result.scenarios, result.incompleteScenario]) {
+    if (!outcome) {
+      continue;
+    }
     for (const sample of outcome.samples) {
       if (sample.valid) {
         checkScenarioIdentity(noiseLimits, outcome.scenario, sample.report);

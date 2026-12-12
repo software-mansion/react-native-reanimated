@@ -3,6 +3,7 @@ import path from 'node:path';
 import { applicationSuffix } from './application-id.mts';
 import type { ToolIdentity } from './build-key.mts';
 import type { VariantKey } from './config.mts';
+import { ToolError } from './errors.mts';
 import type { Processes } from './processes.mts';
 import { BUILD_PROCEDURE_FILES } from './variant-build.mts';
 import type {
@@ -35,11 +36,18 @@ export async function signApp(
   app: string,
   ipa: string
 ) {
-  await processes.run(signCommand, [app, ipa], {
-    cwd: path.dirname(ipa),
-    logFile: `${ipa}.sign.log`,
-    timeoutMs: SIGN_TIMEOUT_MS,
-  });
+  const logFile = `${ipa}.sign.log`;
+  try {
+    await processes.run(signCommand, [app, ipa], {
+      cwd: path.dirname(ipa),
+      logFile,
+      timeoutMs: SIGN_TIMEOUT_MS,
+    });
+  } catch {
+    throw new ToolError(
+      `The sign command failed. Check ${logFile} on the runner.`
+    );
+  }
 }
 
 async function readIosToolIdentity({

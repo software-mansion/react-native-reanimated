@@ -64,6 +64,7 @@ interface FakeOptions {
   state?: IosDeviceState;
   batteryLevelAtSample?: (sample: number) => number;
   interruptBeforeSample?: number;
+  signError?: ToolError;
 }
 
 function createFake(options: FakeOptions = {}) {
@@ -147,6 +148,9 @@ function createFake(options: FakeOptions = {}) {
       run: async (command: string, args: string[]) => {
         if (command === SIGN_COMMAND) {
           signs.push(args.join(' '));
+          if (options.signError) {
+            throw options.signError;
+          }
           fs.writeFileSync(args[1], `signed ${args[0]}`);
         }
         return { stdout: '1.0\n', stderr: '' };
@@ -371,6 +375,17 @@ describe('an iOS run', () => {
       ),
       /The device state changed \(read by the app\): batteryLevel: 100 -> 99/
     );
+  });
+
+  it('does not print signing output when the command fails', async () => {
+    const fake = createFake({ signError: new ToolError('private output') });
+    await assert.rejects(run(fake), (error) => {
+      assert.ok(error instanceof ToolError);
+      assert.match(error.message, /signed\/a\.ipa\.sign\.log/);
+      assert.doesNotMatch(error.message, /private output/);
+      return true;
+    });
+    assert.deepEqual(fake.installs, []);
   });
 
   it('stops when the sign command writes no file or does not exist', async () => {

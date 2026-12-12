@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { VARIANT_KEYS } from './config.mts';
+import {
+  VARIANT_KEYS,
+  blocksOf,
+  checkBlockCount,
+  validateRunPlan,
+} from './config.mts';
 import type { RunConfig, VariantKey, VariantsConfig } from './config.mts';
 import { PLATFORM_DEFINITIONS, isPlatformName } from './definitions.mts';
 import { ToolError } from './errors.mts';
@@ -21,6 +26,7 @@ import type {
 import type { SampleResult } from './samples.mts';
 import { SCENARIOS } from './scenarios.mts';
 import type { Scenario } from './scenarios.mts';
+import { balancedOrder } from './session.mts';
 import type { Judged, ScenarioOutcome } from './session.mts';
 import { VALIDATION_RECORD } from './validation-record.mts';
 import type { MetricValidity, ValidationRecord } from './validation-record.mts';
@@ -189,7 +195,7 @@ const runFields: StoredCheck = (definition) =>
   shape({
     config: shape({
       scenarios: listOf(oneOf(SCENARIOS)),
-      blocks: optional(valuesOf(anInteger)),
+      blocks: optional(valuesOf(checkBlockCount)),
       expect: listOf(
         shape({
           scenarios: listOf(oneOf(SCENARIOS)),
@@ -200,7 +206,7 @@ const runFields: StoredCheck = (definition) =>
       ),
     }),
     options: shape({
-      blocks: anInteger,
+      blocks: checkBlockCount,
       noiseLimitsFile: nullable(aString),
       validationFile: optional(nullable(aString)),
       keepTraces: aBoolean,
@@ -241,7 +247,65 @@ export function createMeasurementFolder(
 }
 
 export function readResult(folder: string): RunResult {
-  return readMeasurementResult<RunResult>(folder, 'run', runFields, runSample);
+  const result = readMeasurementResult<RunResult>(
+    folder,
+    'run',
+    runFields,
+    runSample
+  );
+  const { config, platform } = result;
+  validateRunPlan(config, PLATFORM_DEFINITIONS[platform]);
+  const remaining = new Set(config.scenarios);
+  for (const outcome of [...result.scenarios, result.incompleteScenario]) {
+    if (!outcome) {
+      continue;
+    }
+    if (!remaining.delete(outcome.scenario)) {
+      throw new ToolError(
+        `Unexpected or repeated scenario in the saved run: ${outcome.scenario}`
+      );
+    }
+    checkAcceptedBlocks(result, outcome);
+  }
+  return result;
+}
+
+function checkAcceptedBlocks(result: RunResult, outcome: ScenarioOutcome) {
+  const { scenario } = outcome;
+  const planned = blocksOf(result.config, scenario, result.options.blocks);
+  const accepted = outcome.samples.filter((sample) => sample.accepted);
+  const complete = outcome !== result.incompleteScenario && !outcome.failed;
+  let next = 0;
+  for (let round = 0; round < planned; round++) {
+    if (!complete && next === accepted.length) {
+      return;
+    }
+    const first = accepted[next];
+    for (const [position, variant] of balancedOrder(round).entries()) {
+      const sample = accepted[next++];
+      if (
+        !sample?.valid ||
+        sample.scenario !== scenario ||
+        sample.round !== round ||
+        sample.attempt < 0 ||
+        sample.segment < 0 ||
+        sample.segment >= result.segments.length ||
+        sample.position !== position ||
+        sample.variant !== variant ||
+        sample.attempt !== first.attempt ||
+        sample.segment !== first.segment
+      ) {
+        throw new ToolError(
+          `${scenario} has an invalid or incomplete block at index ${round}.`
+        );
+      }
+    }
+  }
+  if (next !== accepted.length) {
+    throw new ToolError(
+      `${scenario} has more samples than its ${planned} blocks allow.`
+    );
+  }
 }
 
 export function readMeasurementResult<R extends MeasurementResult<Judged>>(

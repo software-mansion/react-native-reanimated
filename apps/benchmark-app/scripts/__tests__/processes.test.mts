@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { Writable } from 'node:stream';
 import { describe, it } from 'node:test';
 
 import { once } from '../command-context.mts';
@@ -80,6 +82,24 @@ describe('Processes.run', () => {
     );
   });
 
+  it('reports a log error after the child exits', async (t) => {
+    const log = new Writable({
+      write(_chunk, _encoding, done) {
+        done();
+      },
+      final(done) {
+        setImmediate(() => done(new Error('disk full')));
+      },
+    });
+    t.mock.method(fs, 'createWriteStream', () => log);
+    await assert.rejects(
+      new Processes().run(NODE, ['-e', 'console.log("done")'], {
+        logFile: 'build.log',
+      }),
+      /Cannot write the log build.log .*disk full/
+    );
+  });
+
   it('rejects when a command ends before it reads all its input', async () => {
     await assert.rejects(
       new Processes().run(NODE, ['-e', 'process.exit(0)'], {
@@ -104,6 +124,20 @@ describe('Processes.run', () => {
       'console.log("done")',
     ]);
     assert.equal(stdout, 'done\n');
+  });
+
+  it('keeps split UTF-8 characters and a final line without a newline', async () => {
+    const lines: string[] = [];
+    const { stdout } = await new Processes().run(
+      NODE,
+      [
+        '-e',
+        'const line = Buffer.from("12 °C"); process.stdout.write(line.subarray(0, 4)); setTimeout(() => process.stdout.write(line.subarray(4)), 50)',
+      ],
+      { onLine: (line) => lines.push(line) }
+    );
+    assert.deepEqual(lines, ['12 °C']);
+    assert.equal(stdout, '12 °C');
   });
 
   it('gives each line of the output while the command runs', async () => {
