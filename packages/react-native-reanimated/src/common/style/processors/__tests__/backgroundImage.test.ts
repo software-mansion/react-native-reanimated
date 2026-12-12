@@ -131,17 +131,40 @@ describe(processBackgroundImage, () => {
       ],
       ['URL( "a (b).png" )', 'a (b).png'],
       ["url('a b.png')", 'a b.png'],
+      ['url(a\\62.png)', 'ab.png'],
+      ['url(\\000061 b\\ c.png)', 'ab c.png'],
+      ['url("a\\"b\\\\c.png")', 'a"b\\c.png'],
+      ["url('a\\\r\nb.png')", 'ab.png'],
+      ['url(a\\)b.png)', 'a)b.png'],
+      ['url(\\0 \\D800 \\110000)', '\uFFFD\uFFFD\uFFFD'],
       ['url()', ''],
     ])('parses %s', (value, uri) => {
       expect(processBackgroundImage(value)).toEqual([{ type: 'url', uri }]);
     });
 
-    test.each(['url(a b.png)', 'url("a.png)', 'url(a.png) b'])(
-      'skips an invalid url %s',
-      (value) => {
-        expect(processBackgroundImage(value)).toEqual([]);
-      }
-    );
+    test.each([
+      'url(a b.png)',
+      'url("a.png)',
+      'url(a.png) b',
+      'url(a\\)',
+      'url(a\\\nb)',
+      'url("a\nb")',
+    ])('skips an invalid url %s', (value) => {
+      expect(processBackgroundImage(value)).toEqual([]);
+    });
+
+    test('keeps layer separators outside quoted and escaped URLs', () => {
+      expect(
+        processBackgroundImage(
+          'url("a),.png"), url(\'b(.png\'), url(c\\).png), url(d.png)'
+        )
+      ).toEqual([
+        { type: 'url', uri: 'a),.png' },
+        { type: 'url', uri: 'b(.png' },
+        { type: 'url', uri: 'c).png' },
+        { type: 'url', uri: 'd.png' },
+      ]);
+    });
 
     test('keeps the order of url and gradient layers', () => {
       expect(
