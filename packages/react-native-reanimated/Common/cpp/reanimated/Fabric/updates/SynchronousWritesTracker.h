@@ -1,5 +1,6 @@
 #pragma once
 
+#include <reanimated/Fabric/updates/UncommittedWritesTracker.h>
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
 #include <react/renderer/components/root/RootShadowNode.h>
@@ -9,6 +10,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -25,6 +27,10 @@ class SynchronousWritesTracker {
   void onWillCommit(const RootShadowNode::Shared &rootShadowNode, bool carriesRegistryValues);
   void onDidCommit(const RootShadowNode::Shared &rootShadowNode);
   void onSynchronousWrite(const UpdatesBatch &synchronousUpdatesBatch);
+  void onFrameStart();
+  bool hasUncommittedWrites() const;
+  uint64_t collectSettledWrites(std::unordered_map<SurfaceId, PropsMap> &updates) const;
+  void onReanimatedCommit(SurfaceId surfaceId, const PropsMap &committed, uint64_t revision);
   void onMountReport(const RootShadowNode::Shared &mountedRootShadowNode);
   void onSurfaceStop(SurfaceId surfaceId);
   std::vector<ShadowNodeFamily::Shared> getFamiliesToRewrite() const;
@@ -46,6 +52,7 @@ class SynchronousWritesTracker {
   struct PendingCommit {
     SurfaceId surfaceId;
     Epoch epoch;
+    std::optional<uint64_t> snapshotRevision;
   };
 
   struct SurfaceState {
@@ -59,11 +66,14 @@ class SynchronousWritesTracker {
     Epoch mountedEpoch{0};
     std::deque<CommittedRoot> committedRoots;
     std::unordered_map<Tag, Write> writes;
+    UncommittedWritesTracker uncommitted;
   };
 
   static void rememberRoot(SurfaceState &surface, const RootShadowNode::Shared &rootShadowNode, Epoch epoch);
 
   mutable std::mutex mutex_;
+  uint64_t frame_{0};
+  uint64_t revision_{0};
   // Carries the epoch from `onWillCommit` (known at the registry read) to `onDidCommit` (final root, after all
   // hooks). Both run on the committing thread, but commits on different threads can overlap on one surface, so
   // the key is the thread. A failed or cancelled commit gets no `onDidCommit`; `onWillCommit` drops its entry.

@@ -18,7 +18,9 @@ void SynchronousWritesTracker::onWillCommit(
   if (carriesRegistryValues) {
     surface.epoch++;
   }
-  pendingCommits_.emplace(threadId, PendingCommit{surfaceId, surface.epoch});
+  pendingCommits_.emplace(
+      threadId,
+      PendingCommit{surfaceId, surface.epoch, carriesRegistryValues ? std::optional{revision_} : std::nullopt});
 }
 
 void SynchronousWritesTracker::onDidCommit(const RootShadowNode::Shared &rootShadowNode) {
@@ -32,6 +34,9 @@ void SynchronousWritesTracker::onDidCommit(const RootShadowNode::Shared &rootSha
     return;
   }
   rememberRoot(surfaceIt->second, rootShadowNode, pendingCommit.mapped().epoch);
+  if (const auto snapshot = pendingCommit.mapped().snapshotRevision) {
+    surfaceIt->second.uncommitted.onReactCommit(*snapshot);
+  }
 }
 
 void SynchronousWritesTracker::rememberRoot(
@@ -47,13 +52,42 @@ void SynchronousWritesTracker::rememberRoot(
 
 void SynchronousWritesTracker::onSynchronousWrite(const UpdatesBatch &synchronousUpdatesBatch) {
   auto lock = std::scoped_lock{mutex_};
+  ++revision_;
   for (const auto &[shadowNodeFamily, props] : synchronousUpdatesBatch) {
-    const auto surfaceIt = surfaces_.find(shadowNodeFamily->getSurfaceId());
-    if (surfaceIt == surfaces_.end() || surfaceIt->second.epoch == surfaceIt->second.mountedEpoch) {
-      continue;
+    auto &surface = surfaces_[shadowNodeFamily->getSurfaceId()];
+    surface.uncommitted.record(shadowNodeFamily, props, frame_, revision_);
+    if (surface.epoch != surface.mountedEpoch) {
+      surface.writes.insert_or_assign(shadowNodeFamily->getTag(), Write{shadowNodeFamily, surface.epoch});
     }
-    auto &surface = surfaceIt->second;
-    surface.writes.insert_or_assign(shadowNodeFamily->getTag(), Write{shadowNodeFamily, surface.epoch});
+  }
+}
+
+void SynchronousWritesTracker::onFrameStart() {
+  auto lock = std::scoped_lock{mutex_};
+  ++frame_;
+}
+
+bool SynchronousWritesTracker::hasUncommittedWrites() const {
+  auto lock = std::scoped_lock{mutex_};
+  return std::any_of(
+      surfaces_.begin(), surfaces_.end(), [](const auto &entry) { return !entry.second.uncommitted.empty(); });
+}
+
+uint64_t SynchronousWritesTracker::collectSettledWrites(std::unordered_map<SurfaceId, PropsMap> &updates) const {
+  auto lock = std::scoped_lock{mutex_};
+  for (const auto &[surfaceId, surface] : surfaces_) {
+    surface.uncommitted.collectSettledWrites(surfaceId, frame_, updates);
+  }
+  return revision_;
+}
+
+void SynchronousWritesTracker::onReanimatedCommit(
+    const SurfaceId surfaceId,
+    const PropsMap &committed,
+    const uint64_t revision) {
+  auto lock = std::scoped_lock{mutex_};
+  if (auto it = surfaces_.find(surfaceId); it != surfaces_.end()) {
+    it->second.uncommitted.onReanimatedCommit(committed, revision);
   }
 }
 

@@ -335,13 +335,16 @@ open class NativeProxy {
     ) = pseudoSelectorManager.detach(tag, selector)
 
     @DoNotStrip
-    fun requestRender(callback: AnimationFrameCallback) {
+    fun requestRender(
+        callback: AnimationFrameCallback,
+        settleCheck: Boolean,
+    ) {
         val guardedCallback =
             object : NodesManager.OnAnimationFrame {
                 override fun onAnimationFrame(timestampMs: Double) = ifNotInvalidated(Unit) { callback.onAnimationFrame(timestampMs) }
             }
         UiThreadUtil.assertOnUiThread()
-        mNodesManager!!.postOnAnimation(guardedCallback)
+        mNodesManager!!.postOnAnimation(guardedCallback, settleCheck)
     }
 
     @DoNotStrip fun getReanimatedJavaVersion(): String = BuildConfig.REANIMATED_VERSION_JAVA

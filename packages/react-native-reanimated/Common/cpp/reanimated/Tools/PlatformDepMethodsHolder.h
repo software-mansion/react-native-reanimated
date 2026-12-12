@@ -97,6 +97,7 @@ using PlatformDetachPseudoSelectorFunction = std::function<void(Tag, PseudoSelec
 
 struct PlatformDepMethodsHolder {
   RequestRenderFunction requestRender;
+  RequestRenderFunction requestSettleCheck;
 #ifdef ANDROID
   PreserveMountedTagsFunction filterUnmountedTagsFunction;
   ReleaseViewTransitionsFunction releaseViewTransitionsFunction;

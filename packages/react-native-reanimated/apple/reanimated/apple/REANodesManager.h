@@ -15,7 +15,7 @@ typedef void (^REAPerformOperations)();
 - (nonnull instancetype)init;
 - (void)invalidate;
 
-- (void)postOnAnimation:(REAOnAnimationCallback)clb;
+- (void)postOnAnimation:(REAOnAnimationCallback)clb settleCheck:(BOOL)settleCheck;
 - (void)registerEventHandler:(REAEventHandler)eventHandler;
 - (void)dispatchEvent:(id<RCTEvent>)event;
 - (void)synchronouslyUpdateUIProps:(ReactTag)viewTag props:(const folly::dynamic &)props;

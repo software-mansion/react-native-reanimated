@@ -119,14 +119,6 @@ std::shared_ptr<SynchronousWritesTracker> makeSynchronousWritesTracker() {
   return nullptr;
 }
 
-std::unique_ptr<UncommittedWritesTracker> makeUncommittedWritesTracker() {
-  if constexpr (
-      shouldUseSynchronousUpdatesInPerformOperations() && !StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
-    return std::make_unique<UncommittedWritesTracker>();
-  }
-  return nullptr;
-}
-
 std::pair<UpdatesBatch, UpdatesBatch> partitionUpdates(UpdatesBatch &&updatesBatch, const bool allowPartialUpdates) {
   const auto isSynchronous = [&](const std::string &keyStr, [[maybe_unused]] const folly::dynamic &value) {
     if (!isSynchronousPropName(keyStr)) {
@@ -226,6 +218,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
       jsInvoker_(jsCallInvoker),
       eventHandlerRegistry_(std::make_unique<UIEventHandlerRegistry>()),
       requestRender_(platformDepMethodsHolder.requestRender),
+      requestSettleCheck_(platformDepMethodsHolder.requestSettleCheck),
       animatedSensorModule_(platformDepMethodsHolder),
       layoutAnimationsManager_(std::make_shared<LayoutAnimationsManager>()),
       getAnimationTimestamp_(platformDepMethodsHolder.getAnimationTimestamp),
@@ -270,7 +263,6 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
       releaseViewTransitions_(platformDepMethodsHolder.releaseViewTransitionsFunction),
 #endif // ANDROID
       synchronousWritesTracker_(makeSynchronousWritesTracker()),
-      uncommittedWritesTracker_(makeUncommittedWritesTracker()),
       subscribeForKeyboardEventsFunction_(platformDepMethodsHolder.subscribeForKeyboardEvents),
       unsubscribeFromKeyboardEventsFunction_(platformDepMethodsHolder.unsubscribeFromKeyboardEvents) {
   // Add registries in order of their priority (from the lowest to the
@@ -973,17 +965,14 @@ void ReanimatedModuleProxy::performOperations() {
     if (flushRegistry) {
       shouldFlushRegistry_ = true;
     }
-    if (hasCommitUpdates || (uncommittedWritesTracker_ && uncommittedWritesTracker_->hasSettledWrites())) {
+    if (hasCommitUpdates) {
       updatesRegistryManager_->pleaseCommitAfterPause();
-    } else {
-      requestSettleCheckFrame();
     }
+    requestSettleCheckFrame();
     return;
   }
 
-  auto settledWrites = collectSettledWrites(propsMapBySurface);
-  const auto cancelledSurfaces = commitUpdates(propsMapBySurface);
-  restoreCancelledWrites(std::move(settledWrites), cancelledSurfaces);
+  commitUpdates(propsMapBySurface);
   requestSettleCheckFrame();
 }
 
@@ -1217,12 +1206,8 @@ void ReanimatedModuleProxy::applySynchronousUpdates(UpdatesBatch synchronousUpda
     layoutAnimationsProxyRegistry_->applySynchronousProps(
         synchronousUpdatesBatch, DynamicFeatureFlags::getFlag("TRACK_SYNCHRONOUS_PROPS_IN_LAYOUT_ANIMATIONS"));
   }
-  if (synchronousWritesTracker_) {
+  if (synchronousWritesTracker_ && !synchronousUpdatesBatch.empty()) {
     synchronousWritesTracker_->onSynchronousWrite(synchronousUpdatesBatch);
-  }
-  if (uncommittedWritesTracker_) {
-    uncommittedWritesTracker_->onSynchronousWrite(
-        synchronousUpdatesBatch, updatesRegistryManager_->getReactCommitSnapshotCounts());
   }
   writeSynchronousPropsToViews(std::move(synchronousUpdatesBatch));
 }
@@ -1261,57 +1246,29 @@ void ReanimatedModuleProxy::requestFlushRegistry() {
   }
 }
 
-UncommittedWrites ReanimatedModuleProxy::collectSettledWrites(
-    std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface) {
-  if (!uncommittedWritesTracker_) {
-    return {};
-  }
-  uncommittedWritesTracker_->forgetCommittedProps(propsMapBySurface);
-  if (!std::exchange(isSettleCheckFrame_, false)) {
-    return {};
-  }
-  auto settledWrites =
-      uncommittedWritesTracker_->takeSettledWrites(updatesRegistryManager_->getReactCommitSnapshotCounts());
-  appendToPropsMapBySurface(settledWrites, propsMapBySurface);
-  return settledWrites;
-}
-
-void ReanimatedModuleProxy::restoreCancelledWrites(
-    UncommittedWrites &&writes,
-    const std::unordered_set<SurfaceId> &cancelledSurfaces) {
-  if (writes.empty()) {
-    return;
-  }
-  std::erase_if(writes, [&](const UncommittedWrite &write) {
-    return !cancelledSurfaces.contains(write.shadowNodeFamily->getSurfaceId());
-  });
-  uncommittedWritesTracker_->restore(std::move(writes));
-}
-
 void ReanimatedModuleProxy::requestSettleCheckFrame() {
-  if (!uncommittedWritesTracker_ || uncommittedWritesTracker_->empty() || isSettleCheckFrameRequested_) {
+  if (!synchronousWritesTracker_ || settleCheckRequested_ || !synchronousWritesTracker_->hasUncommittedWrites()) {
     return;
   }
-  isSettleCheckFrameRequested_ = true;
-  requestRender_([weakThis = weak_from_this()](const double) {
-    if (auto strongThis = weakThis.lock()) {
-      strongThis->isSettleCheckFrameRequested_ = false;
-      strongThis->isSettleCheckFrame_ = true;
-      strongThis->uncommittedWritesTracker_->onFrameStart();
+  settleCheckRequested_ = true;
+  requestSettleCheck_([weakThis = weak_from_this()](double) {
+    if (auto self = weakThis.lock()) {
+      self->settleCheckRequested_ = false;
+      self->synchronousWritesTracker_->onFrameStart();
     }
   });
 }
 
-std::unordered_set<SurfaceId> ReanimatedModuleProxy::commitUpdates(
-    const std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface) {
+void ReanimatedModuleProxy::commitUpdates(std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::commitUpdates");
   react_native_assert(uiManager_ != nullptr);
   const auto &shadowTreeRegistry = uiManager_->getShadowTreeRegistry();
-  std::unordered_set<SurfaceId> cancelledSurfaces;
+  const auto revision =
+      synchronousWritesTracker_ ? synchronousWritesTracker_->collectSettledWrites(propsMapBySurface) : 0;
 
   // No registry lock is held here - shadowTree.commit re-enters via ReanimatedCommitHook.
   for (auto const &[surfaceId, propsMap] : propsMapBySurface) {
-    shadowTreeRegistry.visit(surfaceId, [&](ShadowTree const &shadowTree) {
+    const bool mounted = shadowTreeRegistry.visit(surfaceId, [&](ShadowTree const &shadowTree) {
       const auto status = shadowTree.commit(
           [&](RootShadowNode const &oldRootShadowNode) -> RootShadowNode::Unshared {
             if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
@@ -1332,18 +1289,20 @@ std::unordered_set<SurfaceId> ReanimatedModuleProxy::commitUpdates(
            false,
            /* .mountSynchronously = */ true});
 
-      if (status == ShadowTree::CommitStatus::Cancelled) {
-        cancelledSurfaces.insert(surfaceId);
-      }
-#ifdef ANDROID
       if (status == ShadowTree::CommitStatus::Succeeded) {
+        if (synchronousWritesTracker_) {
+          synchronousWritesTracker_->onReanimatedCommit(surfaceId, propsMap, revision);
+        }
+#ifdef ANDROID
         auto lock = updatesRegistryManager_->lock();
         updatesRegistryManager_->clearPropsToRevert(surfaceId);
-      }
 #endif
+      }
     });
+    if (!mounted && synchronousWritesTracker_) {
+      synchronousWritesTracker_->onSurfaceStop(surfaceId);
+    }
   }
-  return cancelledSurfaces;
 }
 
 void ReanimatedModuleProxy::dispatchCommand(

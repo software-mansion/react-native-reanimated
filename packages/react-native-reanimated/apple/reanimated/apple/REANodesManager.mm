@@ -14,6 +14,7 @@ using namespace facebook::react;
 @implementation REANodesManager {
   READisplayLink *_displayLink;
   NSMutableArray<REAOnAnimationCallback> *_onAnimationCallbacks;
+  REAOnAnimationCallback _settleCheck;
   REAEventHandler _eventHandler;
   REAPerformOperations _performOperations;
 }
@@ -66,10 +67,14 @@ using namespace facebook::react;
   [self useDisplayLinkOnMainQueue:^(READisplayLink *displayLink) { [displayLink invalidate]; }];
 }
 
-- (void)postOnAnimation:(REAOnAnimationCallback)clb
+- (void)postOnAnimation:(REAOnAnimationCallback)clb settleCheck:(BOOL)settleCheck
 {
   RCTAssertMainQueue();
-  [_onAnimationCallbacks addObject:clb];
+  if (settleCheck) {
+    _settleCheck = clb;
+  } else {
+    [_onAnimationCallbacks addObject:clb];
+  }
   [self startUpdatingOnAnimationFrame];
 }
 
@@ -103,6 +108,11 @@ using namespace facebook::react;
 
   NSArray<REAOnAnimationCallback> *callbacks = _onAnimationCallbacks;
   _onAnimationCallbacks = [NSMutableArray new];
+  if (_settleCheck != nil) {
+    REAOnAnimationCallback check = _settleCheck;
+    _settleCheck = nil;
+    check(displayLink);
+  }
 
   // When one of the callbacks would postOnAnimation callback we don't want
   // to process it until the next frame. This is why we cpy the array before
@@ -113,7 +123,7 @@ using namespace facebook::react;
 
   [self performOperations];
 
-  if (_onAnimationCallbacks.count == 0) {
+  if (_onAnimationCallbacks.count == 0 && _settleCheck == nil) {
     [self stopUpdatingOnAnimationFrame];
   }
 }
@@ -153,7 +163,7 @@ using namespace facebook::react;
 - (void)maybeFlushUIUpdatesQueue
 {
   RCTAssertMainQueue();
-  if ([[self getDisplayLink] isPaused]) {
+  if ([[self getDisplayLink] isPaused] || (_settleCheck != nil && _onAnimationCallbacks.count == 0)) {
     [self performOperations];
   }
 }

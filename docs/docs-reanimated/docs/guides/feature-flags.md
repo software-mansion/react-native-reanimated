@@ -96,7 +96,11 @@ This feature flag works only on Android and has no effect on iOS. For more detai
 
 However, there are some unwanted side effects that one needs to take into account and properly compensate for:
 
-1. The changes applied via `synchronouslyUpdateViewOnUIThread` do not go into the `ShadowTree` while an animation runs. When a view gets no new value for a few frames, Reanimated commits its last values to the `ShadowTree`. Until then, `measure`, `measureInWindow`, `getBoundingClientRect` and the touch system of the Fabric renderer use old geometry if transforms are applied. For example, `Pressable` from `react-native` inside an `Animated.View` may fire `onPressIn` but silently drops `onPress` when pressed mid-animation. We recommend using `Pressable`, `Touchable` or `GestureDetector` component from `react-native-gesture-handler` (which attaches to the underlying platform view rather than using `ShadowTree` to determine the component present at given point) rather than its original counterpart from `react-native`. This bug is tracked in [issue #10121](https://github.com/software-mansion/react-native-reanimated/issues/10121).
+1. Reanimated writes each prop to the view first. After four frames without a new value for that prop, Reanimated commits its last value to the `ShadowTree`. Other props can keep animating. Reanimated treats the full `transform` array as one prop. A React commit can pause this update. Until the commit, `measure`, `measureInWindow`, `getBoundingClientRect` and touch handling can use an old position.
+
+1. This update does not cover animations that use `IOS_CSS_CORE_ANIMATION`, `ANDROID_CSS_PLATFORM_TRANSITIONS` or `USE_ANIMATION_BACKEND`. With React Native's `enableFabricCommitBranching`, a measurement can still read the old React revision until React Native merges it.
+
+1. A `Pressable` from `react-native` can fire `onPressIn` and then miss `onPress` during an animation. Use `Pressable`, `Touchable` or `GestureDetector` from `react-native-gesture-handler` to check the native view. See [issue #10121](https://github.com/software-mansion/react-native-reanimated/issues/10121).
 
 1. Changes applied via `synchronouslyUpdateViewOnUIThread` are not synchronized with changes applied by `ShadowTree::commit` which may lead to minor inconsistencies of animated styles or animated components in a single animation frame.
 

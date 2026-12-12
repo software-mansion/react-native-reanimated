@@ -117,7 +117,6 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     auto lock = updatesRegistryManager_->lock();
 
     propsMap = updatesRegistryManager_->collectProps();
-    updatesRegistryManager_->countReactCommitSnapshot(shadowTree.getSurfaceId());
     updatesRegistryManager_->cancelCommitAfterPause();
 
     // Must share the registry lock with `collectProps`, or a write can get the epoch of a snapshot that lacks it.
