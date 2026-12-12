@@ -5,6 +5,8 @@ To use Bundle Mode in `react-native-worklets` you need to apply several patches.
 ## What to patch
 
 - `metro` - allows for seamless bundling in Bundle Mode.
+- `metro` development-bytecode patch - optionally serves full development bundles as Hermes bytecode to reduce development memory usage; see the [Bundle Mode setup guide](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/setup#reduce-development-memory-usage). This is a second patch for the `metro` package, applied in addition to its Bundle Mode patch.
+- `metro-config` - registers the optional development-bytecode setting. Apply its Metro 0.88.0 patch only when following the development-memory setup.
 - `metro-runtime` - enables Fast Refresh support in Bundle Mode.
 
 ## Patching instructions
@@ -19,15 +21,14 @@ This versions don't have to match exactly as the patches are usually compatible 
 
 Yarn Modern has a builtin patching functionality. Unfortunately, it cannot auto-apply a patch from a patch file conveniently. The best way to apply patches from this repo using it is:
 
-1. Trigger the patch creation:
+1. Trigger patch creation for a package, for example:
    ```terminal
    yarn patch metro
    ```
-1. Following the instructions provided by Yarn change anything in the patched package.
-1. Following the instructions provided by Yarn generate a patch and necessary resolutions based on your changes.
-1. Replace the generated patch contents with the contents of the respective patch file.
+1. For a package that needs one patch, change anything in the temporary package, follow Yarn's instructions to generate a patch, then replace the generated patch contents with the respective patch file from this repository.
+1. For Metro 0.88.0 with development bytecode, use a different flow: apply both the `yarn/metro` Bundle Mode patch and the `yarn/metro-dev-bytecode` patch to the same temporary Metro directory, then run `yarn patch-commit -s`. This generates one project-local patch containing both independently maintained changes.
 1. Run `yarn install` to re-apply the patch.
-1. Follow these steps for `metro-runtime` as well.
+1. Follow these steps for `metro-runtime` as well. When enabling development bytecode with Metro 0.88.0, also follow them for `metro-config`.
 
 ## Using npm and patch-package
 
@@ -47,7 +48,7 @@ Using npm and patch-package is a lot more problematic in patching transitive dep
    ```terminal
    npm why metro
    ```
-1. Copy the patch files for `metro`, `metro-runtime` to the `patches` directory.
+1. Copy the patch files for `metro` and `metro-runtime` to the `patches` directory. When enabling development bytecode with Metro 0.88.0, also copy the sequenced development-bytecode patch for `metro` and the `metro-config` patch. `patch-package` applies the `metro` files in sequence-number order. This sequenced pair has been tested with `patch-package` 8.0.0.
 1. Run `patch-package` to apply the patches:
    ```terminal
    npx patch-package
@@ -70,6 +71,10 @@ Using bun for patching gives you the benefit of the bun runtime in your project 
    ```terminal
    bun patch metro-runtime
    ```
+   When enabling development bytecode with Metro 0.88.0, also run:
+   ```terminal
+   bun patch metro-config
+   ```
 1. Replace metro version with your version of patch:
    (Change the numbers at the end (0.84.4) to the version of your choice (e.g. 0.82.4)
    ```terminal
@@ -79,6 +84,18 @@ Using bun for patching gives you the benefit of the bun runtime in your project 
    ```terminal
    curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-runtime/metro-runtime%2B0.84.4.patch | git apply
    ```
+   For development bytecode with Metro 0.88.0, use its sequenced Bundle Mode patch instead of the generic Metro patch above:
+   ```terminal
+   curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro/metro%2B0.88.0%2B001%2Bbundle-mode.patch | git apply
+   ```
+   Then apply the separate bytecode patch to the prepared Metro package:
+   ```terminal
+   curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-dev-bytecode/metro%2B0.88.0%2B002%2Bdev-bytecode.patch | git apply
+   ```
+   Then apply the Metro configuration patch:
+   ```terminal
+   curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-config/metro-config%2B0.88.0.patch | git apply
+   ```
 1. Run `bun patch --commit` to commit patches to the repo:
    ```terminal
    bun patch --commit 'node_modules/metro'
@@ -86,6 +103,10 @@ Using bun for patching gives you the benefit of the bun runtime in your project 
    AND
    ```terminal
    bun patch --commit 'node_modules/metro-runtime'
+   ```
+   When enabling development bytecode with Metro 0.88.0, also run:
+   ```terminal
+   bun patch --commit 'node_modules/metro-config'
    ```
 
 ## Using Yarn Classic (Yarn 1) and patch-package

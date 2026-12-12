@@ -1,9 +1,14 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
+import { getStaticFeatureFlag } from 'react-native-reanimated';
 import { isBundleModeEnabled } from 'react-native-worklets';
 
 import type { RuntimeTestSuite } from '../types';
 
 type Describe = (name: string, buildSuite: () => void) => void;
+
+const SETTLED_PROPS_SYNC_ENABLED =
+  getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
+  !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
 const SUITES: RuntimeTestSuite[] = [
   {
@@ -52,6 +57,7 @@ const SUITES: RuntimeTestSuite[] = [
     importTest: () => {
       require('./tests/core/useAnimatedRef.test');
       require('./tests/core/useAnimatedRefRetention.test');
+      require('./tests/core/useAnimatedRefNewestClone.test');
       require('./tests/core/getAnimatableRef.test');
       // TODO: update expected values
       // require('./tests/core/cancelAnimation.test');
@@ -68,6 +74,7 @@ const SUITES: RuntimeTestSuite[] = [
       // rendering component only in development builds, so Release cannot log them.
       __DEV__ && require('./tests/core/useSharedValue/accessDuringRender.test');
       require('./tests/core/useAnimatedStyle/reuseAnimatedStyle.test');
+      require('./tests/core/useAnimatedStyle/sharedStyleLateMount.test');
       require('./tests/core/useDerivedValue/basic.test');
       require('./tests/core/useDerivedValue/chain.test');
       require('./tests/core/useSharedValue/animationsCompilerApi.test');
@@ -79,27 +86,46 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'shadow node wrapper race',
+    importTest: () => require('./tests/core/shadowNodeWrapperRace.test'),
+    // A stress test for TSan, which runs in the nightly full runs.
+    fullRunOnly: true,
+  },
+  {
     testSuiteName: 'event handlers',
     importTest: () => {
       require('./tests/events/useAnimatedScrollHandlerMemo.test');
       require('./tests/events/hostReplacement.test');
+      require('./tests/events/eventLayoutProps.test');
+      require('./tests/events/eventDuringScreenAttach.test');
       require('./tests/events/microtasksInEventHandler.test');
       require('./tests/events/scrollDrivenStyle.test');
+      require('./tests/events/composedHandlerMerging.test');
+      require('./tests/events/composedHandlerConditional.test');
+      require('./tests/events/composedHandlerDifferentEvents.test');
     },
   },
   {
     testSuiteName: 'props',
     importTest: () => {
       require('./tests/props/backgroundImage.test');
-      require('./tests/props/syncBackToReact.test');
-      require('./tests/props/settledPropsSyncInterval.test');
+      if (SETTLED_PROPS_SYNC_ENABLED) {
+        require('./tests/props/syncBackToReact.test');
+        require('./tests/props/syncBackRerender.test');
+        require('./tests/props/settledPropsSyncInterval.test');
+        require('./tests/props/settledPropsLeak.test');
+      }
       require('./tests/props/boxShadow.test');
       require('./tests/props/animatedText.test');
+      require('./tests/props/animatedTextStyle.test');
       require('./tests/props/nonLayoutPropAndRender.test');
       require('./tests/props/mountedViewProps.test');
       require('./tests/props/hostReplacement.test');
+      require('./tests/props/childRenderKeepsParentProps.test');
       require('./tests/props/cssArrayKeyframes.test');
       require('./tests/props/synchronousNullProps.test');
+      require('./tests/props/unmountedViewPendingUpdates.test');
+      require('./tests/props/inlineStylesAndProps.test');
     },
   },
   {
@@ -107,9 +133,11 @@ const SUITES: RuntimeTestSuite[] = [
     importTest: () => {
       require('./tests/css/animationCancellation.test');
       require('./tests/css/backgroundImage.test');
+      require('./tests/css/logicalBorders.test');
       require('./tests/css/platformColor.test');
       require('./tests/css/transformNone.test');
       require('./tests/css/transitionOnRecycledView.test');
+      require('./tests/css/transitionDelayUIJobs.test');
     },
   },
   {
@@ -124,6 +152,7 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'utilities',
     importTest: () => {
       require('./tests/utilities/relativeCoords.test');
+      require('./tests/utilities/interpolateExtrapolation.test');
     },
   },
   {
@@ -261,6 +290,12 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'layout animations with a LayoutAnimation update on unmount',
+    importTest: () => {
+      require('./tests/layoutAnimations/reactNativeLayoutAnimationUnmount.test');
+    },
+  },
+  {
     testSuiteName: 'keyframe animations',
     importTest: () => {
       require('./tests/layoutAnimations/keyframe/basic.test');
@@ -311,7 +346,8 @@ export const REANIMATED_TEST_SUITES: RuntimeTestSuite[] = SUITES.map(
   (suite) => ({
     ...suite,
     fullRunOnly:
-      !isBundleModeEnabled() &&
-      !LEGACY_EVAL_SHORT_RUN_SUITES.includes(suite.testSuiteName),
+      suite.fullRunOnly ||
+      (!isBundleModeEnabled() &&
+        !LEGACY_EVAL_SHORT_RUN_SUITES.includes(suite.testSuiteName)),
   })
 );

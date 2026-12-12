@@ -137,6 +137,17 @@ async function createConverter() {
             ]),
           ];
         }
+        if (node.name === 'RuntimeCallTable') {
+          const calls = attribute(node, 'calls');
+          return [
+            table([
+              ['RN Runtime', 'UI Runtime', 'Worker Runtime'],
+              ['rnRuntime', 'uiRuntime', 'workerRuntime'].map((key) =>
+                supported(calls[key])
+              ),
+            ]),
+          ];
+        }
         if (node.name === 'CallTable') {
           return [
             table([
@@ -210,7 +221,7 @@ function literal(expression) {
   if (expression?.type === 'ObjectExpression') {
     return Object.fromEntries(
       expression.properties.map((property) => [
-        property.key.name,
+        property.key.name ?? property.key.value,
         literal(property.value),
       ])
     );
@@ -333,3 +344,4 @@ async function markdownPlugin(context) {
 module.exports = markdownPlugin;
 module.exports.createConverter = createConverter;
 module.exports.markdownPaths = markdownPaths;
+module.exports.literal = literal;

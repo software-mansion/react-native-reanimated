@@ -15,6 +15,7 @@ import SerializableSupportedTypesTable from '@site/src/components/SerializableTy
 import SVGDiagram from '@site/src/components/SVGDiagram';
 import PlatformTable from '@site/src/components/PlatformTable';
 import CallTable from '@site/src/components/CallTable';
+import RuntimeCallTable from '@site/src/components/RuntimeCallTable';
 import ThreadingSimulation from '@site/src/components/ThreadingSimulation';
 import ThreadingDiagram from '@site/src/components/ThreadingDiagram';
 import ThreadingShowcase from '@site/src/components/ThreadingShowcase';
@@ -37,6 +38,7 @@ export default {
   SVGDiagram,
   PlatformTable,
   CallTable,
+  RuntimeCallTable,
   ThreadingSimulation,
   ThreadingDiagram,
   ThreadingShowcase,

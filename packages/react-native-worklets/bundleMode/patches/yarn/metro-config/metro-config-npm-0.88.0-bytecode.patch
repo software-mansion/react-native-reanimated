@@ -1,0 +1,59 @@
+diff --git a/src/defaults/index.js b/src/defaults/index.js
+index 532248e276..b582df08fe 100644
+--- a/src/defaults/index.js
++++ b/src/defaults/index.js
+@@ -86,6 +86,7 @@ const getDefaultValues = (projectRoot) => ({
+     customSerializer: null,
+     isThirdPartyModule: (module) =>
+       /(?:^|[/\\])node_modules[/\\]/.test(module.path),
++    unstable_hermesCompilerPath: null,
+     unstable_inlineDependencyMap: false,
+     unstable_lazilyDefineModules: false,
+   },
+diff --git a/src/defaults/index.js.flow b/src/defaults/index.js.flow
+index 3e0b6cb412..344aa784d5 100644
+--- a/src/defaults/index.js.flow
++++ b/src/defaults/index.js.flow
+@@ -75,6 +75,7 @@ const getDefaultValues = (projectRoot: ?string): ConfigT => ({
+     customSerializer: null,
+     isThirdPartyModule: module =>
+       /(?:^|[/\\])node_modules[/\\]/.test(module.path),
++    unstable_hermesCompilerPath: null,
+     unstable_inlineDependencyMap: false,
+     unstable_lazilyDefineModules: false,
+   },
+diff --git a/src/types.js.flow b/src/types.js.flow
+index c1c6422247..8867c13cf3 100644
+--- a/src/types.js.flow
++++ b/src/types.js.flow
+@@ -154,6 +154,7 @@ type SerializerConfigT = {
+   polyfillModuleNames: ReadonlyArray<string>,
+   processModuleFilter: (modules: Module<>) => boolean,
+   isThirdPartyModule: (module: Readonly<{path: string, ...}>) => boolean,
++  unstable_hermesCompilerPath: ?string,
+   unstable_inlineDependencyMap: boolean,
+   // When true, the default bundle serializer emits modules inside a single
+   // segment definer (`__registerSegment(0, function (moduleId) { switch ... })`)
+diff --git a/src/defaults/validConfig.js b/src/defaults/validConfig.js
+index b91be351a0..9a25720fe3 100644
+--- a/src/defaults/validConfig.js
++++ b/src/defaults/validConfig.js
+@@ -31,6 +31,7 @@ async function validConfig() {
+       customSerializer: function customSerializer() {
+         throw new Error("Not implemented");
+       },
++      unstable_hermesCompilerPath: "/path/to/hermesc",
+     },
+   };
+   return validConfig;
+diff --git a/src/defaults/validConfig.js.flow b/src/defaults/validConfig.js.flow
+index 602ffef55a..00e4725ee9 100644
+--- a/src/defaults/validConfig.js.flow
++++ b/src/defaults/validConfig.js.flow
+@@ -38,5 +38,6 @@ export default async function validConfig(): Promise<InputConfigT> {
+       customSerializer: function customSerializer() {
+         throw new Error('Not implemented');
+       },
++      unstable_hermesCompilerPath: '/path/to/hermesc',
+     },
+   };

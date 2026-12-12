@@ -37,8 +37,7 @@ ReanimatedCommitHook::~ReanimatedCommitHook() noexcept {
   uiManager_->unregisterCommitHook(*this);
 }
 
-std::shared_ptr<LayoutAnimationsProxyCommon> ReanimatedCommitHook::registerLayoutAnimations(
-    const ShadowTree &shadowTree) {
+std::shared_ptr<LayoutAnimationsProxy> ReanimatedCommitHook::registerLayoutAnimations(const ShadowTree &shadowTree) {
   if (!layoutAnimationsProxyRegistry_) {
     return nullptr;
   }

@@ -1,0 +1,1 @@
+A class method worklet no longer binds its own name inside its body, so a call to a global with the same name reaches the global; static and computed class method worklets stay static and computed in the Babel plugin, and both Worklet Syntax plugins give class method worklets the same hashes.
