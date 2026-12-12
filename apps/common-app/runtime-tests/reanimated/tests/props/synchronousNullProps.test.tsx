@@ -71,7 +71,7 @@ const synchronousPropsTest =
 // `enablePropsUpdateReconciliationAndroid` or `enableAccumulatedUpdatesInRawPropsAndroid` show the difference.
 describe('Synchronous props set to null', () => {
   synchronousPropsTest('reset transform to the default', async () => {
-    const transform = makeMutable<ViewStyle['transform'] | null>(null);
+    const transform = makeMutable<ViewStyle['transform'] | null>([]);
     await render(<TransformBox transform={transform} />);
     await waitForFrames();
     const component = getTestComponent(BOX);
@@ -90,7 +90,7 @@ describe('Synchronous props set to null', () => {
   });
 
   synchronousPropsTest('reset opacity to the default', async () => {
-    const opacity = makeMutable<number | null>(null);
+    const opacity = makeMutable<number | null>(1);
     await render(<OpacityBox opacity={opacity} />);
     await waitForFrames();
 
@@ -110,7 +110,7 @@ describe('Synchronous props set to null', () => {
   synchronousPropsTest(
     'reset the background color to the default',
     async () => {
-      const backgroundColor = makeMutable<string | null>(null);
+      const backgroundColor = makeMutable<string | null>('transparent');
       await render(<BackgroundColorBox backgroundColor={backgroundColor} />);
       await waitForFrames();
 
