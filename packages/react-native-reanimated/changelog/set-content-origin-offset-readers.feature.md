@@ -1,1 +1,1 @@
-Shared element transitions read the offset of the content of a native container, for example a bottom sheet, from a reader that the library of the container registers.
+Shared element transitions use the content offset from a reader that a native library registers and include the top padding that Android adds to scroll content.

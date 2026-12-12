@@ -3961,7 +3961,8 @@ react::Point LayoutAnimationsProxy::contentOriginOffset(
 }
 
 static react::Point scrollViewContentOriginOffset(const State &state) {
-  return -static_cast<const ConcreteState<ScrollViewState> &>(state).getData().contentOffset;
+  const auto &data = static_cast<const ConcreteState<ScrollViewState> &>(state).getData();
+  return {.x = -data.contentOffset.x, .y = -data.contentOffset.y + static_cast<Float>(data.scrollAwayPaddingTop)};
 }
 
 ContentOriginOffsetReader LayoutAnimationsProxy::contentOriginOffsetReaderOf(const ShadowView &view) const {

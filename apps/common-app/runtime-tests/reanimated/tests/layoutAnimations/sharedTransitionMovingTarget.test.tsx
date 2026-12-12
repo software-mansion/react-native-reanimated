@@ -45,6 +45,7 @@ import { ComparisonMode } from '../../../ReJest/types';
 import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const iosTest = Platform.OS === 'ios' ? test : test.skip;
+const androidTest = Platform.OS === 'android' ? test : test.skip;
 
 describe('Shared transition live target geometry', () => {
   // With synchronous UI props, the parents of the target move without a commit.
@@ -397,6 +398,32 @@ describe('Shared transition live target geometry', () => {
       ComparisonMode.PIXEL
     );
   });
+
+  androidTest(
+    'follows the top padding that Android adds to the scroll content',
+    async () => {
+      const state = counters();
+      const transition = countedTransition(1200, state);
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(<ScrollScreens active={false} transition={transition} />);
+      await waitForFrames();
+      const source = await geometryOf('source');
+      await render(<ScrollScreens active transition={transition} />);
+      await waitForFrames(3);
+      const target = await geometryOf('target');
+      await RuntimeTestObserver!.setScrollAwayPadding(
+        scrollRef.current!.getScrollableNode()!,
+        40
+      );
+      await waitForFrames(3);
+      const moved = await geometryOf('target');
+      expect(moved.y).toBe(target.y + 40, ComparisonMode.PIXEL);
+      await advanceAnimationTimer(600);
+      await expectCarrierBetween(source, moved, 0.5);
+      await advanceAnimationTimer(600);
+      await expectEventually(() => state.value.success).toBe(1);
+    }
+  );
 
   test('flies to a target that its container moves by the offset in its state', async () => {
     const state = counters();

@@ -155,6 +155,14 @@ RCT_EXPORT_MODULE()
   });
 }
 
+- (void)setScrollAwayPadding:(NSInteger)tag
+                         top:(double)top
+                     resolve:(RCTPromiseResolveBlock)resolve
+                      reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"E_PLATFORM", @"Scroll-away padding requires Android", nil);
+}
+
 - (void)observeParent:(NSInteger)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   dispatch_async(dispatch_get_main_queue(), ^{

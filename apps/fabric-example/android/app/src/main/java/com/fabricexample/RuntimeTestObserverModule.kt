@@ -18,6 +18,7 @@ import com.facebook.react.uimanager.IllegalViewOperationException
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
+import com.facebook.react.views.scroll.ReactScrollView
 import com.facebook.react.views.textinput.ReactEditText
 import java.util.Locale
 import kotlin.math.cos
@@ -58,6 +59,18 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
 
   override fun emitScreenGestureCancel(tag: Double, promise: Promise) {
     promise.reject("E_PLATFORM", "Screen progress tests require iOS")
+  }
+
+  override fun setScrollAwayPadding(tag: Double, top: Double, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      val view = mountedView(tag) as? ReactScrollView
+      if (view == null) {
+        promise.reject("E_SCROLL_VIEW", "No mounted ScrollView for this tag")
+        return@runOnUiThread
+      }
+      view.setScrollAwayPaddingEnabledUnstable(PixelUtil.toPixelFromDIP(top).toInt(), 0)
+      promise.resolve(null)
+    }
   }
 
   override fun observeParent(tag: Double, promise: Promise) {
