@@ -417,6 +417,9 @@ describe(processBackgroundImage, () => {
       'radial-gradient(at 10% 20% 30%, #ff0000, #0000ff)',
       'radial-gradient(at middle 10% top 20%, #ff0000, #0000ff)',
       'conic-gradient(from 90px, #ff0000, #0000ff)',
+      'conic-gradient(from 1e309deg, #ff0000, #0000ff)',
+      'conic-gradient(#ff0000 1e307turn, #0000ff)',
+      'conic-gradient(#ff0000 1e309%, #0000ff)',
       'conic-gradient(from 90degat center, #ff0000, #0000ff)',
       'conic-gradient(at nowhere, #ff0000, #0000ff)',
       'conic-gradient(, #ff0000, #0000ff)',
@@ -794,6 +797,21 @@ describe(processBackgroundImage, () => {
   });
 
   describe('conic gradients', () => {
+    test.each(['.5%', '+5%', '1e-7%'])(
+      'accepts a %s stop in both forms',
+      (position) => {
+        const gradient = conic({
+          colorStops: [
+            { color: '#ff0000', positions: [position] },
+            { color: '#0000ff' },
+          ],
+        });
+        const css = process(`conic-gradient(#ff0000 ${position}, #0000ff)`);
+        expect(css?.[0].colorStops[0].position).toBe(position);
+        expect(process([gradient])).toEqual(css);
+      }
+    );
+
     test('converts angles to degrees and angular positions to percentages', () => {
       expect(
         process([
@@ -827,25 +845,31 @@ describe(processBackgroundImage, () => {
       ).toMatchObject({ from: 0, position: { bottom: '10%', right: 20 } });
     });
 
-    test.each(['90px', 90])('throws on invalid from %p', (from) => {
-      expect(() => process([conic({ from: from as string })])).toThrow(
-        new Error(`[Reanimated] ${ERROR_MESSAGES.invalidConicFrom(from)}`)
-      );
-    });
+    test.each(['90px', 90, '1e309deg', '-1e308turn'])(
+      'throws on invalid from %p',
+      (from) => {
+        expect(() => process([conic({ from: from as string })])).toThrow(
+          new Error(`[Reanimated] ${ERROR_MESSAGES.invalidConicFrom(from)}`)
+        );
+      }
+    );
 
-    test.each(['10px', 10])('throws on non-angular position %p', (position) => {
-      expect(() =>
-        process([
-          conic({
-            colorStops: [
-              { color: '#ff0000', positions: [position as string] },
-              { color: '#0000ff' },
-            ],
-          }),
-        ])
-      ).toThrow(
-        new Error(`[Reanimated] ${ERROR_MESSAGES.invalidPosition(position)}`)
-      );
-    });
+    test.each(['10px', 10, '1e309rad', '1e309%'])(
+      'throws on invalid angular position %p',
+      (position) => {
+        expect(() =>
+          process([
+            conic({
+              colorStops: [
+                { color: '#ff0000', positions: [position as string] },
+                { color: '#0000ff' },
+              ],
+            }),
+          ])
+        ).toThrow(
+          new Error(`[Reanimated] ${ERROR_MESSAGES.invalidPosition(position)}`)
+        );
+      }
+    );
   });
 });
