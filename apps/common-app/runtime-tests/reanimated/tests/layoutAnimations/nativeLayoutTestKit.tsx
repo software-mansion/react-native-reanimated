@@ -333,6 +333,55 @@ export function firstFrameTimeAtOrAfter(timeMs: number) {
 }
 
 /**
+ * The frame times from the declared end of a track up to its end. Android: the
+ * end frame only. Apple gives no end time, and its end report comes after 0 to
+ * 2 frame times (measured).
+ */
+const MOST_FRAMES_TO_END = IS_APPLE ? 2 : 1;
+
+/**
+ * Nothing when a track ends at `declaredEndMs` (animation clock) on the frames
+ * that the UI thread had, else what it did.
+ */
+export function endFaultOf(
+  end: TraceEvent | undefined,
+  declaredEndMs: number,
+  clockOffset: Band
+) {
+  if (end === undefined) {
+    return 'no end of the track';
+  }
+  const endMs = IS_APPLE
+    ? end.monotonicTimeMs - clockOffset.to
+    : animatorFrameTimeOf(end);
+  // An animator starts on a whole ms, up to two steps after its origin.
+  const declaredEnd: Band = IS_APPLE
+    ? { from: declaredEndMs - FRAME_MS, to: declaredEndMs }
+    : {
+        from: declaredEndMs + clockOffset.from,
+        to: declaredEndMs + clockOffset.to + 2 * ANIMATION_CLOCK_STEP_MS,
+      };
+  const framesToEnd = clockFramesFor((all) =>
+    all.some((frame) => callbackFrameTimeOf(frame) > endMs)
+  )
+    .map(callbackFrameTimeOf)
+    .filter((timeMs) => timeMs >= declaredEnd.to && timeMs <= endMs).length;
+  return endMs >= declaredEnd.from && framesToEnd <= MOST_FRAMES_TO_END
+    ? ''
+    : `the track ended ${(endMs - declaredEnd.to).toFixed(2)} ms after its declared end, at frame ${framesToEnd} from it`;
+}
+
+/**
+ * Android: an animator gets the frame time. The trace has the animation clock of
+ * the same frame, which differs in the buffer stuffing recovery of Android 16.
+ */
+const animatorFrameTimeOf = ({ animationTimeMs = NaN }: TraceEvent) =>
+  clockFramesFor((all) =>
+    all.some((frame) => frame.animationTimeMs >= animationTimeMs)
+  ).find((frame) => frame.animationTimeMs === animationTimeMs)?.frameTimeMs ??
+  NaN;
+
+/**
  * The frame of the frame clock in which a call at `ranMs` (sample clock) ran:
  * the time that its frame callbacks got, and whether the next frame of the
  * clock is the next display refresh of 60 Hz (no missed frame of the clock

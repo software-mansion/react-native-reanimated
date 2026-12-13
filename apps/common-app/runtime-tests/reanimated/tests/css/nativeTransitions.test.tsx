@@ -30,7 +30,7 @@ import {
   stopSecondSurface,
 } from '../../../ReJest/secondSurface';
 import {
-  END_REPORT_BAND_MS,
+  endFaultOf,
   narrowClockOffset,
   REMOVES_TRACKS_OUT_OF_WINDOW,
   takeTraceUntil,
@@ -390,15 +390,13 @@ describe('CSS transitions on the shared native animation host', () => {
     );
     expect(hold[1]?.endpointPolicy).toBe('HoldWithoutCommit');
     const clockOffset = await narrowClockOffset(tag);
-    const endsAtDeclaredEnd = (events: TraceEvent[], endIndex: number) => {
-      const declaredEndMs = (events[0]?.originTimestampMs ?? NaN) + DURATION;
-      const endMs = events[endIndex]?.monotonicTimeMs ?? NaN;
-      return (
-        endMs >= declaredEndMs + clockOffset.from + END_REPORT_BAND_MS.from &&
-        endMs <= declaredEndMs + clockOffset.to + END_REPORT_BAND_MS.to
+    const endFaultIn = (events: TraceEvent[], endIndex: number) =>
+      endFaultOf(
+        events[endIndex],
+        (events[0]?.originTimestampMs ?? NaN) + DURATION,
+        clockOffset
       );
-    };
-    expect(endsAtDeclaredEnd(hold, 3)).toBe(true);
+    expect(endFaultIn(hold, 3)).toBe('');
 
     inputRef.current?.blur();
     const release = (
@@ -416,7 +414,7 @@ describe('CSS transitions on the shared native animation host', () => {
     );
     expect(release[1]?.generation).toBe(hold[0]?.generation);
     expect(release[2]?.endpointPolicy).toBe('ExecutorCommitsEndpoint');
-    expect(endsAtDeclaredEnd(release, 4)).toBe(true);
+    expect(endFaultIn(release, 4)).toBe('');
   });
 
   test('the host rejects a run on a tag with no native view', async () => {
