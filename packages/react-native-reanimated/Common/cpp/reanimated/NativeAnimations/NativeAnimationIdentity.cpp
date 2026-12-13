@@ -33,7 +33,7 @@ size_t TrackKeyHash::operator()(const TrackKey &key) const noexcept {
 }
 
 bool isSizeTarget(const AnimationTarget target) {
-  return target == AnimationTarget::Size || target == AnimationTarget::Width || target == AnimationTarget::Height;
+  return target == AnimationTarget::Width || target == AnimationTarget::Height;
 }
 
 } // namespace reanimated::native_animation

@@ -129,6 +129,7 @@ void LayoutAnimationsProxyCommon::enqueueLayoutAnimation(ManagedLayoutAnimationS
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag);
       pendingIt != pendingLayoutAnimations_.end() && pendingIt->second.type == type) {
     auto &pending = std::get<ManagedLayoutAnimationStart>(layoutAnimationOperations_[pendingIt->second.operationIndex]);
+    react_native_assert(!pending.buildId && !start.buildId && "a merged start has a build");
     pending.after = start.after;
     pending.parentTag = start.parentTag;
     pending.opacity = start.opacity;

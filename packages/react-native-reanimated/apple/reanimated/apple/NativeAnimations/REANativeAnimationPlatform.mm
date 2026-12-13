@@ -808,7 +808,8 @@ TrackMember makeOperationMember(const OperationTimeline &operation, const bool h
 }
 
 /// The first member hides the model and each animation before it. The screen applies the members after it to
-/// a point in their order, and a style transform applies its last operation first.
+/// a point in their order, and a style transform applies its last operation first. `presentationLayer.transform`
+/// applies them in the opposite order, so only pixels prove the order.
 std::vector<TrackMember> makeTransformMembers(const TransformTimelines &body, const bool holdsStartValue)
 {
   std::vector<TrackMember> members{makeHeldTransformMember(AnimationTransform{}, false)};
@@ -1241,6 +1242,11 @@ std::vector<TrackMember> CoreAnimationMountedAnimation::makeMembers(const Animat
   if (const auto *body = std::get_if<TransformTimelines>(&track.body)) {
     return makeTransformMembers(*body, holdsStartValue);
   }
+  react_native_assert(
+      (std::holds_alternative<AnimationValue>(std::get<ValueTimeline>(track.body).start) ||
+       !(isSizeTarget(track.target) || track.target == AnimationTarget::PositionX ||
+         track.target == AnimationTarget::PositionY)) &&
+      "a track that plays as an offset needs an explicit start");
   const auto objectOf = [holdsStartValue, startValue](const AnimationValue &value) -> id {
     return holdsStartValue ? startValue : objectFromValue(value);
   };

@@ -53,6 +53,7 @@ enum class AnimationTarget : uint8_t {
 /// Position overlaps its two axes and Size overlaps its two dimensions. Other targets overlap only themselves.
 bool targetsOverlap(AnimationTarget lhs, AnimationTarget rhs);
 
+/// True for `Width` and `Height`, not for `Size`.
 bool isSizeTarget(AnimationTarget target);
 
 /// One physical track. It carries the command identity, so a late event cannot reach a replacement.

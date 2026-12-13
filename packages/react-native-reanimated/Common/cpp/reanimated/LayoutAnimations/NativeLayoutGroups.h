@@ -14,7 +14,8 @@
 
 namespace reanimated {
 
-/// What the frame driver needs to play a layout animation that the native host stopped before its end.
+/// What the frame driver needs to play a layout animation that the platform removed or the proxy took before its
+/// end.
 struct FrameDriverHandover {
   facebook::react::Tag tag;
   LayoutAnimationType type;

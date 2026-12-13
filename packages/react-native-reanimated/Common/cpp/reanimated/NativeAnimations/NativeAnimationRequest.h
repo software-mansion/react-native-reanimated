@@ -63,7 +63,8 @@ class NativeAnimationClient {
   /// outlive the result of their command still report here.
   virtual void onTrackEnded(const TrackKey &track, TrackEnd end) = 0;
   /// The one terminal result of a command. Rejected, and SurfaceDestroyed for a surface that does not
-  /// run, mean that native playback did not start.
+  /// run, mean that native playback did not start. A command with a held track gets its result only
+  /// when that track is released or stopped.
   virtual void onAnimationEnded(const AnimationHandle &handle, AnimationResult result) = 0;
 };
 

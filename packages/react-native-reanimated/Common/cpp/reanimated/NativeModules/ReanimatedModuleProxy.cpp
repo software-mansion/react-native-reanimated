@@ -626,26 +626,34 @@ void ReanimatedModuleProxy::sampleNativeAnimationTarget(
 
 void ReanimatedModuleProxy::nativeAnimationContainerSizes(jsi::Runtime &rt, const jsi::Value &callback) {
   const auto function = std::make_shared<jsi::Function>(callback.getObject(rt).asFunction(rt));
+  const auto deliver = [jsInvoker = jsInvoker_, function](std::optional<ContainerSizes> sizes) {
+    jsInvoker->invokeAsync([function, sizes = std::move(sizes)](jsi::Runtime &rt) {
+      if (!sizes) {
+        function->call(rt, jsi::Value::undefined());
+        return;
+      }
+      jsi::Object object(rt);
+      for (const auto &[name, size] : *sizes) {
+        object.setProperty(rt, name.c_str(), static_cast<double>(size));
+      }
+      function->call(rt, object);
+    });
+  };
   if (!nativeAnimationHost_) {
-    jsInvoker_->invokeAsync([function](jsi::Runtime &rt) { function->call(rt, jsi::Value::undefined()); });
+    deliver(std::nullopt);
     return;
   }
-  nativeAnimationHost_->containerSizes([weakThis = weak_from_this(), function](const ContainerSizes &hostSizes) {
+  nativeAnimationHost_->containerSizes([weakThis = weak_from_this(), deliver](const ContainerSizes &hostSizes) {
     const auto strongThis = weakThis.lock();
-    if (!strongThis) {
+    if (!strongThis || !strongThis->layoutAnimationsProxyRegistry_) {
+      deliver(std::nullopt);
       return;
     }
     ContainerSizes sizes;
     addContainerSizes(sizes, "host", hostSizes);
     addContainerSizes(sizes, "registry", strongThis->layoutAnimationsProxyRegistry_->containerSizes());
     addContainerSizes(sizes, "manager", strongThis->layoutAnimationsManager_->containerSizes());
-    strongThis->jsInvoker_->invokeAsync([function, sizes = std::move(sizes)](jsi::Runtime &rt) {
-      jsi::Object object(rt);
-      for (const auto &[name, size] : sizes) {
-        object.setProperty(rt, name.c_str(), static_cast<double>(size));
-      }
-      function->call(rt, object);
-    });
+    deliver(std::move(sizes));
   });
 }
 
