@@ -50,11 +50,14 @@ import {
   takeTraceOf,
   WRITES_ANIMATION_MATRIX,
 } from './nativeLayoutTestKit';
-import type { BoxProps } from './nativeLayoutTestKit';
+import type { BoxProps, SizeBoxProps } from './nativeLayoutTestKit';
 
 const IS_APPLE = Platform.OS === 'ios';
 const TURN: Operation = ['rotate', 0, 1];
 const WIDER = { width: 2 * BOX_SIZE, height: BOX_SIZE };
+const SIZE_DEPENDENT_CAUSE = IS_APPLE
+  ? 'SizeDependentPicture'
+  : 'SizeBeyondOnePixel';
 
 const transformCase = (
   operations: Operation[],
@@ -190,18 +193,39 @@ const REFUSED_BUILDS: RefusedBuild[] = [
 
 const SIZE_REFUSALS: [
   caseName: string,
-  host: 'View' | 'Text',
+  box: Partial<SizeBoxProps>,
+  end: { width: number; height: number },
   cause: string,
 ][] = [
   [
     'a size change of a Text',
-    'Text',
+    { host: 'Text' },
+    WIDER,
     IS_APPLE ? 'SizeChangeOnComponent' : 'SizeBeyondOnePixel',
   ],
   [
     'a size change of a View with an elliptical radius',
-    'View',
-    IS_APPLE ? 'SizeDependentPicture' : 'SizeBeyondOnePixel',
+    { style: { borderRadius: '30%' } },
+    WIDER,
+    SIZE_DEPENDENT_CAUSE,
+  ],
+  [
+    'a size change of a circle with a radius in percent',
+    { style: { borderRadius: '50%' } },
+    { width: 2 * BOX_SIZE, height: 2 * BOX_SIZE },
+    SIZE_DEPENDENT_CAUSE,
+  ],
+  [
+    'a height change to less than two radii',
+    { style: { borderRadius: 0.4 * BOX_SIZE } },
+    { width: BOX_SIZE, height: 0.5 * BOX_SIZE },
+    SIZE_DEPENDENT_CAUSE,
+  ],
+  [
+    'a height change from less than two radii',
+    { height: 0.5 * BOX_SIZE, style: { borderRadius: 0.4 * BOX_SIZE } },
+    { width: BOX_SIZE, height: BOX_SIZE },
+    SIZE_DEPENDENT_CAUSE,
   ],
 ];
 
@@ -236,19 +260,14 @@ describe('native layout refusal causes', () => {
     });
   }
 
-  for (const [caseName, host, cause] of SIZE_REFUSALS) {
+  for (const [caseName, box, end, cause] of SIZE_REFUSALS) {
     const refusal = IS_APPLE
       ? `UnsupportedTarget:${cause}`
       : `LayoutStartRefused:${cause}`;
     test(`${caseName} keeps the animation frame-driven: ${refusal}`, async () => {
       const layout = LinearTransition.duration(DURATION).easing(Easing.linear);
-      const style = host === 'View' ? { borderRadius: '30%' as const } : {};
-      const tag = await mountScene(
-        <SizeScene host={host} style={style} layout={layout} />
-      );
-      await render(
-        <SizeScene host={host} style={style} {...WIDER} layout={layout} />
-      );
+      const tag = await mountScene(<SizeScene {...box} layout={layout} />);
+      await render(<SizeScene {...box} {...end} layout={layout} />);
       await wait(DURATION * 1.5);
       expect(refusalOf(await takeTraceOf(tag))).toBe(refusal);
       await render(null);

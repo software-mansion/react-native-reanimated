@@ -21,6 +21,7 @@
 #import <cstdint>
 #import <cstring>
 #import <iterator>
+#import <limits>
 #import <ranges>
 #import <string>
 #import <unordered_map>
@@ -291,24 +292,39 @@ bool hasOpacityFilter(REAUIView<RCTComponentViewProtocol> *view)
   return viewProps != nullptr && hasOpacityFilter(*viewProps);
 }
 
+/// True when React Native draws the same corner radii at each size of a track: it resolves a percent with the
+/// size, and it makes the two radii of a side fit that side.
+bool hasConstantRadius(
+    const facebook::react::ViewProps &viewProps,
+    const facebook::react::LayoutMetrics &layoutMetrics,
+    const double leastLength)
+{
+  using namespace facebook::react;
+  const bool isRTL = layoutMetrics.layoutDirection == LayoutDirection::RightToLeft;
+  const auto radii = viewProps.borderRadii.resolve(isRTL, ValueUnit{0.0f, UnitType::Point});
+  const auto &[value, unit] = radii.topLeft;
+  const auto &size = layoutMetrics.frame.size;
+  const double largestFittingDiameter = std::min<double>({leastLength, size.width, size.height});
+  return radii.isUniform() && (value == 0 || (unit == UnitType::Point && 2 * value <= largestFittingDiameter));
+}
+
 /// False when React Native draws a part of the view from the size at the mount: a private layer, a shadow
-/// path, a transform origin, or a percent translation.
+/// path, a corner radius, a transform origin, or a percent translation.
 bool pictureFollowsBounds(
     const facebook::react::ViewProps &viewProps,
-    const facebook::react::LayoutMetrics &layoutMetrics)
+    const facebook::react::LayoutMetrics &layoutMetrics,
+    const double leastLength)
 {
   using namespace facebook::react;
   const auto borderMetrics = viewProps.resolveBorderMetrics(layoutMetrics);
-  const auto &radii = borderMetrics.borderRadii;
   const bool hasNoBorder = borderMetrics.borderWidths.isUniform() && borderMetrics.borderWidths.left == 0 &&
       borderMetrics.borderColors.isUniform() && borderMetrics.borderStyles.isUniform() &&
       borderMetrics.borderStyles.left == BorderStyle::Solid;
-  const bool hasCircularRadii = radii.isUniform() && radii.topLeft.horizontal == radii.topLeft.vertical;
   const bool hasOnlyOpacityFilters = std::ranges::all_of(
       viewProps.filter, [](const FilterFunction &filter) { return filter.type == FilterType::Opacity; });
-  return hasNoBorder && hasCircularRadii && viewProps.outlineWidth == 0 && viewProps.boxShadow.empty() &&
-      hasOnlyOpacityFilters && viewProps.backgroundImage.empty() && viewProps.shadowOpacity == 0 &&
-      !hasSizeDependentTransform(viewProps);
+  return hasNoBorder && hasConstantRadius(viewProps, layoutMetrics, leastLength) && viewProps.outlineWidth == 0 &&
+      viewProps.boxShadow.empty() && hasOnlyOpacityFilters && viewProps.backgroundImage.empty() &&
+      viewProps.shadowOpacity == 0 && !hasSizeDependentTransform(viewProps);
 }
 
 /// The mounted form: a private layer has no delegate.
@@ -326,25 +342,24 @@ bool pictureFollowsBounds(REAUIView *view)
   return true;
 }
 
-/// Core Animation shows no layer while its size is below 0, and the frame driver shows the view. So a width or
-/// height track plays only when no value in the progress range of each segment is below 0.
-bool staysAtOrAboveZero(const AnimationTrack &track)
+/// The least value in the progress range of each segment of a width or height track. A track from the value on
+/// screen has no known least value.
+double leastLengthOf(const AnimationTrack &track)
 {
   const auto &timeline = std::get<ValueTimeline>(track.body);
   const auto *start = std::get_if<AnimationValue>(&timeline.start);
   if (start == nullptr) {
-    return false;
+    return -std::numeric_limits<double>::infinity();
   }
   double from = std::get<double>(*start);
+  double least = from;
   for (const auto &segment : timeline.segments) {
     const double to = std::get<double>(segment.endValue);
     const auto [leastProgress, largestProgress] = narrowProgressRangeOf(segment.timingFromPrevious);
-    if (std::min(from + leastProgress * (to - from), from + largestProgress * (to - from)) < 0) {
-      return false;
-    }
+    least = std::min({least, from + leastProgress * (to - from), from + largestProgress * (to - from)});
     from = to;
   }
-  return true;
+  return least;
 }
 
 bool playsTiming(const AnimationTiming &timing)
@@ -873,7 +888,9 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       return cause;
     }
     const bool isLength = track.target == AnimationTarget::Width || track.target == AnimationTarget::Height;
-    if (isLength && !staysAtOrAboveZero(track)) {
+    const double leastLength = isLength ? leastLengthOf(track) : 0;
+    // Core Animation shows no layer while its size is below 0, and the frame driver shows the view.
+    if (leastLength < 0) {
       return SizeBelowZero;
     }
     const bool changesSize = isSizeTarget(track.target) && changesValue(track);
@@ -891,7 +908,8 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       if (std::strcmp(view.componentName, ViewComponentName) != 0) {
         return SizeChangeOnComponent;
       }
-      return pictureFollowsBounds(viewProps, view.layoutMetrics) ? std::nullopt : std::optional(SizeDependentPicture);
+      return pictureFollowsBounds(viewProps, view.layoutMetrics, leastLength) ? std::nullopt
+                                                                              : std::optional(SizeDependentPicture);
     }
     if (track.target != AnimationTarget::Transform) {
       return std::nullopt;
