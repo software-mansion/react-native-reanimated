@@ -19,24 +19,33 @@
  * Not converted (the old pair comparison at planned times):
  * the test that calls `sampleOpacityPair`. It compares two frame-driven boxes, not a native route with its twin.
  */
-import type { ComponentRef } from 'react';
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+
+import { StyleSheet, View } from 'react-native';
+import type { LayoutAnimationFunction } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import {
   describe,
   expect,
   getTestComponent,
   render,
+  useTestRef,
   wait,
 } from '../../../ReJest/RuntimeTestsApi';
+import { hasNativeCSSTransitions } from '../nativeAnimationObservation';
 import type { PairProps } from './nativeLayoutTestKit';
 import {
+  takeTransferTrace,
+  waitUntil,
+  CLIPPED_OFFSET,
+  scrollClippingViewTo,
+  sortedCallbacks,
   ClippingScrollView,
   BOX_REF,
   BOX_SIZE,
-  callbacks,
+  DURATION,
   FRAME_BOX_REF,
+  END_LEFT,
   FRAME_MS,
   frameRecordedOf,
   hasNativeLayoutRoute,
@@ -53,8 +62,9 @@ import {
   readFrameRecords,
   resetFrameRecords,
   routeOf,
+  sampleOpacity,
+  sampleRows,
   START_LEFT,
-  summarizeEnd,
   takeTraceOf,
   waitForCallbacks,
   movingGeometryTest,
@@ -66,21 +76,159 @@ import {
   twinRestOf,
 } from './nativeLayoutTwinTimeline';
 
-const scrollRef = React.createRef<ComponentRef<typeof ScrollView>>();
+const WRITER_REF = 'NativeLayoutWriterBox';
+const CSS_DURATION = 6 * DURATION;
+
+type WriterProps = {
+  left: number;
+  top?: number;
+  opacity?: number;
+  backgroundColor?: string;
+  layout: LayoutAnimationFunction;
+  cssDuration?: number;
+  cssProperty?: 'opacity' | 'backgroundColor';
+  opacityAnimation?: 'infinite' | 'once' | 'once-with-fill';
+  refName?: string;
+};
+
+const OPACITY_KEYFRAMES = { from: { opacity: 0.2 }, to: { opacity: 0.8 } };
+const OPACITY_LOOP = {
+  animationName: OPACITY_KEYFRAMES,
+  animationDuration: CSS_DURATION,
+  animationTimingFunction: 'linear',
+  animationIterationCount: 'infinite',
+  animationDirection: 'alternate',
+} as const;
+
+function CSSBox({
+  left,
+  top = 0,
+  opacity = 1,
+  backgroundColor = 'teal',
+  layout,
+  cssDuration,
+  cssProperty = 'opacity',
+  opacityAnimation,
+  refName = WRITER_REF,
+}: WriterProps) {
+  const ref = useTestRef(refName);
+  return (
+    <View style={styles.container}>
+      <Animated.View
+        ref={ref}
+        layout={layout}
+        style={[
+          styles.box,
+          { marginLeft: left, marginTop: top, opacity, backgroundColor },
+          cssDuration !== undefined && {
+            transitionProperty: cssProperty,
+            transitionDuration: cssDuration,
+            transitionTimingFunction: 'linear',
+          },
+          opacityAnimation === 'infinite' && OPACITY_LOOP,
+          (opacityAnimation === 'once' ||
+            opacityAnimation === 'once-with-fill') && {
+            animationName: OPACITY_KEYFRAMES,
+            animationDuration: DURATION,
+            animationTimingFunction: 'linear',
+            animationFillMode:
+              opacityAnimation === 'once' ? 'none' : 'forwards',
+          },
+        ]}
+      />
+    </View>
+  );
+}
 
 /** A scroll to `CLIPPED_OFFSET` takes the two boxes out of the window. */
 function ClippedPair(pair: PairProps) {
   return (
-    <ClippingScrollView scrollRef={scrollRef} style={styles.scroll}>
+    <ClippingScrollView style={styles.scroll}>
       <Pair {...pair} />
       <View style={styles.scrollFiller} />
     </ClippingScrollView>
   );
 }
 
-const CLIPPED_OFFSET = 1500;
-const scrollTo = (y: number) =>
-  scrollRef.current?.scrollTo({ y, animated: false });
+describe('native layout animations and other writers of the view', () => {
+  if (!hasNativeLayoutRoute) {
+    return;
+  }
+  const hasNativeCSS = hasNativeCSSTransitions;
+  const testWithNativeCSS = hasNativeCSS ? movingGeometryTest : () => {};
+
+  for (const cssRoute of ['frame loop', 'platform'] as const) {
+    testWithNativeCSS(
+      `a new CSS target starts from the shown opacity when the CSS transition plays on the ${cssRoute}`,
+      async () => {
+        const layout = layoutOf(
+          {
+            originX: { duration: DURATION, onlyWhenChanged: true },
+            opacity: { duration: DURATION, initial: 0.9, to: 0.2 },
+          },
+          { name: 'css-route' }
+        );
+        const left = cssRoute === 'frame loop' ? END_LEFT : START_LEFT;
+        const tag = await mountScene(
+          <CSSBox
+            left={START_LEFT}
+            opacity={1}
+            layout={layout}
+            cssDuration={CSS_DURATION}
+          />,
+          WRITER_REF
+        );
+        await render(
+          <CSSBox
+            left={START_LEFT}
+            opacity={0.2}
+            layout={layout}
+            cssDuration={CSS_DURATION}
+          />
+        );
+        await wait(CSS_DURATION / 6);
+        if (cssRoute === 'frame loop') {
+          await render(
+            <CSSBox
+              left={left}
+              opacity={0.2}
+              layout={layout}
+              cssDuration={CSS_DURATION}
+            />
+          );
+        }
+        await wait(DURATION + 150);
+
+        const before = await sampleOpacity(tag);
+        expect(before.keys > 0).toBe(cssRoute === 'platform');
+        expect(before.presentation > 0.4).toBe(true);
+        await render(
+          <CSSBox
+            left={left}
+            opacity={0.9}
+            layout={layout}
+            cssDuration={CSS_DURATION}
+          />
+        );
+        const after = await sampleRows(tag, 6, FRAME_MS / 2);
+        const largestStep = Math.max(
+          ...after.map(({ presentation }) =>
+            Math.abs(presentation - before.presentation)
+          )
+        );
+        console.log(
+          `RuntimeTestsCSSRouteStart ${JSON.stringify({ cssRoute, before, after, largestStep })}`
+        );
+        expect(largestStep < 0.1).toBe(true);
+        expect(after[after.length - 1].keys > 0).toBe(true);
+
+        await wait(CSS_DURATION + 200);
+        expect(isNear((await sampleOpacity(tag)).presentation, 0.9)).toBe(true);
+        await render(null);
+      }
+    );
+  }
+});
 
 describe('a native layout group whose tracks the platform removes', () => {
   if (!hasNativeLayoutRoute) {
@@ -105,9 +253,6 @@ describe('a native layout group whose tracks the platform removes', () => {
     await render(<ClippedPair {...moved} />);
     return { nativeTag, frameTag, twin, startMs };
   }
-
-  const waitUntil = ({ startMs }: Clipped, elapsedMs: number) =>
-    wait(Math.max(0, startMs + elapsedMs - performance.now()));
 
   async function readBox(tag: number) {
     const [x, y, opacity] = await Promise.all([
@@ -139,19 +284,6 @@ describe('a native layout group whose tracks the platform removes', () => {
     ]);
     return { native, frame: { ...frame, y: frame.y - PAIR_CELL_HEIGHT } };
   }
-
-  const isFrameUpdate = ({ event }: { event: string }) =>
-    event === 'FrameUpdateMounted';
-
-  async function takeTransferTrace({ nativeTag }: Clipped) {
-    const events = await takeTraceOf(nativeTag);
-    return {
-      host: summarizeEnd(events.filter((event) => !isFrameUpdate(event))),
-      hasFrameUpdate: events.some(isFrameUpdate),
-    };
-  }
-
-  const sortedCallbacks = () => callbacks.slice().sort().join();
 
   async function expectOnClippedTwin(
     caseName: string,
@@ -197,9 +329,9 @@ describe('a native layout group whose tracks the platform removes', () => {
         expect(
           routeOf(startEvents, clipped.nativeTag, 'PositionX', [playing]).kind
         ).toBe('native playing');
-        scrollTo(CLIPPED_OFFSET);
+        scrollClippingViewTo(CLIPPED_OFFSET);
         await waitUntil(clipped, SLOW_SPRING_MS / 2);
-        const transfer = await takeTransferTrace(clipped);
+        const transfer = await takeTransferTrace(clipped.nativeTag);
         expect(transfer.host).toBe(
           'TrackEnded:PositionX:false > Ended:Interrupted:PlatformRemoved'
         );
@@ -240,7 +372,7 @@ describe('a native layout group whose tracks the platform removes', () => {
         expect(
           isNear(handed.native.x, handed.frame.x, POSITION_TOLERANCE)
         ).toBe(true);
-        scrollTo(0);
+        scrollClippingViewTo(0);
         expect(
           await waitForCallbacks(['frame:true', 'native:true'], SLOW_SPRING_MS)
         ).toBe('');
@@ -258,6 +390,15 @@ describe('a native layout group whose tracks the platform removes', () => {
 });
 
 const styles = StyleSheet.create({
+  container: {
+    width: 300,
+    height: 120,
+  },
+  box: {
+    width: BOX_SIZE,
+    height: BOX_SIZE,
+    backgroundColor: 'teal',
+  },
   scroll: {
     height: 2 * PAIR_CELL_HEIGHT,
   },

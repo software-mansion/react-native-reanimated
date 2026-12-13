@@ -30,11 +30,16 @@
  */
 import React from 'react';
 import type { ViewStyle } from 'react-native';
-import { StyleSheet, View } from 'react-native';
-import type { LayoutAnimationFunction } from 'react-native-reanimated';
+import { Platform, StyleSheet, View } from 'react-native';
+import type {
+  LayoutAnimationFunction,
+  LayoutAnimationsValues,
+} from 'react-native-reanimated';
 import Animated, {
+  Easing,
+  FadeOut,
   SharedTransition,
-  SharedTransitionBoundary,
+  withTiming,
 } from 'react-native-reanimated';
 
 import {
@@ -42,19 +47,23 @@ import {
   expect,
   getTestComponent,
   render,
+  test,
   useTestRef,
   wait,
 } from '../../../ReJest/RuntimeTestsApi';
 import type {
+  SharedPair,
   Leaves,
   PairProps,
   TargetSample,
   TraceEvent,
 } from './nativeLayoutTestKit';
 import {
+  SharedScreens,
   BOX_REF,
   BOX_SIZE,
   callbacks,
+  DURATION,
   END_LEFT,
   FRAME_BOX_REF,
   FRAME_MS,
@@ -75,6 +84,8 @@ import {
   takeTrace,
   takeTraceOf,
   movingGeometryTest,
+  readFrameRecords,
+  frameRecordedOf,
   resetFrameRecords,
 } from './nativeLayoutTestKit';
 import type { PairRead, TwinPair, TwinRest } from './nativeLayoutTwinTimeline';
@@ -84,6 +95,7 @@ import {
   positionReadsOf,
   twinPairOf,
   twinRestOf,
+  twinShiftAt,
 } from './nativeLayoutTwinTimeline';
 
 /** Mounts a pair scene at rest with no frame records, and reads its twin. */
@@ -123,7 +135,10 @@ function logModelBound(
 
 const SHARED_SOURCE_REF = 'NativeLayoutContinuitySharedSource';
 const SHARED_PARENT_REF = 'NativeLayoutContinuitySharedParent';
-const SHARED_TRANSITION = SharedTransition.duration(PAIR_DURATION / 3);
+const SHARED: SharedPair = {
+  sharedTag: 'native-layout-continuity',
+  transition: SharedTransition.duration(PAIR_DURATION / 3),
+};
 
 function SharedParent({
   left,
@@ -160,7 +175,7 @@ type SharedScreensProps = {
   transform?: ViewStyle['transform'];
 };
 
-function SharedScreens({
+function SharedLayoutScreens({
   left,
   width = BOX_SIZE,
   height = BOX_SIZE,
@@ -174,8 +189,8 @@ function SharedScreens({
   const source = (
     <Animated.View
       ref={sourceRef}
-      sharedTransitionTag="native-layout-continuity"
-      sharedTransitionStyle={SHARED_TRANSITION}
+      sharedTransitionTag={SHARED.sharedTag}
+      sharedTransitionStyle={SHARED.transition}
       layout={movesParent ? undefined : layout}
       style={[
         styles.sharedBox,
@@ -185,24 +200,75 @@ function SharedScreens({
     />
   );
   return (
-    <View style={styles.sharedScreens}>
-      <SharedTransitionBoundary isActive={!showTarget}>
-        {movesParent ? (
+    <SharedScreens
+      {...SHARED}
+      showsTarget={showTarget}
+      style={styles.sharedScreens}
+      targetStyle={styles.sharedTarget}
+      source={
+        movesParent ? (
           <SharedParent left={left} layout={layout} transform={transform}>
             {source}
           </SharedParent>
         ) : (
           source
-        )}
-      </SharedTransitionBoundary>
-      {showTarget && (
-        <SharedTransitionBoundary isActive>
-          <Animated.View
-            sharedTransitionTag="native-layout-continuity"
-            sharedTransitionStyle={SHARED_TRANSITION}
-            style={[styles.sharedBox, styles.sharedTarget]}
-          />
-        </SharedTransitionBoundary>
+        )
+      }
+    />
+  );
+}
+
+const EXIT_BOX_REF = 'NativeLayoutContinuityExitBox';
+const ENDED_OPACITY = 0.5;
+const EXIT_DURATION = LAYOUT_DURATION;
+const iosTest = Platform.OS === 'ios' ? test : test.skip;
+
+function moveWithEndedOpacity(values: LayoutAnimationsValues) {
+  'worklet';
+  return {
+    initialValues: { originX: values.currentOriginX, opacity: 1 },
+    animations: {
+      originX: withTiming(values.targetOriginX, {
+        duration: LAYOUT_DURATION,
+        easing: Easing.linear,
+      }),
+      opacity: withTiming(ENDED_OPACITY, { duration: DURATION / 4 }),
+    },
+  };
+}
+
+function moveOnly(values: LayoutAnimationsValues) {
+  'worklet';
+  return {
+    initialValues: { originX: values.currentOriginX },
+    animations: {
+      originX: withTiming(values.targetOriginX, {
+        duration: LAYOUT_DURATION,
+        easing: Easing.linear,
+      }),
+    },
+  };
+}
+
+function ExitBox({
+  left,
+  layout,
+  isMounted = true,
+}: {
+  left: number;
+  layout: typeof moveOnly;
+  isMounted?: boolean;
+}) {
+  const ref = useTestRef(EXIT_BOX_REF);
+  return (
+    <View style={styles.exitScene}>
+      {isMounted && (
+        <Animated.View
+          ref={ref}
+          layout={layout}
+          exiting={FadeOut.duration(EXIT_DURATION).easing(Easing.linear)}
+          style={[styles.exitBox, { left }]}
+        />
       )}
     </View>
   );
@@ -211,6 +277,44 @@ function SharedScreens({
 describe('native layout continuity', () => {
   if (!hasNativeLayoutRoute) {
     return;
+  }
+
+  for (const replacesGroup of [false, true]) {
+    iosTest(
+      `an exit starts from the ended opacity of a layout animation${replacesGroup ? ' that a newer one replaced' : ''}`,
+      async () => {
+        await render(
+          <ExitBox left={START_LEFT} layout={moveWithEndedOpacity} />
+        );
+        const tag = getTestComponent(EXIT_BOX_REF).getTag();
+        await render(<ExitBox left={END_LEFT} layout={moveWithEndedOpacity} />);
+        await wait(DURATION / 2);
+        const layout = replacesGroup ? moveOnly : moveWithEndedOpacity;
+        if (replacesGroup) {
+          await render(<ExitBox left={END_LEFT / 2} layout={layout} />);
+          await wait(DURATION / 2);
+        }
+        const removedAtMs = performance.now();
+        await render(
+          <ExitBox left={END_LEFT} layout={layout} isMounted={false} />
+        );
+        await wait(2 * FRAME_MS);
+        const exitStart = (await sample(tag, 'Opacity')).presentation[0];
+        expect(performance.now() - removedAtMs).toBeWithinRange(
+          0,
+          DURATION / 2
+        );
+        expect(exitStart).toBeWithinRange(
+          ENDED_OPACITY - 0.07,
+          ENDED_OPACITY + 0.02
+        );
+        await wait(DURATION / 2);
+        const laterExit = (await sample(tag, 'Opacity')).presentation[0];
+        expect(laterExit).toBeWithinRange(0, exitStart - 0.03);
+        await wait(EXIT_DURATION);
+        await render(null);
+      }
+    );
   }
 
   // The native box and the frame-driven box get the same commits. The frame-driven box is the reference.
@@ -257,6 +361,12 @@ describe('native layout continuity', () => {
     intervalMs: number;
     /** The bound of the old pair comparison of a position. */
     tolerance: number;
+    /**
+     * The native X starts its curve at the replaced value at the end of the
+     * lead of a replacement: the replaced track moves up to this far in the
+     * lead.
+     */
+    xStepPt?: number;
   };
 
   /**
@@ -283,9 +393,27 @@ describe('native layout continuity', () => {
       caseName,
       twin,
       reads.flatMap(({ position, opacity }) => [
-        ...positionReadsOf(position, rest),
+        ...positionReadsOf(position, rest).map((read) =>
+          read.quantity === 'Position x'
+            ? { ...read, stepPt: parity.xStepPt }
+            : read
+        ),
         ...(exit ? [] : [opacityReadOf(opacity, rest)]),
       ])
+    );
+    logModelBound(
+      caseName,
+      'Position',
+      distances.position,
+      parity.tolerance,
+      ONE_FRAME_TERMS
+    );
+    logModelBound(
+      caseName,
+      'Opacity',
+      distances.opacity,
+      OPACITY_TOLERANCE,
+      ONE_FRAME_TERMS
     );
     expectKeptPair(distances.position < parity.tolerance);
     if (exit) {
@@ -329,26 +457,39 @@ describe('native layout continuity', () => {
     tags: ReturnType<typeof pairTags>,
     { checkpoints, intervalMs }: PairParity
   ) {
-    const reads: { position: TargetSample; opacity: TargetSample }[] = [];
-    const distances = { position: 0, opacity: 0 };
+    const samples: Awaited<ReturnType<typeof samplePair>>[] = [];
     // The presentation layer shows a change of the playback after the next display frame.
     await wait(2 * FRAME_MS);
     for (let checkpoint = 0; checkpoint < checkpoints; checkpoint++) {
-      const { native, x, y, opacity, frameX, frameY, frameOpacity } =
-        await samplePair(tags);
-      reads.push(native);
+      samples.push(await samplePair(tags));
+      await wait(intervalMs);
+    }
+    const records = readFrameRecords();
+    const distances = { position: 0, opacity: 0 };
+    for (const { native, x, y, opacity, ...frame } of samples) {
+      const shiftOf = (read: TargetSample, target: string, key: string) =>
+        read.playbacks.some((playback) => playback.target === target)
+          ? twinShiftAt(records, 'frame', key, read.monotonicTimeMs)
+          : 0;
       distances.position = Math.max(
         distances.position,
-        Math.abs(x - frameX),
-        Math.abs(y - frameY)
+        Math.abs(
+          x - frame.frameX - shiftOf(native.position, 'PositionX', 'originX')
+        ),
+        Math.abs(
+          y - frame.frameY - shiftOf(native.position, 'PositionY', 'originY')
+        )
       );
       distances.opacity = Math.max(
         distances.opacity,
-        Math.abs(opacity - frameOpacity)
+        Math.abs(
+          opacity -
+            frame.frameOpacity -
+            shiftOf(native.opacity, 'Opacity', 'opacity')
+        )
       );
-      await wait(intervalMs);
     }
-    return { reads, distances };
+    return { reads: samples.map(({ native }) => native), distances };
   }
 
   // The order of a stop that a pull decides, from the trace only. `FrameUpdateMounted` is in the first events
@@ -421,12 +562,15 @@ describe('native layout continuity', () => {
    * and of `extraLeaves`.
    */
   async function mountSharedSource(hasCallback: boolean, extraLeaves: Leaves) {
-    const layout = layoutOf(
-      { originX: { duration: PAIR_DURATION, hasCallback }, ...extraLeaves },
-      { name: 'hidden' }
+    const layout = frameRecordedOf(
+      'hidden',
+      layoutOf(
+        { originX: { duration: PAIR_DURATION, hasCallback }, ...extraLeaves },
+        { name: 'hidden' }
+      )
     );
     const screens = (left: number, opacity: number, showTarget: boolean) => (
-      <SharedScreens
+      <SharedLayoutScreens
         left={left}
         opacity={opacity}
         showTarget={showTarget}
@@ -438,6 +582,7 @@ describe('native layout continuity', () => {
     const tag = getTestComponent(SHARED_SOURCE_REF).getTag();
     await takeTrace();
     callbacks.length = 0;
+    resetFrameRecords();
     return { tag, screens };
   }
 
@@ -454,8 +599,17 @@ describe('native layout continuity', () => {
 });
 
 const styles = StyleSheet.create({
+  exitScene: {
+    height: 2 * BOX_SIZE,
+  },
+  exitBox: {
+    position: 'absolute',
+    width: BOX_SIZE,
+    height: BOX_SIZE,
+    opacity: ENDED_OPACITY,
+    backgroundColor: 'teal',
+  },
   sharedScreens: {
-    width: 300,
     height: 300,
   },
   sharedParent: {
