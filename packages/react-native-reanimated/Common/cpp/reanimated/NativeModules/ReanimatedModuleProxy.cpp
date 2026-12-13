@@ -592,6 +592,9 @@ jsi::Object traceEventToJSI(jsi::Runtime &rt, const native_animation::TraceEvent
   object.setProperty(rt, "monotonicTimeMs", event.monotonicTimeMs);
   object.setProperty(rt, "event", toJSIString(rt, event.event));
   setHandle(rt, object, event.handle);
+  if (event.animationTimeMs) {
+    object.setProperty(rt, "animationTimeMs", *event.animationTimeMs);
+  }
   if (event.target) {
     object.setProperty(rt, "target", toJSIString(rt, *event.target));
   }
@@ -608,11 +611,28 @@ jsi::Object traceEventToJSI(jsi::Runtime &rt, const native_animation::TraceEvent
   if (event.buildFailure) {
     object.setProperty(rt, "buildFailure", toJSIString(rt, *event.buildFailure));
   }
+  if (event.targetCause) {
+    object.setProperty(rt, "buildFailureCause", toJSIString(rt, *event.targetCause));
+  }
+  if (event.resourceLimit) {
+    object.setProperty(rt, "buildFailureCause", jsi::String::createFromUtf8(rt, std::string(*event.resourceLimit)));
+  }
+  if (event.conflictHandle) {
+    jsi::Object conflictHandle(rt);
+    setHandle(rt, conflictHandle, *event.conflictHandle);
+    object.setProperty(rt, "conflictHandle", conflictHandle);
+  }
   if (event.transactionNumber) {
     object.setProperty(rt, "transactionNumber", static_cast<double>(*event.transactionNumber));
   }
   if (event.originTimestampMs) {
     object.setProperty(rt, "originTimestampMs", *event.originTimestampMs);
+  }
+  if (event.passTimestampMs) {
+    object.setProperty(rt, "passTimestampMs", *event.passTimestampMs);
+  }
+  if (event.durationMs) {
+    object.setProperty(rt, "durationMs", *event.durationMs);
   }
   if (event.leafValue) {
     object.setProperty(rt, "leafValue", *event.leafValue);
@@ -620,6 +640,9 @@ jsi::Object traceEventToJSI(jsi::Runtime &rt, const native_animation::TraceEvent
   if (event.layoutAnimationType) {
     object.setProperty(
         rt, "layoutAnimationType", jsi::String::createFromUtf8(rt, std::string(*event.layoutAnimationType)));
+  }
+  if (event.layoutStartRefusal) {
+    object.setProperty(rt, "startRefusal", jsi::String::createFromUtf8(rt, std::string(*event.layoutStartRefusal)));
   }
   return object;
 }
@@ -710,7 +733,7 @@ void ReanimatedModuleProxy::nativeAnimationContainerSizes(jsi::Runtime &, jsi::F
     deliver(std::nullopt);
     return;
   }
-  nativeAnimationHost_->containerSizes([weakThis = weak_from_this(), deliver](ContainerSizes hostSizes) {
+  nativeAnimationHost_->containerSizes([weakThis = weak_from_this(), deliver](const ContainerSizes &hostSizes) {
     const auto strongThis = weakThis.lock();
     if (!strongThis || !strongThis->layoutAnimationsProxyRegistry_) {
       deliver(std::nullopt);
@@ -818,6 +841,21 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
     }
   }
   return jsi::Value::undefined();
+}
+
+void ReanimatedModuleProxy::layoutAnimationViewDidUnmount(
+    jsi::Runtime &rt,
+    const jsi::Value &shadowNodeWrapper,
+    const int reanimatedId) {
+  if (layoutAnimationsProxyRegistry_) {
+    layoutAnimationsProxyRegistry_->viewDidUnmount(*shadowNodeFromValue(rt, shadowNodeWrapper), reanimatedId);
+  }
+}
+
+void ReanimatedModuleProxy::layoutAnimationViewDidMountAgain(const Tag viewTag) {
+  if (layoutAnimationsProxyRegistry_) {
+    layoutAnimationsProxyRegistry_->viewDidMountAgain(viewTag);
+  }
 }
 
 void ReanimatedModuleProxy::setShouldAnimateExiting(jsi::Runtime &, Tag viewTag, bool shouldAnimate) {
@@ -1856,6 +1894,16 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       "unsubscribeFromKeyboardEvents", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, double listenerId) {
         self.unsubscribeFromKeyboardEvents(rt, listenerId);
       });
+
+  methods.addMethod(
+      "layoutAnimationViewDidUnmount",
+      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper, int reanimatedId) {
+        self.layoutAnimationViewDidUnmount(rt, shadowNodeWrapper, reanimatedId);
+      });
+
+  methods.addMethod("layoutAnimationViewDidMountAgain", [](jsi::Runtime &, ReanimatedModuleProxy &self, Tag viewTag) {
+    self.layoutAnimationViewDidMountAgain(viewTag);
+  });
 
   methods.addMethod(
       "configureLayoutAnimationBatch",
