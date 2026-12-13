@@ -353,7 +353,7 @@ export function endFaultOf(
   }
   const endMs = IS_APPLE
     ? end.monotonicTimeMs - clockOffset.to
-    : animatorFrameTimeOf(end);
+    : (end.animationTimeMs ?? NaN);
   // An animator starts on a whole ms, up to two steps after its origin.
   const declaredEnd: Band = IS_APPLE
     ? { from: declaredEndMs - FRAME_MS, to: declaredEndMs }
@@ -361,25 +361,19 @@ export function endFaultOf(
         from: declaredEndMs + clockOffset.from,
         to: declaredEndMs + clockOffset.to + 2 * ANIMATION_CLOCK_STEP_MS,
       };
+  // In the buffer stuffing recovery, the animators of Android 16 get the animation
+  // clock, and those of Android 17 get the frame time, one frame behind it.
   const framesToEnd = clockFramesFor((all) =>
-    all.some((frame) => callbackFrameTimeOf(frame) > endMs)
-  )
-    .map(callbackFrameTimeOf)
-    .filter((timeMs) => timeMs >= declaredEnd.to && timeMs <= endMs).length;
+    all.some(({ animationTimeMs }) => animationTimeMs > endMs)
+  ).filter(
+    (frame) =>
+      callbackFrameTimeOf(frame) >= declaredEnd.to &&
+      frame.animationTimeMs <= endMs
+  ).length;
   return endMs >= declaredEnd.from && framesToEnd <= MOST_FRAMES_TO_END
     ? ''
     : `the track ended ${(endMs - declaredEnd.to).toFixed(2)} ms after its declared end, at frame ${framesToEnd} from it`;
 }
-
-/**
- * Android: an animator gets the frame time. The trace has the animation clock of
- * the same frame, which differs in the buffer stuffing recovery of Android 16.
- */
-const animatorFrameTimeOf = ({ animationTimeMs = NaN }: TraceEvent) =>
-  clockFramesFor((all) =>
-    all.some((frame) => frame.animationTimeMs >= animationTimeMs)
-  ).find((frame) => frame.animationTimeMs === animationTimeMs)?.frameTimeMs ??
-  NaN;
 
 /**
  * The frame of the frame clock in which a call at `ranMs` (sample clock) ran:
