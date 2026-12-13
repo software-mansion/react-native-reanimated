@@ -216,13 +216,15 @@ Core Animation plays an animation only when it can play the whole animation. Oth
 
 An animation can play with Core Animation when all these conditions are true:
 
-- Its builder animates only `originX`, `originY`, `width`, `height`, `opacity`, and `transform`, and each of them has an initial value.
+- Its builder animates only `originX`, `originY`, `width`, `height`, `opacity`, and `transform`, and each of them has an initial value. Each initial value has an animation.
 - Each animation is a `withTiming`, a `withDelay`, a `withSequence` of timings that each have a duration, or a `withSpring`. A `Keyframe` counts as a sequence. A `withSpring` plays only inside the limits that Reanimated checks: a damping ratio from 0.1 to 3, a natural frequency from about 6.9 to 44.7 rad/s, a duration from 40 ms to about 9.4 s, and limits on the initial velocity and on the rest threshold. An animation with a callback on one of its parts, `withRepeat`, and `withDecay` run on the loop.
 - The easing is linear, a Bezier curve, the default easing, or an easing function that Reanimated can fit with cubic curves (for example `Easing.quad`, `Easing.sin`, `Easing.back()`, `Easing.elastic()`, `Easing.bounce`). `Easing.circle` and `Easing.steps()` run on the loop. On a long move, `Easing.exp` or `Easing.bounce` can run on the loop.
 - A `transform` has at most 4 operations from `translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `rotateZ`, `rotateX`, `rotateY`, and a `perspective` that does not change, with no percent values. `skewX`, `skewY`, `matrix`, and `translate` run on the loop. A transform animation plays only on a `View`, a `Text`, or an `Image`.
-- A change of `width` or `height` happens on a plain `View` with no border, no outline, no shadow, no background image, no transform origin, one corner radius in points that is not more than half of the width or height at any time, and no filter other than `opacity`, and the size does not go below 0 during the animation. On other views a size change runs on the loop. If one of these styles, or a translation in percent, comes in a commit while Core Animation plays the size, the animation continues on the loop. A synchronous prop update does not move it to the loop: a translation in percent then uses the final size until the animation ends.
+- A view whose `opacity` the builder animates has no `opacity` filter.
+- A change of `width` or `height` happens on a plain `View` with no border, no outline, no shadow, no background image, no transform origin, one corner radius in points that is not more than half of the width or height at any time, and no filter other than `opacity`, and the size does not go below 0 during the animation. On other views a size change runs on the loop. If one of these styles, or a translation in percent, comes in a commit while Core Animation plays the size, the animation continues on the loop. A synchronous prop update does not move it to the loop: a translation in percent, a shadow, an outline, or a corner radius then uses the final size until the animation ends.
 - An entering or layout animation ends at the values of the mounted view. An entering view mounts in a window. A view that enters inside a new view of the same commit that is not a plain `View` (for example a `Modal` or a `ScrollView`), plays on the loop. So does a view whose nearest older ancestor, or a new ancestor of the same commit, has `removeClippedSubviews`.
 - Each animated property of an exiting animation has a duration above 0, and the exiting animation has no `withSpring`.
+- No layout, entering, or exiting animation of the view runs on the loop when the animation starts.
 - Reduce motion is off for the animation (its `reduceMotion`, which follows the system setting by default). Otherwise the animation runs on the loop, with reduced motion.
 
 A view with 20 or more layout requests in the last second uses the animation loop for its layout changes until the rate drops. Entering and exiting animations do not use this rate check. An animation whose parts all have zero duration, with a delay on at least one part, also runs on the loop. An immediate zero-duration animation can still play natively.
@@ -236,6 +238,7 @@ What differs from the loop:
 - A value that a style, an animated style, a CSS transition or animation, or a synchronous prop update writes during the animation goes to the view at once (measured for position, opacity, and transform). While Core Animation plays that property, the screen shows the animation; the written value shows when it ends. A new `left` or `top` shows at once. An entering animation ends at a value that a synchronous prop update wrote during it (measured for `opacity`); on the loop it ends at its own end value until a later commit.
 - Core Animation plays the declared times. An animation keeps its timing while the UI thread is busy, and a `withSequence` ends, and calls its callback, often one or two frames earlier than on the loop.
 - An easing function must be a pure function of its argument. Reanimated keeps the fit of a function and uses it for later animations.
+- A builder must return new objects for each animation.
 - After an exiting animation the view leaves about one frame after the callback.
 - The view has its final position and size from the first frame, so touches and accessibility use the final bounds while the view moves.
 
@@ -254,7 +257,7 @@ The conditions of [`IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION`](#ios_layout_animation
 - a moving or exiting transform animation that has `rotateX`, `rotateY`, or `perspective`, for example the `Flip*` presets,
 - an animation of a commit that React Native does not mount in one step, for example the first commit of a root view that attaches late.
 
-A transform animation is not limited to a `View`, a `Text`, or an `Image` on Android, and an exiting animation can have a `withSpring`. An animation of a view that leaves the screen plays on to its end. Do not turn on `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` together with this flag.
+A transform animation is not limited to a `View`, a `Text`, or an `Image` on Android, an opacity animation can play on a view with an `opacity` filter, and an exiting animation can have a `withSpring`. An animation of a view that leaves the screen plays on to its end. Do not turn on `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` together with this flag.
 
 A view with an `entering` and a `layout` animation can mount inside a hidden `<Activity>`. If the `<Activity>` shows the view while a platform animator plays the entering animation, the entering animation can continue on the loop. Then the entering callback gets `false`, and the layout callback gets `true`.
 
