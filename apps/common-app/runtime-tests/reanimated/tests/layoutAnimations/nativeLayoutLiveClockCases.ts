@@ -1,9 +1,3 @@
-/*
- * The cases of the native layout suites that have a statement on the wall clock. The suite of a case plays
- * it for statements A and B of `native layout reference`, and the suite `native layout live clock` plays it
- * for the wall-clock statements.
- */
-
 import type { Place } from './nativeLayoutReferencePlay';
 
 export const SIZE_DURATION = 2000;

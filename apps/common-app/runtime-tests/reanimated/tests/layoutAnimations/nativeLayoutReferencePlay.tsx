@@ -1,6 +1,13 @@
 /*
- * The player of the native layout suites: it plays a case on the native box and on its frame-driven twin
- * and has statements A and B of `native layout reference` for what it played.
+ * The player of the native layout suites: it plays a case on the native box and on its frame-driven twin,
+ * each on its own clock. Its statements:
+ * - A: each sample of the native box is on the declared timeline of its key at the time of the sample from the
+ *   origin of its command. A read in the band of a platform edge hold can also show the start or the end value
+ *   of a segment.
+ * - B: each frame of the frame driver is on a replay of the declared timeline at its frame time.
+ * - M: while the frame driver has the native box, its model is on the recorded frames (`expectModelOnFrames`).
+ * They do not prove the distance of the two boxes at one instant, the lag of the frame driver, the pixels on
+ * screen, or 120 Hz.
  *
  * The record of the checked reads. The kit marks the first row of each sampling cycle. For each target with
  * a track the player prints one `TIMELINE` row: the window (the part of the checked time of the target from
@@ -47,34 +54,31 @@ import type {
   Leaf,
   Leaves,
   MatrixTolerance,
-  ModelWait,
   NativeRead,
   Operation,
   PlayedTrack,
   ScalarKey,
   ScalarTrack,
-  ScrollViewRef,
   SizeBoxProps,
   TakenRow,
   TargetSample,
   TraceEvent,
 } from './nativeLayoutTestKit';
 import {
+  CLIPPED_OFFSET,
+  scrollClippingViewTo,
   amountOf,
   BOX_REF,
   BOX_SIZE,
   callbackOf,
   callbacks,
-  capturedResidualOf,
   capturesOf,
   cellsOf,
   cellToleranceOf,
   checkedTracksOf,
   ClippingScrollView,
-  declaredBandOf,
   declaredDurationOf,
   declaredOf,
-  declaredSidesOf,
   declaredTimelineOf,
   declaredValueOf,
   describeLeaf,
@@ -94,17 +98,16 @@ import {
   isSameLeaf,
   isScalarTrack,
   isSpringLeaf,
-  layerOf,
+  layoutRefusalOf,
+  layoutRefusalReason,
+  playsSizeChangeOf,
   layerPositionOf,
   layoutOf,
   middleOf,
-  modelWaits,
   LAID_OUT_TOLERANCE,
-  LATE_CALLBACK_STAY_MS,
   narrowClockOffset,
   nativeResidualOf,
   OPACITY_TOLERANCE,
-  ownerAt,
   playbackIdsOf,
   playedTracksOf,
   PLAYS_3D_OPERATIONS,
@@ -113,12 +116,12 @@ import {
   drawnBandOf,
   PLAYS_MOVING_GEOMETRY,
   POSITION_TOLERANCE,
-  PRESENTATION_STAY_MS,
+  shownFrameTimeAt,
   READ_GAP_MS,
   LAYOUT_KEYS,
   LAYOUT_PROPS,
   readFrameRecords,
-  REMOVAL_LEAD_MS,
+  removalLeadMs,
   REMOVES_TRACKS_OUT_OF_WINDOW,
   resetCallbacks,
   resetFrameRecords,
@@ -158,10 +161,7 @@ type Declaration = {
    * two boxes.
    */
   isFrameDriven?: boolean;
-  /**
-   * The failure of the `LayoutBuildFailed` event of the first build of the
-   * native box, of a case that is frame-driven.
-   */
+  /** The reason of the first layout refusal of the native box. */
   refusedWith?: string;
 };
 
@@ -203,11 +203,10 @@ export type ReferenceCase = Declaration & {
    * to the frame driver, and each leaf goes on. The platform removes the
    * animations before the end report of a track, so no read from the first row
    * after the scroll call is checked by statement A: the native presentation
-   * has no statement there, as after a write. On the other platforms the native
-   * tracks play on, and statement A checks each read.
+   * has no statement there. On the other platforms the native tracks play on,
+   * and statement A checks each read.
    */
   clip?: { atMs: number; backAtMs: number };
-  write?: Write;
   /**
    * Where the view sampler is available, statement A of the opacity of the
    * native box is on its drawn values, not on its reads: a writer of the frame
@@ -220,23 +219,6 @@ export type ReferenceCase = Declaration & {
 };
 
 export type ModelTarget = 'Opacity' | 'Transform';
-
-/**
- * A write of the test on the model of `targets` of the two boxes: at `atMs`
- * from the first commit, or before the last commit when it has no time. The
- * model of a written target is not the end value of its declaration, so the
- * test has the statements of its end. The play waits for the promise of `run`
- * before its next step and takes no row in that time: a case whose next step
- * must follow the write in the model returns `waitForModel` there, and each
- * such wait is a `WRITE-MODEL` row. The model of a box follows the frames of
- * the frame driver while it plays the target: a wait for it there does not show
- * the write.
- */
-export type Write = {
-  atMs?: number;
-  targets: readonly ModelTarget[];
-  run: () => void | Promise<unknown>;
-};
 
 /**
  * A render of the boxes in their place with another static style, at a time
@@ -338,8 +320,6 @@ export type Played = {
   clockOffset: Band;
   /** What the callbacks do not have of `expectedCallbacksOf`. */
   missingCallbacks: string;
-  /** Each wait of a write of the case for its model. */
-  modelWaits: (ModelWait & { box?: BoxName })[];
   /** Of `drawsOpacity`: each draw of the native box, on the animation clock. */
   drawnOpacity?: DrawnSample[];
 };
@@ -349,7 +329,6 @@ const BOXES: Record<BoxName, string> = {
   native: BOX_REF,
   frame: FRAME_BOX_REF,
 };
-const BOX_NAMES = Object.keys(BOXES) as BoxName[];
 
 /**
  * Plays a case on the native box and on its frame-driven twin, with rows of
@@ -357,14 +336,7 @@ const BOX_NAMES = Object.keys(BOXES) as BoxName[];
  */
 export async function play(declaredCase: ReferenceCase): Promise<Played> {
   const referenceCase = routedCaseOf(declaredCase);
-  const {
-    places,
-    commitTimesMs = [],
-    totalMs,
-    restyle,
-    clip,
-    write,
-  } = referenceCase;
+  const { places, commitTimesMs = [], totalMs, restyle, clip } = referenceCase;
   const commits = places.slice(1).map((_, commit) => commit);
   const animations = commits.map((commit) =>
     animationsOf(referenceCase, commit)
@@ -384,7 +356,6 @@ export async function play(declaredCase: ReferenceCase): Promise<Played> {
   const targets = targetsOf(referenceCase);
   const layoutsInFlight = await layoutsInFlightOf(referenceCase);
   resetFrameRecords();
-  modelWaits.length = 0;
   await render(sceneOf(0, places[0]));
   await wait(200);
   const clockOffset = await narrowClockOffset(
@@ -404,7 +375,7 @@ export async function play(declaredCase: ReferenceCase): Promise<Played> {
       if (REMOVES_TRACKS_OUT_OF_WINDOW) {
         rowsBeforeClip = rows.length;
       }
-      scrollTo(CLIPPED_OFFSET);
+      scrollClippingViewTo(CLIPPED_OFFSET);
     },
   });
   let startMs = 0;
@@ -412,12 +383,6 @@ export async function play(declaredCase: ReferenceCase): Promise<Played> {
   const playCommits = async () => {
     for (const commit of commits) {
       const isLast = commit === commits.length - 1;
-      if (isLast && write && write.atMs === undefined) {
-        const written = write.run();
-        if (written) {
-          await written;
-        }
-      }
       await render(sceneOf(commit, places[commit + 1]));
       startMs ||= performance.now();
       tags ??= tagsOf();
@@ -499,10 +464,6 @@ export async function play(declaredCase: ReferenceCase): Promise<Played> {
     ),
     clockOffset,
     missingCallbacks,
-    modelWaits: modelWaits.map((modelWait) => ({
-      ...modelWait,
-      box: BOX_NAMES.find((box) => tags![box] === modelWait.tag),
-    })),
     drawnOpacity,
   };
 }
@@ -521,7 +482,7 @@ async function drawnOpacityDuring(
 type Step = { atMs: number; run: (commit: number) => void | Promise<unknown> };
 
 function stepsOf(
-  { restyle, clip, write, checkpoint, commitTimesMs = [] }: ReferenceCase,
+  { restyle, clip, checkpoint, commitTimesMs = [] }: ReferenceCase,
   run: { restyle: Step['run']; clip: Step['run'] }
 ): Step[] {
   const steps: Step[] = [];
@@ -536,25 +497,13 @@ function stepsOf(
   if (clip) {
     steps.push(
       { atMs: clip.atMs, run: run.clip },
-      { atMs: clip.backAtMs, run: () => scrollTo(0) }
+      { atMs: clip.backAtMs, run: () => scrollClippingViewTo(0) }
     );
-  }
-  if (write?.atMs !== undefined) {
-    steps.push({ atMs: write.atMs, run: write.run });
   }
   if (checkpoint) {
     steps.push(checkpoint);
   }
   return steps.sort((first, second) => first.atMs - second.atMs);
-}
-
-const scrollRef: ScrollViewRef = React.createRef();
-const CLIPPED_OFFSET = 1500;
-function scrollTo(y: number) {
-  if (!scrollRef.current) {
-    throw new Error('The scene has no clipping host to scroll.');
-  }
-  scrollRef.current.scrollTo({ y, animated: false });
 }
 
 /**
@@ -690,20 +639,10 @@ export const expectedCallbacksOf = ({ places, restyle }: ReferenceCase) => [
 ];
 
 /**
- * Statements A and B of `native layout reference` for a played case, and its
- * end: each sample of the native box and each frame of the two boxes is on the
- * declared timeline, each captured value is on its track, each animation gave
- * its callbacks, and each box rests at its end values. It prints the residuals
- * as a `REFERENCE` row, each captured value as a `CAPTURE` row, each gate as a
- * `GATE` row, each checked read off the timeline as an `OFF` row, each checked
- * read after a gap that is off the band as a `STALE-READ` row, each read that
- * is on the timeline only in a removal window as a `REMOVAL-WINDOW` row, each
- * read that is on the timeline only by a held value of an edge of a segment as
- * an `EDGE-HOLD` row, each number off the pixel grid of a place with its two
- * laid-out values as a `MOUNTED` row, the record of the reads of each target as
- * `READ-UNCHECKED` rows and a `TIMELINE` row, and each wait of a write for its
- * model as a `WRITE-MODEL` row. The largest age of the `REFERENCE` row is a
- * lower-bound estimate. The margin to 18 ms is not printed.
+ * Statements A and B for a played case, and its end: each sample of the native
+ * box and each frame of the two boxes is on the declared timeline, each
+ * captured value is on its track, each animation gave its callbacks, and each
+ * box rests at its end values.
  */
 export function expectReference(
   caseName: string,
@@ -721,7 +660,7 @@ export function expectReference(
   }
   const { drawnOpacity } = played;
   const readPlayed = drawnOpacity ? withoutNativeOpacityOf(played) : played;
-  const reads = expectNativeRows(readPlayed, matrixToleranceOf(referenceCase));
+  const reads = expectNativeTimelineOf(referenceCase, played);
   expect(reads.some(({ isChecked }) => isChecked)).toBe(
     !referenceCase.isFrameDriven
   );
@@ -739,15 +678,6 @@ export function expectReference(
   played.captures.forEach(expectCapturedStart);
   expectEnd(referenceCase, played);
   console.log(['REFERENCE', caseName, ...residuals].join(' | '));
-  for (const capture of describeCaptures(played.captures)) {
-    console.log(['CAPTURE', caseName, capture].join(' | '));
-  }
-  for (const gate of [
-    ...describeGates(reads),
-    ...describeReplacementReads(reads),
-  ]) {
-    console.log(['GATE', caseName, gate].join(' | '));
-  }
   expectTimelineRows(
     caseName,
     readPlayed.tracks,
@@ -757,25 +687,21 @@ export function expectReference(
   if (drawnOpacity) {
     expectDrawnOpacity(caseName, referenceCase, played, drawnOpacity);
   }
-  for (const modelWait of describeModelWaits(played)) {
-    console.log(['WRITE-MODEL', caseName, modelWait].join(' | '));
-  }
   for (const read of describeReadsOffTimeline(reads, played)) {
     console.log(['OFF', caseName, read].join(' | '));
   }
-  for (const read of describeReadsAfterGap(reads)) {
-    console.log(['STALE-READ', caseName, read].join(' | '));
-  }
-  for (const read of describeRemovalWindowReads(reads)) {
-    console.log(['REMOVAL-WINDOW', caseName, read].join(' | '));
-  }
-  for (const read of describeEdgeHoldReads(reads)) {
-    console.log(['EDGE-HOLD', caseName, read].join(' | '));
-  }
-  for (const read of describeReplacedShownReads(reads)) {
-    console.log(['REPLACED-SHOWN', caseName, read].join(' | '));
-  }
   return reads;
+}
+
+/** Statement A of each read of the native box of a play. */
+export function expectNativeTimelineOf(
+  referenceCase: ReferenceCase,
+  played: Played
+) {
+  return expectNativeRows(
+    played.drawnOpacity ? withoutNativeOpacityOf(played) : played,
+    matrixToleranceOf(referenceCase)
+  );
 }
 
 /** The rows and the tracks of a play with no opacity of the native box. */
@@ -973,27 +899,18 @@ function distanceToStep(
 const FALLBACK_PARTS = [0.3, 0.55, 0.8, 0.95];
 
 /**
- * The first build of the native box has the `LayoutBuildFailed` event with the
- * failure of the case, and the frame driver plays each key of that build that
- * moves: two reads of its target, at two of `FALLBACK_PARTS` of the time of the
- * build, have models that differ, and each model is the reference of the key at
- * a time from 5 display frames before the read to 2 after it, on the clock of
- * the refusal (`routeOf` of the events before the next build of the box). The
- * reference is the declared value of the key, or, for a key whose declared
- * value has no sample cells, the model of the frame-driven box in the same row.
- * The time of the build ends at the first commit, write, restyle, or clip after
- * it.
+ * A refused start has its declared reason and no native playback. Timed moves
+ * need two changing samples on their timeline. Jumps need frame-driver writes,
+ * samples on their held/end values, and the final value of an uninterrupted
+ * build.
  */
 function expectRefusedRoute(
   caseName: string,
   referenceCase: ReferenceCase,
-  { events, rows, mounted }: Played
+  { events, rows, mounted, end, frameChecks }: Played
 ) {
-  const refusal = events.find(({ event }) => event === 'LayoutBuildFailed');
-  expect(refusal?.buildFailure).toBe(referenceCase.refusedWith);
-  if (!refusal) {
-    return;
-  }
+  const refusal = layoutRefusalOf(events);
+  expect(layoutRefusalReason(refusal)).toBe(referenceCase.refusedWith);
   const buildMs = firstBuildMsOf(referenceCase);
   const [firstBuild] = buildsOf(referenceCase, mounted);
   const firstBuildEvents = eventsBeforeNextBuildOf(events, refusal);
@@ -1028,6 +945,66 @@ function expectRefusedRoute(
         )
       : ({ model, twin }: { model: number[]; twin: number[] }) =>
           isNear(model, twin);
+    const sizeKey =
+      declared.operation === undefined ? declared.size?.key : undefined;
+    const sampledKeys = firstBuild
+      .map(({ declared: key }) => key)
+      .filter(
+        (key) =>
+          declaresMotion(key) &&
+          (key.target === declared.target || key.key === sizeKey)
+      );
+    const jumpsOnly = sampledKeys.every((key) =>
+      declaredTimelineOf(key.leaf, key.from, key.to, key.base).phases.every(
+        ({ move, durationMs }) => move === undefined || durationMs === 0
+      )
+    );
+    if (jumpsOnly) {
+      expect(firstBuildEvents.some(({ event }) => event === 'Admitted')).toBe(
+        false
+      );
+      for (const key of sampledKeys) {
+        const records = frameChecks.filter(
+          ({ record, replaced }) =>
+            record.box === 'native' && !replaced && isSameLeaf(record, key)
+        );
+        expect(records.length).toBe(1);
+        expect((records[0]?.record.frames.length ?? 0) > 0).toBe(true);
+      }
+      const first = readAt(FALLBACK_PARTS[0] * buildMs);
+      expect(
+        first !== undefined &&
+          first.monotonicTimeMs - refusal.monotonicTimeMs < buildMs
+      ).toBe(true);
+      const uninterrupted =
+        !referenceCase.commitTimesMs?.length &&
+        !referenceCase.restyle &&
+        !referenceCase.clip;
+      const samples = reads.filter(
+        ({ monotonicTimeMs }) =>
+          monotonicTimeMs >= refusal.monotonicTimeMs &&
+          monotonicTimeMs - refusal.monotonicTimeMs < buildMs
+      );
+      if (uninterrupted) {
+        expect(end !== undefined).toBe(true);
+        if (end)
+          samples.push({
+            ...end.native[declared.target],
+            twin: end.frame[declared.target].model,
+          });
+      }
+      expect(samples.length > 0).toBe(true);
+      for (const sample of samples) {
+        expect(sample.playbacks.length).toBe(0);
+        expect(
+          isOnReference(
+            sample,
+            sample.monotonicTimeMs - refusal.monotonicTimeMs
+          )
+        ).toBe(true);
+      }
+      continue;
+    }
     const parts = distinctPartsOf(
       (part) => referenceAt(part * buildMs),
       cells,
@@ -1077,13 +1054,11 @@ function eventsBeforeNextBuildOf(events: TraceEvent[], refusal: TraceEvent) {
 const firstBuildMsOf = ({
   commitTimesMs = [],
   totalMs,
-  write,
   restyle,
   clip,
 }: ReferenceCase) =>
   Math.min(
     commitTimesMs[0] ?? totalMs,
-    write?.atMs ?? Infinity,
     restyle?.atMs ?? Infinity,
     clip?.atMs ?? Infinity
   );
@@ -1176,14 +1151,27 @@ function fallbackKeysOf(build: BuiltKey[]) {
 
 const THREE_D_KINDS = ['rotateX', 'rotateY', 'perspective'];
 
-/**
- * The case with the route of the platform. Below API 29 Android refuses each
- * position or transform track that moves
- * (`AndroidNativeAnimationPlatform::playsTarget`): the whole animation is
- * frame-driven, with `UnsupportedTarget`. A case that is frame-driven for
- * another reason stays as it is.
- */
+/** Frame size refusals come before track checks for the platform. */
 export function routedCaseOf(referenceCase: ReferenceCase): ReferenceCase {
+  const [before, after] = referenceCase.places;
+  if (
+    referenceCase.flow === 'layout' &&
+    before &&
+    after &&
+    (!playsSizeChangeOf(
+      (after.width ?? BOX_SIZE) - (before.width ?? BOX_SIZE)
+    ) ||
+      !playsSizeChangeOf(
+        (after.height ?? BOX_SIZE) - (before.height ?? BOX_SIZE)
+      ))
+  ) {
+    return {
+      ...referenceCase,
+      isFrameDriven: true,
+      refusedWith: 'SizeBeyondOnePixel',
+    };
+  }
+
   const movesGeometry = () =>
     movesGeometryOf(
       buildsOf(referenceCase)
@@ -1224,7 +1212,7 @@ export const plannedReadsOf = (rows: TakenRow<Samples>[]): PlannedRead[] =>
 /** Why statement A has no check of a read of a target with a track. */
 const DROP_REASONS = {
   beforeStart: 'before `TrackStarted` of its track',
-  startGate: `in the first ${PRESENTATION_STAY_MS} ms of its track`,
+  startGate: 'before the first read that can show its track',
   afterChecked:
     'from the end of the checked time of its track (a clip, or the removal lead of a written target)',
   afterEnd: 'after the end of its track',
@@ -1392,23 +1380,6 @@ export function expectTimelineRows(
   return rows;
 }
 
-function describeModelWaits({ modelWaits, tracks }: Played) {
-  return modelWaits.map(({ box, tag, target, reads }) => {
-    const [first, written] = [reads[0], reads[reads.length - 1]];
-    const track = tracks
-      .filter(
-        (each) =>
-          each.target === target && each.played.from <= written.monotonicTimeMs
-      )
-      .pop();
-    const fromMs = track ? middleOf(track.origin) : first.monotonicTimeMs;
-    const clock = track
-      ? `after the origin of the native track of the command ${track.generation}`
-      : 'after the first read of the wait';
-    return `${target} of ${box ? `the ${box} box` : `the view ${tag}`}: read ${reads.length} of the wait has the written model ${written.model.join()} at ${(written.monotonicTimeMs - fromMs).toFixed(3)} ms ${clock}, and its first read has the model ${first.model.join()} at ${(first.monotonicTimeMs - fromMs).toFixed(3)} ms`;
-  });
-}
-
 /**
  * After the frame driver took the box, no row of the target has a playback key:
  * from one display frame after the end report of its first track.
@@ -1461,101 +1432,11 @@ export function expectNativeRows(
 const isOffBand = ({ isChecked, residual }: RowRead) =>
   isChecked && !residual.isOnTimeline;
 
-const repeatsAfterGap = (read: RowRead) =>
-  isOffBand(read) && read.afterGap?.isRepeated === true;
+const isHeldAfterGap = (read: RowRead) =>
+  isOffBand(read) && read.afterGap?.isHeld === true;
 
 const describeRead = ({ target, tracks: [track], timeMs }: RowRead) =>
   `${target} of the command ${track.generation}: ${(timeMs - middleOf(track.origin)).toFixed(2)} ms after its origin`;
-
-const describeReadsAfterGap = (reads: RowRead[]) =>
-  reads.filter(isOffBand).flatMap((read) => {
-    const { afterGap, checked, timeMs, sampled } = read;
-    return afterGap
-      ? [
-          [
-            describeRead(read),
-            `${afterGap.gapMs.toFixed(2)} ms after the read before`,
-            `presentation ${sampled.presentation.join()}`,
-            `presentation of the read before ${afterGap.before.join()}`,
-            `declared ${checked.map((track) => declaredOf(track, timeMs)).join()}`,
-            `band ${checked.map((track) => Object.values(declaredBandOf(track, timeMs)).join('..')).join()}`,
-            afterGap.isRepeated ? 'equal' : 'NOT equal',
-          ].join(', '),
-        ]
-      : [];
-  });
-
-/** Each checked read that is on the timeline only by `REMOVAL_LEAD_MS`. */
-const describeRemovalWindowReads = (reads: RowRead[]) =>
-  reads.flatMap((read) => {
-    const { isChecked, residual, checked, timeMs, values } = read;
-    const { removalEndMs: endMs } = residual;
-    const [{ origin }] = checked;
-    return isChecked && endMs !== undefined
-      ? [
-          [
-            describeRead(read),
-            `declared end ${(endMs - middleOf(origin)).toFixed(3)} ms after its origin`,
-            `lead ${(endMs - timeMs).toFixed(3)} ms`,
-            `values ${values.join()}`,
-            `declared before the end and at the end ${checked.map((track) => declaredSidesOf(track, endMs).join('..')).join()}`,
-          ].join(', '),
-        ]
-      : [];
-  });
-
-/** Each checked read that is on the timeline only by its replaced tracks. */
-const describeReplacedShownReads = (reads: RowRead[]) =>
-  reads
-    .filter(({ isChecked, residual }) => isChecked && residual.showsReplaced)
-    .map((read) => {
-      const {
-        tracks: [track],
-        timeMs,
-        values,
-        residual,
-      } = read;
-      return [
-        describeRead(read),
-        `the replaced command ${track.replaced?.generation}`,
-        `${(timeMs - track.played.from).toFixed(2)} ms after the start of its track`,
-        `values ${values.join()}`,
-        `on the timeline of the replaced command ${(timeMs - residual.ageMs - track.played.from).toFixed(3)} ms after that start`,
-      ].join(', ');
-    });
-
-/**
- * Each checked read that is on the timeline only by `KEYFRAME_EDGE_HOLD`, with
- * the edge hold of each of its keys at the time at which it is on the timeline:
- * the segment, its two key times, and its eased progress.
- */
-const describeEdgeHoldReads = (reads: RowRead[]) =>
-  reads.flatMap((read) => {
-    const { isChecked, residual, checked, timeMs, values, edgeHolds } = read;
-    const { edgeHoldMs: heldMs } = residual;
-    return isChecked && heldMs !== undefined
-      ? [
-          [
-            describeRead(read),
-            `on the timeline ${(timeMs - heldMs).toFixed(3)} ms before the read`,
-            ...edgeHolds.map(
-              ({
-                track,
-                fromOriginMs,
-                segment,
-                keysMs,
-                easedProgress,
-                side,
-                value,
-              }) =>
-                `${describeLeaf(track)} of the command ${track.generation} at ${fromOriginMs.toFixed(3)} ms after its origin: segment ${segment} from the key at ${keysMs.from.toFixed(3)} ms to the key at ${keysMs.to.toFixed(3)} ms, eased progress of the segment ${easedProgress.toFixed(6)}, ${side} side, held value ${value}, declared value ${track.declared(fromOriginMs)}`
-            ),
-            `values ${values.join()}`,
-            `declared ${checked.map((track) => declaredOf(track, heldMs)).join()}`,
-          ].join(', '),
-        ]
-      : [];
-  });
 
 /**
  * Each checked read that is off the timeline, with the state of its view: the
@@ -1567,7 +1448,7 @@ function describeReadsOffTimeline(reads: RowRead[], played: Played) {
     .filter(({ record }) => record.box === 'native')
     .flatMap(({ record }) => (record.start ? [record.start.timeMs] : []));
   return reads
-    .filter((read) => isOffBand(read) && !repeatsAfterGap(read))
+    .filter((read) => isOffBand(read) && !isHeldAfterGap(read))
     .map((read) => {
       const {
         tracks: [track],
@@ -1613,8 +1494,8 @@ function describeNearestInGap({ values, timeMs, checked }: RowRead) {
 
 function describeNativeReads(reads: RowRead[], { clockOffset }: Played) {
   const checked = reads.filter(({ isChecked }) => isChecked);
-  const repeated = checked.filter(repeatsAfterGap);
-  const onBand = checked.filter((read) => !repeated.includes(read));
+  const held = checked.filter(isHeldAfterGap);
+  const onBand = checked.filter((read) => !held.includes(read));
   const distances = onBand.flatMap(({ residual, checked: tracks }) =>
     residual.distances.map(
       (distance, track) => distance / tracks[track].tolerance
@@ -1633,10 +1514,10 @@ function describeNativeReads(reads: RowRead[], { clockOffset }: Played) {
     ).toFixed(2)} ms`,
     `clock offset band ${(clockOffset.to - clockOffset.from).toFixed(3)} ms`,
     describeNewValueReads(onBand),
-    `reads after a gap ${checked.filter(({ afterGap }) => afterGap).length}, ${repeated.length} of them off the band and equal to the read before`,
+    `reads after a gap ${checked.filter(({ afterGap }) => afterGap).length}, ${held.length} of them off the band and accepted after a gap`,
     `reads in a removal window only ${checked.filter(({ residual }) => residual.removalEndMs !== undefined).length}`,
     `reads at an edge hold only ${checked.filter(({ residual }) => residual.edgeHoldMs !== undefined).length}`,
-    `reads of a layer with no animation of the target ${checked.filter(({ sampled }) => layerOf(sampled) === 'rest').length}`,
+    `reads of a layer with no animation of the target ${checked.filter(({ sampled }) => sampled.members.length === 0).length}`,
     describeLongestEqualRun(checked),
   ];
 }
@@ -1695,73 +1576,6 @@ function describeNewValueReads(reads: RowRead[]) {
   );
   return `reads of a new value ${fresh.length}, largest spacing ${largestOf(fresh.map(({ spacingMs }) => spacingMs!)).toFixed(2)} ms, largest distance from the value of their time ${largestOf(distances).toFixed(3)} of the tolerance`;
 }
-
-/**
- * For each start of tracks with a gate: when the reads of its target came on
- * the timeline, from the start of the tracks in the trace.
- */
-function describeGates(reads: RowRead[]) {
-  const gated = reads.filter(({ tracks }) =>
-    tracks.some(({ checkedFromMs }) => checkedFromMs > -Infinity)
-  );
-  const startOf = ({ target, tracks: [{ generation }] }: RowRead) =>
-    `${target} of the command ${generation}`;
-  return [...new Set(gated.map(startOf))].map((start) => {
-    const afterStart = gated
-      .filter((read) => startOf(read) === start)
-      .map(({ tracks: [track], timeMs, residual, isChecked }) => ({
-        ms: timeMs - track.played.from,
-        isOnTimeline: residual.isOnTimeline,
-        isChecked,
-      }));
-    const off = afterStart.filter(({ isOnTimeline }) => !isOnTimeline);
-    const firstOn = afterStart.find(({ isOnTimeline }) => isOnTimeline);
-    return [
-      `${start}: reads in the gate ${afterStart.filter(({ isChecked }) => !isChecked).length}`,
-      `reads off the timeline ${off.length}`,
-      `latest read off the timeline ${off.length === 0 ? 'none' : `${largestOf(off.map(({ ms }) => ms)).toFixed(2)} ms`}`,
-      `first read on the timeline ${firstOn ? `${firstOn.ms.toFixed(2)} ms` : 'none'}`,
-      `first read ${afterStart[0].ms.toFixed(2)} ms`,
-    ].join(', ');
-  });
-}
-
-/**
- * Each read whose display frame has the start of a track that replaced a track:
- * the time and the track of the declared values that are nearest to it.
- */
-const describeReplacementReads = (reads: RowRead[]) =>
-  reads
-    .filter(({ residual }) => residual.crossesReplacement)
-    .map(({ target, tracks: [track], timeMs, values, residual }) => {
-      const foundMs = timeMs - residual.ageMs;
-      const owner =
-        residual.showsReplaced && track.replaced
-          ? track.replaced
-          : ownerAt(track, foundMs);
-      return [
-        `${target} of the command ${track.generation} that replaced the command ${track.replaced?.generation}: read ${(timeMs - track.played.from).toFixed(2)} ms after the start of its track and ${(timeMs - middleOf(track.origin)).toFixed(2)} ms after its origin`,
-        `values ${values.map((value) => value.toFixed(4)).join()}`,
-        `nearest declared values: the command ${owner.generation} at ${(foundMs - track.played.from).toFixed(2)} ms after that start, ${residual.ageMs.toFixed(2)} ms before the read`,
-        `distances ${residual.distances.map((distance) => distance.toFixed(4)).join()}`,
-        residual.isOnTimeline ? 'on the timeline' : 'on NEITHER track',
-      ].join(', ');
-    });
-
-/**
- * For each captured value: the value, the origin of its build from the origin
- * of its track, and the steady-clock distance from that origin to the trace
- * event of the capture.
- */
-const describeCaptures = (captures: Capture[]) =>
-  captures.map((capture) => {
-    const { track, value, timeMs, eventTimeMs } = capture;
-    const {
-      distances: [distance],
-      ageMs,
-    } = capturedResidualOf(capture);
-    return `${track.key} of the command ${track.generation}: a build took ${value.toFixed(4)} at its origin, ${(timeMs - middleOf(track.origin)).toFixed(3)} ms after the origin of the track, ${distance.toFixed(4)} from the track at ${ageMs.toFixed(2)} ms before the origin of the build, and the trace event of the capture is ${(eventTimeMs - timeMs).toFixed(3)} ms after the origin of the build on the steady clock`;
-  });
 
 // The frame driver and the timeline have the value of one function of one time.
 export const FRAME_TOLERANCE = 1e-6;
@@ -1879,18 +1693,14 @@ export const MODEL_TOLERANCE: MatrixTolerance = {
 };
 
 const MODEL_ROWS_IN_FULL = 10;
+const MODEL_READ_FRAMES = 5;
 
 /**
- * The places of the frames of statement M from the last frame at or before a
- * read: that frame, the frame before it, the first frame after the read, and,
- * with a frame callback lag (Android), the frame two before it.
+ * The places of the frames of statement M from the last frame at or before
+ * `shownFrameTimeAt` a read: that frame, the frame before it, and the frame
+ * after it.
  */
-const COMMON_MODEL_LAGS = [0, 1, -1];
-const TWO_BEFORE = 2;
-const MODEL_LAGS =
-  LATE_CALLBACK_STAY_MS > 0
-    ? [...COMMON_MODEL_LAGS, TWO_BEFORE]
-    : COMMON_MODEL_LAGS;
+const MODEL_LAGS = [0, 1, -1];
 
 /** A read of the model of the native box while the frame driver has it. */
 type ModelRead = {
@@ -1907,12 +1717,11 @@ type ModelFrames = { frames: FrameMatrix[]; mountedMs: number };
 /**
  * Statement M, for a native box whose track of `target` the frame driver took:
  * the model of each read, from the mount of the first frame update to the last
- * frame, is the matrix of the last recorded frame at or before the read, of the
- * frame before it, of the first frame after the read whose recorded time is at
- * most `FRAME_MS` and the clock uncertainty after the read, or, with a frame
- * callback lag, of the frame two before it while that frame is at most
- * `LATE_CALLBACK_STAY_MS` before the read. The matrix of an `Opacity` frame is
- * its one value. The statement needs a recorded frame and a read.
+ * frame, is the matrix of the last recorded frame at or before
+ * `shownFrameTimeAt` the read, of the frame before it, or of the first frame
+ * after it whose recorded time is at most `FRAME_MS` and the clock uncertainty
+ * after it. The matrix of an `Opacity` frame is its one value. The statement
+ * needs a recorded frame and a read.
  */
 export function expectModelOnFrames(
   caseName: string,
@@ -1935,11 +1744,8 @@ export function expectModelOnFrames(
           : []
       )
     );
-  const [last, before, after, twoBefore] = [
-    ...COMMON_MODEL_LAGS,
-    TWO_BEFORE,
-  ].map((lag) => agesOf([lag]));
-  const ages = agesOf([0, 1, TWO_BEFORE]);
+  const [last, before, after] = MODEL_LAGS.map((lag) => agesOf([lag]));
+  const ages = agesOf([0, 1]);
   const failed = reads.filter(({ lag }) => lag === undefined);
   const spacings = sortedOf(
     frames.slice(1).map(({ timeMs }, index) => timeMs - frames[index].timeMs)
@@ -1949,7 +1755,7 @@ export function expectModelOnFrames(
       'MODEL',
       caseName,
       `reads ${reads.length} of the ${target} model from the mount of the first frame update to the last frame`,
-      `the model is the matrix of the last frame at or before the read in ${last.length} reads, of the frame before it in ${before.length}, of the first frame after the read in ${after.length}, of the frame two before it at most ${LATE_CALLBACK_STAY_MS.toFixed(3)} ms before the read in ${twoBefore.length} (age ${describeSpread(twoBefore)} ms), of none of the four in ${failed.length}`,
+      `the model is the matrix of the last frame at or before the read in ${last.length} reads, of the frame before it in ${before.length}, of the first frame after the read in ${after.length}, of none of the three in ${failed.length}`,
       `age against a frame at or before the read: ${describeSpread(ages)} ms`,
       `reads of such an age over ${(2 * FRAME_MS).toFixed(2)} ms ${ages.filter((age) => age > 2 * FRAME_MS).length}`,
       `time from the read to the frame after it: ${describeSpread(after.map((age) => -age).reverse())} ms`,
@@ -1975,7 +1781,10 @@ const describeSpread = (sorted: number[]) =>
 
 /**
  * The matrix of each frame of the frame driver on `target` of the native box,
- * on the sample clock, and the mount of the first frame update of its track.
+ * on the sample clock in time order, and the mount of the first frame update of
+ * its track. The frames of two records of one leaf can overlap in time
+ * (Android); a frame time has the frame of its last record, as in
+ * `frameMatricesOf`.
  */
 function modelFramesOf(
   { events, frameRecords, clockOffset }: Played,
@@ -1992,10 +1801,15 @@ function modelFramesOf(
   const frames = frameCellsOf(
     frameRecords.filter(({ box }) => box === 'native'),
     target
-  ).map(({ timeMs, cells }) => ({
-    timeMs: timeMs + middleOf(clockOffset),
-    cells,
-  }));
+  )
+    .map(({ timeMs, cells }) => ({
+      timeMs: timeMs + middleOf(clockOffset),
+      cells,
+    }))
+    .sort((first, second) => first.timeMs - second.timeMs)
+    .filter(
+      ({ timeMs }, index, sorted) => sorted[index + 1]?.timeMs !== timeMs
+    );
   if (frames.length === 0) {
     throw new Error(
       `The frame driver recorded no frame of the ${target} target of the native box.`
@@ -2035,9 +1849,10 @@ function modelReadsOf(
         monotonicTimeMs >= mountedMs && monotonicTimeMs <= lastMs
     )
     .map(({ monotonicTimeMs: timeMs, model }) => {
+      const frameMs = shownFrameTimeAt(timeMs);
       while (
         framesBefore < frames.length &&
-        frames[framesBefore].timeMs - uncertaintyMs <= timeMs
+        frames[framesBefore].timeMs - uncertaintyMs <= frameMs
       ) {
         framesBefore += 1;
       }
@@ -2046,9 +1861,7 @@ function modelReadsOf(
         return (
           index >= 0 &&
           index < frames.length &&
-          frames[index].timeMs - timeMs <= FRAME_MS + uncertaintyMs &&
-          (each !== TWO_BEFORE ||
-            timeMs - frames[index].timeMs <= LATE_CALLBACK_STAY_MS) &&
+          frames[index].timeMs - frameMs <= FRAME_MS + uncertaintyMs &&
           isSameModel(model, frames[index].cells, target)
         );
       });
@@ -2081,7 +1894,16 @@ function describeModelRead(
     `last frame at or before the read: ${describeFrame(framesBefore - 1)}`,
     `the frame before it: ${describeFrame(framesBefore - 2)}`,
     `first frame after the read: ${describeFrame(framesBefore)}`,
-    `the frame two before the last: ${describeFrame(framesBefore - 3)}`,
+    `frames from ${MODEL_READ_FRAMES} before the last to the first after the read: ${frames
+      .slice(
+        Math.max(0, framesBefore - MODEL_READ_FRAMES - 1),
+        framesBefore + 1
+      )
+      .map(
+        ({ timeMs: frameMs, cells }) =>
+          `${(timeMs - frameMs).toFixed(3)} ms before with ${cells.join()}`
+      )
+      .join('; ')}`,
   ].join(', ');
 }
 
@@ -2138,11 +1960,9 @@ function expectEnd(
   }
 }
 
-/** The targets whose model a restyle or a write takes off the declaration. */
-const writtenTargetsOf = ({ restyle, write }: ReferenceCase): ModelTarget[] => [
-  ...(restyle?.transform ? (['Transform'] as const) : []),
-  ...(write?.targets ?? []),
-];
+/** The targets whose model a restyle takes off the declaration. */
+const writtenTargetsOf = ({ restyle }: ReferenceCase): ModelTarget[] =>
+  restyle?.transform ? ['Transform'] : [];
 
 const largestOf = (values: number[]) =>
   values.reduce((largest, value) => Math.max(largest, value), 0);
@@ -2195,7 +2015,10 @@ function ReferenceScene({
 }: Omit<BoxOptions, 'animations' | 'place'> & {
   animations: Record<BoxName, Animations>;
   place?: Place;
-  /** The cells are in a scroll view: `scrollTo(CLIPPED_OFFSET)` clips them. */
+  /**
+   * The cells are in a scroll view: `scrollClippingViewTo(CLIPPED_OFFSET)`
+   * clips them.
+   */
   clips: boolean;
 }) {
   const clockRef = useTestRef(CLOCK_REF);
@@ -2215,7 +2038,7 @@ function ReferenceScene({
     <View>
       <View ref={clockRef} collapsable={false} />
       {clips ? (
-        <ClippingScrollView scrollRef={scrollRef} style={clipStyles.window}>
+        <ClippingScrollView style={clipStyles.window}>
           <View collapsable={false}>{cells}</View>
           <View style={clipStyles.filler} />
         </ClippingScrollView>
@@ -2651,10 +2474,10 @@ const commandKeysOf = (
         .map(({ declared }) => declared);
 
 /**
- * After a restyle or a write of a target, the model of a box is not the end
- * value of its declaration: a read of the target that can show the model is not
- * checked. The platform takes an animation off its layer up to
- * `REMOVAL_LEAD_MS` before its declared end.
+ * After a restyle of a target, the model of a box is not the end value of its
+ * declaration: a read of the target that can show the model is not checked. The
+ * platform takes an animation off its layer up to `removalLeadMs` before its
+ * declared end.
  */
 export function checkedToRemovalOf(
   tracks: PlayedTrack[],
@@ -2668,7 +2491,7 @@ export function checkedToRemovalOf(
   );
   return tracks.map((track) =>
     written.includes(track)
-      ? { ...track, checkedToMs: declaredEndMs - REMOVAL_LEAD_MS }
+      ? { ...track, checkedToMs: declaredEndMs - removalLeadMs() }
       : track
   );
 }

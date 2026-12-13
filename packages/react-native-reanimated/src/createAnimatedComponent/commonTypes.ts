@@ -163,6 +163,8 @@ export interface IAnimatedComponentInternal extends IAnimatedComponentInternalBa
   _PropsFilter: IPropsFilter;
   /** Doesn't exist on web. */
   _NativeEventsManager?: INativeEventsManager;
+  /** Doesn't exist on web. */
+  _reportRemoval?: () => void;
   context: React.ContextType<typeof SkipEnteringContext>;
   setNativeProps: (props: StyleProps) => void;
   _syncStylePropsBackToReact: (props: StyleProps, style: StyleProps) => void;
