@@ -2417,6 +2417,30 @@ describe('LayoutAnimationsManager', () => {
       expect(lastProgress()).toEqual({ originY: 100 });
     });
 
+    test('a frame-driven start of a build whose fractional delay ended continues its timing', () => {
+      const delayMs = 1000 / 3;
+      for (let index = 0; index < 20; index++) {
+        const origin = 2000 + index * 1234.5678;
+        const delayed = onUIRuntime(() =>
+          withDelay(delayMs, timing(100, 1000) as unknown as number)
+        );
+        startBatchAt(origin);
+        manager.build(
+          23,
+          {},
+          configOf({ originY: 0 }, { originY: delayed }),
+          LIMITS,
+          PLATFORM_RULES,
+          []
+        );
+        startBatchAt(origin + delayMs + 500);
+        manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 23, []);
+        runFrame(origin + delayMs + 600);
+        expect(lastProgress().originY).toBeCloseTo(60, 6);
+        manager.stop(TAG);
+      }
+    });
+
     describe('a frame-driven start of a build of a spring after its origin', () => {
       const ORIGIN = 2000;
       const FRAME_MS = 1000 / 60;

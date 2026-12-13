@@ -264,18 +264,31 @@ function holdOf(durationMs: number, roundingMs: number): NativeHoldPhase[] {
 }
 
 /**
- * The end of each phase but the last, from the start of the animation. A spring
- * phase has no end before the end of the animation.
+ * A time no less than `durationMs` after `startMs`, as a frame computes it. The
+ * rounded sum alone can be a little less.
  */
-function stepTimesOf(description: NativeTimingDescription | undefined) {
+function phaseEndOf(startMs: number, durationMs: number): number {
+  'worklet';
+  const endMs = startMs + durationMs;
+  return endMs - startMs < durationMs ? endMs * (1 + Number.EPSILON) : endMs;
+}
+
+/**
+ * The end of each phase but the last. A spring phase has no end before the end
+ * of the animation.
+ */
+function stepTimesOf(
+  description: NativeTimingDescription | undefined,
+  originMs: number
+): number[] {
   'worklet';
   const stepTimes: number[] = [];
-  let phaseEnd = 0;
+  let phaseEnd = originMs;
   for (const phase of description?.phases.slice(0, -1) ?? []) {
     if (phase.kind === 'spring') {
       break;
     }
-    phaseEnd += phase.durationMs;
+    phaseEnd = phaseEndOf(phaseEnd, phase.durationMs);
     stepTimes.push(phaseEnd);
   }
   return stepTimes;
@@ -295,12 +308,10 @@ function replayTimesOf(
   now: number
 ): number[] {
   'worklet';
-  const stepTimes = stepTimesOf(description);
-  const replayTimes = stepTimes
-    .map((stepTime) => originMs + stepTime)
-    .filter((time) => time < now);
+  const stepTimes = stepTimesOf(description, originMs);
+  const replayTimes = stepTimes.filter((time) => time < now);
   const phases = description?.phases ?? [];
-  const springStart = originMs + (stepTimes[stepTimes.length - 1] ?? 0);
+  const springStart = stepTimes[stepTimes.length - 1] ?? originMs;
   if (phases[phases.length - 1]?.kind !== 'spring' || springStart >= now) {
     return replayTimes;
   }

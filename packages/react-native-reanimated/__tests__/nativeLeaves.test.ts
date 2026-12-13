@@ -147,6 +147,41 @@ describe('advanceNativeLeaf against a run of frames', () => {
   });
 });
 
+describe('advanceNativeLeaf with fractional phases', () => {
+  const ORIGINS = Array.from(
+    { length: 100 },
+    (_, index) => 1e6 + index * 1234.5678
+  );
+  const IN_LAST_PHASE = 200;
+
+  test.each<[string, number, () => number]>([
+    ['a timing after 1000 / 3 ms', 1000 / 3, timing],
+    ['a timing after 100.1 ms', 100.1, timing],
+    ['a timing after a random delay', 417.28364501923, timing],
+    ['a spring after 1000 / 3 ms', 1000 / 3, () => withSpring(END)],
+  ])('%s moves from the end of its delay', (_, delayMs, create) => {
+    const undelayed = onUIRuntime(create);
+    advanceNativeLeaf(undelayed, START, ORIGIN, ORIGIN + IN_LAST_PHASE);
+    for (const origin of ORIGINS) {
+      const leaf = onUIRuntime(() => withDelay(delayMs, create()));
+      const now = origin + delayMs + IN_LAST_PHASE;
+      advanceNativeLeaf(leaf, START, origin, now);
+      expect(leaf.current).toBeCloseTo(undelayed.current as number, 4);
+    }
+  });
+
+  test('the last part of a sequence moves from the end of the part before it', () => {
+    for (const origin of ORIGINS) {
+      const leaf = onUIRuntime(() =>
+        withDelay(100.1, withSequence(timing(40, 1000 / 3), timing()))
+      );
+      const now = origin + 100.1 + 1000 / 3 + IN_LAST_PHASE;
+      advanceNativeLeaf(leaf, START, origin, now);
+      expect(leaf.current).toBeCloseTo(80, 4);
+    }
+  });
+});
+
 describe('advanceNativeLeaf of a spring against a run of frames', () => {
   const FRAME_MS = 1000 / 60;
   const FITTING = { fits: new WeakMap(), lever: 100 };
