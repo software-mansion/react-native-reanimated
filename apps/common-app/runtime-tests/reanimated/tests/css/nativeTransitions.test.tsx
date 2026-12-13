@@ -153,34 +153,40 @@ function FocusableInput({ opacity }: { opacity: number }) {
   );
 }
 
+type SecondSurfaceStyle = { opacity: number; backgroundColor: string };
+
 /**
- * Resolves after React commits the new opacity, so CSS has given its start to
- * the host.
+ * Resolves after React commits the new style, so CSS has given its start to the
+ * host.
  */
-let commitSecondSurfaceOpacity: (opacity: number) => Promise<void> = () =>
-  Promise.resolve();
+let commitSecondSurfaceStyle: (
+  change: Partial<SecondSurfaceStyle>
+) => Promise<void> = () => Promise.resolve();
 
 function SecondSurfaceBox() {
-  const [opacity, setOpacity] = useState(1);
+  const [style, setStyle] = useState<SecondSurfaceStyle>({
+    opacity: 1,
+    backgroundColor: 'navy',
+  });
   const ref = useTestRef(SECOND_SURFACE_BOX_REF);
   const onCommit = useRef<() => void>(undefined);
-  commitSecondSurfaceOpacity = (nextOpacity) =>
+  commitSecondSurfaceStyle = (change) =>
     new Promise((resolve) => {
       onCommit.current = resolve;
-      setOpacity(nextOpacity);
+      setStyle((current) => ({ ...current, ...change }));
     });
   useLayoutEffect(() => {
     onCommit.current?.();
     onCommit.current = undefined;
-  }, [opacity]);
+  }, [style]);
   return (
     <Animated.View
       ref={ref}
       style={[
         styles.box,
+        style,
         {
-          opacity,
-          transitionProperty: 'opacity',
+          transitionProperty: ['opacity', 'backgroundColor'],
           transitionDuration: DURATION,
           transitionTimingFunction: 'linear',
         },
@@ -486,26 +492,37 @@ describe('CSS transitions of a second surface on the shared native animation hos
 
   const SURFACE_END_OUTCOMES = ['SurfaceDestroyed', 'Cancelled'];
 
-  test('a stop of the surface ends its running command once', async () => {
-    if (!(await nativeAnimationHostExists())) {
-      return;
-    }
-    const surfaceId = await startSecondSurface(SecondSurfaceBox);
-    await wait(50);
-    await takeTrace();
-    const tag = getTestComponent(SECOND_SURFACE_BOX_REF).getTag();
+  const SURFACE_STOP_CHANGES: Partial<SecondSurfaceStyle>[] = [
+    { opacity: 0.2 },
+    { backgroundColor: 'orange' },
+  ];
 
-    await commitSecondSurfaceOpacity(0.2);
-    await wait(DURATION / 4);
-    await stopSecondSurface(surfaceId);
-    await wait(DURATION * 1.5);
-    const ended = (await takeTraceOf(tag)).filter(
-      ({ event }) => event === 'Ended'
-    );
-    console.log(`CSSNativeTransition surface stop: ${summarize(ended)}`);
-    expect(ended.length).toBe(1);
-    expect(SURFACE_END_OUTCOMES.includes(ended[0]?.outcome ?? '')).toBe(true);
-  });
+  for (const change of SURFACE_STOP_CHANGES) {
+    const property = Object.keys(change)[0];
+
+    test(`a stop of the surface ends its running ${property} command once`, async () => {
+      if (!(await nativeAnimationHostExists())) {
+        return;
+      }
+      const surfaceId = await startSecondSurface(SecondSurfaceBox);
+      await wait(50);
+      await takeTrace();
+      const tag = getTestComponent(SECOND_SURFACE_BOX_REF).getTag();
+
+      await commitSecondSurfaceStyle(change);
+      await wait(DURATION / 4);
+      await stopSecondSurface(surfaceId);
+      await wait(DURATION * 1.5);
+      const ended = (await takeTraceOf(tag)).filter(
+        ({ event }) => event === 'Ended'
+      );
+      console.log(
+        `CSSNativeTransition surface stop of ${property}: ${summarize(ended)}`
+      );
+      expect(ended.length).toBe(1);
+      expect(SURFACE_END_OUTCOMES.includes(ended[0]?.outcome ?? '')).toBe(true);
+    });
+  }
 
   test('a start at the stop of the surface gets one result', async () => {
     if (!(await nativeAnimationHostExists())) {
@@ -516,7 +533,7 @@ describe('CSS transitions of a second surface on the shared native animation hos
     await takeTrace();
     const tag = getTestComponent(SECOND_SURFACE_BOX_REF).getTag();
 
-    await commitSecondSurfaceOpacity(0.2);
+    await commitSecondSurfaceStyle({ opacity: 0.2 });
     await stopSecondSurface(surfaceId);
     await wait(DURATION * 1.5);
     const events = await takeTraceOf(tag);
@@ -526,10 +543,7 @@ describe('CSS transitions of a second surface on the shared native animation hos
     );
     expect(events.filter(({ event }) => event === 'Received').length).toBe(1);
     expect(ended.length).toBe(1);
-    const isAllowed = ({ outcome, reason }: TraceEvent) =>
-      SURFACE_END_OUTCOMES.includes(outcome ?? '') ||
-      (outcome === 'Rejected' && reason === 'TargetUnavailable');
-    expect(ended.every(isAllowed)).toBe(true);
+    expect(SURFACE_END_OUTCOMES.includes(ended[0]?.outcome ?? '')).toBe(true);
   });
 });
 
