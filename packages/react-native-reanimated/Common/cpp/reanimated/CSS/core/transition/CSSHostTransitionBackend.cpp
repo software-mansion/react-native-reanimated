@@ -88,7 +88,8 @@ class CSSHostTransitionBackend final : public CSSPlatformTransitionBackend,
   }
 
   std::optional<CSSPlatformTransitionRunId> startTransition(const CSSPlatformTransitionRun &run) override {
-    if (routeTable_.isAvailable && !routeTable_.isAvailable()) {
+    const auto host = host_.lock();
+    if (!host || (routeTable_.isAvailable && !routeTable_.isAvailable())) {
       return std::nullopt;
     }
     auto track = buildTrack(run);
@@ -102,13 +103,17 @@ class CSSHostTransitionBackend final : public CSSPlatformTransitionBackend,
       handle = {run.surfaceId, run.viewTag, AnimationOwner::CSSTransition, nextGeneration_++};
       runs_[{run.surfaceId, run.viewTag}][run.propertyName].push_back(handle);
     }
-    host_->start({handle, run.startTimestampMs, {std::get<AnimationTrack>(std::move(track))}}, weak_from_this());
+    host->start({handle, run.startTimestampMs, {std::get<AnimationTrack>(std::move(track))}}, weak_from_this());
     return handle.generation;
   }
 
   void stopTransition(const SurfaceId surfaceId, const Tag viewTag, const std::string &propertyName) override {
+    const auto host = host_.lock();
+    if (!host) {
+      return;
+    }
     for (const auto &handle : takeRuns({surfaceId, viewTag}, propertyName)) {
-      host_->cancel(handle, TrackStopMode::KeepVisibleValue);
+      host->cancel(handle, TrackStopMode::KeepVisibleValue);
     }
   }
 
@@ -117,12 +122,16 @@ class CSSHostTransitionBackend final : public CSSPlatformTransitionBackend,
   void onTrackEnded(const TrackKey &, TrackEnd) override {}
 
   void onAnimationEnded(const AnimationHandle &handle, const AnimationResult result) override {
+    const auto host = host_.lock();
+    if (!host) {
+      return;
+    }
     const auto hostEndedRun = takeEndedRun(handle, result);
     if (!hostEndedRun) {
       return;
     }
     for (const auto &olderHandle : hostEndedRun->olderRuns) {
-      host_->cancel(olderHandle, TrackStopMode::KeepVisibleValue);
+      host->cancel(olderHandle, TrackStopMode::KeepVisibleValue);
     }
     runEndedListener_(handle.tag, hostEndedRun->propertyName, handle.generation);
   }
@@ -231,7 +240,7 @@ class CSSHostTransitionBackend final : public CSSPlatformTransitionBackend,
     return hostEndedRun;
   }
 
-  const std::shared_ptr<NativeAnimationHost> host_;
+  const std::weak_ptr<NativeAnimationHost> host_;
   const CSSPlatformRouteTable routeTable_;
   RunEndedListener runEndedListener_;
 
