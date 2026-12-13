@@ -206,7 +206,7 @@ All three share that layer, so this is easiest to hit with a combination of them
 
 When a CSS transition and a native layout animation (see the two flags below) animate the same property of one view, the layout animation shows on screen. The value of the CSS transition goes to the view and shows when the layout animation ends. A CSS transition and a layout animation of two different properties, for example the `backgroundColor` and the position of the view, play together.
 
-The two CSS flags above and the two layout flags below are not tested with [`USE_ANIMATION_BACKEND`](#use_animation_backend).
+On iOS, CSS transitions and layout animations play in the same way with and without [`USE_ANIMATION_BACKEND`](#use_animation_backend), with one exception: when a CSS transition and a layout animation that both run on the loop animate the `opacity` of one view, the screen shows the value of the CSS transition. The Android flags are not tested with `USE_ANIMATION_BACKEND`.
 
 ### `IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION`
 
