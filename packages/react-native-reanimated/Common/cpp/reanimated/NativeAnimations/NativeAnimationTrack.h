@@ -111,8 +111,8 @@ enum class UnsupportedTargetCause : uint8_t {
 std::optional<TrackBuildFailure> validateTrack(const AnimationTrack &track);
 
 enum class TrackPlayback : uint8_t {
-  /// The value moves from the start value to the end value. With no duration the platform gives its
-  /// default duration.
+  /// The value moves from the start value to the end value. A client sends no such track with no duration:
+  /// Core Animation gives it 0.25 s.
   Interpolated,
   /// The start value stays for the delay. Then the model value shows.
   HeldThroughDelay,

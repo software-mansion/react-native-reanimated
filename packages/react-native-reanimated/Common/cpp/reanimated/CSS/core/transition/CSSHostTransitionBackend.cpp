@@ -164,7 +164,7 @@ class CSSHostTransitionBackend final : public CSSPlatformTransitionBackend,
     if (!target) {
       return TrackBuildFailure::UnsupportedTarget;
     }
-    if (!plays(timingKindOf(run.easing))) {
+    if (run.durationMs <= 0 || !plays(timingKindOf(run.easing))) {
       return TrackBuildFailure::UnsupportedTiming;
     }
     AnimationTrack track{

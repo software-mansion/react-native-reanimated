@@ -321,6 +321,18 @@ describe('CSS transitions on the shared native animation host', () => {
     );
   });
 
+  test('a run with a delay and no duration plays on the loop', async () => {
+    const tag = await renderBoxAndStart({
+      transitionProperty: 'opacity',
+      transitionDuration: 0,
+      transitionDelay: DURATION / 2,
+    });
+    await wait(DURATION);
+    expect(summarize(await takeTraceOf(tag))).toBe('');
+    const box = getTestComponent(BOX_REF);
+    expect(Number(await box.getAnimatedStyle('opacity'))).toBe(0.2);
+  });
+
   test('removal from transitionProperty cancels the exact track', async () => {
     if (!(await nativeAnimationHostExists())) {
       return;
