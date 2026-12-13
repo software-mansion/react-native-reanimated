@@ -825,8 +825,12 @@ describe('native layout continuity', () => {
       },
       originY: { duration: PAIR_DURATION / 3, onlyWhenChanged: true },
     });
-    // The first time is in the delay of X. The second time is after it.
-    for (const waitMs of [PAIR_DURATION / 8, PAIR_DURATION / 2]) {
+    // The first time is in the delay of X. The second time is after it, and
+    // the new X starts two frames or more after the end of the first X.
+    for (const waitMs of [
+      PAIR_DURATION / 8,
+      PAIR_DURATION / 2 + 2 * FRAME_MS,
+    ]) {
       const twin = await renderPair(layouts);
       await render(<Pair left={PAIR_LEFT} top={0} opacity={1} {...layouts} />);
       await wait(waitMs);

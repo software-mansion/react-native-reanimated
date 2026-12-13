@@ -37,6 +37,7 @@ import type {
 import Animated, {
   createAnimatedComponent,
   Easing,
+  getStaticFeatureFlag,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -346,7 +347,9 @@ describe('native layout animations and other writers of the view', () => {
   }
   const hasNativeCSS = hasNativeCSSTransitions;
   const testWithNativeCSS = hasNativeCSS ? movingGeometryTest : () => {};
-  const hasSynchronousProps = NATIVE_ANIMATION_ROUTES.synchronousProps;
+  const writesPropsToViews =
+    NATIVE_ANIMATION_ROUTES.synchronousProps ||
+    getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
   // The opacity track goes from 0.3 to the mounted value 1.
   const FADE_IN: Leaves = {
@@ -1092,7 +1095,7 @@ describe('native layout animations and other writers of the view', () => {
       expect((await sampleOpacity(tag)).keys).toBe(hasNativeCSS ? 2 : 0);
       await render(pair(END_LEFT, 30, 0.2));
       await wait(2 * FRAME_MS);
-      // With the synchronous props path, the value of the CSS loop shows on each box.
+      // With props written to the views, the value of the CSS loop shows on each box.
       const compared = [];
       for (let index = 0; index < 8; index++) {
         const { native, frame } = await sampleOpacityPair(tag, frameTag);
@@ -1105,14 +1108,14 @@ describe('native layout animations and other writers of the view', () => {
         expect(
           isNear(
             native.presentation,
-            hasSynchronousProps ? frame.presentation : frame.model,
+            writesPropsToViews ? frame.presentation : frame.model,
             SAMPLED_OPACITY_TOLERANCE
           )
         ).toBe(true);
         await wait(LAYOUT_DURATION / 16);
       }
       console.log(
-        `RuntimeTestsFrameDrivenTakeOver ${JSON.stringify({ hasSynchronousProps, compared })}`
+        `RuntimeTestsFrameDrivenTakeOver ${JSON.stringify({ writesPropsToViews, compared })}`
       );
       await wait(CSS_DURATION);
       const { native, frame } = await sampleOpacityPair(tag, frameTag);
