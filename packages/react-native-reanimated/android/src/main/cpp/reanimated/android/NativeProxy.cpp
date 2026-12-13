@@ -50,9 +50,11 @@ NativeProxy::NativeProxy(
   if constexpr (StaticFeatureFlags::getFlag("ANDROID_CSS_PLATFORM_TRANSITIONS")) {
     platformTransitionBackend = css::makeCSSHostTransitionBackend(
         nativeAnimationHost,
-        css::makeAndroidCSSRouteTable(nativeAnimationPlatform_->apiLevel(), [platform = nativeAnimationPlatform_] {
-          return platform->animatorsEnabled();
-        }));
+        css::makeAndroidCSSRouteTable(
+            nativeAnimationPlatform_->apiLevel(), [weakPlatform = nativeAnimationPlatform_->weak_from_this()] {
+              const auto platform = weakPlatform.lock();
+              return platform && platform->animatorsEnabled();
+            }));
   }
   const auto platformDepMethodsHolder = getPlatformDependentMethods(platformTransitionBackend, nativeAnimationHost);
   reanimatedModuleProxy_ = std::make_shared<ReanimatedModuleProxy>(
