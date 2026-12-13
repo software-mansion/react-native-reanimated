@@ -363,13 +363,14 @@ export function endFaultOf(
       };
   // In the buffer stuffing recovery, the animators of Android 16 get the animation
   // clock, and those of Android 17 get the frame time, one frame behind it.
-  const framesToEnd = clockFramesFor((all) =>
+  const frameTimesToEnd = clockFramesFor((all) =>
     all.some(({ animationTimeMs }) => animationTimeMs > endMs)
-  ).filter(
-    (frame) =>
-      callbackFrameTimeOf(frame) >= declaredEnd.to &&
-      frame.animationTimeMs <= endMs
-  ).length;
+  )
+    .filter(({ animationTimeMs }) => animationTimeMs <= endMs)
+    .map(callbackFrameTimeOf)
+    .filter((timeMs) => timeMs >= declaredEnd.to);
+  // The UI thread can run two frames with one frame time.
+  const framesToEnd = new Set(frameTimesToEnd).size;
   return endMs >= declaredEnd.from && framesToEnd <= MOST_FRAMES_TO_END
     ? ''
     : `the track ended ${(endMs - declaredEnd.to).toFixed(2)} ms after its declared end, at frame ${framesToEnd} from it`;
