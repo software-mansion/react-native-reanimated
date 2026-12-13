@@ -3,6 +3,7 @@ package com.fabricexample
 import android.content.Intent
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
@@ -365,10 +366,25 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
 
     val reactHost = checkNotNull((activity.application as ReactApplication).reactHost)
     val surface = reactHost.createSurface(activity, componentName, null)
-    addToWindow(activity, checkNotNull(surface.view))
+    val view = checkNotNull(surface.view)
+    addToWindow(activity, view)
 
     pendingStarts[surface] = promise
+    resolveStartAtFirstChild(view)
     surface.start()
+  }
+
+  /** The attach of a root view mounts the items that came before it, and no mount report follows. */
+  private fun resolveStartAtFirstChild(view: ViewGroup) {
+    view.setOnHierarchyChangeListener(
+      object : ViewGroup.OnHierarchyChangeListener {
+        override fun onChildViewAdded(parent: View, child: View) {
+          view.post { resolveMountedStarts() }
+        }
+
+        override fun onChildViewRemoved(parent: View, child: View) = Unit
+      },
+    )
   }
 
   private fun addToWindow(activity: android.app.Activity, view: ViewGroup) {
@@ -415,6 +431,10 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
     dispatchAttach?.takeIf { it.hasAttached && it.childCountAtReport < 0 }?.let {
       it.childCountAtReport = it.rootView.childCount
     }
+    resolveMountedStarts()
+  }
+
+  private fun resolveMountedStarts() {
     pendingStarts.entries.removeAll { (surface, promise) ->
       val hasMountedContent = (surface.view?.childCount ?: 0) > 0
       if (hasMountedContent) {
