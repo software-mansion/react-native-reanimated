@@ -568,11 +568,20 @@ describe('native layout starts after the mount of the final state', () => {
       await render(<Scene left={END_LEFT} />);
       await wait(DURATION / 2);
 
-      const events = await takeTraceOf(tag);
+      const trace = await takeTrace();
+      const events = trace.filter((event) => event.tag === tag);
       expect(summarize(events.filter(isHostEvent))).toBe(NATIVE_START);
       expect(events[0].owner).toBe('Layout');
       expect(events[1].transactionNumber).toBe(events[0].transactionNumber);
       expect(events[3].endpointPolicy).toBe('MountedModelMustMatchEndpoint');
+      const reported = trace.find(
+        (event) =>
+          event.event === 'LayoutMountReported' &&
+          event.surfaceId === events[0].surfaceId &&
+          event.transactionNumber === events[0].transactionNumber
+      );
+      const admitted = events.find(({ event }) => event === 'Admitted');
+      expect(reported!.sequence > admitted!.sequence).toBe(true);
 
       const playing = await sample(tag, 'PositionX');
       const { model, presentation, monotonicTimeMs } = playing;

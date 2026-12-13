@@ -180,7 +180,9 @@ describe('native layout lifecycle: surface teardown', () => {
       );
       expect(callbackCountsOf(TEARDOWN_CALLBACKS)).toBe('');
       expect(callbacks.includes('teardownNative:false')).toBe(true);
+      expect(callbacks.includes('teardownFrame:false')).toBe(true);
       expect(callbacks.includes('teardownExit:false')).toBe(true);
+      expect(callbacks.includes('teardownFrameExit:false')).toBe(true);
       expect(growthOf(before, await settledRead(caseName, 'after'))).toBe('');
     }
   );

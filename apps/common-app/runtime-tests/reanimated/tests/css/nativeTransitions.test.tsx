@@ -445,6 +445,11 @@ describe('CSS transitions on the shared native animation host', () => {
       await render(<ClippedBox opacity={0.2} />);
       const box = getTestComponent(BOX_REF);
       await wait(DURATION / 4);
+      if (hasHost) {
+        expect(
+          (await sample(box.getTag(), 'Opacity')).presentation[0]
+        ).toBeWithinRange(0.21, 0.99);
+      }
       await takeTrace();
 
       scrollRef.current?.scrollTo({ y: 1500, animated: false });
@@ -455,6 +460,14 @@ describe('CSS transitions on the shared native animation host', () => {
         );
       }
       expect(Number(await box.getAnimatedStyle('opacity'))).toBe(0.2);
+
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      await wait(50);
+      if (hasHost) {
+        expect(
+          (await sample(box.getTag(), 'Opacity')).presentation[0]
+        ).toBeWithinRange(0.19, 0.21);
+      }
     });
   } else {
     test('a run that the platform removes ends once and CSS keeps the committed value', async () => {
@@ -466,6 +479,11 @@ describe('CSS transitions on the shared native animation host', () => {
       const box = getTestComponent(BOX_REF);
       await wait(DURATION / 4);
       expect(Number(await box.getAnimatedStyle('opacity'))).toBe(0.2);
+      if (hasHost) {
+        expect(
+          (await sample(box.getTag(), 'Opacity')).presentation[0]
+        ).toBeWithinRange(0.21, 0.99);
+      }
       await takeTrace();
 
       scrollRef.current?.scrollTo({ y: 1500, animated: false });
@@ -481,6 +499,14 @@ describe('CSS transitions on the shared native animation host', () => {
       expect(Number(await box.getAnimatedStyle('opacity'))).toBe(0.2);
       if (hasHost) {
         expect(summarize(await takeTraceOf(box.getTag()))).toBe('');
+      }
+
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      await wait(50);
+      if (hasHost) {
+        expect(
+          (await sample(box.getTag(), 'Opacity')).presentation[0]
+        ).toBeWithinRange(0.19, 0.21);
       }
     });
   }
@@ -517,13 +543,16 @@ describe('CSS transitions of a second surface on the shared native animation hos
         return;
       }
       const surfaceId = await startSecondSurface(SecondSurfaceBox);
-      await wait(50);
-      await takeTrace();
-      const tag = getTestComponent(SECOND_SURFACE_BOX_REF).getTag();
-
-      await commitSecondSurfaceStyle(change);
-      await wait(DURATION / 4);
-      await stopSecondSurface(surfaceId);
+      let tag: number;
+      try {
+        await wait(50);
+        await takeTrace();
+        tag = getTestComponent(SECOND_SURFACE_BOX_REF).getTag();
+        await commitSecondSurfaceStyle(change);
+        await wait(DURATION / 4);
+      } finally {
+        await stopSecondSurface(surfaceId);
+      }
       await wait(DURATION * 1.5);
       const ended = (await takeTraceOf(tag)).filter(
         ({ event }) => event === 'Ended'
@@ -541,12 +570,15 @@ describe('CSS transitions of a second surface on the shared native animation hos
       return;
     }
     const surfaceId = await startSecondSurface(SecondSurfaceBox);
-    await wait(50);
-    await takeTrace();
-    const tag = getTestComponent(SECOND_SURFACE_BOX_REF).getTag();
-
-    await commitSecondSurfaceStyle({ opacity: 0.2 });
-    await stopSecondSurface(surfaceId);
+    let tag: number;
+    try {
+      await wait(50);
+      await takeTrace();
+      tag = getTestComponent(SECOND_SURFACE_BOX_REF).getTag();
+      await commitSecondSurfaceStyle({ opacity: 0.2 });
+    } finally {
+      await stopSecondSurface(surfaceId);
+    }
     await wait(DURATION * 1.5);
     const events = await takeTraceOf(tag);
     const ended = events.filter(({ event }) => event === 'Ended');

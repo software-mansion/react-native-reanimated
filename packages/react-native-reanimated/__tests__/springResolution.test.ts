@@ -19,10 +19,11 @@ type SpringObject = {
     animation: SpringObject,
     value: number,
     now: number,
-    previousAnimation: undefined
+    previousAnimation: SpringObject | undefined
   ) => void;
   onFrame: (animation: SpringObject, now: number) => boolean;
   current: number;
+  startValue: number;
   velocity: number;
   zeta: number;
   omega0: number;
@@ -46,7 +47,7 @@ const FRAME_RATES_HZ = [60, 120];
 const MAX_FRAMES = 120 * 60;
 const LONGEST_SETTLE_TIME_MS = 120000;
 
-// The values that `onStart` wrote before the change (grid-v1 of Objective 13).
+// The values that `onStart` wrote at commit 2d28399881 of `main`.
 const ROWS: Row[] = [
   {
     id: 'default-0-100',
@@ -365,12 +366,16 @@ function startSpring({
   to,
   config,
 }: Pick<Row, 'from' | 'to' | 'config'>): SpringObject {
-  const spring = withSpring(to, {
+  const spring = springOf({ to, config });
+  spring.onStart(spring, from, START_MS, undefined);
+  return spring;
+}
+
+function springOf({ to, config }: Pick<Row, 'to' | 'config'>) {
+  return withSpring(to, {
     ...config,
     reduceMotion: ReduceMotion.Never,
   }) as unknown as SpringObject;
-  spring.onStart(spring, from, START_MS, undefined);
-  return spring;
 }
 
 function frameTimeMs(frame: number, frameRateHz: number) {
@@ -502,6 +507,71 @@ describe('spring resolution', () => {
 
     expect(resolved.zeta).toBe(0.3);
     expect(resolved.clampRaisesZeta).toBe(false);
+  });
+
+  describe('onStart on a spring that runs', () => {
+    const RUNNING = {
+      from: 0,
+      to: 100,
+      config: { stiffness: 400, mass: 1, damping: 12 },
+    };
+
+    const runningAt = (timesMs: number[]) => {
+      const running = startSpring(RUNNING);
+      timesMs.forEach((timeMs) => running.onFrame(running, timeMs));
+      return running;
+    };
+
+    const interrupt = (
+      running: SpringObject,
+      { to, config }: Pick<Row, 'to' | 'config'>
+    ) => {
+      const next = springOf({ to, config });
+      next.onStart(next, running.current, START_MS + 200, running);
+      return next;
+    };
+
+    test.each([
+      {
+        id: 'before the target',
+        timesMs: [START_MS + 16],
+        velocity: 572.429155514,
+      },
+      {
+        id: 'past the target, so the velocity points away from it',
+        timesMs: [START_MS + 64, START_MS + 128],
+        velocity: 0,
+      },
+    ])('the same target, $id', ({ timesMs, velocity }) => {
+      const running = runningAt(timesMs);
+      const next = interrupt(running, RUNNING);
+
+      expect(next).toMatchObject({
+        startValue: -100,
+        velocity: expect.closeTo(velocity, 6),
+        zeta: 0.3,
+        omega0: 20,
+        omega1: running.omega1,
+        initialEnergy: running.initialEnergy,
+      });
+    });
+
+    test('a new target adds the velocity of the config to the velocity of the running spring', () => {
+      const running = runningAt([START_MS + 16]);
+      const next = interrupt(running, {
+        to: 50,
+        config: { stiffness: 100, mass: 1, damping: 12, velocity: -300 },
+      });
+
+      expect(next).toMatchObject({
+        startValue: expect.closeTo(-45.232889919, 6),
+        velocity: expect.closeTo(272.429155514, 6),
+        zeta: 0.6,
+        omega0: 10,
+        omega1: 8,
+        initialEnergy: expect.closeTo(147300.716521, 4),
+      });
+    });
   });
 
   test('a clamp that raises zeta sets clampRaisesZeta', () => {

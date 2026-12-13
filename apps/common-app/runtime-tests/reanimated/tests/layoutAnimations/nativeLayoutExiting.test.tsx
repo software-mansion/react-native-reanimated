@@ -584,7 +584,12 @@ const exit = (pair: PairProps) =>
 
 /** No reading when the view left. */
 const readIfMounted = (tag: number, track: Track) =>
-  readTrack(tag, track).catch(() => undefined);
+  readTrack(tag, track).catch((error: unknown) => {
+    if (!isNoView(error)) {
+      throw error;
+    }
+    return undefined;
+  });
 
 const hasView = async (tag: number) =>
   (await readIfMounted(tag, OPACITY)) !== undefined;
@@ -627,11 +632,16 @@ const readsUntilRemoved = (
   totalMs: number
 ) => readsUntil(tag, targets, exited, totalMs + 1000);
 
-const pendingStartOf = (events: TraceEvent[], type = 'Exiting') =>
-  events.find(
+function pendingStartOf(events: TraceEvent[], type = 'Exiting') {
+  const start = events.find(
     ({ event, layoutAnimationType }) =>
       event === 'LayoutStartPending' && layoutAnimationType === type
-  )!;
+  );
+  if (!start) {
+    throw new Error(`The trace has no pending start of type ${type}.`);
+  }
+  return start;
+}
 
 /** The tracks of the native command of `type` in the trace of one view. */
 const tracksOf = (

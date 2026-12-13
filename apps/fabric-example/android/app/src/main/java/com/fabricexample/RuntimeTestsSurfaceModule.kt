@@ -221,7 +221,8 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
         promise.reject("E_NO_SURFACE", "No surface with no root view has the root tag $rootTag.")
         return@runOnUiThread
       }
-      promise.resolve(shim.queuedPullItemCount())
+      val count = queuedPullItemCountOf(shim, promise) ?: return@runOnUiThread
+      promise.resolve(count)
     }
   }
 
@@ -264,7 +265,7 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
       val rootView = FrameLayout(activity).apply { id = shim.surfaceId() }
       addToWindow(activity, rootView)
       attachedRootViews[shim.surfaceId()] = rootView
-      val queuedPullItemsAtAttach = shim.queuedPullItemCount()
+      val queuedPullItemsAtAttach = queuedPullItemCountOf(shim, promise) ?: return@runOnUiThread
       val isInDispatchAtAttach = isInDispatch
       shim.attachRootView(rootView)
       promise.resolve(
@@ -352,6 +353,14 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
       promise.resolve(null)
     }
   }
+
+  private fun queuedPullItemCountOf(shim: RuntimeTestsFabricShim, promise: Promise): Int? =
+    try {
+      shim.queuedPullItemCount()
+    } catch (e: Exception) {
+      promise.reject("E_NO_PULL_QUEUE", "The pull mount items of the surface ${shim.surfaceId()} are not readable.", e)
+      null
+    }
 
   private fun startOnUiThread(componentName: String, promise: Promise) {
     val activity = reactApplicationContext.currentActivity

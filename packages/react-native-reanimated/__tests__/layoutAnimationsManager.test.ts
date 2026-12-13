@@ -2050,17 +2050,16 @@ describe('LayoutAnimationsManager', () => {
       /** The value of a track of numbers at a time from the start of its leaf. */
       const trackValueAt = (
         start: number,
-        {
-          delayMs,
-          durationMs,
-          segments,
-        }: NonNullable<ReturnType<typeof leafOf>['track']>,
+        track: NativeLeafTrack,
         elapsed: number
       ) => {
+        const { delayMs, durationMs } = track;
         const time = Math.min(1, Math.max(0, (elapsed - delayMs) / durationMs));
         let offset = 0;
         let value = start;
-        for (const { endOffset, endValue, cubicBezier } of segments) {
+        for (const { endOffset, endValue, cubicBezier } of scalarSegmentsOf(
+          track
+        )!) {
           if (time <= endOffset) {
             const [, y1, , y2] = cubicBezier ?? [1 / 3, 1 / 3, 2 / 3, 2 / 3];
             const u = (time - offset) / (endOffset - offset);
@@ -2795,8 +2794,10 @@ describe('LayoutAnimationsManager', () => {
         }
       );
       const segmentsOf = (buildId: number) =>
-        manager.build(buildId, {}, config, LIMITS, PLATFORM_RULES, [])!
-          .leaves[0].track!.segments;
+        scalarSegmentsOf(
+          manager.build(buildId, {}, config, LIMITS, PLATFORM_RULES, [])!
+            .leaves[0].track
+        )!;
       startBatchAt(2000);
       const atBuild = segmentsOf(24);
       expect(atBuild).toHaveLength(1);
@@ -2934,10 +2935,10 @@ describe('LayoutAnimationsManager', () => {
             if (elapsed > 0) {
               runFrame(2000 + elapsed);
             }
-            shownScalars().forEach((shown, index) => {
-              const start = starts[index].value;
+            const shown = shownScalars();
+            starts.forEach(({ value: start }, index) => {
               const end = ends[index].value;
-              expect(shown).toBeCloseTo(
+              expect(shown[index]).toBeCloseTo(
                 start + ((end - start) * elapsed) / DURATION,
                 6
               );
@@ -3451,15 +3452,17 @@ describe('LayoutAnimationsManager', () => {
             `${unitName}: a frame-driven start with %s gives the frames of the frame driver alone`,
             (_, next) => {
               const framesOf = (startNext: () => void) => {
-                const shown = [];
+                const shown: unknown[] = [];
+                const pushFrame = () =>
+                  shown.push(JSON.parse(JSON.stringify(lastProgress())));
                 startNext();
-                shown.push(lastProgress());
+                pushFrame();
                 for (const timestamp of [1150, 1200, 1300, 1500]) {
                   runFrame(timestamp);
-                  shown.push(lastProgress());
+                  pushFrame();
                 }
                 manager.stop(FRAME_TAG);
-                return JSON.parse(JSON.stringify(shown));
+                return shown;
               };
 
               buildLive(rotate);

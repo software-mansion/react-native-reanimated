@@ -147,6 +147,17 @@ describe('native layout route: the start that the route function reads', () => {
     }
     expect(route.command.generation).toBe(1);
   });
+
+  test('a timed track whose end follows its admission gives no route', async () => {
+    const events = [
+      eventOf(1, 'TrackStarted', 1, { target: 'Opacity', durationMs: 400 }),
+      eventOf(2, 'Admitted', 1),
+      eventOf(3, 'TrackEnded', 1, { target: 'Opacity', finished: true }),
+    ];
+    await expect(() =>
+      routeOf(events, TAG, 'Opacity', [sampleOf([1], 500)])
+    ).toThrow('no immediate end');
+  });
 });
 
 describe('native layout route', () => {

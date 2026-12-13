@@ -130,7 +130,8 @@ export type NativeAnimationRoutes = {
  * of each container, by name (`host.commands`, `host.platform.tracks`,
  * `registry.proxies.layoutAnimations`, `manager.enteringAnimations` and the
  * others). The names of the platform containers differ between Apple and
- * Android. The host reads all containers in one of its operations.
+ * Android. `host.platform.animationKeys` of Apple counts only the layers with a
+ * live track. The host reads all containers in one of its operations.
  */
 export type NativeAnimationContainerSizes = Readonly<Record<string, number>>;
 
@@ -444,7 +445,8 @@ function frameDrivenRouteOf<TSample extends TargetSample>(
  * The host records `Admitted` and then, in the same operation, the end of each
  * immediate track of the command (`NativeAnimationHost::runStart`): these ends
  * are the events that follow `Admitted` in the sequence with no other event
- * between.
+ * between. The end of a timed track can have the same place, so the duration of
+ * the track decides too.
  */
 function nativeRouteOf(
   events: TraceEvent[],
@@ -485,6 +487,7 @@ function nativeRouteOf(
   }
   if (
     ofCommand.length === 0 &&
+    started.durationMs === 0 &&
     immediateEnds.some((end) => end.target === target && end.finished === true)
   ) {
     return { kind: 'native immediate', command };
