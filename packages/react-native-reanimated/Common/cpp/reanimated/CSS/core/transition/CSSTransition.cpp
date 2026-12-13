@@ -2,10 +2,33 @@
 #include <reanimated/CSS/core/transition/CSSTransition.h>
 #include <reanimated/Fabric/updates/OperationsLoop.h>
 
+#include <jsi/JSIDynamic.h>
+
 #include <memory>
 #include <utility>
 
 namespace reanimated::css {
+
+namespace {
+
+/// A property can leave the loop for the platform, which does not know the loop value.
+void startLoopPropertiesFromLastUpdates(
+    jsi::Runtime &rt,
+    CSSTransitionConfig &config,
+    const TransitionProperties &loopProperties,
+    const folly::dynamic &lastUpdates) {
+  if (!lastUpdates.isObject()) {
+    return;
+  }
+  for (auto &[propertyName, values] : config.changedProperties) {
+    const auto *lastUpdate = lastUpdates.get_ptr(propertyName);
+    if (lastUpdate != nullptr && loopProperties.contains(propertyName)) {
+      values.first = jsi::valueFromDynamic(rt, *lastUpdate);
+    }
+  }
+}
+
+} // namespace
 
 CSSTransition::CSSTransition(
     std::shared_ptr<const ShadowNode> shadowNode,
@@ -41,6 +64,7 @@ folly::dynamic CSSTransition::run(jsi::Runtime &rt, CSSTransitionConfig &&config
     config.changedProperties.erase(propertyName);
     std::erase(config.removedProperties, propertyName);
   }
+  startLoopPropertiesFromLastUpdates(rt, config, routing_.loop, lastUpdates);
 
   // TODO: add support for events reported by the platform itself; until then
   // a view with transition callbacks keeps every property on the loop, where

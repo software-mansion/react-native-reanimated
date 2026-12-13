@@ -537,6 +537,78 @@ describe('native layout animations and other writers of the view', () => {
     }
   );
 
+  for (const cssRoute of ['frame loop', 'platform'] as const) {
+    testWithNativeCSS(
+      `a new CSS target starts from the shown opacity when the CSS transition plays on the ${cssRoute}`,
+      async () => {
+        const layout = layoutOf(
+          {
+            originX: { duration: DURATION, onlyWhenChanged: true },
+            opacity: { duration: DURATION, initial: 0.9, to: 0.2 },
+          },
+          { name: 'css-route' }
+        );
+        const left = cssRoute === 'frame loop' ? END_LEFT : START_LEFT;
+        const tag = await mountScene(
+          <CSSBox
+            left={START_LEFT}
+            opacity={1}
+            layout={layout}
+            cssDuration={CSS_DURATION}
+          />,
+          WRITER_REF
+        );
+        await render(
+          <CSSBox
+            left={START_LEFT}
+            opacity={0.2}
+            layout={layout}
+            cssDuration={CSS_DURATION}
+          />
+        );
+        await wait(CSS_DURATION / 6);
+        if (cssRoute === 'frame loop') {
+          await render(
+            <CSSBox
+              left={left}
+              opacity={0.2}
+              layout={layout}
+              cssDuration={CSS_DURATION}
+            />
+          );
+        }
+        await wait(DURATION + 150);
+
+        const before = await sampleOpacity(tag);
+        expect(before.keys > 0).toBe(cssRoute === 'platform');
+        expect(before.presentation > 0.4).toBe(true);
+        await render(
+          <CSSBox
+            left={left}
+            opacity={0.9}
+            layout={layout}
+            cssDuration={CSS_DURATION}
+          />
+        );
+        const after = await sampleRows(tag, 6, FRAME_MS / 2);
+        const largestStep = Math.max(
+          ...after.map(({ presentation }) =>
+            Math.abs(presentation - before.presentation)
+          )
+        );
+        console.log(
+          `RuntimeTestsCSSRouteStart ${JSON.stringify({ cssRoute, before, after, largestStep })}`
+        );
+        expect(largestStep < 0.1).toBe(true);
+        expect(after[after.length - 1].keys > 0).toBe(true);
+
+        await wait(CSS_DURATION + 200);
+        expect(isNear((await sampleOpacity(tag)).presentation, 0.9)).toBe(true);
+        await render(null);
+      }
+    );
+  }
+
   testWithNativeCSS(
     'one render changes the opacity of a view with a native CSS transition and moves it: the layout start takes the opacity, and the new value shows at the end',
     async () => {
