@@ -1,25 +1,7 @@
 /*
- * Each test that plays a case (`playCase`) has the method of the suite `native layout reference`, each box
- * on its own clock: each sample of the native box is on the declared timeline of its key at the time of the
- * sample from the origin of its command (statement A), each frame of the frame-driven twin and of the
- * frame driver on the native box is on a replay of the declared timeline at its frame time (statement B),
- * and at the end the native box shows its model and the twin has the same model. A check of a playback key
- * count or of a held size in such a test is for each row, by the time of the row against the times of the
- * trace. Each other test has state checks and trace checks at planned times.
- *
- * The method does not prove: the distance of the two boxes at one instant, the lag of the frame driver,
- * that the two starts are in one display frame, when a callback comes or the gap of two callbacks, that a
- * row comes in each part of a timeline, a native value in the first display frame after its origin to
- * better than one display frame. The pixels on screen, a device, and 120 Hz are not tested.
- *
- * Statement A has the edge hold of `native layout reference`. Within the read band, this suite cannot
- * distinguish the platform hold from a native segment that keeps its start value through eased progress
- * 0.001 or shows its end value from eased progress 0.999. The frame-driven twin keeps its exact curve check
- * without a hold allowance.
- *
- * The suite `native layout live clock` has the wall-clock statements for the cases of this suite in
- * `nativeLayoutLiveClockCases.ts`: the pair of the two boxes at one instant, the gap of the two end
- * callbacks, and a row of the native box in each phase.
+ * A test that plays a case (`playCase`) has statements A and B of `nativeLayoutReferencePlay.tsx`, and at the
+ * end the native box shows its model and the twin has the same model. Each other test has state checks and
+ * trace checks at planned times. The pixels on screen, a device, and 120 Hz are not tested.
  */
 
 import { Easing, LinearTransition } from 'react-native-reanimated';
@@ -52,6 +34,7 @@ import type {
   TraceEvent,
 } from './nativeLayoutTestKit';
 import {
+  describeWithClock,
   hasNativeLayoutRoute,
   movingGeometryTest,
   PLAYS_SIZE_CHANGE,
@@ -72,6 +55,8 @@ import {
   isHostEvent,
   sample,
   playbackCountOf,
+  startRefusalsOf,
+  layoutRefusalOf,
   summarize,
   callbacks,
   layoutOf,
@@ -79,7 +64,6 @@ import {
   renderBox,
   NATIVE_START,
   NATIVE_END,
-  SORTED_START_AND_END,
   summarizeEnd,
 } from './nativeLayoutTestKit';
 
@@ -88,7 +72,7 @@ const LAYOUT_TARGETS = ['PositionX', 'PositionY', 'Width', 'Height'];
 
 /**
  * Plays a case on the native box and on its frame-driven twin, with statements
- * A and B of `native layout reference` and the end of the two boxes.
+ * A and B of `nativeLayoutReferencePlay.tsx` and the end of the two boxes.
  */
 async function playCase(caseName: string, referenceCase: ReferenceCase) {
   const played = await play(referenceCase);
@@ -117,14 +101,6 @@ function expectAtRest({ end }: Played) {
       ).toBe(true);
     });
   }
-}
-
-function firstEventOf(events: TraceEvent[], name: string) {
-  const found = events.find(({ event }) => event === name);
-  if (!found) {
-    throw new Error(`The trace has no ${name} event: ${summarize(events)}`);
-  }
-  return found;
 }
 
 describe('native layout starts after the mount of the final state', () => {
@@ -235,8 +211,12 @@ describe('native layout starts with no duration', () => {
     'each negative delay wrapper counts as zero before the hold',
     async () => {
       const leaf = { duration: 0, delays: [-DURATION, DURATION] };
-      const layout = layoutOf({ originX: leaf, originY: leaf });
+      const layout = layoutOf(
+        { originX: leaf, originY: leaf },
+        { name: 'hold' }
+      );
       const tag = await renderBox({ layout });
+      const initialY = (await sample(tag, 'PositionY')).model[0];
       await render(<Scene left={END_LEFT} layout={layout} />);
       await wait(DURATION / 2);
       const held = await sample(tag, 'PositionX');
@@ -244,14 +224,31 @@ describe('native layout starts with no duration', () => {
         Math.abs(held.presentation[0] - centerOf(START_LEFT)) <=
           LAID_OUT_TOLERANCE
       ).toBe(true);
+      expect(callbacks.length).toBe(0);
       await wait(DURATION);
-      expect(summarizeEnd(await takeTraceOf(tag))).toBe(SORTED_START_AND_END);
+      expect(summarizeEnd(await takeTraceOf(tag))).toBe(
+        'LayoutBuildFailed:UnsupportedTrackForm'
+      );
+      for (const [target, endpoint] of [
+        ['PositionX', centerOf(END_LEFT)],
+        ['PositionY', initialY],
+      ] as const) {
+        const end = await sample(tag, target);
+        expect(end.playbacks.length).toBe(0);
+        expect(Math.abs(end.model[0] - endpoint) <= LAID_OUT_TOLERANCE).toBe(
+          true
+        );
+        expect(
+          Math.abs(end.presentation[0] - endpoint) <= LAID_OUT_TOLERANCE
+        ).toBe(true);
+      }
+      expect(callbacks.join()).toBe('hold:true');
       await render(null);
     }
   );
 });
 
-describe('native layout size', () => {
+describeWithClock('native layout size', () => {
   if (!hasNativeLayoutRoute) {
     return;
   }
@@ -301,18 +298,18 @@ describe('native layout size', () => {
 
   /**
    * Android refuses a Width or Height track that changes by more than one pixel
-   * (`AndroidNativeAnimationPlatform::canRealize`): the frame driver plays the
-   * whole animation on the two boxes.
+   * (`SizeBeyondOnePixel`): the frame driver plays the whole animation on the
+   * two boxes.
    */
   const sizeChangeOf = (referenceCase: ReferenceCase): ReferenceCase =>
     PLAYS_SIZE_CHANGE
       ? referenceCase
       : { ...referenceCase, isFrameDriven: true };
   const SIZE_FALLBACK_NAME =
-    'keeps the whole animation frame-driven: UnsupportedTarget, and the frames of the frame driver on the two boxes are on its timeline';
+    'keeps the whole animation frame-driven: SizeBeyondOnePixel, and the frames of the frame driver on the two boxes are on its timeline';
 
   /**
-   * The fallback evidence of a refused size change: the build failure, no
+   * The fallback evidence of a refused size change: the start refusal, no
    * result of a native command, and a frame-driven route of `target` with
    * models on the declared timeline at their read times. An off-curve model
    * fails the same check.
@@ -321,9 +318,10 @@ describe('native layout size', () => {
     const events = played.events.filter(
       ({ event }) => event !== 'FrameUpdateMounted'
     );
-    expect(summarizeStart(events)).toBe('LayoutBuildFailed:UnsupportedTarget');
+    expect(summarizeStart(events)).toBe('LayoutStartRefused');
+    expect(startRefusalsOf(events)).toBe('SizeBeyondOnePixel');
     expect(summarizeResults(events)).toBe('');
-    const refusal = firstEventOf(events, 'LayoutBuildFailed');
+    const refusal = layoutRefusalOf(events);
     const valueAt = declaredTargetOf(played, target);
     const isOnTimeline = (model: number[], readMs: Band) =>
       isOnFrameDriverTimeline(valueAt, refusal.monotonicTimeMs, model, readMs);

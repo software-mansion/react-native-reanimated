@@ -1,13 +1,9 @@
 /*
  * The Android mount window of native layout starts: a start of a pull runs in the `didMountItems` of the
- * dispatch that mounts its final state, and the first drawn frame of
- * each start, replacement, hand-over, hide, and natural end. The draw checks read the records of
- * the view sampler (`viewSampler.ts`): each draw of the window, with its uptime, on the clock of the trace and
- * of the animation timestamps. Each case logs its draw records (`logDrawnValues`).
- *
- * Not proved: the pixels on screen (the phone recording of section 5.2 links them to the trace), a value that
- * the window does not draw, 120 Hz.
+ * dispatch that mounts its final state. The draw check reads the records of the view sampler
+ * (`viewSampler.ts`). The pixels on screen, a value that the window does not draw, and 120 Hz are not tested.
  */
+
 import { View } from 'react-native';
 
 import {
