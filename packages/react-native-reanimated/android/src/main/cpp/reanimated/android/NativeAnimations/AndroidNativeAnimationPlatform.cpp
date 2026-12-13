@@ -536,7 +536,9 @@ void AndroidNativeAnimationPlatform::willMountItems() {
 }
 
 void AndroidNativeAnimationPlatform::didMountItems(const std::function<void(std::uint64_t dispatch)> &report) {
-  react_native_assert(currentDispatch_ && "[Reanimated] didMountItems came with no willMountItems");
+  if (!currentDispatch_) {
+    return;
+  }
   const PassScope pass(passTimestampMs_, getAnimationTimestamp_(), &currentDispatch_);
   report(*currentDispatch_);
 }
