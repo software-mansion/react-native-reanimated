@@ -288,9 +288,9 @@ describe('native layout lifecycle: list, reparenting, and screens', () => {
     async () => {
       const caseName = 'list';
       const before = await settledRead(caseName, 'before');
+      await takeTrace();
       await render(<ListScene />);
-      await takeTraceUntilCommandsEnd([]);
-      const events: TraceEvent[] = [];
+      const events = await takeTraceUntilCommandsEnd([]);
       let nextItem = LIST_SIZE;
       for (let round = 0; round < LIST_ROUNDS; round++) {
         listItems = [
@@ -313,6 +313,7 @@ describe('native layout lifecycle: list, reparenting, and screens', () => {
 
       expect(ended.some(({ event }) => event === 'Received')).toBe(true);
       expect(commandsWithoutOneResult(ended.filter(isHostEvent))).toBe('');
+      expect(unexpectedUnavailableTargetsOf(ended)).toBe('');
       expect(growthOf(before, await settledRead(caseName, 'after'))).toBe('');
     }
   );
@@ -1015,6 +1016,7 @@ function TwinlessSurfaceScene() {
 }
 
 const LIST_SIZE = 40;
+const LIST_INITIAL_ROWS = 12;
 const LIST_ROUNDS = 12;
 const LIST_ROUND_FRAMES = 3;
 const LIST_SCROLL_STEP = 170;
@@ -1047,7 +1049,7 @@ function ListScene() {
       keyExtractor={String}
       renderItem={({ item }) => <ListRow item={item} />}
       style={lifecycleStyles.list}
-      initialNumToRender={12}
+      initialNumToRender={LIST_INITIAL_ROWS}
       windowSize={3}
       removeClippedSubviews={false}
     />
@@ -1063,6 +1065,36 @@ function ListRow({ item }: { item: number }) {
       style={[lifecycleStyles.box, { marginLeft: (item % 3) * 40 }]}
     />
   );
+}
+
+/**
+ * The starts of the first rows can be refused before their views are in the
+ * window. Each other `TargetUnavailable` result is unexpected.
+ */
+function unexpectedUnavailableTargetsOf(events: TraceEvent[]) {
+  const unavailable = events.filter(
+    ({ reason }) => reason === 'TargetUnavailable'
+  );
+  const firstTransaction = Math.min(
+    ...events.map(({ transactionNumber }) => transactionNumber ?? Infinity)
+  );
+  const isFirstRowStart = (event: TraceEvent) =>
+    event.event === 'LayoutStartRefused' &&
+    event.startRefusal === 'NotInWindow' &&
+    event.layoutAnimationType === 'Entering' &&
+    event.transactionNumber === firstTransaction;
+  if (
+    unavailable.length <= LIST_INITIAL_ROWS &&
+    unavailable.every(isFirstRowStart)
+  ) {
+    return '';
+  }
+  return unavailable
+    .map(
+      (event) =>
+        `${summarize([event])}:${event.startRefusal}:${event.layoutAnimationType}:${event.transactionNumber}`
+    )
+    .join(', ');
 }
 
 /** The count of each event with its target, result, and refusal reason. */
