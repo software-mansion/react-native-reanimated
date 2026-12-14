@@ -14,18 +14,18 @@ WorkletsModuleProxyInitializer::WorkletsModuleProxyInitializer(
     const std::shared_ptr<JSScheduler> &jsScheduler,
     const std::shared_ptr<UIScheduler> &uiScheduler,
     const std::shared_ptr<RuntimeBindings> &runtimeBindings,
-    const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus)
+    const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus)
     : jsScheduler_(jsScheduler),
       uiScheduler_(uiScheduler),
       runtimeBindings_(runtimeBindings),
-      rnRuntimeStatus_(rnRuntimeStatus),
+      mainRuntimeStatus_(mainRuntimeStatus),
       preparedProxy_(preparedProxyPromise_.get_future().share()),
       aotProxy_(aotProxyPromise_.get_future().share()) {}
 
 void WorkletsModuleProxyInitializer::prepareProxy() {
   try {
     preparedProxyPromise_.set_value(
-        std::make_shared<WorkletsModuleProxy>(jsScheduler_, uiScheduler_, runtimeBindings_, rnRuntimeStatus_));
+        std::make_shared<WorkletsModuleProxy>(jsScheduler_, uiScheduler_, runtimeBindings_, mainRuntimeStatus_));
   } catch (const std::future_error &) {
     throw std::runtime_error("[Worklets] prepareProxy must be called exactly once.");
   } catch (...) {
@@ -55,7 +55,7 @@ void WorkletsModuleProxyInitializer::prepareBundleModeAOT(const BundleModeConfig
 }
 
 std::shared_ptr<WorkletsModuleProxy> WorkletsModuleProxyInitializer::finalize(
-    jsi::Runtime &rnRuntime,
+    jsi::Runtime &mainRuntime,
     const BundleModeConfigLoader &loadBundleModeConfig) {
   react_native_assert(jsScheduler_->canInvokeSyncOnJS() && "finalize must be called on the JS thread");
   bool startedAOT = false;
@@ -69,9 +69,9 @@ std::shared_ptr<WorkletsModuleProxy> WorkletsModuleProxyInitializer::finalize(
   }
   auto proxy = (startedAOT ? aotProxy_ : preparedProxy_).get();
   if (startedAOT) {
-    proxy->attachToRNRuntime(rnRuntime, std::nullopt);
+    proxy->attachToMainRuntime(mainRuntime, std::nullopt);
   } else {
-    proxy->attachToRNRuntime(rnRuntime, loadBundleModeConfig());
+    proxy->attachToMainRuntime(mainRuntime, loadBundleModeConfig());
   }
   return proxy;
 }

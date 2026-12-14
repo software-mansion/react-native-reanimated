@@ -3,7 +3,7 @@
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/Tools/WorkletsVersion.h>
 #include <worklets/WorkletRuntime/HermesProfiling.h>
-#include <worklets/WorkletRuntime/RNRuntimeWorkletDecorator.h>
+#include <worklets/WorkletRuntime/MainRuntimeWorkletDecorator.h>
 #include <worklets/WorkletRuntime/RuntimeIdentity.h>
 
 #include <algorithm>
@@ -30,43 +30,43 @@ ReloadStash &getReloadStash() {
 
 } // namespace
 
-void RNRuntimeWorkletDecorator::decorate(
-    jsi::Runtime &rnRuntime,
+void MainRuntimeWorkletDecorator::decorate(
+    jsi::Runtime &mainRuntime,
     jsi::Object &&jsiWorkletsModuleProxy,
     const std::shared_ptr<JSLogger> &jsLogger,
-    const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus) {
-  rnRuntime.global().setProperty(
-      rnRuntime, RuntimeData::runtimeKindBindingName, static_cast<int>(RuntimeData::RuntimeKind::ReactNative));
+    const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus) {
+  mainRuntime.global().setProperty(
+      mainRuntime, RuntimeData::runtimeKindBindingName, static_cast<int>(RuntimeData::RuntimeKind::Main));
 
-  rnRuntime.global().setProperty(
-      rnRuntime,
+  mainRuntime.global().setProperty(
+      mainRuntime,
       RuntimeData::runtimeNameBindingName,
-      jsi::String::createFromUtf8(rnRuntime, RuntimeData::rnRuntimeName));
+      jsi::String::createFromUtf8(mainRuntime, RuntimeData::mainRuntimeName));
 
-  rnRuntime.global().setProperty(rnRuntime, "__workletsModuleProxy", std::move(jsiWorkletsModuleProxy));
+  mainRuntime.global().setProperty(mainRuntime, "__workletsModuleProxy", std::move(jsiWorkletsModuleProxy));
 
-  setRNRuntimeIdentity(rnRuntime, rnRuntimeStatus);
+  setMainRuntimeIdentity(mainRuntime, mainRuntimeStatus);
 
 #ifndef NDEBUG
-  checkJSVersion(rnRuntime, jsLogger);
+  checkJSVersion(mainRuntime, jsLogger);
 #endif // NDEBUG
 
 #ifdef IS_REANIMATED_EXAMPLE_APP
-  installDebugBindings(rnRuntime);
+  installDebugBindings(mainRuntime);
 #endif // IS_REANIMATED_EXAMPLE_APP
 
   if constexpr (StaticFeatureFlags::getFlag("RUNTIME_TEST_FLAG")) {
-    installReloadTestBindings(rnRuntime);
+    installReloadTestBindings(mainRuntime);
   }
 
-  injectWorkletsCppVersion(rnRuntime);
+  injectWorkletsCppVersion(mainRuntime);
 
-  rnRuntime.global().setProperty(
-      rnRuntime,
+  mainRuntime.global().setProperty(
+      mainRuntime,
       "__startProfiling",
       jsi::Function::createFromHostFunction(
-          rnRuntime,
-          jsi::PropNameID::forAscii(rnRuntime, "__startProfiling"),
+          mainRuntime,
+          jsi::PropNameID::forAscii(mainRuntime, "__startProfiling"),
           1,
           [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *args, size_t count) {
             const double meanHzFreq = (count > 0 && !args[0].isUndefined()) ? args[0].asNumber() : 100.0;
@@ -74,15 +74,15 @@ void RNRuntimeWorkletDecorator::decorate(
             return jsi::Value::undefined();
           }));
 
-  jsi_utils::installJsiFunction(rnRuntime, "__stopProfiling", [](jsi::Runtime &rt) {
+  jsi_utils::installJsiFunction(mainRuntime, "__stopProfiling", [](jsi::Runtime &rt) {
     std::string path = stopProfiling(rt);
     return jsi::String::createFromUtf8(rt, path);
   });
 }
 
-void RNRuntimeWorkletDecorator::installReloadTestBindings(jsi::Runtime &rnRuntime) {
+void MainRuntimeWorkletDecorator::installReloadTestBindings(jsi::Runtime &mainRuntime) {
   jsi_utils::installJsiFunction(
-      rnRuntime, "__stashSerializableForReload", [](jsi::Runtime &rt, const jsi::Value &value) {
+      mainRuntime, "__stashSerializableForReload", [](jsi::Runtime &rt, const jsi::Value &value) {
         auto serializable =
             extractSerializableOrThrow(rt, value, "[Worklets] Only Serializables can be stashed for a reload.");
         auto &stash = getReloadStash();
@@ -91,7 +91,7 @@ void RNRuntimeWorkletDecorator::installReloadTestBindings(jsi::Runtime &rnRuntim
         return jsi::Value::undefined();
       });
 
-  jsi_utils::installJsiFunction(rnRuntime, "__takeSerializablesStashedForReload", [](jsi::Runtime &rt) {
+  jsi_utils::installJsiFunction(mainRuntime, "__takeSerializablesStashedForReload", [](jsi::Runtime &rt) {
     std::vector<std::shared_ptr<Serializable>> values;
     {
       auto &stash = getReloadStash();
@@ -106,7 +106,7 @@ void RNRuntimeWorkletDecorator::installReloadTestBindings(jsi::Runtime &rnRuntim
     return jsi::Value(std::move(array));
   });
 
-  jsi_utils::installJsiFunction(rnRuntime, "__countLiveSerializablesTakenAfterReload", []() {
+  jsi_utils::installJsiFunction(mainRuntime, "__countLiveSerializablesTakenAfterReload", []() {
     auto &stash = getReloadStash();
     std::lock_guard lock(stash.mutex);
     return static_cast<double>(
@@ -115,8 +115,8 @@ void RNRuntimeWorkletDecorator::installReloadTestBindings(jsi::Runtime &rnRuntim
 }
 
 #ifdef IS_REANIMATED_EXAMPLE_APP
-void RNRuntimeWorkletDecorator::installDebugBindings(jsi::Runtime &rnRuntime) {
-  jsi_utils::installJsiFunction(rnRuntime, "__hasNativeState", [](jsi::Runtime &rt, const jsi::Value &value) {
+void MainRuntimeWorkletDecorator::installDebugBindings(jsi::Runtime &mainRuntime) {
+  jsi_utils::installJsiFunction(mainRuntime, "__hasNativeState", [](jsi::Runtime &rt, const jsi::Value &value) {
     return jsi::Value(value.isObject() && value.asObject(rt).hasNativeState(rt));
   });
 }

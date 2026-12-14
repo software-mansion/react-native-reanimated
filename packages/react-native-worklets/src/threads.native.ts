@@ -98,7 +98,7 @@ export function scheduleOnUI<Args extends unknown[], ReturnValue>(
 /**
  * Lets you run a function synchronously on the [UI
  * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#ui-runtime)
- * from the [RN
+ * from the [Main
  * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#rn-runtime).
  * Passed function and args are automatically
  * [workletized](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/glossary#to-workletize)
@@ -142,13 +142,13 @@ function runWorkletOnJS<Args extends unknown[], ReturnValue>(
 }
 
 /**
- * Lets you schedule a function to be executed on the RN runtime from any
+ * Lets you schedule a function to be executed on the Main Runtime from any
  * runtime. Check
  * {@link https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds}
  * for more information about the different runtime kinds.
  *
- * Scheduling function from the RN Runtime (we are already on RN Runtime) simply
- * uses `queueMicrotask`.
+ * Scheduling function from the Main Runtime (we are already on Main Runtime)
+ * simply uses `queueMicrotask`.
  *
  * When functions need to be scheduled from the UI Runtime, first function and
  * args are serialized and then the system passes the scheduling responsibility
@@ -158,10 +158,10 @@ function runWorkletOnJS<Args extends unknown[], ReturnValue>(
  *
  * When called from a Worker Runtime, it uses the same JSScheduler mechanism.
  *
- * @param fun - A function you want to schedule on the RN runtime. A function
+ * @param fun - A function you want to schedule on the Main Runtime. A function
  *   can be a worklet, a remote function or a regular function.
  * @param args - Arguments to pass to the function.
- * @see https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRN
+ * @see https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnMain
  */
 export function scheduleOnMain<Args extends unknown[], ReturnValue>(
   fun:
@@ -171,7 +171,7 @@ export function scheduleOnMain<Args extends unknown[], ReturnValue>(
   ...args: Args
 ): void {
   'worklet';
-  if (globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND === RuntimeKind.Main) {
     // if we are already on the JS thread, we just schedule the worklet on the JS queue
     queueMicrotask(
       args.length
@@ -183,7 +183,7 @@ export function scheduleOnMain<Args extends unknown[], ReturnValue>(
     // and pass the worklet as a first argument followed by original arguments.
     scheduleOnMain(runWorkletOnJS<Args, ReturnValue>, fun, ...args);
   } else {
-    globalThis.__workletsModuleProxy.scheduleOnRN(
+    globalThis.__workletsModuleProxy.scheduleOnMain(
       fun,
       (args.length > 0
         ? globalThis.__serializer(args)
@@ -194,7 +194,7 @@ export function scheduleOnMain<Args extends unknown[], ReturnValue>(
 }
 
 /**
- * Lets you run a function synchronously on the [RN
+ * Lets you run a function synchronously on the [Main
  * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#rn-runtime)
  * from any runtime and get its return value.
  *
@@ -206,10 +206,10 @@ export function scheduleOnMain<Args extends unknown[], ReturnValue>(
  *   Mode](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/) is
  *   enabled.
  *
- * @param fun - A function you want to run on the RN Runtime.
+ * @param fun - A function you want to run on the Main Runtime.
  * @param args - Arguments to pass to the function.
  * @returns The return value of the function passed as the first argument.
- * @see https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnRNSync/
+ * @see https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnMainSync/
  */
 export function runOnMainSync<Args extends unknown[], ReturnValue>(
   fun:
@@ -218,10 +218,10 @@ export function runOnMainSync<Args extends unknown[], ReturnValue>(
     | WorkletFunction<Args, ReturnValue>,
   ...args: Args
 ): ReturnValue {
-  if (globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND === RuntimeKind.Main) {
     return (fun as (...args: Args) => ReturnValue)(...args);
   }
-  return globalThis.__workletsModuleProxy.runOnRNSync(
+  return globalThis.__workletsModuleProxy.runOnMainSync(
     isWorkletFunction<Args, ReturnValue>(fun)
       ? globalThis.__serializer(fun)
       : fun,

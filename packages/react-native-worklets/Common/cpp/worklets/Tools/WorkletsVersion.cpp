@@ -19,21 +19,23 @@ std::string getWorkletsCppVersion() {
   return std::string(WORKLETS_VERSION_STRING);
 }
 
-void injectWorkletsCppVersion(jsi::Runtime &rnRuntime) {
+void injectWorkletsCppVersion(jsi::Runtime &mainRuntime) {
   auto version = getWorkletsCppVersion();
-  rnRuntime.global().setProperty(rnRuntime, "__WORKLETS_VERSION_CPP", jsi::String::createFromUtf8(rnRuntime, version));
-  rnRuntime.global().setProperty(rnRuntime, "_WORKLETS_VERSION_CPP", jsi::String::createFromUtf8(rnRuntime, version));
+  mainRuntime.global().setProperty(
+      mainRuntime, "__WORKLETS_VERSION_CPP", jsi::String::createFromUtf8(mainRuntime, version));
+  mainRuntime.global().setProperty(
+      mainRuntime, "_WORKLETS_VERSION_CPP", jsi::String::createFromUtf8(mainRuntime, version));
 }
 
 #ifndef NDEBUG
-void checkJSVersion(jsi::Runtime &rnRuntime, const std::shared_ptr<worklets::JSLogger> &jsLogger) {
+void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::JSLogger> &jsLogger) {
   auto cppVersion = getWorkletsCppVersion();
-  auto jsVersionValue = rnRuntime.global().getProperty(rnRuntime, "__WORKLETS_VERSION_JS");
+  auto jsVersionValue = mainRuntime.global().getProperty(mainRuntime, "__WORKLETS_VERSION_JS");
   if (jsVersionValue.isUndefined()) {
-    jsVersionValue = rnRuntime.global().getProperty(rnRuntime, "_WORKLETS_VERSION_JS");
+    jsVersionValue = mainRuntime.global().getProperty(mainRuntime, "_WORKLETS_VERSION_JS");
   }
   worklets::checkJSVersion(
-      rnRuntime,
+      mainRuntime,
       jsVersionValue,
       jsLogger,
       cppVersion,
@@ -41,7 +43,7 @@ void checkJSVersion(jsi::Runtime &rnRuntime, const std::shared_ptr<worklets::JSL
       "https://docs.swmansion.com/react-native-worklets/docs");
 }
 #else
-void checkJSVersion(jsi::Runtime &rnRuntime, const std::shared_ptr<worklets::JSLogger> &jsLogger) {
+void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::JSLogger> &jsLogger) {
   // In release builds we don't check the version, hence
   // this function is a NOOP.
 }

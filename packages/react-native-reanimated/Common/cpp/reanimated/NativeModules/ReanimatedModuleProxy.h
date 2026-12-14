@@ -64,7 +64,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   ReanimatedModuleProxy(
       const std::shared_ptr<worklets::WorkletRuntime> &uiRuntime,
       const std::shared_ptr<worklets::UIScheduler> &uiScheduler,
-      jsi::Runtime &rnRuntime,
+      jsi::Runtime &mainRuntime,
       const std::shared_ptr<CallInvoker> &jsCallInvoker,
       const PlatformDepMethodsHolder &platformDepMethodsHolder,
       const bool isReducedMotion);

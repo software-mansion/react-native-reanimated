@@ -28,8 +28,8 @@ class SerializableRemoteFunction : public Serializable,
         name_(name),
         jsScheduler_(jsScheduler) {
     react_native_assert(
-        hostIdentity_.isRNRuntime() == (jsScheduler_ != nullptr) &&
-        "[Worklets] A Remote Function needs a JSScheduler if and only if it is hosted on the RN Runtime.");
+        hostIdentity_.isMainRuntime() == (jsScheduler_ != nullptr) &&
+        "[Worklets] A Remote Function needs a JSScheduler if and only if it is hosted on the Main Runtime.");
   }
 
   ~SerializableRemoteFunction() override;
@@ -41,8 +41,8 @@ class SerializableRemoteFunction : public Serializable,
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
-  [[nodiscard]] bool isHostedOnRNRuntime() const noexcept {
-    return hostIdentity_.isRNRuntime();
+  [[nodiscard]] bool isHostedOnMainRuntime() const noexcept {
+    return hostIdentity_.isMainRuntime();
   }
 
   [[nodiscard]] RuntimeData::RuntimeId getHostRuntimeId() const noexcept {

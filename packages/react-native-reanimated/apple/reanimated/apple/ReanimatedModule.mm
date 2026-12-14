@@ -4,7 +4,7 @@
 #import <React/RCTSurfacePresenter.h>
 
 #import <reanimated/Compat/WorkletsApi.h>
-#import <reanimated/RuntimeDecorators/RNRuntimeDecorator.h>
+#import <reanimated/RuntimeDecorators/MainRuntimeDecorator.h>
 #import <reanimated/Tools/FeatureFlags.h>
 #import <reanimated/Tools/SingleInstanceChecker.h>
 #import <reanimated/apple/REAAssertJavaScriptQueue.h>
@@ -172,16 +172,16 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule)
 
   react_native_assert(self.bridge != nullptr);
   react_native_assert(self.bridge.runtime != nullptr);
-  jsi::Runtime &rnRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
+  jsi::Runtime &mainRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
 
-  const auto uiWorkletRuntime = [self getUIRuntime:rnRuntime];
-  const auto uiScheduler = [self getUIScheduler:rnRuntime];
+  const auto uiWorkletRuntime = [self getUIRuntime:mainRuntime];
+  const auto uiScheduler = [self getUIScheduler:mainRuntime];
 
   _reanimatedModuleProxy = reanimated::createReanimatedModuleProxy(
-      _nodesManager, _keyboardObserver, _moduleRegistry, rnRuntime, jsCallInvoker, uiWorkletRuntime, uiScheduler);
+      _nodesManager, _keyboardObserver, _moduleRegistry, mainRuntime, jsCallInvoker, uiWorkletRuntime, uiScheduler);
 
   auto &uiRuntime = getJSIRuntimeFromWorkletRuntime(uiWorkletRuntime);
-  RNRuntimeDecorator::decorate(rnRuntime, uiRuntime, _reanimatedModuleProxy);
+  MainRuntimeDecorator::decorate(mainRuntime, uiRuntime, _reanimatedModuleProxy);
 
   react_native_assert(_surfacePresenter != nil && "_surfacePresenter is nil");
   RCTScheduler *scheduler = [_surfacePresenter scheduler];
@@ -207,19 +207,19 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule)
   return std::make_shared<facebook::react::NativeReanimatedModuleSpecJSI>(params);
 }
 
-- (std::shared_ptr<WorkletRuntime>)getUIRuntime:(jsi::Runtime &)rnRuntime
+- (std::shared_ptr<WorkletRuntime>)getUIRuntime:(jsi::Runtime &)mainRuntime
 {
-  const auto global = rnRuntime.global();
+  const auto global = mainRuntime.global();
   const auto uiRuntime =
-      getWorkletRuntimeFromHolder(rnRuntime, global.getPropertyAsObject(rnRuntime, "__UI_WORKLET_RUNTIME_HOLDER"));
+      getWorkletRuntimeFromHolder(mainRuntime, global.getPropertyAsObject(mainRuntime, "__UI_WORKLET_RUNTIME_HOLDER"));
   return uiRuntime;
 }
 
-- (std::shared_ptr<UIScheduler>)getUIScheduler:(jsi::Runtime &)rnRuntime
+- (std::shared_ptr<UIScheduler>)getUIScheduler:(jsi::Runtime &)mainRuntime
 {
-  const auto global = rnRuntime.global();
+  const auto global = mainRuntime.global();
   const auto uiScheduler =
-      getUISchedulerFromHolder(rnRuntime, global.getPropertyAsObject(rnRuntime, "__UI_SCHEDULER_HOLDER"));
+      getUISchedulerFromHolder(mainRuntime, global.getPropertyAsObject(mainRuntime, "__UI_SCHEDULER_HOLDER"));
   return uiScheduler;
 }
 

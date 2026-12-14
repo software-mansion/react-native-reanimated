@@ -1,6 +1,6 @@
 #include <react/fabric/Binding.h>
 #include <reanimated/Compat/WorkletsApi.h>
-#include <reanimated/RuntimeDecorators/RNRuntimeDecorator.h>
+#include <reanimated/RuntimeDecorators/MainRuntimeDecorator.h>
 #include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/PlatformDepMethodsHolder.h>
 #include <reanimated/Tools/ReanimatedVersion.h>
@@ -24,7 +24,7 @@ using namespace react;
 
 NativeProxy::NativeProxy(
     jni::alias_ref<NativeProxy::javaobject> jThis, // NOLINT //(performance-unnecessary-value-param)
-    jsi::Runtime *rnRuntime,
+    jsi::Runtime *mainRuntime,
     const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker,
     jni::alias_ref<facebook::react::JFabricUIManager::javaobject> fabricUIManager,
     const std::shared_ptr<WorkletRuntime> &uiRuntime,
@@ -36,12 +36,12 @@ NativeProxy::NativeProxy(
             // The Java part can destroy `self` as soon as it is released, so move it out first.
             const auto javaPart = std::move(self->javaPart_);
           }),
-      rnRuntime_(rnRuntime),
+      mainRuntime_(mainRuntime),
       uiRuntime_(uiRuntime),
       reanimatedModuleProxy_(std::make_shared<ReanimatedModuleProxy>(
           uiRuntime,
           uiScheduler,
-          *rnRuntime,
+          *mainRuntime,
           jsCallInvoker,
           getPlatformDependentMethods(),
           getIsReducedMotion())) {
@@ -77,15 +77,15 @@ jni::local_ref<NativeProxy::jhybriddata> NativeProxy::initHybrid(
         fabricUIManager) // NOLINT //(performance-unnecessary-value-param)
 {
   auto jsCallInvoker = jsCallInvokerHolder->cthis()->getCallInvoker();
-  auto &rnRuntime = *reinterpret_cast<jsi::Runtime *>(jsContext); // NOLINT //(performance-no-int-to-ptr)
-  const auto global = rnRuntime.global();
+  auto &mainRuntime = *reinterpret_cast<jsi::Runtime *>(jsContext); // NOLINT //(performance-no-int-to-ptr)
+  const auto global = mainRuntime.global();
   const auto uiRuntime =
-      getWorkletRuntimeFromHolder(rnRuntime, global.getPropertyAsObject(rnRuntime, "__UI_WORKLET_RUNTIME_HOLDER"));
+      getWorkletRuntimeFromHolder(mainRuntime, global.getPropertyAsObject(mainRuntime, "__UI_WORKLET_RUNTIME_HOLDER"));
 
   const auto uiScheduler =
-      getUISchedulerFromHolder(rnRuntime, global.getPropertyAsObject(rnRuntime, "__UI_SCHEDULER_HOLDER"));
+      getUISchedulerFromHolder(mainRuntime, global.getPropertyAsObject(mainRuntime, "__UI_SCHEDULER_HOLDER"));
 
-  return makeCxxInstance(jThis, &rnRuntime, jsCallInvoker, fabricUIManager, uiRuntime, uiScheduler);
+  return makeCxxInstance(jThis, &mainRuntime, jsCallInvoker, fabricUIManager, uiRuntime, uiScheduler);
 }
 
 #ifndef NDEBUG
@@ -122,9 +122,9 @@ void NativeProxy::injectCppVersion() {
 #endif // NDEBUG
 
 void NativeProxy::installJSIBindings() {
-  jsi::Runtime &rnRuntime = *rnRuntime_;
+  jsi::Runtime &mainRuntime = *mainRuntime_;
   auto &uiRuntime = getJSIRuntimeFromWorkletRuntime(uiRuntime_);
-  RNRuntimeDecorator::decorate(rnRuntime, uiRuntime, reanimatedModuleProxy_);
+  MainRuntimeDecorator::decorate(mainRuntime, uiRuntime, reanimatedModuleProxy_);
 }
 
 bool NativeProxy::isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag) {

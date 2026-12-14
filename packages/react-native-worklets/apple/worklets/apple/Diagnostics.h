@@ -6,7 +6,7 @@
 #import <jsi/jsi.h>
 
 namespace worklets {
-id installDiagnostics(facebook::jsi::Runtime &rnRuntime);
+id installDiagnostics(facebook::jsi::Runtime &mainRuntime);
 void invalidateDiagnostics(id diagnostics);
 void recordAnimationFrameQueueTick();
 } // namespace worklets

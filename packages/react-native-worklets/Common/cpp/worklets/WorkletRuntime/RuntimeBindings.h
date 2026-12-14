@@ -20,7 +20,7 @@ namespace worklets {
 
 struct RuntimeBindings {
   using RequestAnimationFrame = std::function<void(std::function<void(const double)>)>;
-  // Host function extracted from RN runtime's `global.nativeLoggingHook`, used
+  // Host function extracted from Main Runtime's `global.nativeLoggingHook`, used
   // to forward logs from Worklet runtimes to the native console in Bundle Mode.
   // Signature:
   //   jsi::Value(jsi::Runtime &rt, const jsi::Value &thisVal,

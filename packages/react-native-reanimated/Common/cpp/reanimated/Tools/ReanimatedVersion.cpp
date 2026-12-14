@@ -19,9 +19,9 @@ std::string getReanimatedCppVersion() {
   return std::string(REANIMATED_VERSION_STRING);
 }
 
-void injectReanimatedCppVersion(jsi::Runtime &rnRuntime) {
+void injectReanimatedCppVersion(jsi::Runtime &mainRuntime) {
   auto version = getReanimatedCppVersion();
-  rnRuntime.global().setProperty(rnRuntime, "_REANIMATED_VERSION_CPP", jsi::String::createFromUtf8(rnRuntime, version));
+  mainRuntime.global().setProperty(mainRuntime, "_REANIMATED_VERSION_CPP", jsi::String::createFromUtf8(mainRuntime, version));
 }
 
 #ifndef NDEBUG

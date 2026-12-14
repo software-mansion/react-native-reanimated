@@ -1,7 +1,7 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
 #include <worklets/RunLoop/AsyncQueueImpl.h>
-#include <worklets/WorkletRuntime/RNRuntimeWorkletDecorator.h>
+#include <worklets/WorkletRuntime/MainRuntimeWorkletDecorator.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/UIRuntimeDecorator.h>
@@ -17,21 +17,21 @@ namespace worklets {
 
 void WorkletsModuleProxy::start() {
   react_native_assert(jsScheduler_->canInvokeSyncOnJS() && "start must be called on the JS thread");
-  if (!rnRuntimeProxy_) [[unlikely]] {
-    throw std::runtime_error("[Worklets] WorkletsModuleProxy must be attached to the RN runtime before start.");
+  if (!mainRuntimeProxy_) [[unlikely]] {
+    throw std::runtime_error("[Worklets] WorkletsModuleProxy must be attached to the Main Runtime before start.");
   }
   if (uiRuntimeStarted_) {
     return;
   }
 
-  startUIRuntime(JSIWorkletsModuleProxy::createForNewRuntime(rnRuntimeProxy_, RuntimeData::uiRuntimeId));
+  startUIRuntime(JSIWorkletsModuleProxy::createForNewRuntime(mainRuntimeProxy_, RuntimeData::uiRuntimeId));
 }
 
 WorkletsModuleProxy::WorkletsModuleProxy(
     const std::shared_ptr<JSScheduler> &jsScheduler,
     const std::shared_ptr<UIScheduler> &uiScheduler,
     const std::shared_ptr<RuntimeBindings> &runtimeBindings,
-    const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus)
+    const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus)
     : jsScheduler_(jsScheduler),
       uiScheduler_(uiScheduler),
       jsLogger_(std::make_shared<JSLogger>(jsScheduler_)),
@@ -39,7 +39,7 @@ WorkletsModuleProxy::WorkletsModuleProxy(
       bundleModeConfig_{},
       memoryManager_(std::make_shared<MemoryManager>()),
       runtimeManager_(std::make_shared<RuntimeManager>()),
-      rnRuntimeStatus_(rnRuntimeStatus),
+      mainRuntimeStatus_(mainRuntimeStatus),
       networking_(
           runtimeBindings->networkingBackend ? std::make_shared<Networking>(runtimeBindings->networkingBackend)
                                              : nullptr),
@@ -47,8 +47,8 @@ WorkletsModuleProxy::WorkletsModuleProxy(
       uiRuntimeStarted_(false) {}
 
 void WorkletsModuleProxy::startUIRuntimeInBundleModeAOT(const BundleModeConfig &bundleModeConfig) {
-  if (rnRuntimeProxy_) [[unlikely]] {
-    throw std::runtime_error("[Worklets] startUIRuntimeInBundleModeAOT must be called before attachToRNRuntime.");
+  if (mainRuntimeProxy_) [[unlikely]] {
+    throw std::runtime_error("[Worklets] startUIRuntimeInBundleModeAOT must be called before attachToMainRuntime.");
   }
   if (uiRuntimeStarted_) [[unlikely]] {
     throw std::runtime_error("[Worklets] The UI Worklet Runtime was already started.");
@@ -64,29 +64,29 @@ void WorkletsModuleProxy::startUIRuntimeInBundleModeAOT(const BundleModeConfig &
       runtimeBindings_,
       networking_,
       bundleModeConfig_,
-      rnRuntimeStatus_,
+      mainRuntimeStatus_,
       RuntimeData::uiRuntimeId));
 }
 
-void WorkletsModuleProxy::attachToRNRuntime(
-    jsi::Runtime &rnRuntime,
+void WorkletsModuleProxy::attachToMainRuntime(
+    jsi::Runtime &mainRuntime,
     const std::optional<BundleModeConfig> &bundleModeConfig) {
-  react_native_assert(jsScheduler_->canInvokeSyncOnJS() && "attachToRNRuntime must be called on the JS thread");
-  if (rnRuntimeProxy_) [[unlikely]] {
-    throw std::runtime_error("[Worklets] WorkletsModuleProxy is already attached to the RN runtime.");
+  react_native_assert(jsScheduler_->canInvokeSyncOnJS() && "attachToMainRuntime must be called on the JS thread");
+  if (mainRuntimeProxy_) [[unlikely]] {
+    throw std::runtime_error("[Worklets] WorkletsModuleProxy is already attached to the Main Runtime.");
   }
   if (uiRuntimeStarted_ && bundleModeConfig.has_value()) [[unlikely]] {
     throw std::runtime_error("[Worklets] The Bundle Mode config was already set by startUIRuntimeInBundleModeAOT.");
   }
   if (!uiRuntimeStarted_ && !bundleModeConfig.has_value()) [[unlikely]] {
     throw std::runtime_error(
-        "[Worklets] attachToRNRuntime requires a Bundle Mode config unless startUIRuntimeInBundleModeAOT was called.");
+        "[Worklets] attachToMainRuntime requires a Bundle Mode config unless startUIRuntimeInBundleModeAOT was called.");
   }
 
   if (bundleModeConfig.has_value()) {
     bundleModeConfig_ = *bundleModeConfig;
   }
-  rnRuntimeProxy_ = std::make_shared<JSIWorkletsModuleProxy>(
+  mainRuntimeProxy_ = std::make_shared<JSIWorkletsModuleProxy>(
       jsScheduler_,
       uiScheduler_,
       memoryManager_,
@@ -95,11 +95,11 @@ void WorkletsModuleProxy::attachToRNRuntime(
       runtimeBindings_,
       networking_,
       bundleModeConfig_,
-      rnRuntimeStatus_,
-      RuntimeData::rnRuntimeId);
+      mainRuntimeStatus_,
+      RuntimeData::mainRuntimeId);
 
-  RNRuntimeWorkletDecorator::decorate(
-      rnRuntime, rnRuntimeProxy_->toOptimizedObject(rnRuntime), jsLogger_, rnRuntimeStatus_);
+  MainRuntimeWorkletDecorator::decorate(
+      mainRuntime, mainRuntimeProxy_->toOptimizedObject(mainRuntime), jsLogger_, mainRuntimeStatus_);
 }
 
 WorkletsModuleProxy::~WorkletsModuleProxy() {

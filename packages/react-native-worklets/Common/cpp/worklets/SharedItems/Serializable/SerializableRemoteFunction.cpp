@@ -43,7 +43,7 @@ jsi::Value SerializableRemoteFunction::toJSValue(jsi::Runtime &rt) {
 // TODO: generalize it and merge with other scheduling methods
 void SerializableRemoteFunction::resolveOrRejectPromise(const std::shared_ptr<Serializable> &resolveValue) {
   settled_ = true;
-  if (isHostedOnRNRuntime()) {
+  if (isHostedOnMainRuntime()) {
     runWhileOwnerLocked(hostIdentity_, [&](bool isAlive) {
       if (!isAlive) [[unlikely]] {
         return;

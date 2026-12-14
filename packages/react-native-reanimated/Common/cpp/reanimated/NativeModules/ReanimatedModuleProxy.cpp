@@ -184,7 +184,7 @@ double fadeOutEnd(jsi::Runtime &rt, const jsi::Object &contentFade) {
 ReanimatedModuleProxy::ReanimatedModuleProxy(
     const std::shared_ptr<WorkletRuntime> &uiRuntime,
     const std::shared_ptr<UIScheduler> &uiScheduler,
-    jsi::Runtime &rnRuntime,
+    jsi::Runtime &mainRuntime,
     const std::shared_ptr<CallInvoker> &jsCallInvoker,
     const PlatformDepMethodsHolder &platformDepMethodsHolder,
     const bool isReducedMotion)
@@ -423,7 +423,7 @@ ReanimatedModuleProxy::~ReanimatedModuleProxy() {
   // event handler registry and frame callbacks store some JSI values from UI
   // runtime, so they have to go away before we tear down the runtime
   eventHandlerRegistry_.reset();
-  // The emitter holds a function from the RN runtime and is still reachable
+  // The emitter holds a function from the Main Runtime and is still reachable
   // from a frame in flight, so stop it before that runtime goes away.
   cssEventsEmitter_->invalidate();
 }
@@ -470,12 +470,12 @@ std::string ReanimatedModuleProxy::obtainPropFromShadowNode(
 }
 
 jsi::Value ReanimatedModuleProxy::getViewProp(
-    jsi::Runtime &rnRuntime,
+    jsi::Runtime &mainRuntime,
     const jsi::Value &shadowNodeWrapper,
     const std::string &propName,
     jsi::Function callback) {
   const auto funPtr = std::make_shared<jsi::Function>(std::move(callback));
-  const auto shadowNode = shadowNodeFromValue(rnRuntime, shadowNodeWrapper);
+  const auto shadowNode = shadowNodeFromValue(mainRuntime, shadowNodeWrapper);
   scheduleOnUI(uiScheduler_, [=, weakThis = weak_from_this()]() {
     auto strongThis = weakThis.lock();
     if (!strongThis) {
@@ -489,9 +489,9 @@ jsi::Value ReanimatedModuleProxy::getViewProp(
       resultStr = std::string("error: ") + error.what();
     }
 
-    strongThis->jsInvoker_->invokeAsync([=](jsi::Runtime &rnRuntime) {
-      const auto resultValue = jsi::String::createFromUtf8(rnRuntime, resultStr);
-      funPtr->call(rnRuntime, resultValue);
+    strongThis->jsInvoker_->invokeAsync([=](jsi::Runtime &mainRuntime) {
+      const auto resultValue = jsi::String::createFromUtf8(mainRuntime, resultStr);
+      funPtr->call(mainRuntime, resultValue);
     });
   });
   return jsi::Value::undefined();

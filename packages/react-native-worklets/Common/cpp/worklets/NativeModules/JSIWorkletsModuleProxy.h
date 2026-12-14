@@ -3,7 +3,7 @@
 #include <jsi/jsi.h>
 #include <worklets/SharedItems/MemoryManager.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
-#include <worklets/Tools/RNRuntimeStatus.h>
+#include <worklets/Tools/MainRuntimeStatus.h>
 #include <worklets/Tools/ScriptBuffer.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
@@ -31,7 +31,7 @@ class JSIWorkletsModuleProxy : public std::enable_shared_from_this<JSIWorkletsMo
       const std::shared_ptr<RuntimeBindings> &runtimeBindings,
       const std::shared_ptr<Networking> &networking,
       const BundleModeConfig &bundleModeConfig,
-      const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus,
+      const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus,
       RuntimeData::RuntimeId hostRuntimeId)
       : bundleModeConfig_(bundleModeConfig),
         jsScheduler_(jsScheduler),
@@ -41,7 +41,7 @@ class JSIWorkletsModuleProxy : public std::enable_shared_from_this<JSIWorkletsMo
         uiWorkletRuntime_(uiWorkletRuntime),
         runtimeBindings_(runtimeBindings),
         networking_(networking),
-        rnRuntimeStatus_(rnRuntimeStatus),
+        mainRuntimeStatus_(mainRuntimeStatus),
         hostRuntimeId_(hostRuntimeId) {}
 
   static std::shared_ptr<JSIWorkletsModuleProxy> createForNewRuntime(
@@ -56,7 +56,7 @@ class JSIWorkletsModuleProxy : public std::enable_shared_from_this<JSIWorkletsMo
         sourceProxy->runtimeBindings_,
         sourceProxy->networking_,
         sourceProxy->bundleModeConfig_,
-        sourceProxy->rnRuntimeStatus_,
+        sourceProxy->mainRuntimeStatus_,
         hostRuntimeId);
   }
 
@@ -107,7 +107,7 @@ class JSIWorkletsModuleProxy : public std::enable_shared_from_this<JSIWorkletsMo
   const std::weak_ptr<WorkletRuntime> uiWorkletRuntime_;
   const std::shared_ptr<RuntimeBindings> runtimeBindings_;
   const std::shared_ptr<Networking> networking_;
-  const std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
+  const std::shared_ptr<MainRuntimeStatus> mainRuntimeStatus_;
   const RuntimeData::RuntimeId hostRuntimeId_;
 };
 

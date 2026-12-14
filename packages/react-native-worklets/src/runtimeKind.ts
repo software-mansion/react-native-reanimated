@@ -5,8 +5,8 @@ export enum RuntimeKind {
   // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values
   ReactNative = 1,
   /**
-   * The React Native runtime, which is the main runtime for React Native where
-   * React exists and where components are rendered.
+   * The Main Runtime, which is the main runtime for React Native where React
+   * exists and where components are rendered.
    */
   Main = 1,
   /**
@@ -36,7 +36,7 @@ export function getRuntimeKind(): RuntimeKind {
  * Checks if the current runtime is the [React Native
  * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds/#rn-runtime).
  *
- * @returns `true` if the current runtime is the React Native Runtime, `false`
+ * @returns `true` if the current runtime is the Main Runtime, `false`
  *   otherwise.
  */
 export function isMainRuntime(): boolean {
@@ -87,5 +87,5 @@ if (globalThis.__RUNTIME_KIND === undefined) {
   // In Jest environments eager imports make this file to evaluate before
   // `initializers.ts` file, therefore we have to set the RuntimeKind here,
   // just to be safe.
-  globalThis.__RUNTIME_KIND = RuntimeKind.ReactNative;
+  globalThis.__RUNTIME_KIND = RuntimeKind.Main;
 }

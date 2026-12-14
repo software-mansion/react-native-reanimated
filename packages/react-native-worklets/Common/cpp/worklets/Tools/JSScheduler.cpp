@@ -6,7 +6,7 @@
 namespace worklets {
 
 void JSScheduler::scheduleOnJS(Job job) {
-  jsCallInvoker_->invokeAsync([job = std::move(job), &rt = rnRuntime_] { job(rt); });
+  jsCallInvoker_->invokeAsync([job = std::move(job), &rt = mainRuntime_] { job(rt); });
 }
 
 bool JSScheduler::canInvokeSyncOnJS() {
@@ -15,12 +15,12 @@ bool JSScheduler::canInvokeSyncOnJS() {
 
 void JSScheduler::invokeSyncOnJS(const Job &job) {
   react_native_assert(canInvokeSyncOnJS() && "JSScheduler::invokeSyncOnJS should only be called from the JS thread");
-  job(rnRuntime_);
+  job(mainRuntime_);
 }
 
 void JSScheduler::runSyncOnJS(const Job &job) {
   if (canInvokeSyncOnJS()) {
-    job(rnRuntime_);
+    job(mainRuntime_);
     return;
   }
   jsCallInvoker_->invokeSync([&job](jsi::Runtime &rt) { job(rt); });

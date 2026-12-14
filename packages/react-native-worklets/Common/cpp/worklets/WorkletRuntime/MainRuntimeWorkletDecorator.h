@@ -3,27 +3,27 @@
 #include <jsi/jsi.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
 #include <worklets/Tools/JSLogger.h>
-#include <worklets/Tools/RNRuntimeStatus.h>
+#include <worklets/Tools/MainRuntimeStatus.h>
 #include <memory>
 
 using namespace facebook;
 
 namespace worklets {
 
-class RNRuntimeWorkletDecorator {
-  // TODO: Rename to `RNRuntimeWorkletsDecorator` or something more suitable.
+class MainRuntimeWorkletDecorator {
+  // TODO: Rename to `MainRuntimeWorkletsDecorator` or something more suitable.
  public:
   static void decorate(
-      jsi::Runtime &rnRuntime,
+      jsi::Runtime &mainRuntime,
       jsi::Object &&jsiWorkletsModuleProxy,
       const std::shared_ptr<JSLogger> &jsLogger,
-      const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus);
+      const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus);
 
  private:
-  static void installReloadTestBindings(jsi::Runtime &rnRuntime);
+  static void installReloadTestBindings(jsi::Runtime &mainRuntime);
 
 #ifdef IS_REANIMATED_EXAMPLE_APP
-  static void installDebugBindings(jsi::Runtime &rnRuntime);
+  static void installDebugBindings(jsi::Runtime &mainRuntime);
 #endif // IS_REANIMATED_EXAMPLE_APP
 };
 

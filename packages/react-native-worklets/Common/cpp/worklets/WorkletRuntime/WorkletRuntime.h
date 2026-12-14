@@ -392,7 +392,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
 
 #ifndef NDEBUG
   /**
-   * Runs a scheduled job and reports an exception it throws to the RN Runtime,
+   * Runs a scheduled job and reports an exception it throws to the Main Runtime,
    * so that the exception does not escape into native code without a JS
    * caller.
    */

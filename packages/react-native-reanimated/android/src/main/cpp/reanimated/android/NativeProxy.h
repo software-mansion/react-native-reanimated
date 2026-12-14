@@ -44,7 +44,7 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
   /// Declared after `javaPart_`, which its deleter releases, and before `reanimatedModuleProxy_`,
   /// whose initializer calls `bindThis`.
   std::shared_ptr<NativeProxy> strongThis_;
-  jsi::Runtime *rnRuntime_;
+  jsi::Runtime *mainRuntime_;
   std::shared_ptr<worklets::WorkletRuntime> uiRuntime_;
   std::shared_ptr<ReanimatedModuleProxy> reanimatedModuleProxy_;
 #ifndef NDEBUG
@@ -136,7 +136,7 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
 
   explicit NativeProxy(
       jni::alias_ref<NativeProxy::jhybridobject> jThis,
-      jsi::Runtime *rnRuntime,
+      jsi::Runtime *mainRuntime,
       const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker,
       jni::alias_ref<facebook::react::JFabricUIManager::javaobject> fabricUIManager,
       const std::shared_ptr<worklets::WorkletRuntime> &uiRuntime,
