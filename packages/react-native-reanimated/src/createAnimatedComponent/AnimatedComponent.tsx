@@ -29,6 +29,7 @@ import type {
   InitialComponentProps,
   LayoutAnimationOrBuilder,
   NestedArray,
+  Options,
   ViewInfo,
 } from './commonTypes';
 import { InlinePropManager } from './InlinePropManager';
@@ -38,11 +39,6 @@ import { filterStyles, flattenArray, normalizeTextProp } from './utils';
 
 configureWebLayoutAnimations(); // is-tree-shakable-suppress
 
-export type Options<P> = {
-  setNativeProps?: (ref: AnimatedComponentRef, props: P) => void;
-  jsProps?: string[];
-};
-
 export default class AnimatedComponent
   extends ReanimatedAnimatedComponent<
     AnimatedComponentProps<InitialComponentProps>,
@@ -50,7 +46,7 @@ export default class AnimatedComponent
   >
   implements IAnimatedComponentInternal
 {
-  _options?: Options<InitialComponentProps>;
+  _options?: Options<InitialComponentProps> | undefined;
   _displayName: string;
   _animatedStyles: StyleProps[] = [];
   _prevAnimatedStyles: StyleProps[] = [];

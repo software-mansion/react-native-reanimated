@@ -28,12 +28,19 @@ import {
  * @see https://docs.swmansion.com/react-native-reanimated/docs/animations/withTiming#config-
  */
 interface TimingConfig {
-  duration?: number;
-  reduceMotion?: ReduceMotion;
-  easing?: EasingFunction | EasingFunctionFactory;
+  duration?: number | undefined;
+  reduceMotion?: ReduceMotion | undefined;
+  easing?: EasingFunction | EasingFunctionFactory | undefined;
 }
 
 export type WithTimingConfig = TimingConfig;
+
+type DefaultTimingConfig = {
+  [K in Exclude<keyof TimingConfig, 'reduceMotion'>]-?: Exclude<
+    TimingConfig[K],
+    undefined
+  >;
+};
 
 export interface TimingAnimation extends Animation<TimingAnimation> {
   type: string;
@@ -87,9 +94,10 @@ export const withTiming = function (
 
   return defineAnimation<TimingAnimation>(toValue, () => {
     'worklet';
-    const config = safeMergeConfigs<
-      Required<Omit<TimingConfig, 'reduceMotion'>>
-    >({ duration: 300, easing: Easing.inOut(Easing.quad) }, userConfig);
+    const config = safeMergeConfigs<DefaultTimingConfig>(
+      { duration: 300, easing: Easing.inOut(Easing.quad) },
+      userConfig
+    );
 
     function timing(animation: InnerTimingAnimation, now: Timestamp): boolean {
       // eslint-disable-next-line @typescript-eslint/no-shadow

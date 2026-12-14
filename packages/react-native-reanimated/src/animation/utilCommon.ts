@@ -9,6 +9,7 @@ import {
   toGammaSpace,
   toLinearSpace,
 } from '../Colors';
+import type { ConfigInput } from '../common';
 import { logger } from '../common';
 import type {
   AnimatableValue,
@@ -135,7 +136,7 @@ export function getReduceMotionForAnimation(config?: ReduceMotion) {
 
 export function safeMergeConfigs<TConfig extends object>(
   defaults: TConfig,
-  userConfig?: Partial<TConfig>
+  userConfig?: ConfigInput<TConfig>
 ): TConfig {
   'worklet';
   if (!userConfig) {
