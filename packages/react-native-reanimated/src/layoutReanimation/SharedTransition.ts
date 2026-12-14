@@ -1,10 +1,6 @@
 'use strict';
 import { defineAnimation, withSpring, withTiming } from '../animation';
 import type { AffineMatrixFlat } from '../animation/transformationMatrix/matrixUtils';
-import {
-  interpolateMatrix,
-  prepareMatrixInterpolation,
-} from '../animation/transformationMatrix/matrixUtils';
 import { convertToRGBA, isColor, rgbaArrayToRGBAColor } from '../Colors';
 import { logger, processBoxShadow, processColorsInProps } from '../common';
 import type {
@@ -313,12 +309,10 @@ function defaultProgressAnimation(
       continue;
     }
     if (key === 'transform') {
-      const matrix = interpolateMatrix(
-        progress,
-        prepareMatrixInterpolation(
-          (current as { matrix: AffineMatrixFlat }).matrix,
-          (target as { matrix: AffineMatrixFlat }).matrix
-        )
+      const matrix = global._interpolateSharedTransitionMatrix(
+        (current as { matrix: AffineMatrixFlat }).matrix,
+        (target as { matrix: AffineMatrixFlat }).matrix,
+        progress
       );
       style.transform = [{ matrix }];
     } else {
