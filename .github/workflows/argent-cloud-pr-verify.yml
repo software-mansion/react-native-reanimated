@@ -54,16 +54,89 @@ jobs:
           echo "base commit: $sha, head commit: $HEAD_SHA"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-  plan:
+  screen:
     needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      BASE_SHA: ${{ needs.authorize.outputs.base-sha }}
+      SNAPSHOT_DIR: argent-cloud-snapshot
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /.nvmrc
+            /.github/workflows/helper
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Save the text of the pull request and of the linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -o pipefail
+          mkdir -p "$SNAPSHOT_DIR"
+          printf '# %s\n\n%s\n' "$TITLE" "$BODY" > "$SNAPSHOT_DIR/pull-request.md"
+          : > "$SNAPSHOT_DIR/linked-issues.md"
+          gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json closingIssuesReferences \
+            --jq ".closingIssuesReferences[] | select(\"\(.repository.owner.login)/\(.repository.name)\" == \"$GITHUB_REPOSITORY\") | .number" \
+            | while IFS= read -r number; do
+                gh issue view "$number" -R "$GITHUB_REPOSITORY" --json number,title,body \
+                  --jq '"# Issue #\(.number): \(.title)\n\n\(.body)\n"' >> "$SNAPSHOT_DIR/linked-issues.md"
+              done
+          echo "Linked issues: $(grep -c '^# Issue #' "$SNAPSHOT_DIR/linked-issues.md" || true)"
+
+      - name: Save the diff
+        run: |
+          repository="$RUNNER_TEMP/pull-request.git"
+          git init -q --bare "$repository"
+          git -C "$repository" fetch -q --depth 1 --no-tags \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE_SHA" "$HEAD_SHA"
+          git -C "$repository" diff "$BASE_SHA" "$HEAD_SHA" > "$SNAPSHOT_DIR/pull-request.diff"
+
+      - name: Screen the pull request
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_ARGENT_URL }}
+          PROMPT_FILE: ${{ env.HELPER_DIR }}/screen-prompt.md
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node --experimental-strip-types .github/workflows/helper/argent-cloud-pr-verify-screen.ts
+
+      - name: Remove the label
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels/$TRIGGER_LABEL"
+
+      - name: Upload the screened text
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: argent-cloud-snapshot-pr-${{ github.event.pull_request.number }}
+          path: ${{ env.SNAPSHOT_DIR }}
+          if-no-files-found: error
+          retention-days: 7
+
+  plan:
+    needs: [authorize, screen]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      issues: read
-      pull-requests: read
-    env:
-      BASE_SHA: ${{ needs.authorize.outputs.base-sha }}
     outputs:
       feasible: ${{ steps.plan.outputs.feasible }}
       cost-usd: ${{ steps.plan-cost.outputs.cost-usd }}
@@ -80,31 +153,18 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      - name: Write the pull request to disk
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TITLE: ${{ github.event.pull_request.title }}
-          BODY: ${{ github.event.pull_request.body }}
-          EVENT: ${{ toJSON(github.event.pull_request) }}
-        run: |
-          mkdir -p "$WORK_DIR/repro"
-          printf '# %s\n\n%s\n' "$TITLE" "$BODY" > "$WORK_DIR/pull-request.md"
-          printf '%s\n' "$EVENT" > "$WORK_DIR/pull-request.json"
-          gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" \
-            -H 'Accept: application/vnd.github.diff' > "$WORK_DIR/pull-request.diff"
+      - name: Download the screened text
+        uses: actions/download-artifact@448e3f862ab3ef47aa50ff917776823c9946035b
+        with:
+          artifact-ids: ${{ needs.screen.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ env.WORK_DIR }}
 
-      - name: Write the linked issues to disk
+      - name: Save the published package versions
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          : > "$WORK_DIR/linked-issues.md"
-          gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json closingIssuesReferences \
-            --jq ".closingIssuesReferences[] | select(\"\(.repository.owner.login)/\(.repository.name)\" == \"$GITHUB_REPOSITORY\") | .number" \
-            | while IFS= read -r number; do
-                gh issue view "$number" -R "$GITHUB_REPOSITORY" --json number,title,body \
-                  --jq '"# Issue #\(.number): \(.title)\n\n\(.body)\n"' >> "$WORK_DIR/linked-issues.md"
-              done
-          echo "Linked issues: $(grep -c '^# Issue #' "$WORK_DIR/linked-issues.md" || true)"
+          ALLOWLIST_FILE: ${{ env.APP_HELPER_DIR }}/allowed-dependencies.json
+          VERSIONS_FILE: ${{ env.WORK_DIR }}/npm-versions.json
+        run: node --experimental-strip-types .github/workflows/helper/argent-cloud-pr-verify-versions.ts
 
       - name: Fetch the pull request sources read-only
         run: |
@@ -127,14 +187,19 @@ jobs:
 
       - name: Review the pull request and prepare a verification plan
         id: agent
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
+          allow_fork_prs: 'true'
           prompt: ${{ steps.agent-input.outputs.prompt }}
           claude_args: |
             --max-turns 100
-            --allowedTools "Read,Write,Glob,Grep,Bash(npm view:*)"
+            --permission-mode dontAsk
+            --strict-mcp-config
+            --tools "Read,Glob,Grep,Write"
+            --allowedTools "Edit(./${{ env.WORK_DIR }}/repro/**)"
+            --disallowedTools "Read(./.git/**),Read(//proc/**)"
             --json-schema '${{ steps.agent-input.outputs.schema }}'
 
       - name: Restore the trusted checkout
@@ -168,6 +233,13 @@ jobs:
           fi
           printf '%s\n' "$PLAN" | jq . > "$WORK_DIR/plan.json"
           jq . "$WORK_DIR/plan.json"
+          jq -e --slurpfile versions "$WORK_DIR/npm-versions.json" '
+            (.reactNativeVersion | IN($versions[0].packages["react-native"][]))
+            and (.expoSdkVersion | . == null or IN($versions[0].expoSdks | keys[]))
+          ' "$WORK_DIR/plan.json" > /dev/null || {
+            echo "::error::the plan names a React Native version or an Expo SDK that does not exist"
+            exit 1
+          }
           {
             echo "feasible=$(jq -r .feasible "$WORK_DIR/plan.json")"
             echo "react-native-version=$(jq -r .reactNativeVersion "$WORK_DIR/plan.json")"
@@ -181,8 +253,8 @@ jobs:
         with:
           name: argent-cloud-plan-pr-${{ github.event.pull_request.number }}
           path: |
-            ${{ env.WORK_DIR }}
-            !${{ env.WORK_DIR }}/source
+            ${{ env.WORK_DIR }}/plan.json
+            ${{ env.WORK_DIR }}/repro
           if-no-files-found: error
           retention-days: 7
 
@@ -553,6 +625,7 @@ jobs:
             if [ -s "$archive" ]; then
               mkdir -p "$merged/${pair%%:*}"
               tar -xzf "$archive" -C "$merged/${pair%%:*}"
+              find "$merged" -type l -delete
             fi
           done
           if [ -d "$merged" ]; then

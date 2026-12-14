@@ -1,19 +1,14 @@
 name: Install argent-cloud
 description: Install the argent-cloud CLI (client that runs an agent against an app on the Argent Cloud backend) and add it to PATH
 
-inputs:
-  release-tag:
-    description: Release tag in software-mansion-labs/argent-cloud-releases to install
-    required: false
-    default: 'latest'
-
 runs:
   using: 'composite'
   steps:
     - name: Install argent-cloud CLI
       shell: bash
       env:
-        RELEASE_TAG: ${{ inputs.release-tag }}
+        RELEASE_TAG: '202610271307'
+        SHA256: 7f0a130aa601eace62e2e652be67f893f931a78c39605f97493523cc4ed83e85
       run: |
         case "$(uname -s)-$(uname -m)" in
           Linux-x86_64) ;;
@@ -23,13 +18,10 @@ runs:
             ;;
         esac
 
-        if [ "$RELEASE_TAG" = "latest" ]; then
-          URL="https://github.com/software-mansion-labs/argent-cloud-releases/releases/latest/download/argent-cloud"
-        else
-          URL="https://github.com/software-mansion-labs/argent-cloud-releases/releases/download/$RELEASE_TAG/argent-cloud"
-        fi
+        URL="https://github.com/software-mansion-labs/argent-cloud-releases/releases/download/$RELEASE_TAG/argent-cloud"
         mkdir -p "$HOME/.local/bin"
         curl -fsSL -o "$HOME/.local/bin/argent-cloud" "$URL"
+        echo "$SHA256  $HOME/.local/bin/argent-cloud" | sha256sum --check
         chmod +x "$HOME/.local/bin/argent-cloud"
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 

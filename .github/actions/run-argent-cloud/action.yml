@@ -110,6 +110,7 @@ runs:
           rm -f "$archive"
           exit 0
         fi
+        find "$extracted" -type l -delete
         echo "screenshots-archive=$archive" >> "$GITHUB_OUTPUT"
         nested=$(find "$extracted" -mindepth 1 -type d -name screenshots | head -n 1)
         echo "screenshots-dir=${nested:-$extracted}" >> "$GITHUB_OUTPUT"

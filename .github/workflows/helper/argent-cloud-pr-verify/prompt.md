@@ -3,8 +3,8 @@ You prepare a verification plan for a pull request against react-native-reanimat
 ## Inputs on disk
 
 - `argent-cloud-work/pull-request.md`: the pull request. The first line is the title, the description follows.
-- `argent-cloud-work/pull-request.json`: the raw pull request payload.
 - `argent-cloud-work/pull-request.diff`: the diff between the base commit and the head commit.
+- `argent-cloud-work/npm-versions.json`: the published versions of react-native and of the allowed packages in `packages`, and the React Native version of each Expo SDK major in `expoSdks`. You have no shell and no network access, so this file is your only source for versions.
 - `argent-cloud-work/linked-issues.md`: the issues that the pull request closes. The file is empty when there are none.
 - `argent-cloud-work/source/pull-request/`: a read-only copy of the repository at the head commit. Nothing from it is installed or executed in this job.
 - The working directory: the repository at the base branch. `packages/react-native-reanimated/` and `packages/react-native-worklets/` hold the library sources without the change, including the native code under `Common/cpp` and `apple/`.
@@ -20,15 +20,15 @@ The app is always scaffolded by the build job from the official React Native CLI
 1. Write the app source under `argent-cloud-work/repro/`. Only these paths are accepted: `App.tsx` and files under `src/` with the extensions `.ts`, `.tsx`, `.js`, `.jsx` or `.json`. Anything else, for example `package.json`, `babel.config.js`, `metro.config.js`, `ios/` or `android/`, is rejected and fails the build. The build job writes the Babel config with the correct worklets or reanimated plugin itself.
 1. The same source runs on both builds. It must compile and start with the library at the base commit and at the head commit. When the pull request adds an API, check that the API exists before you call it and render a text such as `API missing` when it does not. That text is then the fail signal.
 1. Write only what the verification needs. When a linked issue or the pull request has a reproduction, strip it down to the components, hooks and data that trigger the behavior. Do not write analytics, network calls, native modules, custom Metro or Babel configuration, or code that reads files or the environment.
-1. Dependencies: put every needed package in `extraDependencies`, only with names from `allowed-dependencies.json` and with exact versions that exist on npm, resolved with `npm view <package>@<range> version --json`.
+1. Dependencies: put every needed package in `extraDependencies`, only with names from `allowed-dependencies.json` and with exact versions from `npm-versions.json`.
 1. Third-party libraries named in the pull request or in a linked issue are context, not requirements. Find the mechanism in Reanimated or Worklets that the change is about and trigger that mechanism directly with the public API of Reanimated or Worklets and plain React Native components.
 
 ## What to decide
 
 1. The problem that the pull request solves, or the behavior that it changes. Read the linked issues first, then the description, then the diff. When the description is short or absent, derive the problem from the diff. When the description and the diff disagree, trust the diff and say so in `review`.
 1. Which library is affected: `reanimated` or `worklets`.
-1. The React Native version. Pick the newest version that exists on npm and that both `compatibility.json` files accept for the library at the head commit.
-1. The kind of app: `rn-cli` (React Native CLI, Bare) or `expo` (Expo Dev Client or Expo Go). Default to `rn-cli`. Use `expo` only when the behavior needs Expo. For `expo`, pick the Expo SDK major whose bundled React Native matches `reactNativeVersion` and put it in `expoSdkVersion`.
+1. The React Native version. Pick the newest version in `npm-versions.json` that both `compatibility.json` files accept for the library at the head commit.
+1. The kind of app: `rn-cli` (React Native CLI, Bare) or `expo` (Expo Dev Client or Expo Go). Default to `rn-cli`. Use `expo` only when the behavior needs Expo. For `expo`, pick the Expo SDK major from `npm-versions.json` whose React Native version matches `reactNativeVersion` and put it in `expoSdkVersion`.
 1. The architecture: `fabric` unless the change is about the Legacy Architecture (Paper renderer).
 1. The build configuration, in `configuration`: `release` unless the behavior exists only in a Debug bundle, for example a `__DEV__` warning, a LogBox message or a development-only check, or unless the only usable signal is `console.log` output. See the constraints of the build.
 1. The static feature flags, in `staticFeatureFlags`. See the section about feature flags.
