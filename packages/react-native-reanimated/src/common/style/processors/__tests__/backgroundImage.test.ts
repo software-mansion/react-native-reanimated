@@ -121,6 +121,9 @@ describe(processBackgroundImage, () => {
         'https://example.com/A.png?x=1,2',
       ],
       ['URL( "a (b).png" )', 'a (b).png'],
+      ['url(\u00a0a.png)', '\u00a0a.png'],
+      ['url( \t\r\n\f\u00a0a.png \t)', '\u00a0a.png'],
+      ['url("\u00a0a.png")', '\u00a0a.png'],
       ["url('a b.png')", 'a b.png'],
       ['url(a\\62.png)', 'ab.png'],
       ['url(\\000061 b\\ c.png)', 'ab c.png'],
@@ -135,6 +138,8 @@ describe(processBackgroundImage, () => {
 
     test.each([
       'url(a b.png)',
+      'url(a.png \u00a0)',
+      'url("a.png"\u00a0)',
       'url("a.png)',
       'url(a.png) b',
       'url(a\\)',
