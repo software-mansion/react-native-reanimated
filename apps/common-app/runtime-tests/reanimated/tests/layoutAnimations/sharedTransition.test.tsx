@@ -455,6 +455,26 @@ describe('Shared element transition between boundaries', () => {
     await expectMountedAtLayout('target', 1);
   });
 
+  test('runs between the boundaries inside an active boundary', async () => {
+    const finished: boolean[] = [];
+    const transition = createTransition(finished);
+    const renderInActiveBoundary = (showTarget: boolean) =>
+      render(
+        <SharedTransitionBoundary isActive>
+          <Screens showTarget={showTarget} transition={transition} />
+        </SharedTransitionBoundary>
+      );
+    await renderInActiveBoundary(false);
+    await waitForFrames();
+
+    await renderInActiveBoundary(true);
+    await waitForNotification('shared-transition-finished');
+    await waitForFrames();
+
+    expect(finished).toBe([true]);
+    await expectMountedAtLayout('target', 1);
+  });
+
   test('ignores a nested Text with a shared tag', async () => {
     await render(<NestedTextScreens targetActive={false} />);
     await waitForFrames();
