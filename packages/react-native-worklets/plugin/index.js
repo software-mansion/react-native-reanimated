@@ -1876,11 +1876,11 @@ var require_workletFactory = __commonJS({
       const limitInitDataHoisting = hasDirective(fun, "limit-init-data-hoisting");
       stripWorkletDirectives(fun);
       (0, assert_1.strict)(state.file.opts.filename, "`state.file.opts.filename` is undefined.");
-      const codeObject = (0, generator_1.default)(fun.node, {
+      const codeObject = (0, generator_1.default)((0, types_12.isObjectMethod)(fun.node) ? (0, types_12.functionExpression)(null, fun.node.params, fun.node.body, fun.node.generator, fun.node.async) : fun.node, {
         sourceMaps: true,
         sourceFileName: state.file.opts.filename
       });
-      codeObject.code = "(" + (fun.isObjectMethod() ? "function " : "") + codeObject.code + "\n)";
+      codeObject.code = "(" + codeObject.code + "\n)";
       const transformed = (0, transform_1.workletTransformSync)(codeObject.code, {
         extraPlugins: [...extraPlugins, ...(_a = state.opts.extraPlugins) !== null && _a !== void 0 ? _a : []],
         extraPresets: state.opts.extraPresets,
@@ -1901,11 +1901,17 @@ var require_workletFactory = __commonJS({
       const funExpression = (0, types_12.isBlockStatement)(clone.body) ? (0, types_12.functionExpression)(null, clone.params, clone.body, clone.generator, clone.async) : clone;
       const { workletName, reactName: initialReactName } = makeWorkletName(fun, state);
       let reactName = initialReactName;
-      if (state.opts.bundleMode && closureVariables.length === 0) {
-        const importedNames = new Set([...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name));
-        while (importedNames.has(reactName)) {
-          reactName = `_${reactName}`;
-        }
+      const reservedNames = /* @__PURE__ */ new Set([
+        ...closureVariables.map((variable) => variable.name),
+        ...state.opts.bundleMode ? [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name) : [],
+        ...outerReferenceNames(fun),
+        ...!(0, utils_1.isRelease)(state) && !state.opts.bundleMode ? ["_e", "global"] : []
+      ]);
+      while (reservedNames.has(reactName)) {
+        reactName = `_${reactName}`;
+      }
+      if (reactName !== initialReactName && ((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id) && (0, types_12.isFunctionExpression)(funExpression) && !funExpression.id) {
+        funExpression.id = (0, types_12.identifier)(fun.node.id.name);
       }
       let mutatedClosureVariables;
       if (state.opts.bundleMode) {
@@ -2046,6 +2052,20 @@ var require_workletFactory = __commonJS({
       }
       return (hash1 >>> 0) * 4096 + (hash2 >>> 0);
     }
+    function outerReferenceNames(fun) {
+      const names = /* @__PURE__ */ new Set();
+      fun.traverse({
+        ReferencedIdentifier(path) {
+          const name = path.node.name;
+          const binding = path.scope.getBinding(name);
+          if (binding && (binding.path === fun || binding.path.isDescendant(fun))) {
+            return;
+          }
+          names.add(name);
+        }
+      });
+      return [...names];
+    }
     function makeWorkletName(fun, state) {
       let source = "unknownFile";
       if (state.file.opts.filename) {
@@ -2173,7 +2193,7 @@ var require_workletSubstitution = __commonJS({
       }
     }
     function substituteObjectMethodWithObjectProperty(path, workletFactoryCall) {
-      const replacement = (0, types_12.objectProperty)(path.node.key, workletFactoryCall);
+      const replacement = (0, types_12.objectProperty)(path.node.key, workletFactoryCall, path.node.computed);
       path.replaceWith(replacement);
     }
   }
