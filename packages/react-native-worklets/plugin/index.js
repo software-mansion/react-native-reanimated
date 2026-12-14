@@ -422,6 +422,7 @@ var require_layoutAnimationAutoworkletization = __commonJS({
       "reverse"
     ]);
     var SharedTransitionChainableMethods = /* @__PURE__ */ new Set([
+      "animateContent",
       "fadeContent",
       "custom",
       "progressAnimation",

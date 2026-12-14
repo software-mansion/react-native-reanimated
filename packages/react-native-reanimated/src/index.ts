@@ -173,6 +173,7 @@ export {
   withReanimatedTimer,
 } from './jestUtils';
 export type {
+  AnimateContentConfig,
   CustomSharedTransitionAnimation,
   FadeContentConfig,
   ProgressSharedTransitionAnimation,

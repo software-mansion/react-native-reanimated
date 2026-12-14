@@ -147,6 +147,7 @@ const DefaultTransitionChainableMethods = new Set([
 ]);
 
 const SharedTransitionChainableMethods = new Set([
+  'animateContent',
   'fadeContent',
   'custom',
   'progressAnimation',

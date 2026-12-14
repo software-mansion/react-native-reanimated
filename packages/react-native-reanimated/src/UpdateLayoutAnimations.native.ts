@@ -98,7 +98,7 @@ export const updateLayoutAnimations: (
         : undefined,
       sharedTransitionContentFade: sharedTransitionContentFade
         ? {
-            fadeIn: createSerializable(sharedTransitionContentFade.fadeIn),
+            entering: createSerializable(sharedTransitionContentFade.entering),
             fadeOutEnd: sharedTransitionContentFade.fadeOutEnd,
           }
         : undefined,

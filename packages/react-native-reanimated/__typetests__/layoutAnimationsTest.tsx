@@ -13,6 +13,7 @@ import Animated, {
   FadingTransition,
   FlipInXUp,
   JumpingTransition,
+  Keyframe,
   LightSpeedInRight,
   LinearTransition,
   PinwheelIn,
@@ -485,6 +486,29 @@ function LayoutAnimationsTest() {
     // @ts-expect-error `fadeOut.end` is a number.
     SharedTransition.fadeContent({ fadeOut: { end: '50%' } });
 
+    // `animateContent` takes the values of the `entering` prop.
+    const animateContentTransition =
+      SharedTransition.animateContent().duration(400);
+    const animateContentWithPreset = SharedTransition.springify(
+      400
+    ).animateContent({
+      entering: ZoomIn.duration(200),
+    });
+    const animateContentWithClass = SharedTransition.animateContent({
+      entering: ZoomIn,
+    });
+    const animateContentWithKeyframe = SharedTransition.animateContent({
+      entering: new Keyframe({ 0: { opacity: 0 }, 100: { opacity: 1 } }),
+    });
+    const animateContentWithFunction = SharedTransition.animateContent({
+      entering: () => {
+        'worklet';
+        return { initialValues: { opacity: 0 }, animations: {} };
+      },
+    });
+    // @ts-expect-error `entering` takes the values of the `entering` prop.
+    SharedTransition.animateContent({ entering: 'fade' });
+
     // @ts-expect-error Shared transitions don't support custom initial values.
     SharedTransition.springify(400).withInitialValues({ opacity: 0 });
     // @ts-expect-error Shared transitions don't support custom target values.
@@ -512,6 +536,26 @@ function LayoutAnimationsTest() {
         <Animated.View
           sharedTransitionTag="tag"
           sharedTransitionStyle={fadeContentWithOptions}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentTransition}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentWithPreset}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentWithFunction}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentWithClass}
+        />
+        <Animated.View
+          sharedTransitionTag="tag"
+          sharedTransitionStyle={animateContentWithKeyframe}
         />
       </View>
     );
