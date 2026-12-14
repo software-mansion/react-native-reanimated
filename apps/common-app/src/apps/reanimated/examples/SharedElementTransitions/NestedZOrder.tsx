@@ -13,8 +13,8 @@ const VARIANTS = {
     card: SharedTransition.duration(DURATION),
     photo: SharedTransition.duration(DURATION),
   },
-  fadeContent: {
-    card: SharedTransition.duration(DURATION).fadeContent(),
+  animateContent: {
+    card: SharedTransition.duration(DURATION).animateContent(),
     photo: SharedTransition.duration(DURATION),
   },
 };

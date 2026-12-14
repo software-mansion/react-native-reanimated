@@ -6,13 +6,17 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeInDown,
   SharedTransition,
+  SlideInRight,
+  SlideOutLeft,
+  ZoomIn,
+  ZoomOut,
 } from 'react-native-reanimated';
 
-import duskCover from './assets/fade-content/coverDusk.png';
-import leafIcon from './assets/fade-content/leaf.png';
-import moonIcon from './assets/fade-content/moon.png';
-import sunIcon from './assets/fade-content/sun.png';
-import waveIcon from './assets/fade-content/wave.png';
+import duskCover from './assets/animate-content/coverDusk.png';
+import leafIcon from './assets/animate-content/leaf.png';
+import moonIcon from './assets/animate-content/moon.png';
+import sunIcon from './assets/animate-content/sun.png';
+import waveIcon from './assets/animate-content/wave.png';
 import { withSharedTransitionBoundary } from './withSharedTransitionBoundary';
 
 type StackParamList = {
@@ -64,43 +68,38 @@ const ITEMS: Item[] = [
 const LOREM_IPSUM =
   'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.';
 
-// Images and other views that are the same on both screens have their own tag and the plain transition.
+const DURATION = 600;
+
+// Images and other views that are the same on both screens have their own tag and this transition.
+const OWN_TRANSITION = SharedTransition.duration(DURATION);
+
 const MODES = {
-  default: {
-    container: SharedTransition.duration(600),
-    own: SharedTransition.duration(600),
-  },
-  'fade content': {
-    container: SharedTransition.duration(600).fadeContent(),
-    own: SharedTransition.duration(600),
-  },
-  spring: {
-    container: SharedTransition.springify().fadeContent(),
-    own: SharedTransition.springify(),
-  },
-  'quick fades': {
-    container: SharedTransition.duration(600).fadeContent({
-      fadeOut: { end: 0.4 },
-      fadeIn: { duration: 150 },
-    }),
-    own: SharedTransition.duration(600),
-  },
+  none: SharedTransition.duration(DURATION),
+  fade: SharedTransition.duration(DURATION).animateContent(),
+  zoom: SharedTransition.duration(DURATION).animateContent({
+    entering: ZoomIn.duration(300),
+    exiting: ZoomOut,
+  }),
+  slide: SharedTransition.duration(DURATION).animateContent({
+    entering: SlideInRight,
+    exiting: SlideOutLeft,
+  }),
 };
 
 type Mode = keyof typeof MODES;
 
-// With fadeContent, it plays when the moving view lands, instead of the fade-in.
+// It plays in place of the entering animation of animateContent().
 const TITLE_ENTERING = FadeInDown.duration(400);
 
 const SCENARIOS = ['list', 'player', 'same child'] as const;
 
 type Scenario = (typeof SCENARIOS)[number];
 
-const ModeContext = createContext<Mode>('fade content');
+const ModeContext = createContext<Mode>('fade');
 
 const Stack = createNativeStackNavigator<StackParamList>();
 
-function useTransitions() {
+function useContainerTransition() {
   return MODES[useContext(ModeContext)];
 }
 
@@ -159,17 +158,17 @@ function Options<T extends string>({
 }
 
 function ItemList({ onPress }: { onPress: (id: string) => void }) {
-  const transitions = useTransitions();
+  const transition = useContainerTransition();
   return ITEMS.map((item) => (
     <Pressable key={item.id} onPress={() => onPress(item.id)}>
       <Animated.View
-        sharedTransitionTag={`fade-content-card-${item.id}`}
-        sharedTransitionStyle={transitions.container}
+        sharedTransitionTag={`animate-content-card-${item.id}`}
+        sharedTransitionStyle={transition}
         style={[styles.card, { backgroundColor: item.color }]}>
         <Animated.Image
           source={item.icon}
-          sharedTransitionTag={`fade-content-icon-${item.id}`}
-          sharedTransitionStyle={transitions.own}
+          sharedTransitionTag={`animate-content-icon-${item.id}`}
+          sharedTransitionStyle={OWN_TRANSITION}
           style={styles.smallIcon}
         />
         <View>
@@ -185,18 +184,18 @@ function DetailsScreen({
   route,
   navigation,
 }: NativeStackScreenProps<StackParamList, 'Details'>) {
-  const transitions = useTransitions();
+  const transition = useContainerTransition();
   const item = ITEMS.find(({ id }) => id === route.params.id) ?? ITEMS[0];
   return (
     <Pressable style={styles.screen} onPress={() => navigation.goBack()}>
       <Animated.View
-        sharedTransitionTag={`fade-content-card-${item.id}`}
-        sharedTransitionStyle={transitions.container}
+        sharedTransitionTag={`animate-content-card-${item.id}`}
+        sharedTransitionStyle={transition}
         style={[styles.header, { backgroundColor: item.color }]}>
         <Animated.Image
           source={item.icon}
-          sharedTransitionTag={`fade-content-icon-${item.id}`}
-          sharedTransitionStyle={transitions.own}
+          sharedTransitionTag={`animate-content-icon-${item.id}`}
+          sharedTransitionStyle={OWN_TRANSITION}
           style={styles.largeIcon}
         />
         <Animated.Text entering={TITLE_ENTERING} style={styles.headerTitle}>
@@ -210,19 +209,19 @@ function DetailsScreen({
 }
 
 function MiniPlayer({ onPress }: { onPress: () => void }) {
-  const transitions = useTransitions();
+  const transition = useContainerTransition();
   return (
     <View style={styles.library}>
       <Text style={styles.libraryText}>Tap the player at the bottom.</Text>
       <Pressable onPress={onPress}>
         <Animated.View
-          sharedTransitionTag="fade-content-player"
-          sharedTransitionStyle={transitions.container}
+          sharedTransitionTag="animate-content-player"
+          sharedTransitionStyle={transition}
           style={styles.miniPlayer}>
           <Animated.Image
             source={duskCover}
-            sharedTransitionTag="fade-content-cover"
-            sharedTransitionStyle={transitions.own}
+            sharedTransitionTag="animate-content-cover"
+            sharedTransitionStyle={OWN_TRANSITION}
             style={styles.smallCover}
           />
           <View style={styles.miniPlayerText}>
@@ -239,17 +238,17 @@ function MiniPlayer({ onPress }: { onPress: () => void }) {
 function PlayerScreen({
   navigation,
 }: NativeStackScreenProps<StackParamList, 'Player'>) {
-  const transitions = useTransitions();
+  const transition = useContainerTransition();
   return (
     <Pressable style={styles.screen} onPress={() => navigation.goBack()}>
       <Animated.View
-        sharedTransitionTag="fade-content-player"
-        sharedTransitionStyle={transitions.container}
+        sharedTransitionTag="animate-content-player"
+        sharedTransitionStyle={transition}
         style={styles.fullPlayer}>
         <Animated.Image
           source={duskCover}
-          sharedTransitionTag="fade-content-cover"
-          sharedTransitionStyle={transitions.own}
+          sharedTransitionTag="animate-content-cover"
+          sharedTransitionStyle={OWN_TRANSITION}
           style={styles.largeCover}
         />
         <Animated.Text entering={TITLE_ENTERING} style={styles.playerTitle}>
@@ -270,17 +269,16 @@ function PlayerScreen({
 }
 
 // Both chips are the same on both screens and are direct children of the card.
-// Only the chip with its own tag does not fade.
+// Only the chip with its own tag does not play the content animation.
 function Chips() {
-  const transitions = useTransitions();
   return (
     <>
       <View style={styles.chip}>
         <Text style={styles.chipText}>no tag</Text>
       </View>
       <Animated.View
-        sharedTransitionTag="fade-content-chip"
-        sharedTransitionStyle={transitions.own}
+        sharedTransitionTag="animate-content-chip"
+        sharedTransitionStyle={OWN_TRANSITION}
         style={styles.chip}>
         <Text style={styles.chipText}>own tag</Text>
       </Animated.View>
@@ -289,12 +287,12 @@ function Chips() {
 }
 
 function ChipCard({ onPress }: { onPress: () => void }) {
-  const transitions = useTransitions();
+  const transition = useContainerTransition();
   return (
     <Pressable onPress={onPress}>
       <Animated.View
-        sharedTransitionTag="fade-content-chip-card"
-        sharedTransitionStyle={transitions.container}
+        sharedTransitionTag="animate-content-chip-card"
+        sharedTransitionStyle={transition}
         style={styles.chipCard}>
         <Chips />
         <Text style={[styles.cardTitle, styles.fullWidth]}>Two chips</Text>
@@ -306,18 +304,21 @@ function ChipCard({ onPress }: { onPress: () => void }) {
 function ChipsScreen({
   navigation,
 }: NativeStackScreenProps<StackParamList, 'Chips'>) {
-  const transitions = useTransitions();
+  const transition = useContainerTransition();
+  const animatesContent = useContext(ModeContext) !== 'none';
   return (
     <Pressable style={styles.screen} onPress={() => navigation.goBack()}>
       <Animated.View
-        sharedTransitionTag="fade-content-chip-card"
-        sharedTransitionStyle={transitions.container}
+        sharedTransitionTag="animate-content-chip-card"
+        sharedTransitionStyle={transition}
         style={[styles.chipCard, styles.chipHeader]}>
         <Chips />
         <Text style={[styles.headerTitle, styles.fullWidth]}>Two chips</Text>
-        <Text style={[styles.headerSubtitle, styles.fullWidth]}>
-          The chip without a tag fades out and in
-        </Text>
+        {animatesContent && (
+          <Text style={[styles.headerSubtitle, styles.fullWidth]}>
+            The chip without a tag animates out and in
+          </Text>
+        )}
       </Animated.View>
     </Pressable>
   );
@@ -328,12 +329,12 @@ const Details = withSharedTransitionBoundary(DetailsScreen);
 const Player = withSharedTransitionBoundary(PlayerScreen);
 const ChipsDetails = withSharedTransitionBoundary(ChipsScreen);
 
-export default function FadeContentExample() {
-  const [mode, setMode] = useState<Mode>('fade content');
+export default function AnimateContentExample() {
+  const [mode, setMode] = useState<Mode>('fade');
   return (
     <ModeContext.Provider value={mode}>
       <Stack.Navigator>
-        <Stack.Screen name="Home" options={{ title: 'Fade content' }}>
+        <Stack.Screen name="Home" options={{ title: 'Animate content' }}>
           {(props) => <Home {...props} setMode={setMode} />}
         </Stack.Screen>
         <Stack.Screen name="Details" component={Details} />
