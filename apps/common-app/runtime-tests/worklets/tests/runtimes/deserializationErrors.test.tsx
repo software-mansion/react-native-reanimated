@@ -22,6 +22,7 @@ const UNKNOWN_MODULE_ERROR = `Requiring unknown module "${UNKNOWN_MODULE_ID}".`;
 const ALIVE_NOTIFICATION = 'RUNTIME_ALIVE_AFTER_DESERIALIZATION_ERROR';
 const NEXT_UI_JOB_NOTIFICATION = 'NEXT_UI_JOB_RAN_AFTER_DESERIALIZATION_ERROR';
 const CUSTOM_UNPACK_ERROR = 'custom serializable unpack throws on purpose';
+const THROWING_NAME_ERROR = 'error with throwing name getter';
 
 class ThrowingUnpackCarrier {
   constructor(public payload: number) {}
@@ -153,6 +154,26 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
           throw new Error('the worklet must not run');
         });
       }).toThrow(UNKNOWN_MODULE_ERROR);
+
+      await expectRuntimeAlive();
+    }
+  );
+
+  debugTest(
+    'reports an error whose name getter throws without crashing the Worker Runtime',
+    async () => {
+      await expect(() => {
+        scheduleOnRuntime(workletRuntime, () => {
+          'worklet';
+          const error = new Error(THROWING_NAME_ERROR);
+          Object.defineProperty(error, 'name', {
+            get() {
+              throw new Error('name getter failed');
+            },
+          });
+          throw error;
+        });
+      }).toThrow(THROWING_NAME_ERROR);
 
       await expectRuntimeAlive();
     }
