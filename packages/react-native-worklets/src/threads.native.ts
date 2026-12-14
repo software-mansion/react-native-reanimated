@@ -161,7 +161,7 @@ function runWorkletOnJS<Args extends unknown[], ReturnValue>(
  * @param fun - A function you want to schedule on the Main Runtime. A function
  *   can be a worklet, a remote function or a regular function.
  * @param args - Arguments to pass to the function.
- * @see https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnMain
+ * @see https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRN
  */
 export function scheduleOnMain<Args extends unknown[], ReturnValue>(
   fun:
@@ -209,7 +209,7 @@ export function scheduleOnMain<Args extends unknown[], ReturnValue>(
  * @param fun - A function you want to run on the Main Runtime.
  * @param args - Arguments to pass to the function.
  * @returns The return value of the function passed as the first argument.
- * @see https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnMainSync/
+ * @see https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnRNSync/
  */
 export function runOnMainSync<Args extends unknown[], ReturnValue>(
   fun:
