@@ -6,7 +6,7 @@ import {
 } from './matchers/Comparators';
 import RuntimeTestObserver from './native/NativeRuntimeTestObserver';
 import type { ComponentRef, MountedViewProps, ValidPropNames } from './types';
-import { getViewProp } from './utils/getViewProp';
+import { getShadowNodeWrapperFromRef, getViewProp } from './utils/getViewProp';
 import { runOnUIBlocking } from './utils/runOnUIBlocking';
 import { commitsSynchronousProps } from './utils/synchronousProps';
 
@@ -32,21 +32,29 @@ export class TestComponent {
     });
   }
 
-  /**
-   * Gives the ShadowTree value when the prop goes through the commit, else the
-   * mounted value. Gives a text with both values when the mounted view and the
-   * ShadowTree are different.
-   */
   public async getSynchronousProp(propName: 'opacity' | 'backgroundColor') {
-    const mounted = (await this.getMountedViewProps())?.[propName];
     if (!commitsSynchronousProps()) {
-      return mounted;
+      return (await this.getMountedViewProps())?.[propName];
     }
-    const shadowTree = await this.getAnimatedStyle(propName);
+    if (!this.ref.current) {
+      throw new Error(`Cannot read ${propName} from an unmounted component`);
+    }
+    const tag = this.getTag();
+    const shadowNode = getShadowNodeWrapperFromRef(this.ref.current);
+    const { mounted, shadowTree } = await runOnUIBlocking(() => {
+      'worklet';
+      return {
+        mounted: global._obtainMountedViewProps(tag, false)?.[propName],
+        shadowTree: global._obtainProp(shadowNode, propName),
+      };
+    });
     const matches = getComparator(getComparisonModeForProp(propName));
-    return matches(mounted, shadowTree)
-      ? shadowTree
-      : `mounted view ${String(mounted)}, ShadowTree ${shadowTree}`;
+    if (!matches(mounted, shadowTree)) {
+      throw new Error(
+        `${propName} on view ${tag}: mounted view ${String(mounted)}, ShadowTree ${shadowTree}`
+      );
+    }
+    return shadowTree;
   }
 
   /**

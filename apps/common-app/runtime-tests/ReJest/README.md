@@ -40,6 +40,7 @@ on, or with `USE_ANIMATION_BACKEND` on, opacity and background color can go to t
 view and not through the ShadowTree commit. The ShadowTree then gets them when the
 animation settles or React commits.
 `commitsSynchronousProps()` tells if they go through the commit on this platform.
-`getSynchronousProp(prop)` gives the mounted value. When
-`commitsSynchronousProps()` is true, it gives the ShadowTree value, and a text with
-both values when the ShadowTree and the mounted view are different.
+`getSynchronousProp(prop)` returns the mounted value. When
+`commitsSynchronousProps()` is true, it reads both values in one UI worklet.
+It returns the ShadowTree value if they match and throws an error with both
+values if they differ.

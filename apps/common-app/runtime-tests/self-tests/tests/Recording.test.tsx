@@ -14,6 +14,7 @@ import type { AnimatedRef, SharedValue } from 'react-native-reanimated';
 
 import { compareSnapshots } from '../../ReJest/matchers/snapshotMatchers';
 import {
+  commitsSynchronousProps,
   describe,
   expect,
   expectEventually,
@@ -72,6 +73,41 @@ function DirectBox({
 }
 
 describe('animation recording', () => {
+  test('reads opacity while the animation advances', async () => {
+    const progress = makeMutable(1);
+    await render(<Box name="moving" progress={progress} />);
+    const component = getTestComponent('moving');
+    await mockAnimationTimer();
+    progress.value = withTiming(0, { duration: 1000, easing: Easing.linear });
+    let previous = 1;
+    for (let frame = 0; frame < 5; frame++) {
+      await waitForFrames(1);
+      const opacity = Number(await component.getSynchronousProp('opacity'));
+      expect(opacity).toBeWithinRange(0, previous);
+      previous = opacity;
+    }
+    expect(previous < 1).toBe(true);
+  });
+
+  test('rejects a mounted value from a different view before matching', async () => {
+    await render(
+      <View>
+        <Box name="first" progress={makeMutable(1)} />
+        <Box name="second" progress={makeMutable(0.5)} />
+      </View>
+    );
+    const first = getTestComponent('first');
+    const secondTag = getTestComponent('second').getTag();
+    first.getTag = () => secondTag;
+    if (commitsSynchronousProps()) {
+      await expect(() => first.getSynchronousProp('opacity')).toThrow(
+        'mounted view 0.5, ShadowTree 1'
+      );
+    } else {
+      expect(await first.getSynchronousProp('opacity')).toBe(0.5);
+    }
+  });
+
   test('paired snapshots keep two views and stay fixed after stop', async () => {
     const first = makeMutable(1);
     const second = makeMutable(0.8);
