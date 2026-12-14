@@ -20,6 +20,6 @@ class SerializableRegExp : public Serializable {
 };
 
 facebook::jsi::Value
-makeSerializableRegExp(facebook::jsi::Runtime &rt, const std::string &pattern, const std::string &flags);
+createSerializableRegExp(facebook::jsi::Runtime &rt, const std::string &pattern, const std::string &flags);
 
 } // namespace worklets

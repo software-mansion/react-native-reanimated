@@ -23,7 +23,7 @@ class SerializableHostFunction : public Serializable {
   const unsigned int paramCount_;
 };
 
-facebook::jsi::Value makeSerializableHostFunction(
+facebook::jsi::Value createSerializableHostFunction(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::HostFunctionType &function,
     const std::string &name,

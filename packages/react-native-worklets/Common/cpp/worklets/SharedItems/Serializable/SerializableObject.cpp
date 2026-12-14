@@ -63,7 +63,7 @@ jsi::Value SerializableObject::toJSValue(jsi::Runtime &rt) {
   return obj;
 }
 
-jsi::Value makeSerializableObject(
+jsi::Value createSerializableObject(
     jsi::Runtime &rt,
     jsi::Object object,
     bool shouldRetainRemote,

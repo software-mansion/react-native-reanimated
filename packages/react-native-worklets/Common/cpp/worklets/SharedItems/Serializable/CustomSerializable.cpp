@@ -28,7 +28,7 @@ jsi::Value CustomSerializable::toJSValue(jsi::Runtime &rt) {
   }
 }
 
-jsi::Value makeCustomSerializable(jsi::Runtime &rt, const std::shared_ptr<Serializable> &data, const int typeId) {
+jsi::Value createCustomSerializable(jsi::Runtime &rt, const std::shared_ptr<Serializable> &data, const int typeId) {
   auto customSerializable = std::make_shared<CustomSerializable>(data, typeId);
   return SerializableJSRef::newNativeStateObject(rt, customSerializable);
 }

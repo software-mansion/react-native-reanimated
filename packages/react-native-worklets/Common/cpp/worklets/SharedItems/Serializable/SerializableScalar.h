@@ -30,12 +30,12 @@ class SerializableScalar : public Serializable {
   Data data_;
 };
 
-facebook::jsi::Value makeSerializableNumber(facebook::jsi::Runtime &rt, double number);
+facebook::jsi::Value createSerializableNumber(facebook::jsi::Runtime &rt, double number);
 
-facebook::jsi::Value makeSerializableBoolean(facebook::jsi::Runtime &rt, bool boolean);
+facebook::jsi::Value createSerializableBoolean(facebook::jsi::Runtime &rt, bool boolean);
 
-facebook::jsi::Value makeSerializableUndefined(facebook::jsi::Runtime &rt);
+facebook::jsi::Value createSerializableUndefined(facebook::jsi::Runtime &rt);
 
-facebook::jsi::Value makeSerializableNull(facebook::jsi::Runtime &rt);
+facebook::jsi::Value createSerializableNull(facebook::jsi::Runtime &rt);
 
 } // namespace worklets

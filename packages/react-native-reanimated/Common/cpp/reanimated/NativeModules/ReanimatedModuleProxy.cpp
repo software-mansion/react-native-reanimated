@@ -567,7 +567,7 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
   return jsi::Value::undefined();
 }
 
-void ReanimatedModuleProxy::setShouldAnimateExiting(jsi::Runtime &, Tag viewTag, bool shouldAnimate) {
+void ReanimatedModuleProxy::setShouldAnimateExitingForTag(jsi::Runtime &, Tag viewTag, bool shouldAnimate) {
   layoutAnimationsManager_->setShouldAnimateExiting(viewTag, shouldAnimate);
 }
 
@@ -1592,7 +1592,7 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
   methods.addMethod(
       "setShouldAnimateExitingForTag",
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag, bool shouldAnimate) {
-        self.setShouldAnimateExiting(rt, viewTag, shouldAnimate);
+        self.setShouldAnimateExitingForTag(rt, viewTag, shouldAnimate);
       });
 
   methods.addMethod(

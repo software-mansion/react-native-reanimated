@@ -23,22 +23,22 @@ jsi::Value SerializableScalar::toJSValue(jsi::Runtime &) {
   }
 }
 
-jsi::Value makeSerializableNumber(jsi::Runtime &rt, double number) {
+jsi::Value createSerializableNumber(jsi::Runtime &rt, double number) {
   const auto serializable = std::make_shared<SerializableScalar>(number);
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }
 
-jsi::Value makeSerializableBoolean(jsi::Runtime &rt, bool boolean) {
+jsi::Value createSerializableBoolean(jsi::Runtime &rt, bool boolean) {
   const auto serializable = std::make_shared<SerializableScalar>(boolean);
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }
 
-jsi::Value makeSerializableUndefined(jsi::Runtime &rt) {
+jsi::Value createSerializableUndefined(jsi::Runtime &rt) {
   const auto serializable = std::make_shared<SerializableScalar>();
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }
 
-jsi::Value makeSerializableNull(jsi::Runtime &rt) {
+jsi::Value createSerializableNull(jsi::Runtime &rt) {
   const auto serializable = std::make_shared<SerializableScalar>(nullptr);
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }

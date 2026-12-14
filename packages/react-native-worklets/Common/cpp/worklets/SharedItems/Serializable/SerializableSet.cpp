@@ -28,7 +28,7 @@ jsi::Value SerializableSet::toJSValue(jsi::Runtime &rt) {
   return set;
 }
 
-jsi::Value makeSerializableSet(jsi::Runtime &rt, const jsi::Array &values) {
+jsi::Value createSerializableSet(jsi::Runtime &rt, const jsi::Array &values) {
   auto serializable = std::make_shared<SerializableSet>(rt, values);
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }

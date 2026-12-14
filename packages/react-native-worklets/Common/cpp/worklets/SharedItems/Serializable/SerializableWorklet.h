@@ -27,12 +27,12 @@ class SerializableWorklet : public SerializableObject {
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 };
 
-facebook::jsi::Value makeSerializableWorklet(
+facebook::jsi::Value createSerializableWorklet(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Object &object,
     const bool &shouldRetainRemote);
 
-facebook::jsi::Value makeSerializableWorklet(
+facebook::jsi::Value createSerializableWorklet(
     facebook::jsi::Runtime &rt,
     double workletHash,
     const std::shared_ptr<Serializable> &closure,

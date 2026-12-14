@@ -15,7 +15,7 @@ jsi::Value SerializableBigInt::toJSValue(jsi::Runtime &rt) {
   }
 }
 
-jsi::Value makeSerializableBigInt(jsi::Runtime &rt, const jsi::BigInt &bigint) {
+jsi::Value createSerializableBigInt(jsi::Runtime &rt, const jsi::BigInt &bigint) {
   const auto serializable = std::make_shared<SerializableBigInt>(rt, bigint);
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }

@@ -79,7 +79,7 @@ PromiseDropGuard::~PromiseDropGuard() {
   }
 }
 
-jsi::Value makeSerializableRemoteFunction(
+jsi::Value createSerializableRemoteFunction(
     jsi::Runtime &hostRuntime,
     const std::string &name,
     jsi::Function &&function,

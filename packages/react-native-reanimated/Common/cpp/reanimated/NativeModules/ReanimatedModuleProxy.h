@@ -96,7 +96,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   jsi::Value setDynamicFeatureFlag(jsi::Runtime &rt, const std::string &name, bool value);
 
   jsi::Value configureLayoutAnimationBatch(jsi::Runtime &rt, const jsi::Array &layoutAnimationsBatch);
-  void setShouldAnimateExiting(jsi::Runtime &rt, Tag viewTag, bool shouldAnimate);
+  void setShouldAnimateExitingForTag(jsi::Runtime &rt, Tag viewTag, bool shouldAnimate);
 
   bool isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag);
 

@@ -24,10 +24,13 @@ jsi::Value SerializableArrayBuffer::toJSValue(jsi::Runtime &rt) {
       rt, arrayBuffer, static_cast<double>(metadata_->byteOffset), static_cast<double>(metadata_->length));
 }
 
-jsi::Value makeSerializableArrayBuffer(
-    jsi::Runtime &rt,
-    const jsi::ArrayBuffer &arrayBuffer,
-    std::optional<ArrayBufferMetadata> metadata) {
+jsi::Value createSerializableArrayBuffer(jsi::Runtime &rt, const jsi::ArrayBuffer &arrayBuffer) {
+  auto serializable = std::make_shared<SerializableArrayBuffer>(rt, arrayBuffer);
+  return SerializableJSRef::newNativeStateObject(rt, serializable);
+}
+
+jsi::Value
+createSerializableArrayBufferView(jsi::Runtime &rt, const jsi::ArrayBuffer &arrayBuffer, ArrayBufferMetadata metadata) {
   auto serializable = std::make_shared<SerializableArrayBuffer>(rt, arrayBuffer, std::move(metadata));
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }

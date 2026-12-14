@@ -30,6 +30,6 @@ class SerializableBigInt : public Serializable {
   std::string slowValue_{};
 };
 
-facebook::jsi::Value makeSerializableBigInt(facebook::jsi::Runtime &rt, const facebook::jsi::BigInt &bigint);
+facebook::jsi::Value createSerializableBigInt(facebook::jsi::Runtime &rt, const facebook::jsi::BigInt &bigint);
 
 } // namespace worklets

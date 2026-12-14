@@ -18,6 +18,6 @@ class SerializableSet : public Serializable {
   std::vector<std::shared_ptr<Serializable>> data_;
 };
 
-facebook::jsi::Value makeSerializableSet(facebook::jsi::Runtime &rt, const facebook::jsi::Array &values);
+facebook::jsi::Value createSerializableSet(facebook::jsi::Runtime &rt, const facebook::jsi::Array &values);
 
 } // namespace worklets

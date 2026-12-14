@@ -78,7 +78,7 @@ class PromiseDropGuard {
   const std::shared_ptr<SerializableRemoteFunction> reject_;
 };
 
-facebook::jsi::Value makeSerializableRemoteFunction(
+facebook::jsi::Value createSerializableRemoteFunction(
     facebook::jsi::Runtime &hostRuntime,
     const std::string &name,
     facebook::jsi::Function &&function,

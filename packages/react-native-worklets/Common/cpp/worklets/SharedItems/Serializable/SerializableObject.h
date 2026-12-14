@@ -29,7 +29,7 @@ class SerializableObject : public Serializable {
   std::shared_ptr<facebook::jsi::NativeState> nativeState_;
 };
 
-facebook::jsi::Value makeSerializableObject(
+facebook::jsi::Value createSerializableObject(
     facebook::jsi::Runtime &rt,
     facebook::jsi::Object object,
     bool shouldRetainRemote,

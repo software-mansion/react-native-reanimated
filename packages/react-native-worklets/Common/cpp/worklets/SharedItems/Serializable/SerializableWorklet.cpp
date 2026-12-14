@@ -22,7 +22,7 @@ jsi::Value SerializableWorklet::toJSValue(jsi::Runtime &rt) {
   return getValueUnpacker(rt).call(rt, obj, jsi::String::createFromAscii(rt, "Worklet"));
 }
 
-jsi::Value makeSerializableWorklet(jsi::Runtime &rt, const jsi::Object &object, const bool &shouldRetainRemote) {
+jsi::Value createSerializableWorklet(jsi::Runtime &rt, const jsi::Object &object, const bool &shouldRetainRemote) {
   std::shared_ptr<Serializable> serializable;
   if (shouldRetainRemote) {
     serializable = std::make_shared<RetainingSerializable<SerializableWorklet>>(rt, object);
@@ -32,7 +32,7 @@ jsi::Value makeSerializableWorklet(jsi::Runtime &rt, const jsi::Object &object, 
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }
 
-jsi::Value makeSerializableWorklet(
+jsi::Value createSerializableWorklet(
     jsi::Runtime &rt,
     double workletHash,
     const std::shared_ptr<Serializable> &closure,
