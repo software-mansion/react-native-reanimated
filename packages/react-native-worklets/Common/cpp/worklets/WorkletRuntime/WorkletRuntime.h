@@ -395,7 +395,16 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
     const auto checkpoint = [&]() {
       if constexpr (TCheckpoint == MicrotaskCheckpoint::Run) {
         if (microtaskQueueEnabled_) {
-          getJSIRuntime().drainMicrotasks();
+          jsi::Runtime &rt = getJSIRuntime();
+#ifndef NDEBUG
+          try {
+            rt.drainMicrotasks();
+          } catch (jsi::JSError &e) {
+            JSLogger::handleJSError(jsScheduler_, rt, name_, e, std::nullopt);
+          }
+#else
+          rt.drainMicrotasks();
+#endif // NDEBUG
         }
       }
     };
