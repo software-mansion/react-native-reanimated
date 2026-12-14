@@ -143,7 +143,7 @@ class ReadingListeners {
 
 #### Step 5: Add and remove listeners
 
-`add` takes the runtime, the scheduler and the worklet out of the objects from JavaScript, and keeps them under a new ID. `remove` deletes a listener, so that a component that unmounts stops getting new values. Add both methods to the public part of the class.
+Make both methods public. `add` stores the runtime, scheduler and worklet under a new ID. `remove` deletes the listener. If `dispatch` already copied the listener, the call can still run.
 
 ```cpp
  public:
@@ -1107,6 +1107,7 @@ function remove() {
       #include "HybridReading.hpp"
 
       #include <chrono>
+      #include <cmath>
       #include <vector>
 
       #ifdef __ANDROID__
@@ -1152,7 +1153,9 @@ function remove() {
 
       void HybridReading::removeListener(double id) {
         std::lock_guard lock(mutex_);
-        listeners_.erase(static_cast<int>(id));
+        if (id >= 1 && id <= lastListenerId_ && id == std::trunc(id)) {
+          listeners_.erase(static_cast<int>(id));
+        }
       }
 
       void HybridReading::readUntilStopped() {
@@ -1489,14 +1492,10 @@ return <AnimatedReadingView onReading={onReading} />;
 
       - (void)startReading
       {
-        _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0));
+        _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
         dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC, 0);
         __weak ReadingComponentView *weakSelf = self;
-        dispatch_source_set_event_handler(_timer, ^{
-          dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf emitNextReading];
-          });
-        });
+        dispatch_source_set_event_handler(_timer, ^{ [weakSelf emitNextReading]; });
         dispatch_resume(_timer);
       }
 
@@ -1533,24 +1532,23 @@ return <AnimatedReadingView onReading={onReading} />;
       import com.facebook.react.uimanager.ThemedReactContext
       import com.facebook.react.uimanager.UIManagerHelper
       import com.facebook.react.uimanager.events.Event
-      import java.util.concurrent.Executors
-      import java.util.concurrent.ScheduledExecutorService
-      import java.util.concurrent.TimeUnit
 
       class ReadingView(private val reactContext: ThemedReactContext) : View(reactContext) {
         private var value = 0.0
-        private var readingThread: ScheduledExecutorService? = null
-
-        override fun onAttachedToWindow() {
-          super.onAttachedToWindow()
-          readingThread = Executors.newSingleThreadScheduledExecutor().apply {
-            scheduleAtFixedRate(::emitNextReading, 0, 16, TimeUnit.MILLISECONDS)
+        private val tick = object : Runnable {
+          override fun run() {
+            emitNextReading()
+            postDelayed(this, 16)
           }
         }
 
+        override fun onAttachedToWindow() {
+          super.onAttachedToWindow()
+          post(tick)
+        }
+
         override fun onDetachedFromWindow() {
-          readingThread?.shutdownNow()
-          readingThread = null
+          removeCallbacks(tick)
           super.onDetachedFromWindow()
         }
 
