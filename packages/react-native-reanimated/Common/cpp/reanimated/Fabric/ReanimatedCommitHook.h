@@ -47,8 +47,7 @@ class ReanimatedCommitHook : public UIManagerCommitHook {
 #endif
 
  private:
-  void trackCommit(const RootShadowNode::Shared &rootShadowNode, bool carriesRegistryValues) const;
-  void trackWillCommit(const RootShadowNode::Shared &rootShadowNode, bool carriesRegistryValues) const;
+  void trackCommit(const RootShadowNode::Shared &rootShadowNode) const;
   void trackDidCommit(const RootShadowNode::Shared &rootShadowNode) const;
 
   std::shared_ptr<UIManager> uiManager_;

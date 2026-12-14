@@ -24,7 +24,7 @@ namespace reanimated {
 // that the platform can write their current values again after a mount.
 class SynchronousWritesTracker {
  public:
-  void onWillCommit(const RootShadowNode::Shared &rootShadowNode, bool carriesRegistryValues);
+  void onWillCommit(const RootShadowNode::Shared &rootShadowNode, const PropsMap *registryProps = nullptr);
   void onDidCommit(const RootShadowNode::Shared &rootShadowNode);
   void onSynchronousWrite(const UpdatesBatch &synchronousUpdatesBatch);
   void onFrameStart();
@@ -52,7 +52,7 @@ class SynchronousWritesTracker {
   struct PendingCommit {
     SurfaceId surfaceId;
     Epoch epoch;
-    std::optional<uint64_t> snapshotRevision;
+    std::optional<UncommittedWritesTracker::RegistrySnapshot> snapshot;
   };
 
   struct SurfaceState {

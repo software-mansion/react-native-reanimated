@@ -6,7 +6,7 @@ namespace reanimated {
 
 void SynchronousWritesTracker::onWillCommit(
     const RootShadowNode::Shared &rootShadowNode,
-    const bool carriesRegistryValues) {
+    const PropsMap *registryProps) {
   auto lock = std::scoped_lock{mutex_};
   const auto threadId = std::this_thread::get_id();
   pendingCommits_.erase(threadId);
@@ -15,12 +15,13 @@ void SynchronousWritesTracker::onWillCommit(
   }
   const auto surfaceId = rootShadowNode->getSurfaceId();
   auto &surface = surfaces_[surfaceId];
-  if (carriesRegistryValues) {
+  if (registryProps) {
     surface.epoch++;
   }
-  pendingCommits_.emplace(
-      threadId,
-      PendingCommit{surfaceId, surface.epoch, carriesRegistryValues ? std::optional{revision_} : std::nullopt});
+  auto &pending = pendingCommits_.try_emplace(threadId, surfaceId, surface.epoch, std::nullopt).first->second;
+  if (registryProps && !surface.uncommitted.empty()) {
+    pending.snapshot = surface.uncommitted.captureSnapshot(*registryProps, revision_);
+  }
 }
 
 void SynchronousWritesTracker::onDidCommit(const RootShadowNode::Shared &rootShadowNode) {
@@ -34,7 +35,7 @@ void SynchronousWritesTracker::onDidCommit(const RootShadowNode::Shared &rootSha
     return;
   }
   rememberRoot(surfaceIt->second, rootShadowNode, pendingCommit.mapped().epoch);
-  if (const auto snapshot = pendingCommit.mapped().snapshotRevision) {
+  if (const auto &snapshot = pendingCommit.mapped().snapshot) {
     surfaceIt->second.uncommitted.onReactCommit(*snapshot);
   }
 }

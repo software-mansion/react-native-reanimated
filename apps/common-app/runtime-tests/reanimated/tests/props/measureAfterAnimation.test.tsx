@@ -12,11 +12,10 @@ import Animated, {
 
 import {
   describe,
-  expect,
+  expectEventually,
   notify,
   render,
   test,
-  waitForFrames,
   waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
@@ -25,6 +24,7 @@ import { withTimeout } from '../../../ReJest/utils/waitFor';
 
 const NOTIFICATION_NAME = 'MEASURE_AFTER_ANIMATION_FINISHED';
 const TRANSLATION = 200;
+const MEASURE_TIMEOUT_MS = 500;
 
 describe('measure after an animation', () => {
   test.each([
@@ -72,18 +72,48 @@ describe('measure after an animation', () => {
         if (rerender) {
           await show(120);
         }
-        await waitForFrames(6);
-        const endPageY = await measurePageY(viewRef.current);
-        expect(endPageY - startPageY).toBe(
-          TRANSLATION,
-          ComparisonMode.FLOAT_DISTANCE
-        );
+        await expectTranslation(viewRef, startPageY, TRANSLATION);
       } finally {
         cancelAnimation(opacity);
         cancelAnimation(translateY);
       }
     }
   );
+
+  test('a native commit keeps the reset of a CSS animation without fill', async () => {
+    const parentRef = createRef<ComponentRef<typeof View>>();
+    const viewRef = createRef<ComponentRef<typeof View>>();
+    const show = (paused: boolean) =>
+      render(
+        <View ref={parentRef} collapsable={false}>
+          <Animated.View
+            ref={viewRef}
+            style={{
+              width: 100,
+              height: 100,
+              animationName: {
+                from: { transform: [{ translateY: TRANSLATION }] },
+                to: { transform: [{ translateY: TRANSLATION * 2 }] },
+              },
+              animationDuration: 200,
+              animationFillMode: 'none',
+              animationPlayState: paused ? 'paused' : 'running',
+            }}
+            onCSSAnimationEnd={() => {
+              parentRef.current!.setNativeProps({ style: { opacity: 0.9 } });
+              notify(NOTIFICATION_NAME);
+            }}
+          />
+        </View>
+      );
+
+    await show(true);
+    const origin = await measurePageY(parentRef.current);
+    await expectTranslation(viewRef, origin, TRANSLATION);
+    await show(false);
+    await waitForNotification(NOTIFICATION_NAME);
+    await expectTranslation(viewRef, origin, 0);
+  });
 });
 
 function TranslatedBox({
@@ -109,6 +139,17 @@ function TranslatedBox({
       />
     </View>
   );
+}
+
+function expectTranslation(
+  viewRef: RefObject<ComponentRef<typeof View> | null>,
+  origin: number,
+  translation: number
+) {
+  return expectEventually(
+    async () => (await measurePageY(viewRef.current)) - origin,
+    MEASURE_TIMEOUT_MS
+  ).toBe(translation, ComparisonMode.FLOAT_DISTANCE);
 }
 
 function measurePageY(view: ComponentRef<typeof View> | null) {

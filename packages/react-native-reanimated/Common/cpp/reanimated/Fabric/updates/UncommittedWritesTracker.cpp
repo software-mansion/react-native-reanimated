@@ -15,6 +15,9 @@ void UncommittedWritesTracker::record(
     const folly::dynamic &props,
     const uint64_t frame,
     const uint64_t revision) {
+  if (props.empty()) {
+    return;
+  }
   auto &writes = writes_[family];
   for (const auto &[key, value] : props.items()) {
     writes.insert_or_assign(key.getString(), Write{value, frame, revision});
@@ -43,9 +46,33 @@ void UncommittedWritesTracker::collectSettledWrites(
   }
 }
 
-void UncommittedWritesTracker::onReactCommit(const uint64_t revision) {
-  for (auto &[_, props] : writes_) {
-    std::erase_if(props, [revision](const auto &item) { return item.second.revision <= revision; });
+UncommittedWritesTracker::RegistrySnapshot UncommittedWritesTracker::captureSnapshot(
+    const PropsMap &registryProps,
+    const uint64_t revision) const {
+  RegistrySnapshot snapshot{revision, {}};
+  // The CSS registry drops reset values when an animation ends without forward fill.
+  for (const auto &[family, props] : writes_) {
+    const auto it = registryProps.find(family);
+    for (const auto &[key, _] : props) {
+      const auto hasKey = [&](const auto &update) {
+        return update.count(key) != 0;
+      };
+      const bool covered = it != registryProps.end() && std::any_of(it->second.begin(), it->second.end(), hasKey);
+      if (!covered) {
+        snapshot.missing[family].insert(key);
+      }
+    }
+  }
+  return snapshot;
+}
+
+void UncommittedWritesTracker::onReactCommit(const RegistrySnapshot &snapshot) {
+  for (auto &[family, props] : writes_) {
+    const auto missing = snapshot.missing.find(family);
+    std::erase_if(props, [&](const auto &item) {
+      const bool omitted = missing != snapshot.missing.end() && missing->second.contains(item.first);
+      return !omitted && item.second.revision <= snapshot.revision;
+    });
   }
   std::erase_if(writes_, [](const auto &item) { return item.second.empty(); });
 }
