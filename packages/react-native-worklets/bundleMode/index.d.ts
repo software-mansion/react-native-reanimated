@@ -1,9 +1,31 @@
 declare module 'react-native-worklets/bundleMode' {
   /** @deprecated Use `getBundleModeMetroConfig` instead. */
   export const bundleModeMetroConfig: any;
-  /** Apply to your Metro config, in React Native Community and Expo projects. */
+
+  /**
+   * Enables Bundle Mode in React Native Community and Expo projects.
+   *
+   * @param config - Your project's Metro configuration. This function updates
+   *   it in place.
+   * @param options - Optional settings for development bundles.
+   * @returns The updated Metro configuration.
+   */
   export function getBundleModeMetroConfig(
     config: any,
-    options?: { devBytecode?: boolean; maxCachedBundleRevisions?: number }
+    options?: {
+      /**
+       * Serve full Android and iOS development bundles as Hermes bytecode to
+       * reduce memory use on the device. Fast Refresh updates still use
+       * JavaScript. Defaults to `false`.
+       */
+      devBytecode?: boolean;
+      /**
+       * Maximum number of bytecode revisions and their source maps that Metro
+       * keeps in memory across all clients. Metro evicts the least recently
+       * used revision first. Must be a positive safe integer. Defaults to `4`.
+       * Only applies when `devBytecode` is enabled.
+       */
+      maxCachedBundleRevisions?: number;
+    }
   ): any;
 }
