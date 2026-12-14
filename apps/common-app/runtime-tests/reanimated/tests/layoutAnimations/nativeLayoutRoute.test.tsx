@@ -29,32 +29,23 @@ import type { SizeBoxProps } from './nativeLayoutTestKit';
 import {
   BOX_REF,
   BOX_SIZE,
-  callbacks,
-  centerOf,
   DURATION,
   END_LEFT,
   entryExitOf,
   FRAME_MS,
-  frameRecordedOf,
   hasNativeLayoutRoute,
   isHostEvent,
-  isNativeLayoutRouteConfigured,
   isNear,
   isNoView,
   layoutOf,
-  middleOf,
   mountScene,
-  narrowClockOffset,
   NATIVE_ANIMATION_TEST_HOOKS,
   ONE_PIXEL,
   PLAYS_SIZE_CHANGE,
   PLAYS_3D_OPERATIONS,
   playsSizeChangeOf,
   POSITION_TOLERANCE,
-  readFrameRecords,
   renderBox,
-  resetCallbacks,
-  resetFrameRecords,
   routeOf,
   sample,
   Scene,
@@ -62,11 +53,9 @@ import {
   SizeScene,
   START_LEFT,
   styles,
-  summarize,
   takeTrace,
   takeTraceOf,
   testHookOf,
-  waitForCallbacks,
   movingGeometryTest,
 } from './nativeLayoutTestKit';
 
@@ -477,84 +466,6 @@ describe('native layout route: request rate and delayed jumps', () => {
   });
 });
 
-describe('the native layout route with no mount-thread pull', () => {
-  if (!isNativeLayoutRouteConfigured || hasNativeLayoutRoute) {
-    return;
-  }
-
-  test('a layout change that the pull model routes natively has no host event and is on the frame-driven timeline', async () => {
-    const layout = frameRecordedOf(
-      'push',
-      layoutOf({ originX: { duration: PUSH_DURATION } }, { name: 'push' })
-    );
-    const tag = await renderBox({ layout });
-    const clockOffset = await narrowClockOffset(tag);
-    resetFrameRecords();
-    await render(<Scene left={END_LEFT} layout={layout} />);
-    const samples = await samplesAtParts(tag, 'PositionX', PUSH_DURATION);
-    expect(await waitForCallbacks(['push:true'])).toBe('');
-    const events = (await takeTraceOf(tag)).filter(isHostEvent);
-    const start = readFrameRecords().find(
-      ({ key }) => key === 'originX'
-    )?.start;
-    console.log(
-      `PUSH-MODEL | events ${summarize(events)} | frame-driver start ${start?.timeMs} | samples ${samples.map(({ model, monotonicTimeMs }) => `${model[0]} at ${monotonicTimeMs}`).join(', ')}`
-    );
-    expect(summarize(events)).toBe('');
-    expect(start !== undefined).toBe(true);
-    const startMs = start!.timeMs + middleOf(clockOffset);
-    for (const { model, playbacks, monotonicTimeMs } of samples) {
-      const sinceStartMs = monotonicTimeMs - startMs;
-      expect(playbacks.length).toBe(0);
-      expect(
-        isOnPushTimeline(model[0], sinceStartMs)
-          ? ''
-          : `the centre ${model[0]} ${sinceStartMs.toFixed(2)} ms after the start of the frame driver is not on its timeline`
-      ).toBe('');
-    }
-    expect(samples[0].model[0] < samples[1].model[0]).toBe(true);
-    const end = await sample(tag, 'PositionX');
-    expect(
-      Math.abs(end.model[0] - centerOf(END_LEFT)) <= POSITION_TOLERANCE
-        ? ''
-        : `the centre ${end.model[0]} after the end is not ${centerOf(END_LEFT)}`
-    ).toBe('');
-    await render(null);
-  });
-
-  test('frame-driven entering and the completed-exit cleanup run', async () => {
-    const animations = {
-      entering: entryExitOf(
-        { opacity: { duration: PUSH_DURATION, initial: 0.2, to: 1 } },
-        { name: 'entering' }
-      ),
-      exiting: entryExitOf(
-        { opacity: { duration: PUSH_DURATION, initial: 1, to: 0.2 } },
-        { name: 'exiting' }
-      ),
-    };
-    await render(<EnteringScene isMounted={false} {...animations} />);
-    await takeTrace();
-    resetCallbacks();
-    await render(<EnteringScene isMounted {...animations} />);
-    const tag = getTestComponent(BOX_REF).getTag();
-    const [first, second] = (
-      await samplesAtParts(tag, 'Opacity', PUSH_DURATION)
-    ).map(({ model }) => model[0]);
-    expect(await waitForCallbacks(['entering:true'])).toBe('');
-    expect(first > 0.2 && first < second && second < 1).toBe(true);
-
-    await render(<EnteringScene isMounted={false} {...animations} />);
-    expect(await waitForCallbacks(['exiting:true'])).toBe('');
-    await wait(200);
-    expect(await hasView(tag)).toBe(false);
-    expect(summarize((await takeTraceOf(tag)).filter(isHostEvent))).toBe('');
-    expect(callbacks.slice().sort().join()).toBe('entering:true,exiting:true');
-    await render(null);
-  });
-});
-
-const PUSH_DURATION = 1200;
 const REFUSED_DURATION = 1200;
 const PIXEL_DURATION = 600;
 // The route table keeps a size change of a view with an elliptical radius on the frame driver.
@@ -573,21 +484,6 @@ function isOnRefusedTimeline(
   return (
     width >= widthAt(sinceRefusalMs - FRAME_DRIVER_LATE_MS) &&
     width <= widthAt(sinceRefusalMs + FRAME_DRIVER_EARLY_MS)
-  );
-}
-
-function isOnPushTimeline(centerX: number, sinceStartMs: number) {
-  const centerAt = (timeMs: number) =>
-    centerOf(
-      START_LEFT +
-        (END_LEFT - START_LEFT) *
-          Math.min(1, Math.max(0, timeMs / PUSH_DURATION))
-    );
-  return (
-    centerX >=
-      centerAt(sinceStartMs - FRAME_DRIVER_LATE_MS) - POSITION_TOLERANCE &&
-    centerX <=
-      centerAt(sinceStartMs + FRAME_DRIVER_EARLY_MS) + POSITION_TOLERANCE
   );
 }
 

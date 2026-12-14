@@ -752,13 +752,6 @@ void ReanimatedModuleProxy::nativeAnimationContainerSizes(jsi::Runtime &, jsi::F
 
 namespace {
 
-const char *layoutRouteName() {
-  if (!hasNativeLayoutRouteFlag()) {
-    return "off";
-  }
-  return pullsOnMountThread() ? "admitted" : "configured";
-}
-
 jsi::Value apiLevel() {
 #ifdef __ANDROID__
   return android_get_device_api_level();
@@ -773,7 +766,8 @@ jsi::Value ReanimatedModuleProxy::nativeAnimationRoutes(jsi::Runtime &rt) const 
   jsi::Object routes(rt);
   routes.setProperty(rt, "hasHost", nativeAnimationHost_ != nullptr);
   routes.setProperty(rt, "cssTransitions", hasPlatformTransitionBackend_);
-  routes.setProperty(rt, "layoutRoute", jsi::String::createFromAscii(rt, layoutRouteName()));
+  routes.setProperty(rt, "layoutRoute", hasNativeLayoutRouteFlag());
+  routes.setProperty(rt, "pullsInMount", pullsOnMountThread());
   routes.setProperty(rt, "synchronousProps", hasSynchronousWritesTracker());
   routes.setProperty(rt, "apiLevel", apiLevel());
   return routes;
@@ -1730,10 +1724,10 @@ void ReanimatedModuleProxy::initializeLayoutAnimationsProxyRegistry() {
         return opacity && opacity->isNumber() ? std::optional(opacity->asDouble()) : std::nullopt;
       },
       nativeAnimationHost_,
+      jsInvoker_,
 #ifdef ANDROID
       filterUnmountedTagsFunction_,
       releaseViewTransitions_,
-      jsInvoker_,
       keepsSynchronousPropsInReinserts ? makeSynchronousPropsReader() : nullptr,
 #endif
 #ifdef __APPLE__

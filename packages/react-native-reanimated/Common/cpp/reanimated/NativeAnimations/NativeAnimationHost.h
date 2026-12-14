@@ -22,7 +22,7 @@ struct MountedStart {
   std::weak_ptr<NativeAnimationClient> client;
 };
 
-/// A stop of a command in a mount report. The view shows its model value again
+/// A stop of a command after a mount. The view shows its model value again
 /// (`TrackStopMode::SettleToModel`), because the mount gave the model its value.
 struct MountedStop {
   AnimationHandle handle;
@@ -46,11 +46,15 @@ class NativeAnimationHost final : public std::enable_shared_from_this<NativeAnim
   static std::shared_ptr<NativeAnimationHost> create(std::shared_ptr<NativeAnimationPlatform> platform);
 
   void start(AnimationRequest request, std::weak_ptr<NativeAnimationClient> client);
-  /// UI thread only, in the platform report of a mount of the surface of the operations. Runs each operation
-  /// before it returns, in order, so the mounted state, each stop, and each playback reach the screen
-  /// together. It does not wait for the queued operations and reads no surface state. The clients get their
-  /// reports later, before the reports of the queued operations.
+  /// UI thread only, after a mount of the surface of the operations. A start needs a platform pass. Runs each
+  /// operation before it returns, in order, so in the platform report of the mount the mounted state, each stop,
+  /// and each playback reach the screen together. It does not wait for the queued operations and reads no
+  /// surface state. The clients get their reports later, before the reports of the queued operations.
   void runAfterMount(const std::vector<MountedOperation> &operations);
+  /// Any thread.
+  void runInNextPass(std::function<void()> operation);
+  /// True when the mounted view has the final state of the request. Platform pass only.
+  bool isFinalStateMounted(const AnimationRequest &request) const;
   /// The static answer of the platform (`NativeAnimationPlatform::unsupportedTargetCause`). Any thread.
   std::optional<UnsupportedTargetCause> unsupportedTargetCause(
       const AnimationTrack &track,
@@ -63,8 +67,8 @@ class NativeAnimationHost final : public std::enable_shared_from_this<NativeAnim
   bool playsSizeChange(const facebook::react::ShadowView &before, const facebook::react::ShadowView &after) const;
   /// True when the mounted view of the tag is in a window. UI thread only.
   bool isMountedInWindow(SurfaceId surfaceId, Tag tag) const;
-  /// `NativeAnimationPlatform::mountReportOfPull`. UI thread only.
-  std::optional<std::uint64_t> mountReportOfPull(SurfaceId surfaceId) const;
+  /// `NativeAnimationPlatform::mountOfPull`. UI thread only.
+  std::optional<PullMount> mountOfPull(SurfaceId surfaceId) const;
   /// Stops every track that the command still owns, also after its result. Reports Cancelled when the
   /// command had no result.
   void cancel(const AnimationHandle &handle, TrackStopMode mode);

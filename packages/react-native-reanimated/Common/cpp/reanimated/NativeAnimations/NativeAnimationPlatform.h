@@ -73,6 +73,19 @@ struct TargetSample {
 };
 #endif
 
+enum class MountArrival : std::uint8_t {
+  PlatformReports,
+  /// The platform reports the mount only when the pull has something to mount.
+  MayDispatchImmediately,
+  /// The pull runs inside a mount, so its own mount comes with the next one.
+  InNextDispatch,
+};
+
+struct PullMount {
+  std::uint64_t number;
+  MountArrival arrival;
+};
+
 /// The platform part of the host. All calls but `unsupportedTargetCause` and `playsSizeChange` are on the platform
 /// UI thread.
 class NativeAnimationPlatform {
@@ -104,16 +117,15 @@ class NativeAnimationPlatform {
   virtual bool isSurfaceRunning(SurfaceId surfaceId) = 0;
   /// True when the mounted view of the tag is in a window.
   virtual bool isInWindow(SurfaceId surfaceId, Tag tag) = 0;
-  /// The number of the platform mount report that runs the mount operations of the current pull of the
-  /// surface, after the mount of its transaction. None when no report follows that mount at a known point.
-  /// The client calls it one time at the start of each pull.
-  virtual std::optional<std::uint64_t> mountReportOfPull(SurfaceId surfaceId) = 0;
+  /// The mount of the current pull of the surface. None when the platform reports no mount for the pull. The client
+  /// calls it one time at the start of each pull.
+  virtual std::optional<PullMount> mountOfPull(SurfaceId surfaceId) = 0;
   /// Finds the mounted view, converts the tracks, and checks the model endpoints. Changes no state and reads
   /// no surface state.
   /// Surface state is the shadow tree, the tree registry, and the mounting coordinator; the mounted view and
   /// the platform's own records are not.
   virtual MountedAnimationResolution resolve(const AnimationRequest &request) = 0;
-  /// In a mount report: the mount gave the model of the target of the active track `track` the value `value`.
+  /// A mount gave the model of the target of the active track `track` the value `value`.
   /// A platform whose view keeps its model value during a track does nothing.
   virtual void modelDidChange(const TrackKey &track, double value) = 0;
 

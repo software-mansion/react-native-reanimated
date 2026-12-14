@@ -94,7 +94,9 @@ android {
         versionName "1.0"
         buildConfigField "boolean", "RUNTIME_TESTS", "false"
         manifestPlaceholders = [gwpAsanMode: "default"]
-        buildConfigField "boolean", "MOUNT_THREAD_PULL", (findProperty("fabricExampleMountThreadPull") ?: "false").toString()
+        def mountThreadPull = findProperty("fabricExampleMountThreadPull") ?: "false"
+        buildConfigField "boolean", "MOUNTING_COORDINATOR_PULL_MODEL", (findProperty("fabricExamplePullModel") ?: mountThreadPull).toString()
+        buildConfigField "boolean", "ACCUMULATED_RAW_PROPS", (findProperty("fabricExampleAccumulatedRawProps") ?: mountThreadPull).toString()
     }
     signingConfigs {
         debug {
