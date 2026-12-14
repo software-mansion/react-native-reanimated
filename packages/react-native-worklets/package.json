@@ -64,8 +64,14 @@
   "peerDependencies": {
     "@babel/core": "*",
     "@react-native/metro-config": "*",
+    "metro-runtime": "*",
     "react": "*",
     "react-native": "0.87 - 0.89"
+  },
+  "peerDependenciesMeta": {
+    "metro-runtime": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@babel/generator": "^7.27.1",
