@@ -50,14 +50,26 @@ it('keeps simultaneous bundles with identical code and different maps separate',
     { file: 'probe.js', lineNumber: 7, column: 0 },
     hot,
   ]);
-  for (const mappings of ['AAAA', 'AACA', 'AAEA', 'AAIA']) {
-    assert.equal((await request(url, mappings)).status, 200);
+});
+
+it('evicts the least recently served bundle when a fifth revision arrives', async () => {
+  const request = createClient();
+  const revisions = [];
+  for (const mappings of ['AAAA', 'AACA', 'AAEA', 'AAGA']) {
+    revisions.push(embeddedURL((await request(url, mappings)).data));
   }
-  const expired = stack[0];
-  assert.equal(
-    (await request(expired.file.replace('.bundle', '.map'))).status,
-    410
-  );
+  const mapStatus = async (file: string) =>
+    (await request(file.replace('.bundle', '.map'))).status;
+  for (const file of revisions) {
+    assert.equal(await mapStatus(file), 200);
+  }
+  assert.equal(embeddedURL((await request(url, 'AAAA')).data), revisions[0]);
+  const fifth = embeddedURL((await request(url, 'AAIA')).data);
+  for (const file of [revisions[0], revisions[2], revisions[3], fifth]) {
+    assert.equal(await mapStatus(file), 200);
+  }
+  const expired = { file: revisions[1], lineNumber: 1, column: 8 };
+  assert.equal(await mapStatus(expired.file), 410);
   const stale = await request('/symbolicate', '', [expired]);
   assert.deepEqual(JSON.parse(stale.data.toString()).stack, [expired]);
 });
@@ -66,7 +78,13 @@ it('leaves revisioned Fast Refresh maps and frames to Metro', async () => {
   const request = createClient();
   const location = embeddedURL((await request(url, 'AAAA')).data);
   const mapUrl = location.replace('index.bundle', 'probe.js.map');
-  const hotFrames = [];
+  const hotFrames = [
+    {
+      file: 'http://localhost/probe.inline-0123456789abcdef.js.bundle//&platform=android&dev=true&modulesOnly=true&virtual=true',
+      lineNumber: 12,
+      column: 20,
+    },
+  ];
   for (const flag of ['true', '1']) {
     const response = await request(mapUrl + '&modulesOnly=' + flag);
     assert.equal(response.data.toString(), 'source');

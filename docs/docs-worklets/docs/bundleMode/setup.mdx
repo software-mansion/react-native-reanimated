@@ -144,7 +144,9 @@ The middleware embeds a revision in the bytecode so Metro can match stack traces
 
 Restart Metro with a cleared cache. Rebuild the app after changing React Native so that the Hermes Runtime matches the compiler. This option requires React Native's `hermes-compiler` package and Metro's inline source maps. The bundled Linux compiler requires an x86-64 host.
 
-Metro caches the four most recent distinct bytecode bundles and their source maps in memory. Reload the app if Metro restarts or your bundle's map expires. Compiling bytecode adds work to full reloads and disables download progress updates.
+To limit memory use on your development machine, Metro keeps bytecode and source maps for the four most recently served bundle revisions. When Metro serves a fifth distinct revision, it evicts the least recently served one. Apps running that revision keep working. Reload the app to restore stack trace symbolication if its map expires or Metro restarts.
+
+Compiling bytecode adds work to full reloads and disables download progress updates.
 
 React Native DevTools **cannot display or source-debug the initial bytecode bundle**. Disable `devBytecode` and reload to use breakpoints and stepping in that bundle.
 

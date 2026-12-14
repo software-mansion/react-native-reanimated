@@ -87,7 +87,6 @@
     "@jridgewell/sourcemap-codec": "^1.5.5",
     "@jridgewell/trace-mapping": "^0.3.31",
     "convert-source-map": "^2.0.0",
-    "jsc-safe-url": "^0.2.4",
     "metro-source-map": "^0.88.0",
     "semver": "^7.7.4",
     "whatwg-fetch": "^3.6.20"

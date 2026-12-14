@@ -6,10 +6,9 @@ const path = require('node:path');
 const { tmpdir } = require('node:os');
 const { Readable } = require('node:stream');
 const { promisify } = require('node:util');
-const { toNormalUrl } = require('jsc-safe-url');
 const { Consumer } = require('metro-source-map');
 
-const maxSnapshots = 4;
+const maxCachedBundleRevisions = 4;
 
 module.exports = function enableDevBytecode(config) {
   const enhance = config.server?.enhanceMiddleware;
@@ -22,10 +21,7 @@ module.exports = function enableDevBytecode(config) {
 
       return (req, res, next) => {
         const protocol = req.socket?.encrypted ? 'https:' : 'http:';
-        const url = URL.parse(
-          toNormalUrl(req.url),
-          protocol + '//' + req.headers.host
-        );
+        const url = URL.parse(req.url, protocol + '//' + req.headers.host);
         if (!url) return handle(req, res, next);
         if (url.pathname === '/symbolicate' && req.method === 'POST') {
           return remapRequest(req, res, served)
@@ -107,7 +103,7 @@ function interceptBundle(req, res, url, served, pending) {
       .digest('hex');
     const send = (snapshot) => {
       served.delete(revision);
-      if (served.size >= maxSnapshots) {
+      if (served.size >= maxCachedBundleRevisions) {
         served.delete(served.keys().next().value);
       }
       served.set(revision, snapshot);
@@ -175,7 +171,7 @@ async function remapRequest(req, res, served) {
         !Number.isInteger(frame.column)
       )
         continue;
-      const url = URL.parse(toNormalUrl(frame.file));
+      const url = URL.parse(frame.file);
       const revision = url?.searchParams.get('hbcRevision');
       if (
         !revision ||
