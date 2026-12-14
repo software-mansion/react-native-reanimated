@@ -52,6 +52,7 @@ function setNativePropsNative(
     { shadowNodeWrapper, updates, isAnimatedProps: false },
   ]);
   requestSettledPropsSync();
+  global.UpdatePropsManager.requestFlush();
 }
 
 function setNativePropsJest() {
