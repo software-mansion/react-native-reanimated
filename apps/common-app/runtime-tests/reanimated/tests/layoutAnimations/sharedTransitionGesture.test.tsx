@@ -187,17 +187,19 @@ function DeferredScreen({
 
 function NestedScreens({
   innerMounted = true,
-  innerTargetOutside = false,
+  movedTarget,
 }: {
   innerMounted?: boolean;
-  innerTargetOutside?: boolean;
+  movedTarget?: 'inner' | 'outer' | 'both';
 }) {
   const sourceScreen = useTestRef('nestedGestureSourceScreen');
   const targetScreen = useTestRef('nestedGestureTargetScreen');
   const outer = useTestRef('nestedGestureOuter');
   const inner = useTestRef('nestedGestureInner');
+  const innerTargetRef = useTestRef('nestedGestureInnerTarget');
   const innerTarget = (
     <Animated.View
+      ref={innerTargetRef}
       sharedTransitionTag="nested-gesture-inner"
       sharedTransitionStyle={transition}
       style={styles.nestedInnerTarget}
@@ -213,12 +215,22 @@ function NestedScreens({
         style={styles.screen}>
         <SharedTransitionBoundary isActive={false}>
           <Animated.View
-            sharedTransitionTag="nested-gesture-outer"
+            key={movedTarget === 'both' ? 'replacement' : 'original'}
+            sharedTransitionTag={
+              movedTarget === 'outer' ? undefined : 'nested-gesture-outer'
+            }
             sharedTransitionStyle={transition}
             style={styles.nestedOuterTarget}>
-            {!innerTargetOutside && innerTarget}
+            {movedTarget !== 'inner' && innerTarget}
           </Animated.View>
-          {innerTargetOutside && innerTarget}
+          {movedTarget === 'inner' && innerTarget}
+          {movedTarget === 'outer' && (
+            <Animated.View
+              sharedTransitionTag="nested-gesture-outer"
+              sharedTransitionStyle={transition}
+              style={styles.nestedOuterTarget}
+            />
+          )}
         </SharedTransitionBoundary>
       </Screen>
       <Screen
@@ -1432,9 +1444,9 @@ describe('Nested shared view during native Screen progress', () => {
     }
   );
 
-  gestureTest(
-    'moves a nested view out of its parent when React moves its target out',
-    async () => {
+  gestureTest.each(['inner', 'outer', 'both'] as const)(
+    'keeps the view nested only when both targets move together (replaced: %s)',
+    async (movedTarget) => {
       await render(<NestedScreens />);
       await waitForNotification('nested-gesture-source-appeared');
       await waitForNotification('nested-gesture-target-appeared');
@@ -1443,6 +1455,7 @@ describe('Nested shared view during native Screen progress', () => {
       ).getTag();
       const outer = getTestComponent('nestedGestureOuter').getTag();
       const inner = getTestComponent('nestedGestureInner').getTag();
+      const startX = (await observer().observeLocationOnScreen(inner))!.x;
       await observer().emitScreenTransitionProgress(
         targetScreen,
         0.5,
@@ -1451,8 +1464,12 @@ describe('Nested shared view during native Screen progress', () => {
       );
       await expectEventually(() => observer().observeParent(inner)).toBe(outer);
 
-      await render(<NestedScreens innerTargetOutside />);
+      const innerTarget = getTestComponent('nestedGestureInnerTarget').getTag();
+      await render(<NestedScreens movedTarget={movedTarget} />);
       await waitForFrames(3);
+      const nextTarget = getTestComponent('nestedGestureInnerTarget').getTag();
+      expect(nextTarget === innerTarget).toBe(movedTarget === 'outer');
+      const targetX = (await observer().observeLocationOnScreen(nextTarget))!.x;
       await observer().emitScreenTransitionProgress(
         targetScreen,
         0.75,
@@ -1461,8 +1478,11 @@ describe('Nested shared view during native Screen progress', () => {
       );
       await expectEventually(async () => {
         const parent = await observer().observeParent(inner);
-        return parent !== null && parent !== outer;
-      }).toBe(true);
+        return parent === null ? null : parent === outer;
+      }).toBe(movedTarget === 'both');
+      await expectEventually(
+        async () => (await observer().observeLocationOnScreen(inner))?.x
+      ).toBe(startX + 0.75 * (targetX - startX), ComparisonMode.PIXEL);
     }
   );
 });

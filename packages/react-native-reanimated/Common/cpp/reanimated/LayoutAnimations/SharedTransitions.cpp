@@ -3787,7 +3787,7 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
   if (!transition_) {
     return;
   }
-  std::vector<SharedTransitionRun *> replacedRuns;
+  bool targetReplaced = false;
   for (auto &run : activeSharedTransitionRuns()) {
     if (run.driver != SharedTransitionDriver::GESTURE ||
         (isLightNodeMapped(run.target) && !run.target->isExiting() &&
@@ -3805,6 +3805,7 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
       }
     }
     run.target = replacement;
+    targetReplaced = true;
     std::erase_if(transaction.insertedSharedViews, [&](const auto &inserted) { return inserted.node == replacement; });
     hideInSharedElement(run.sharedTag, replacement);
     resolveLightNodeProps(replacement);
@@ -3814,12 +3815,15 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
         cloneViewWithoutOpacity(view, propsParserContext),
         replacement->parent.lock()->current.tag,
         propsParserContext));
-    replacedRuns.push_back(&run);
   }
-  // The run of a parent carrier can take its new target after the runs that it carries.
-  for (auto *run : replacedRuns) {
-    if (run->carrier->placement() == CarrierPlacement::NESTED && !keepsNesting(run->carrier, run->target)) {
-      moveNestedCarrierToRoot(*run, transaction.filteredMutations, propsParserContext);
+  if (!targetReplaced) {
+    return;
+  }
+  // A new parent target can leave an unchanged child target outside it.
+  for (auto &run : activeSharedTransitionRuns()) {
+    if (run.driver == SharedTransitionDriver::GESTURE && run.carrier->placement() == CarrierPlacement::NESTED &&
+        hasLiveTarget(run) && !keepsNesting(run.carrier, run.target)) {
+      moveNestedCarrierToRoot(run, transaction.filteredMutations, propsParserContext);
     }
   }
 }
