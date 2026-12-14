@@ -163,7 +163,7 @@ function runWorkletOnJS<Args extends unknown[], ReturnValue>(
  * @param args - Arguments to pass to the function.
  * @see https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRN
  */
-export function scheduleOnRN<Args extends unknown[], ReturnValue>(
+export function scheduleOnMain<Args extends unknown[], ReturnValue>(
   fun:
     | ((...args: Args) => ReturnValue)
     | RemoteFunction
@@ -181,7 +181,7 @@ export function scheduleOnRN<Args extends unknown[], ReturnValue>(
   } else if (isWorkletFunction<Args, ReturnValue>(fun)) {
     // If `fun` is a worklet, we schedule a call of a remote function `runWorkletOnJS`
     // and pass the worklet as a first argument followed by original arguments.
-    scheduleOnRN(runWorkletOnJS<Args, ReturnValue>, fun, ...args);
+    scheduleOnMain(runWorkletOnJS<Args, ReturnValue>, fun, ...args);
   } else {
     globalThis.__workletsModuleProxy.scheduleOnRN(
       fun,
@@ -211,7 +211,7 @@ export function scheduleOnRN<Args extends unknown[], ReturnValue>(
  * @returns The return value of the function passed as the first argument.
  * @see https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/runOnRNSync/
  */
-export function runOnRNSync<Args extends unknown[], ReturnValue>(
+export function runOnMainSync<Args extends unknown[], ReturnValue>(
   fun:
     | ((...args: Args) => ReturnValue)
     | RemoteFunction
@@ -341,3 +341,9 @@ export function getCurrentThreadId(): string {
   'worklet';
   return globalThis.__workletsModuleProxy.getCurrentThreadId();
 }
+
+/** @deprecated Use {@link scheduleOnMain} instead. */
+export const scheduleOnRN = scheduleOnMain;
+
+/** @deprecated Use {@link runOnMainSync} instead. */
+export const runOnRNSync = runOnMainSync;

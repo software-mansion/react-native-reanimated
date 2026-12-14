@@ -19,7 +19,7 @@ export function runOnUISync(): never {
   throw new Error('[Worklets] `runOnUISync` is not supported on web.');
 }
 
-export function scheduleOnRN<Args extends unknown[], ReturnValue>(
+export function scheduleOnMain<Args extends unknown[], ReturnValue>(
   fun: (...args: Args) => ReturnValue,
   ...args: Args
 ): void {
@@ -30,7 +30,7 @@ export function scheduleOnRN<Args extends unknown[], ReturnValue>(
   );
 }
 
-export function runOnRNSync<Args extends unknown[], ReturnValue>(
+export function runOnMainSync<Args extends unknown[], ReturnValue>(
   fun: (...args: Args) => ReturnValue,
   ...args: Args
 ): ReturnValue {
@@ -127,3 +127,9 @@ function drainUIQueue(queue: UIJob[]): void {
 export function getCurrentThreadId(): string {
   throw new Error('[Worklets] `getCurrentThreadId` is not supported on web.');
 }
+
+/** @deprecated Use {@link scheduleOnMain} instead. */
+export const scheduleOnRN = scheduleOnMain;
+
+/** @deprecated Use {@link runOnMainSync} instead. */
+export const runOnRNSync = runOnMainSync;

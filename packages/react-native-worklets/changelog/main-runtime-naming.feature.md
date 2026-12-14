@@ -1,0 +1,1 @@
+Rename the React Native Runtime APIs to Main Runtime (`scheduleOnMain`, `runOnMainSync`, `isMainRuntime`, `RuntimeKind.Main`) and keep `scheduleOnRN`, `runOnRNSync`, `isRNRuntime` and `RuntimeKind.ReactNative` as deprecated aliases.
