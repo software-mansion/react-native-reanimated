@@ -401,15 +401,21 @@ void LayoutAnimationsProxy::publishClippingExclusions() const {
   }
   std::vector<Tag> tags;
   tags.reserve(layoutAnimations_.size() + pendingLayoutAnimations_.size() + completedAnimations_.size());
-  for (const auto &[tag, _] : layoutAnimations_) {
-    tags.push_back(tag);
-  }
-  for (const auto &[tag, _] : pendingLayoutAnimations_) {
-    tags.push_back(tag);
-  }
-  for (const auto &[tag, _] : completedAnimations_) {
-    tags.push_back(tag);
-  }
+  const auto collect = [&](const auto &animations) {
+    for (const auto &[tag, _] : animations) {
+      tags.push_back(tag);
+      const auto it = lightNodes_.find(tag);
+      if (it == lightNodes_.end() || !it->second->isExiting()) {
+        continue;
+      }
+      for (auto parent = it->second->parent.lock(); parent && parent->isExiting(); parent = parent->parent.lock()) {
+        tags.push_back(parent->current.tag);
+      }
+    }
+  };
+  collect(layoutAnimations_);
+  collect(pendingLayoutAnimations_);
+  collect(completedAnimations_);
   std::ranges::sort(tags);
   const auto duplicates = std::ranges::unique(tags);
   tags.erase(duplicates.begin(), duplicates.end());
