@@ -10,6 +10,8 @@
 
 ### 🐛 Bug fixes
 
+- Fix crashes and use-after-free errors when a Worklet Runtime is created at the memory address of a destroyed one: Worklets now identify runtimes by their React Native instance and runtime id instead of their address, so values cached for a destroyed runtime, Remote Functions hosted on it and Networking callbacks are never read or released through another runtime. ([#11073](https://github.com/software-mansion/react-native-reanimated/pull/11073) by [@tjzel](https://github.com/tjzel))
+
 ### 💡 Others
 
 - Added a `RuntimeIdentity` that identifies every runtime by its owner and runtime id, and tracked alive Worklet Runtimes in `RuntimeManager`, without any reader yet. ([#11072](https://github.com/software-mansion/react-native-reanimated/pull/11072) by [@tjzel](https://github.com/tjzel))
