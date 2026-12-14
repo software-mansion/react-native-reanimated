@@ -8,6 +8,8 @@
 
 ### 🎉 New features
 
+- Add the Bundle Mode patches for `metro` and `metro-runtime` 0.87.0. ([#10455](https://github.com/software-mansion/react-native-reanimated/pull/10455) by [@jslok](https://github.com/jslok))
+
 ### 🐛 Bug fixes
 
 - Run the worklet transform self-test before installing the unpackers, so a missing Babel plugin reports itself instead of throwing on an undefined value. ([#11705](https://github.com/software-mansion/react-native-reanimated/pull/11705) by [@Alauddinkhan29](https://github.com/Alauddinkhan29))
