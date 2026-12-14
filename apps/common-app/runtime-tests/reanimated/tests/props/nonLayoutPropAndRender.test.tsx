@@ -118,10 +118,14 @@ async function expectBox(size: number, color: string) {
 
 async function expectBoxStaysSettled(size: number, color: string) {
   const component = getTestComponent(BOX_REF);
-  await expectEventually(() =>
-    component.getSynchronousProp('backgroundColor')
+  await expectEventually(async () =>
+    (await component.getMountedViewProps())?.backgroundColor
   ).toBe(color, ComparisonMode.COLOR);
   await expectBox(size, color);
+  expect(await component.getSynchronousProp('backgroundColor')).toBe(
+    color,
+    ComparisonMode.COLOR
+  );
   await wait(DURATION_MS + FRAME_INTERVAL_MS + 4);
   const box = getTestComponent(BOX_REF);
   expect(await box.getAnimatedStyle('width')).toBe(size, ComparisonMode.PIXEL);
