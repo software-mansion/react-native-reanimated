@@ -12,6 +12,7 @@
 
 ### 🐛 Bug fixes
 
+- Fix worklets in Legacy Eval Mode not seeing captured values in parameter defaults. ([#11647](https://github.com/software-mansion/react-native-reanimated/pull/11647) by [@tjzel](https://github.com/tjzel))
 - Fix the worklet plugins failing on an object method worklet that uses an outer binding of the same name. ([#11640](https://github.com/software-mansion/react-native-reanimated/pull/11640) by [@tjzel](https://github.com/tjzel))
 - Autoworkletize the inline `withCallback`, `custom` and `progressAnimation` functions of `SharedTransition` builder chains, and layout animation callbacks after `reduceMotion`, `dampingRatio` or `withTargetValues`, in the Babel and Oxc plugins. ([#11283](https://github.com/software-mansion/react-native-reanimated/pull/11283) by [@pawicao](https://github.com/pawicao))
 - Autoworkletize worklet callbacks of `runOnRuntimeAsyncWithId`, `createWorkletRuntime`, `createShareable`, `registerCustomSerializable`, the `withTiming` `easing` option and `useHandler` in the Babel and Oxc plugins. ([#11083](https://github.com/software-mansion/react-native-reanimated/pull/11083) by [@tjzel](https://github.com/tjzel))
