@@ -156,6 +156,7 @@ const updatePropsDOM = (
     ...styleWithoutShadow
   } = currentStyle;
 
+  // React Native Web skips null and undefined, so use an empty string to clear the image.
   if ('backgroundImage' in style && style.backgroundImage == null) {
     styleWithoutShadow.backgroundImage = '';
   }

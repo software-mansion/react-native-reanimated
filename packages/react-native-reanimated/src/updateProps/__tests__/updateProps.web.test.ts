@@ -1,5 +1,6 @@
 'use strict';
 import type { StyleProps, ViewDescriptorsWrapper } from '../../commonTypes';
+import { css } from '../../css/stylesheet';
 import updateProps from '../updateProps';
 
 const GRADIENT = {
@@ -34,9 +35,10 @@ describe(updateProps, () => {
     }
   );
 
-  test('leaves the style object from the updater intact', () => {
-    const updates = Object.freeze({ [LEGACY_KEY]: [GRADIENT] });
-    updateProps(viewDescriptors, updates);
+  test('keeps the original gradient when an updater returns a css.create style', () => {
+    const styles = css.create({ banner: { backgroundImage: [GRADIENT] } });
+    updateProps(viewDescriptors, styles.banner);
+    expect(styles.banner.backgroundImage).toEqual([GRADIENT]);
     expect(component.previousStyle).toEqual({ backgroundImage: GRADIENT_CSS });
   });
 
