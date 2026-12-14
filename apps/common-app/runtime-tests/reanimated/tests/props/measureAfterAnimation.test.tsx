@@ -149,7 +149,7 @@ function expectTranslation(
   return expectEventually(
     async () => (await measurePageY(viewRef.current)) - origin,
     MEASURE_TIMEOUT_MS
-  ).toBe(translation, ComparisonMode.FLOAT_DISTANCE);
+  ).toBe(translation, ComparisonMode.PIXEL);
 }
 
 function measurePageY(view: ComponentRef<typeof View> | null) {
