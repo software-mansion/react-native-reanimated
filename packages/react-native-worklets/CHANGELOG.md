@@ -12,6 +12,7 @@
 
 ### 🐛 Bug fixes
 
+- Hide the console window that `hermesc` opens on Windows for each worklet compiled to Hermes bytecode. ([#11711](https://github.com/software-mansion/react-native-reanimated/pull/11711) by [@Alauddinkhan29](https://github.com/Alauddinkhan29))
 - Fix worklets in Legacy Eval Mode not seeing captured values in parameter defaults. ([#11647](https://github.com/software-mansion/react-native-reanimated/pull/11647) by [@tjzel](https://github.com/tjzel))
 - Fix the worklet plugins failing on an object method worklet that uses an outer binding of the same name. ([#11640](https://github.com/software-mansion/react-native-reanimated/pull/11640) by [@tjzel](https://github.com/tjzel))
 - Autoworkletize the inline `withCallback`, `custom` and `progressAnimation` functions of `SharedTransition` builder chains, and layout animation callbacks after `reduceMotion`, `dampingRatio` or `withTargetValues`, in the Babel and Oxc plugins. ([#11283](https://github.com/software-mansion/react-native-reanimated/pull/11283) by [@pawicao](https://github.com/pawicao))
