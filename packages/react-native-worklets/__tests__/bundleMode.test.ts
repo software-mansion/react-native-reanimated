@@ -93,6 +93,127 @@ describe('bundle mode Metro config', () => {
     });
   });
 
+  test('symbolicates refreshed virtual modules using their own Metro maps', async () => {
+    const hook = jest.fn();
+    const rewrite = jest.fn((url: string) => url.replace('/prefix/', '/'));
+    const config = getBundleModeMetroConfig({
+      projectRoot: '/repo/app',
+      server: { rewriteRequestUrl: rewrite },
+      resolver: {},
+      serializer: { experimentalSerializerHook: hook },
+      symbolicator: { customizeFrame: () => ({ collapse: true }) },
+    });
+    const name = 'Foo bar.inline-0123456789abcdef.tsx';
+    const file = 'virtual:/repo/shared/' + name;
+    const url =
+      'http://localhost/prefix/shared/' +
+      encodeURIComponent(name) +
+      '.bundle?platform=ios&virtual=true&modulesOnly=true';
+    const graph = { transformOptions: { platform: 'ios', dev: true } };
+    const data = { map: { mappings: ';EAGE', names: [] } };
+    const output = [{ type: 'js/module', data }];
+    const delta = {
+      added: new Map([[file, { output }]]),
+      modified: new Map(),
+      deleted: new Set(),
+    };
+    config.serializer.experimentalSerializerHook(graph, delta);
+    expect(hook).toHaveBeenCalledWith(graph, delta);
+    const frame = {
+      file: config.server.rewriteRequestUrl(url),
+      lineNumber: 2,
+      column: 3,
+    };
+    expect(rewrite).toHaveBeenCalledWith(url);
+    expect(frame.file).not.toMatch(/^http/);
+    expect(await config.symbolicator.customizeFrame(frame)).toEqual({
+      file: '/repo/shared/Foo bar.tsx',
+      lineNumber: 4,
+      column: 2,
+      collapse: true,
+    });
+    const original = url.replace('/prefix/', '/');
+    expect(
+      await config.symbolicator.customizeFrame({ ...frame, column: null })
+    ).toEqual({
+      file: original,
+      collapse: true,
+    });
+    expect(
+      await config.symbolicator.customizeFrame({
+        ...frame,
+        file: frame.file.replace('ios', 'android'),
+      })
+    ).toEqual({
+      file: original.replace('ios', 'android'),
+      collapse: true,
+    });
+    config.serializer.experimentalSerializerHook(graph, {
+      added: new Map(),
+      modified: new Map(),
+      deleted: new Set([file]),
+    });
+    expect(await config.symbolicator.customizeFrame(frame)).toEqual({
+      file: original,
+      collapse: true,
+    });
+    const regular = 'http://localhost/prefix/App.tsx.bundle?modulesOnly=true';
+    expect(config.server.rewriteRequestUrl(regular)).toBe(
+      regular.replace('/prefix/', '/')
+    );
+  });
+
+  test.each(['current', 'deprecated'])(
+    'retains a shared virtual map until both graphs drop it with the %s config',
+    async (variant) => {
+      const config =
+        variant === 'deprecated'
+          ? bundleModeMetroConfig
+          : getBundleModeMetroConfig({
+              projectRoot: process.cwd(),
+              resolver: {},
+              serializer: {},
+            });
+      const name = 'Shared.inline-0123456789abcdef.js';
+      const file = 'virtual:' + path.resolve(name);
+      const url = `http://localhost/${name}.bundle?platform=ios&virtual=true&modulesOnly=1`;
+      const first = { transformOptions: { platform: 'ios', dev: true } };
+      const second = { ...first };
+      const output = [
+        { type: 'js/module', data: { map: { mappings: 'AACA', names: [] } } },
+      ];
+      const update = config.serializer.experimentalSerializerHook;
+      const add = {
+        added: new Map([[file, { output }]]),
+        modified: new Map(),
+        deleted: new Set(),
+      };
+      const remove = {
+        added: new Map(),
+        modified: new Map(),
+        deleted: new Set([file]),
+      };
+      update(first, add);
+      update(second, add);
+      update(first, remove);
+      const frame = {
+        file: config.server.rewriteRequestUrl(url),
+        lineNumber: 1,
+        column: 0,
+      };
+      expect(frame.file).not.toMatch(/^http/);
+      expect(await config.symbolicator.customizeFrame(frame)).toEqual({
+        file: path.resolve('Shared.js'),
+        lineNumber: 2,
+        column: 0,
+      });
+      update(second, remove);
+      expect(await config.symbolicator.customizeFrame(frame)).toEqual({
+        file: url,
+      });
+    }
+  );
+
   test('keeps existing polyfills and appends the prepareBundleMode polyfill', () => {
     const config = getBundleModeMetroConfig({
       resolver: {},
