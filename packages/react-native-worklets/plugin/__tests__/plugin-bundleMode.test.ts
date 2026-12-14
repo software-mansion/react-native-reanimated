@@ -859,6 +859,36 @@ describe('babel plugin in bundleMode', () => {
       );
       expect(files[0].content).toMatch(/require\(['"]\.\/local['"]\)/);
     });
+
+    test('rebases require in nested parameter defaults when both function bodies shadow require', () => {
+      const input = html`<script>
+        function baz() {
+          'worklet';
+          const outer = (
+            fn = (x = require('./helper')) => {
+              const require = (y) => y;
+              return [x, require('./inner')];
+            }
+          ) => {
+            const require = (z) => z;
+            return [fn(), require('./outer')];
+          };
+          return outer();
+        }
+      </script>`;
+
+      const fakeFilename = path.resolve(
+        __dirname,
+        '../../../not-a-workletizable-package/src/file.ts'
+      );
+      const { files } = runPlugin(input, {}, {}, fakeFilename);
+      expect(files).toHaveLength(1);
+      expect(files[0].content).toMatch(
+        /require\(['"]\.\.\/\.\.\/not-a-workletizable-package\/src\/helper['"]\)/
+      );
+      expect(files[0].content).toMatch(/require\(['"]\.\/inner['"]\)/);
+      expect(files[0].content).toMatch(/require\(['"]\.\/outer['"]\)/);
+    });
   });
 
   describe('bundle mode flag toggle', () => {

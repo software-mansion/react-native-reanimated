@@ -43,25 +43,27 @@ struct BoundRequireCollector<'s> {
 
 impl<'a> BoundRequireCollector<'_> {
     fn is_require_bound(&self, ident: &IdentifierReference<'a>) -> bool {
-        let Some(symbol_id) = ident
+        let mut current = ident
             .reference_id
             .get()
-            .and_then(|id| self.scoping.get_reference(id).symbol_id())
-        else {
-            return false;
-        };
-        let decl_span = self.scoping.symbol_span(symbol_id);
-        let symbol_scope = self.scoping.symbol_scope_id(symbol_id);
-        if let Some((fn_scope_id, _)) = self.param_scopes.iter().find(|(fn_scope_id, body_span)| {
-            *fn_scope_id == symbol_scope && body_span.contains_inclusive(decl_span)
-        }) {
-            return self
-                .scoping
-                .scope_parent_id(*fn_scope_id)
-                .and_then(|parent| self.scoping.find_binding(parent, "require".into()))
-                .is_some();
+            .and_then(|id| self.scoping.get_reference(id).symbol_id());
+        while let Some(symbol_id) = current {
+            let decl_span = self.scoping.symbol_span(symbol_id);
+            let symbol_scope = self.scoping.symbol_scope_id(symbol_id);
+            if let Some((fn_scope_id, _)) =
+                self.param_scopes.iter().find(|(fn_scope_id, body_span)| {
+                    *fn_scope_id == symbol_scope && body_span.contains_inclusive(decl_span)
+                })
+            {
+                current = self
+                    .scoping
+                    .scope_parent_id(*fn_scope_id)
+                    .and_then(|parent| self.scoping.find_binding(parent, "require".into()));
+            } else {
+                return true;
+            }
         }
-        true
+        false
     }
 }
 
