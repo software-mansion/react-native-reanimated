@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- Fix the UI runtime frame loop running on every vsync on Android when React starts without an Activity and no headless JS task is active. ([#11400](https://github.com/software-mansion/react-native-reanimated/pull/11400) by [@tjzel](https://github.com/tjzel))
 - Stop the Android dev bundle download in Bundle Mode from blocking forever when the development server stops sending data. ([#11167](https://github.com/software-mansion/react-native-reanimated/pull/11167) by [@tjzel](https://github.com/tjzel))
 - Fix a crash in release builds when the initializer passed to `createWorkletRuntime` throws. ([#10774](https://github.com/software-mansion/react-native-reanimated/pull/10774) by [@tshmieldev](https://github.com/tshmieldev))
 - Accept Groovy `GString` values for `ndkVersion` and `ndkPath` from the root Gradle project instead of ignoring them. ([#10544](https://github.com/software-mansion/react-native-reanimated/pull/10544) by [@piaskowyk](https://github.com/piaskowyk))
