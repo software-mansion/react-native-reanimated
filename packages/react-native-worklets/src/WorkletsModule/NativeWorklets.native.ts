@@ -514,6 +514,7 @@ function installUnpackers(workletsModuleProxy: WorkletsModuleProxy) {
     .__initData!;
   const remoteFunction = (installRemoteFunctionUnpacker as WorkletFunction)
     .__initData!;
+
   if (value.bytecode !== undefined) {
     if (__DEV__) {
       throw new Error(
