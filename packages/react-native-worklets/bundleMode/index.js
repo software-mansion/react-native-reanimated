@@ -65,14 +65,15 @@ function bundleModeCustomizeFrame(/** @type {any} */ frame) {
   }
 }
 
-/** Use in React Native Community projects. */
+/** @deprecated Use `getBundleModeMetroConfig` instead. */
 const bundleModeMetroConfig = {
   serializer: {
     createModuleIdFactory: bundleModeCreateModuleIdFactory,
     polyfillModuleNames: [prepareBundleModePolyfillPath],
   },
   symbolicator: {
-    customizeFrame: bundleModeCustomizeFrame,
+    customizeStack: async (/** @type {any[]} */ stack) =>
+      stack.map((frame) => ({ ...frame, ...bundleModeCustomizeFrame(frame) })),
   },
   resolver: {
     resolveRequest: (
@@ -90,7 +91,7 @@ const bundleModeMetroConfig = {
 };
 
 // eslint-disable-next-line jsdoc/require-param, jsdoc/require-returns
-/** Use in Expo projects. */
+/** Apply to your Metro config, in React Native Community and Expo projects. */
 function getBundleModeMetroConfig(/** @type {any} */ config) {
   config.serializer.createModuleIdFactory = bundleModeCreateModuleIdFactory;
   config.serializer.polyfillModuleNames = [

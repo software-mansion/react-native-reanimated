@@ -34,29 +34,34 @@ afterEach(() => {
 });
 
 describe('bundle mode customizeFrame', () => {
-  const { customizeFrame } = bundleModeMetroConfig.symbolicator;
+  const { customizeFrame } = getBundleModeMetroConfig({
+    serializer: {},
+    resolver: {},
+  }).symbolicator;
 
-  test('names the original file for a generated worklet file', () => {
+  test('names the original file for a generated worklet file', async () => {
     const file = writeWorkletFile(
       path.join(WORKLETS_DIR, 'customizeFrameTest.js')
     );
 
-    expect(customizeFrame({ file })).toEqual({ file: ORIGINAL_FILE });
+    await expect(customizeFrame({ file })).resolves.toEqual({
+      file: ORIGINAL_FILE,
+    });
   });
 
-  test('ignores paths that leave the worklets directory', () => {
+  test('ignores paths that leave the worklets directory', async () => {
     writeWorkletFile(path.join(WORKLETS_DIR, '..', 'customizeFrameTest.js'));
 
-    expect(
+    await expect(
       customizeFrame({
         file: path.join(WORKLETS_DIR, '..', 'customizeFrameTest.js'),
       })
-    ).toBeUndefined();
-    expect(
+    ).resolves.toEqual({});
+    await expect(
       customizeFrame({
         file: `${WORKLETS_DIR}/../customizeFrameTest.js`,
       })
-    ).toBeUndefined();
+    ).resolves.toEqual({});
   });
 
   test('keeps the fields of an existing customizeFrame', async () => {
@@ -72,5 +77,23 @@ describe('bundle mode customizeFrame', () => {
     await expect(config.symbolicator.customizeFrame({ file })).resolves.toEqual(
       { collapse: true, file: ORIGINAL_FILE }
     );
+  });
+
+  test('renames generated worklet frames in customizeStack of the deprecated config', async () => {
+    const file = writeWorkletFile(
+      path.join(WORKLETS_DIR, 'customizeFrameTest.js')
+    );
+    const { symbolicator } = bundleModeMetroConfig;
+
+    expect(symbolicator).not.toHaveProperty('customizeFrame');
+    await expect(
+      symbolicator.customizeStack([
+        { file, collapse: false },
+        { file: '/app/src/Other.tsx', collapse: true },
+      ])
+    ).resolves.toEqual([
+      { file: ORIGINAL_FILE, collapse: false },
+      { file: '/app/src/Other.tsx', collapse: true },
+    ]);
   });
 });
