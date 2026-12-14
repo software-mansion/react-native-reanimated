@@ -232,7 +232,7 @@ export function styleUpdater(
   if (hasAnimations) {
     const frame = (timestamp: Timestamp) => {
       // eslint-disable-next-line @typescript-eslint/no-shadow
-      const { animations, isAnimationCancelled } = state;
+      const { animations, last, isAnimationCancelled } = state;
       if (isAnimationCancelled) {
         state.isAnimationRunning = false;
         return;
@@ -250,14 +250,11 @@ export function styleUpdater(
           animationsActive
         );
         if (finished) {
-          const last = state.last;
-          if (
-            IS_WEB &&
-            (propName === 'boxShadow' || propName === 'filter') &&
-            Array.isArray(updates[propName])
-          ) {
-            state.last = { ...last, [propName]: updates[propName] };
-          } else if (Array.isArray(updates[propName])) {
+          delete animations[propName];
+          if (Array.isArray(updates[propName])) {
+            if (IS_WEB && (propName === 'boxShadow' || propName === 'filter')) {
+              continue;
+            }
             /**
              * If the animated prop is an array, we need to directly set each
              * property (manually spread it). This prevents issues where the
@@ -276,7 +273,6 @@ export function styleUpdater(
           } else {
             last[propName] = updates[propName];
           }
-          delete animations[propName];
         } else {
           allFinished = false;
         }

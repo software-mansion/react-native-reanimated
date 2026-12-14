@@ -75,35 +75,68 @@ describe('updateProps on web', () => {
   test('finishes a box shadow animation after a frozen style', () => {
     const boxShadow = Object.freeze([{ offsetX: 1, offsetY: 2, color: 'red' }]);
     const { banner } = css.create({ banner: { boxShadow } });
-    const element: HTMLElement = document.createElement('div');
-    const descriptors = makeMutable<Descriptor[]>([
-      { tag: element as ReanimatedHTMLElement, shadowNodeWrapper },
-    ]);
-    const state = {
-      last: {},
-      animations: {},
-      isAnimationRunning: false,
-      isAnimationCancelled: false,
-    };
-    const animationsActive = makeMutable(true);
+    const { element, update } = createAnimatedElement();
 
-    styleUpdater(descriptors, () => banner, state, animationsActive);
-    styleUpdater(
-      descriptors,
-      () => ({
-        boxShadow: [
-          {
-            offsetX: withTiming(10, { duration: 0 }),
-            offsetY: 2,
-            color: 'red',
-          },
-        ],
-      }),
-      state,
-      animationsActive
-    );
+    update(() => banner);
+    update(() => ({
+      boxShadow: [
+        { offsetX: withTiming(10, { duration: 0 }), offsetY: 2, color: 'red' },
+      ],
+    }));
 
     expect(element.style.boxShadow).toBe('10px 2px red');
     expect(boxShadow).toEqual([{ offsetX: 1, offsetY: 2, color: 'red' }]);
   });
+
+  test('starts the next shadow and filter animations at the previous values', () => {
+    jest.useFakeTimers();
+    try {
+      const { element, update, state } = createAnimatedElement();
+      const config = { duration: 32 };
+      const animateTo = (target: number) =>
+        update(() => ({
+          boxShadow: Object.freeze([
+            withTiming({ offsetX: target, offsetY: 2, color: 'red' }, config),
+          ]),
+          filter: Object.freeze([withTiming({ blur: target }, config)]),
+        }));
+
+      const readStyles = () => [
+        element.style.boxShadow.split(' ')[0],
+        element.style.filter,
+      ];
+
+      animateTo(10);
+      jest.advanceTimersByTime(32);
+      expect(state.isAnimationRunning).toBe(false);
+      expect(readStyles()).toEqual(['10px', 'blur(10px)']);
+
+      animateTo(20);
+      expect(readStyles()).toEqual(['10px', 'blur(10px)']);
+      jest.advanceTimersByTime(16);
+      expect(readStyles()).toEqual(['15px', 'blur(15px)']);
+      jest.advanceTimersByTime(16);
+      expect(readStyles()).toEqual(['20px', 'blur(20px)']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
+
+function createAnimatedElement() {
+  const element: HTMLElement = document.createElement('div');
+  const descriptors = makeMutable<Descriptor[]>([
+    { tag: element as ReanimatedHTMLElement, shadowNodeWrapper },
+  ]);
+  const state = {
+    last: {},
+    animations: {},
+    isAnimationRunning: false,
+    isAnimationCancelled: false,
+  };
+  const animationsActive = makeMutable(true);
+  const update = (updater: Parameters<typeof styleUpdater>[1]) =>
+    styleUpdater(descriptors, updater, state, animationsActive);
+
+  return { element, update, state };
+}
