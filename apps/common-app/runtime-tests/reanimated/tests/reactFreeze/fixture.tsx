@@ -767,6 +767,9 @@ export async function mountNavigator({ animated }: { animated: boolean }) {
   // Before the boxes, so their animations start after the stall.
   await render(<EmptyStack />);
   await waitForFrames(2);
+  // Unmounted on its own: swapping it for the fixture's stack in one commit
+  // left home detached on CI.
+  await clearRenderOutput();
   await render(<NavigatorFixture animated={animated} />);
   expect(await startedReport()).toBe(ALL_STARTED);
 }
