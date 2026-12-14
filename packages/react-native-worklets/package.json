@@ -46,6 +46,8 @@
     "type:check:legacy-rn-types:src": "yarn tsc --noEmit --customConditions react-native-legacy-deep-imports",
     "type:check:legacy-rn-types:app": "yarn workspace common-app type:check:legacy-rn-types",
     "type:check:legacy-rn-types:tests": "../../scripts/test-ts.sh --customConditions react-native-legacy-deep-imports __typetests__",
+    "type:check:without-exact-optional-property-types": "yarn type:check:without-exact-optional-property-types:tests",
+    "type:check:without-exact-optional-property-types:tests": "../../scripts/test-ts.sh --exactOptionalPropertyTypes false __typetests__",
     "tree-shake:check:web": "yarn is-tree-shakable --resolution web",
     "validate-mock": "node --experimental-strip-types ../../scripts/validate-mock.mts --source src/index.ts --mock src/mock.ts --tsConfig tsconfig.native.json",
     "validate-peers": "node ../../scripts/validate-compatibility-peer-dependencies.js"

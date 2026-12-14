@@ -8,9 +8,8 @@ import type {
   WithTimingConfig,
 } from '..';
 
-// Under exactOptionalPropertyTypes `Required` keeps a declared `| undefined`.
 type KeysRejectingUndefined<T> = {
-  [K in keyof T]-?: undefined extends Required<T>[K] ? never : K;
+  [K in keyof T]-?: Record<K, undefined> extends Pick<T, K> ? never : K;
 }[keyof T];
 
 type SensorUserConfig = NonNullable<Parameters<typeof useAnimatedSensor>[1]>;
