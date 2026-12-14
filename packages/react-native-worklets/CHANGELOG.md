@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- In Debug builds, a job of a batch scheduled on the UI Runtime that fails to deserialize no longer drops the remaining jobs of the batch, and native errors of scheduled jobs name the runtime they come from. ([#11696](https://github.com/software-mansion/react-native-reanimated/pull/11696) by [@tjzel](https://github.com/tjzel))
 - Report JS errors thrown while a worklet scheduled on a Worklet Runtime is deserialized in Debug builds instead of crashing the app. ([#11684](https://github.com/software-mansion/react-native-reanimated/pull/11684) by [@tjzel](https://github.com/tjzel))
 - Fix a crash when `runOnRuntimeSync`, `runOnRuntimeSyncWithId` or `runOnUISync` threw an error object that belonged to the target runtime instead of the calling runtime. ([#11481](https://github.com/software-mansion/react-native-reanimated/pull/11481) by [@tjzel](https://github.com/tjzel))
 - Keep running the other `requestAnimationFrame` callbacks of a frame and their microtasks when one of them throws, report each error, and stop leaking timer callbacks that throw, on the UI Runtime and on Worker Runtimes. ([#11546](https://github.com/software-mansion/react-native-reanimated/pull/11546) by [@tjzel](https://github.com/tjzel))
