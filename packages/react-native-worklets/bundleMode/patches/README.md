@@ -84,11 +84,11 @@ Using bun for patching gives you the benefit of the bun runtime in your project 
    ```terminal
    curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-runtime/metro-runtime%2B0.84.4.patch | git apply
    ```
-   For development bytecode with Metro 0.88.0 or 0.88.2, use its sequenced Bundle Mode patch instead of the generic Metro patch above (change `0.88.0` to `0.88.2` in each URL for Metro 0.88.2):
+   On Metro 0.88.0 or 0.88.2, the Bundle Mode patch file has a sequence number. Use it instead of the generic Metro patch above, with or without development bytecode (change `0.88.0` to `0.88.2` in each URL for Metro 0.88.2):
    ```terminal
    curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro/metro%2B0.88.0%2B001%2Bbundle-mode.patch | git apply
    ```
-   Then apply the separate bytecode patch to the prepared Metro package:
+   Only for development bytecode, then apply the separate bytecode patch to the prepared Metro package:
    ```terminal
    curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-dev-bytecode/metro%2B0.88.0%2B002%2Bdev-bytecode.patch | git apply
    ```
