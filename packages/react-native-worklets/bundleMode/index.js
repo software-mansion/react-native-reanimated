@@ -70,7 +70,7 @@ function createLegacyConfig(base = {}) {
 /** Apply to your Metro config, in React Native Community and Expo projects. */
 function getBundleModeMetroConfig(
   /** @type {any} */ config,
-  { devBytecode = false } = {}
+  { devBytecode = false, maxCachedBundleRevisions = 4 } = {}
 ) {
   config.serializer.createModuleIdFactory = bundleModeCreateModuleIdFactory;
   config.serializer.polyfillModuleNames = [
@@ -96,7 +96,7 @@ function getBundleModeMetroConfig(
   config.resolver.unstable_allowVirtualModules = true;
 
   if (devBytecode) {
-    require('./devBytecode')(config);
+    require('./devBytecode')(config, maxCachedBundleRevisions);
   }
 
   return config;

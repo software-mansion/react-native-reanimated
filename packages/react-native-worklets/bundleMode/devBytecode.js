@@ -8,15 +8,26 @@ const { Readable } = require('node:stream');
 const { promisify } = require('node:util');
 const { Consumer } = require('metro-source-map');
 
-const maxCachedBundleRevisions = 4;
+const maxRememberedWarnings = 64;
 
-module.exports = function enableDevBytecode(config) {
+module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
+  if (
+    !Number.isSafeInteger(maxCachedBundleRevisions) ||
+    maxCachedBundleRevisions < 1
+  ) {
+    throw new RangeError(
+      '[Worklets] maxCachedBundleRevisions must be a positive safe integer.'
+    );
+  }
   const enhance = config.server?.enhanceMiddleware;
   config.server = {
     ...config.server,
     enhanceMiddleware(middleware, server) {
       const handle = enhance?.(middleware, server) ?? middleware;
-      const served = new Map();
+      const cache = createRevisionCache(
+        maxCachedBundleRevisions,
+        config.reporter
+      );
       const pending = new Map();
 
       return (req, res, next) => {
@@ -24,7 +35,7 @@ module.exports = function enableDevBytecode(config) {
         const url = URL.parse(req.url, protocol + '//' + req.headers.host);
         if (!url) return handle(req, res, next);
         if (url.pathname === '/symbolicate' && req.method === 'POST') {
-          return remapRequest(req, res, served)
+          return remapRequest(req, res, cache)
             .then((body) => handle(body, res, next))
             .catch(next);
         }
@@ -32,7 +43,7 @@ module.exports = function enableDevBytecode(config) {
         const query = url.searchParams;
         if (isModulesOnly(query)) return handle(req, res, next);
         if (url.pathname.endsWith('.map') && query.has('hbcRevision')) {
-          const snapshot = served.get(query.get('hbcRevision'));
+          const snapshot = cache.getForSourceMap(query.get('hbcRevision'));
           if (!snapshot) {
             res.statusCode = 410;
             return res.end('Bytecode source map expired. Reload the app.');
@@ -56,7 +67,7 @@ module.exports = function enableDevBytecode(config) {
           ['android', 'ios'].includes(query.get('platform')) &&
           ['1', 'true'].includes(query.get('dev') ?? 'true')
         ) {
-          interceptBundle(req, res, url, served, pending);
+          interceptBundle(req, res, url, cache, pending);
         }
         return handle(req, res, next);
       };
@@ -64,11 +75,68 @@ module.exports = function enableDevBytecode(config) {
   };
 };
 
+function createRevisionCache(limit, reporter) {
+  const entries = new Map();
+  const warned = new Set();
+
+  function set(revision, snapshot) {
+    entries.delete(revision);
+    entries.set(revision, snapshot);
+    if (entries.size > limit) {
+      entries.delete(entries.keys().next().value);
+    }
+  }
+
+  function get(revision) {
+    const snapshot = entries.get(revision);
+    if (snapshot) set(revision, snapshot);
+    return snapshot;
+  }
+
+  return {
+    set,
+    get,
+    getForSourceMap(revision) {
+      const snapshot = get(revision);
+      if (!snapshot) warnMissingRevision(revision, warned, reporter);
+      return snapshot;
+    },
+    findRevision(url, modified) {
+      let match;
+      for (const [revision, entry] of entries) {
+        if (entry.url === url && entry.modified === modified) {
+          if (match) return undefined;
+          match = revision;
+        }
+      }
+      return match;
+    },
+  };
+}
+
+function warnMissingRevision(revision, warned, reporter) {
+  if (!/^[a-f0-9]{64}$/.test(revision) || warned.has(revision)) return;
+  warned.add(revision);
+  if (warned.size > maxRememberedWarnings) {
+    warned.delete(warned.values().next().value);
+  }
+  const message = `[Worklets] Source map for bundle revision ${revision.slice(0, 8)} is unavailable. Reload the app to restore stack trace symbolication.`;
+  if (reporter?.update) {
+    reporter.update({
+      type: 'unstable_server_log',
+      level: 'warn',
+      data: message,
+    });
+  } else {
+    console.warn(message);
+  }
+}
+
 function isModulesOnly(query) {
   return ['1', 'true'].includes(query.get('modulesOnly'));
 }
 
-function interceptBundle(req, res, url, served, pending) {
+function interceptBundle(req, res, url, cache, pending) {
   url.searchParams.delete('hbcRevision');
   const query = new URLSearchParams(url.search);
   query.set('inlineSourceMap', 'true');
@@ -76,17 +144,16 @@ function interceptBundle(req, res, url, served, pending) {
   req.url = url.pathname + '?' + query;
   req.headers.accept = 'application/javascript';
   const modified = req.headers['if-modified-since'];
-  if (
-    modified &&
-    ![...served.values()].some(
-      (entry) => entry.url === url.href && entry.modified === modified
-    )
-  ) {
+  const cachedRevision = modified && cache.findRevision(url.href, modified);
+  if (modified && !cachedRevision) {
     delete req.headers['if-modified-since'];
   }
   const end = res.end.bind(res);
   res.end = function (code, ...args) {
     res.end = end;
+    if (res.statusCode === 304 && cachedRevision) {
+      cache.get(cachedRevision);
+    }
     if (
       res.statusCode !== 200 ||
       !String(res.getHeader('Content-Type')).startsWith(
@@ -102,16 +169,11 @@ function interceptBundle(req, res, url, served, pending) {
       .update(code)
       .digest('hex');
     const send = (snapshot) => {
-      served.delete(revision);
-      if (served.size >= maxCachedBundleRevisions) {
-        served.delete(served.keys().next().value);
-      }
-      served.set(revision, snapshot);
       res.removeHeader('Content-Location');
       res.setHeader('Content-Length', snapshot.bytecode.length);
       return end(snapshot.bytecode, ...args);
     };
-    const previous = served.get(revision);
+    const previous = cache.get(revision);
     if (previous) return send(previous);
     if (!pending.has(revision)) {
       const sourceURL = new URL(url);
@@ -126,13 +188,15 @@ function interceptBundle(req, res, url, served, pending) {
     pending
       .get(revision)
       .then(({ bytecode, map }) => {
-        return send({
+        const snapshot = {
           url: url.href,
           modified: res.getHeader('Last-Modified'),
           bytecode,
           map,
           consumer: new Consumer(map),
-        });
+        };
+        cache.set(revision, snapshot);
+        return send(snapshot);
       })
       .catch((error) => {
         res.statusCode = 500;
@@ -144,7 +208,7 @@ function interceptBundle(req, res, url, served, pending) {
   };
 }
 
-async function remapRequest(req, res, served) {
+async function remapRequest(req, res, cache) {
   const snapshots = [];
   const unmapped = new Map();
   const chunks = [];
@@ -179,7 +243,7 @@ async function remapRequest(req, res, served) {
         isModulesOnly(url.searchParams)
       )
         continue;
-      const consumer = served.get(revision)?.consumer;
+      const consumer = cache.getForSourceMap(revision)?.consumer;
       const position = consumer?.originalPositionFor({
         line: frame.lineNumber,
         column: frame.column,

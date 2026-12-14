@@ -4,6 +4,6 @@ declare module 'react-native-worklets/bundleMode' {
   /** Apply to your Metro config, in React Native Community and Expo projects. */
   export function getBundleModeMetroConfig(
     config: any,
-    options?: { devBytecode?: boolean }
+    options?: { devBytecode?: boolean; maxCachedBundleRevisions?: number }
   ): any;
 }

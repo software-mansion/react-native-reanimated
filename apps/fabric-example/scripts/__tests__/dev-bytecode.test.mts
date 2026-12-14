@@ -52,8 +52,9 @@ it('keeps simultaneous bundles with identical code and different maps separate',
   ]);
 });
 
-it('evicts the least recently served bundle when a fifth revision arrives', async () => {
-  const request = createClient();
+it('keeps four revisions by default and warns only on a missing map lookup', async () => {
+  const warnings: Report[] = [];
+  const request = createClient({ warnings });
   const revisions = [];
   for (const mappings of ['AAAA', 'AACA', 'AAEA', 'AAGA']) {
     revisions.push(embeddedURL((await request(url, mappings)).data));
@@ -69,9 +70,93 @@ it('evicts the least recently served bundle when a fifth revision arrives', asyn
     assert.equal(await mapStatus(file), 200);
   }
   const expired = { file: revisions[1], lineNumber: 1, column: 8 };
+  assert.equal(warnings.length, 0);
   assert.equal(await mapStatus(expired.file), 410);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].type, 'unstable_server_log');
+  assert.equal(warnings[0].level, 'warn');
+  assert.ok(
+    warnings[0].data.includes(expired.file.split('hbcRevision=')[1].slice(0, 8))
+  );
+  assert.match(warnings[0].data, /Reload the app/);
   const stale = await request('/symbolicate', '', [expired]);
   assert.deepEqual(JSON.parse(stale.data.toString()).stack, [expired]);
+  assert.equal(warnings.length, 1);
+});
+
+it('rejects invalid limits when development bytecode is enabled', () => {
+  for (const limit of [
+    0,
+    -1,
+    1.5,
+    NaN,
+    Infinity,
+    Number.MAX_SAFE_INTEGER + 1,
+    '4',
+    null,
+  ]) {
+    assert.throws(
+      () =>
+        getBundleModeMetroConfig(
+          { serializer: {}, resolver: {} },
+          { devBytecode: true, maxCachedBundleRevisions: limit }
+        ),
+      /maxCachedBundleRevisions must be a positive safe integer/
+    );
+  }
+});
+
+it('keeps six distinct revisions when configured', async () => {
+  const request = createClient({ maxCachedBundleRevisions: 6 });
+  const files = await Promise.all(
+    ['AAAA', 'AACA', 'AAEA', 'AAGA', 'AAIA', 'AAKA'].map(async (mappings) =>
+      embeddedURL((await request(url, mappings)).data)
+    )
+  );
+  for (const file of files) {
+    assert.equal((await request(file.replace('.bundle', '.map'))).status, 200);
+  }
+});
+
+it('refreshes recency on map reads, symbolication and conditional bundle hits', async () => {
+  const request = createClient({ maxCachedBundleRevisions: 2 });
+  const first = embeddedURL((await request(url, 'AAAA')).data);
+  const mapStatus = async (file: string) =>
+    (await request(file.replace('.bundle', '.map'))).status;
+  const second = embeddedURL((await request(url, 'AACA')).data);
+  assert.equal(await mapStatus(first), 200);
+  const third = embeddedURL((await request(url, 'AAEA')).data);
+  assert.equal(await mapStatus(second), 410);
+  const frame = { file: first, lineNumber: 1, column: 8 };
+  const result = await request('/symbolicate', '', [frame]);
+  assert.equal(JSON.parse(result.data.toString()).stack[0].file, 'probe.js');
+  const fourth = embeddedURL((await request(url, 'AAGA')).data);
+  assert.equal(await mapStatus(third), 410);
+  assert.equal((await request(url, 'AAAA', undefined, 'AAAA')).status, 304);
+  await request(url, 'AAIA');
+  assert.equal(await mapStatus(fourth), 410);
+  assert.equal(await mapStatus(first), 200);
+});
+
+it('warns once per missing revision across stack frames and map requests', async () => {
+  const warnings: Report[] = [];
+  const request = createClient({ maxCachedBundleRevisions: 1, warnings });
+  const file = embeddedURL((await request(url, 'AAAA')).data);
+  const frame = { file, lineNumber: 1, column: 8 };
+  await request('/symbolicate', '', [{ ...frame, lineNumber: 200 }]);
+  const next = embeddedURL((await request(url, 'AACA')).data);
+  await request('/symbolicate', '', [
+    { ...frame, file: file + '&modulesOnly=true' },
+  ]);
+  await request(file.replace('.bundle', '.map') + '&modulesOnly=1');
+  assert.equal(warnings.length, 0);
+  await request('/symbolicate', '', [frame, frame]);
+  assert.equal(warnings.length, 1);
+  await request(file.replace('.bundle', '.map'));
+  assert.equal(warnings.length, 1);
+  await request(url, 'AAEA');
+  await request('/symbolicate', '', [{ ...frame, file: next }]);
+  assert.equal(warnings.length, 2);
 });
 
 it('leaves revisioned Fast Refresh maps and frames to Metro', async () => {
@@ -120,7 +205,7 @@ it('applies excludeSource to each map request without changing the snapshot', as
 });
 
 it('uses the parent source and filters source text in indexed Metro maps', async () => {
-  const request = createClient(true);
+  const request = createClient({ indexed: true });
   const { data } = await request(url.replace('android', 'ios'), 'AAGA');
   const file = embeddedURL(data);
   const mapUrl = file.replace('.bundle', '.map');
@@ -158,15 +243,33 @@ function embeddedURL(data: Buffer) {
   return match[0];
 }
 
-function createClient(indexed = false) {
+type Report = { type: string; level: string; data: string };
+
+function createClient({
+  indexed = false,
+  maxCachedBundleRevisions,
+  warnings = [],
+}: {
+  indexed?: boolean;
+  maxCachedBundleRevisions?: number;
+  warnings?: Report[];
+} = {}) {
   const config = getBundleModeMetroConfig(
-    { serializer: {}, resolver: {} },
-    { devBytecode: true }
+    {
+      serializer: {},
+      resolver: {},
+      reporter: { update: (event: Report) => warnings.push(event) },
+    },
+    { devBytecode: true, maxCachedBundleRevisions }
   );
   const handle = config.server.enhanceMiddleware(
     async (
-      req: Readable & { url: string; headers: { mappings: string } },
+      req: Readable & {
+        url: string;
+        headers: { mappings: string; 'if-modified-since'?: string };
+      },
       res: {
+        statusCode: number;
         setHeader: (key: string, value: string) => void;
         end: (data: string) => void;
       }
@@ -188,6 +291,11 @@ function createClient(indexed = false) {
       }
       res.setHeader('Content-Type', 'application/javascript');
       if (!req.url.includes('inlineSourceMap=true')) return res.end('source');
+      if (req.headers['if-modified-since'] === req.headers.mappings) {
+        res.statusCode = 304;
+        return res.end('');
+      }
+      res.setHeader('Last-Modified', req.headers.mappings);
       res.setHeader('Content-Location', 'http://localhost/index.bundle');
       const map = {
         version: 3,
@@ -226,14 +334,18 @@ function createClient(indexed = false) {
     }
   );
 
-  return (path: string, mappings = '', stack?: unknown[]) =>
+  return (path: string, mappings = '', stack?: unknown[], modified?: string) =>
     new Promise<{ status: number; location: string | undefined; data: Buffer }>(
       (resolve, reject) => {
         const headers = new Map<string, string>();
         const req = Object.assign(
           Readable.from(stack ? [Buffer.from(JSON.stringify({ stack }))] : []),
           {
-            headers: { host: 'localhost', mappings },
+            headers: {
+              host: 'localhost',
+              mappings,
+              'if-modified-since': modified,
+            },
             method: stack ? 'POST' : 'GET',
             url: path,
           }
