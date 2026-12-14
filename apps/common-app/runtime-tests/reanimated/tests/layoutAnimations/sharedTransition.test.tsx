@@ -3,6 +3,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { PixelRatio, StyleSheet, Text, View } from 'react-native';
 import type { SharedTransitionAnimationsValues } from 'react-native-reanimated';
 import Animated, {
+  Easing,
   FadeIn,
   LayoutAnimationConfig,
   ReduceMotion,
@@ -664,6 +665,45 @@ describe('Shared element transition between boundaries', () => {
     ).toBe(true);
     await expectMountedAtLayout('target', 1);
   });
+
+  test('animates a key that a timed progress animation returns only after progress 0', async () => {
+    await mockAnimationTimer({ autoAdvance: false });
+    const transition = SharedTransition.progressAnimation(
+      (values, progress) => {
+        'worklet';
+        const lerp = (from: number, to: number) =>
+          from + (to - from) * progress;
+        const width = lerp(values.currentWidth, values.targetWidth);
+        return progress === 0
+          ? { width }
+          : { width, height: lerp(values.currentHeight, values.targetHeight) };
+      }
+    )
+      .duration(1200)
+      .easing(Easing.linear)
+      .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
+      .withCallback(() => {
+        'worklet';
+        notify('shared-transition-finished');
+      });
+    await render(<Screens showTarget={false} transition={transition} />);
+    await waitForFrames();
+    const sourceTag = getTestComponent('source').getTag();
+
+    await render(<Screens showTarget transition={transition} />);
+    await waitForFrames(3);
+    await advanceAnimationTimer(600);
+    const height = await runOnUIBlocking(() => {
+      'worklet';
+      return global._obtainMountedViewProps(sourceTag, false)?.height ?? null;
+    });
+    expect(height).toBe(105, ComparisonMode.PIXEL);
+
+    await advanceAnimationTimer(600);
+    await waitForNotification('shared-transition-finished');
+    await expectMountedAtLayout('target', 1);
+  });
+
   test('carries the opacity of the source ancestors without a clip', async () => {
     const finished: boolean[] = [];
     const transition = createTransition(

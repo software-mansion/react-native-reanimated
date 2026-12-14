@@ -8,6 +8,7 @@ import type {
   AnimationObject,
   EntryAnimationsValues,
   EntryExitAnimationFunction,
+  FrameStyleLayoutAnimation,
   ILayoutAnimationBuilder,
   LayoutAnimationAndConfig,
   LayoutAnimationFunction,
@@ -684,7 +685,7 @@ export class SharedTransition
     const [animation, config] = this.getAnimationAndConfig();
     const delay = this.getDelay();
     const customAnimationFactory = this.customAnimationFactory;
-    const progressAnimation = this.getStyleProgressAnimation();
+    const progressAnimation = this.getProgressAnimation();
     const fadeContentOpacity = (target: number) => {
       'worklet';
       return delayFunction(
@@ -698,26 +699,28 @@ export class SharedTransition
         'worklet';
         const values =
           layoutAnimationValues as unknown as SharedTransitionAnimationsValues;
-        const timedProgressAnimation: ProgressSharedTransitionAnimation = (
-          _values,
-          progress
-        ) => {
-          'worklet';
-          const style = progressAnimation(values, progress);
-          return values.currentClipOriginX === undefined
-            ? style
-            : { ...style, [CLIP_PROGRESS_KEY]: progress };
-        };
-        const initialValues = timedProgressAnimation(values, 0);
-        return {
+        const initialValues = { sharedTransitionProgress: 0 };
+        const timedProgress: FrameStyleLayoutAnimation = {
           initialValues,
           animations: progressDrivenAnimations(
             values,
             initialValues,
-            timedProgressAnimation,
+            (_values, progress) => {
+              'worklet';
+              return { sharedTransitionProgress: progress };
+            },
             () => delayFunction(delay, animation(1, config))
           ),
+          frameStyle: (frame) => {
+            'worklet';
+            const progress = frame.sharedTransitionProgress as number;
+            const style = progressAnimation(values, progress);
+            return values.currentClipOriginX === undefined
+              ? style
+              : { ...style, [CLIP_PROGRESS_KEY]: progress };
+          },
         };
+        return timedProgress;
       };
     }
 
@@ -842,41 +845,26 @@ export class SharedTransition
     );
   }
 
-  private getStyleProgressAnimation(): ProgressSharedTransitionAnimation {
+  /** Internal. Gives the style of each frame of a progress transition. */
+  getProgressAnimation(): ProgressSharedTransitionAnimation {
     const progressAnimation =
       this.progressAnimationFactory ?? defaultProgressAnimation;
     return (values, progress) => {
       'worklet';
-      let style = progressAnimation(values, progress);
+      const style = { ...progressAnimation(values, progress) };
       const contentOpacity = getContentOpacityChange(values);
       if (contentOpacity && style.contentOpacity === undefined) {
-        style = {
-          ...style,
-          contentOpacity: interpolateValue(
-            progress,
-            contentOpacity.current,
-            contentOpacity.target
-          ),
-        };
+        style.contentOpacity = interpolateValue(
+          progress,
+          contentOpacity.current,
+          contentOpacity.target
+        );
       }
-      // Animated styles process only the colors of individually animated shadows.
-      return withProcessedBoxShadow(withTransformMatrixAsTransform(style));
-    };
-  }
-
-  /**
-   * Gets the progress animation used for transitions that follow the screen
-   * transition progress. This is used internally by the layout animations
-   * system.
-   */
-  getProgressAnimation(): ProgressSharedTransitionAnimation {
-    const styleProgressAnimation = this.getStyleProgressAnimation();
-    return (values, progress) => {
-      'worklet';
-      // Native progress transitions apply the style without the color processing of animated styles.
-      const style = styleProgressAnimation(values, progress);
-      processColorsInProps(style);
-      return style;
+      const frameStyle = withProcessedBoxShadow(
+        withTransformMatrixAsTransform(style)
+      );
+      processColorsInProps(frameStyle);
+      return frameStyle;
     };
   }
 }
