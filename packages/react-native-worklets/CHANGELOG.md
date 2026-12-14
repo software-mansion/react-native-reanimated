@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- Stop a Worklets `XMLHttpRequest` that was aborted or reopened after `send` to a non-HTTP URL from later firing a stale `error` and failing the next request. ([#10731](https://github.com/software-mansion/react-native-reanimated/pull/10731) by [@ahmdshrif](https://github.com/ahmdshrif))
 - Fall back to a timer in web `scheduleOnUI` and `runOnUIAsync` when `requestAnimationFrame` is unavailable, such as during server-side rendering in Node.js. ([#10667](https://github.com/software-mansion/react-native-reanimated/pull/10667) by [@robhogan](https://github.com/robhogan))
 - Errors thrown on a Worklet Runtime while it loads its bundle, applies a Fast Refresh update, loads a custom serializable or initializes a synchronous Shareable now reach the caller as regular errors instead of crashing the app. ([#11694](https://github.com/software-mansion/react-native-reanimated/pull/11694) by [@tjzel](https://github.com/tjzel))
 - In Debug builds, a job of a batch scheduled on the UI Runtime that fails to deserialize no longer drops the remaining jobs of the batch, and native errors of scheduled jobs name the runtime they come from. ([#11696](https://github.com/software-mansion/react-native-reanimated/pull/11696) by [@tjzel](https://github.com/tjzel))
