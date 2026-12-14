@@ -9,8 +9,8 @@
 #include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/SharedItems/Serializable/SerializableArray.h>
 #include <worklets/SharedItems/Serializable/SerializableWorklet.h>
-#include <worklets/Tools/JSLogger.h>
 #include <worklets/Tools/JSScheduler.h>
+#include <worklets/Tools/MainLogger.h>
 #include <worklets/Tools/ScriptBuffer.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
@@ -401,13 +401,13 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
     try {
       std::forward<TJob>(job)();
     } catch (jsi::JSError &error) {
-      JSLogger::handleJSError(jsScheduler_, getJSIRuntime(), name_, error, scheduleStack);
+      MainLogger::handleJSError(jsScheduler_, getJSIRuntime(), name_, error, scheduleStack);
     } catch (std::exception &error) {
-      JSLogger::reportFatalErrorOnJS(
+      MainLogger::reportFatalErrorOnJS(
           jsScheduler_,
           JSErrorData{
               .message = error.what(),
-              .stack = JSLogger::joinStacks(error.what(), "\n    at (native)", name_, scheduleStack),
+              .stack = MainLogger::joinStacks(error.what(), "\n    at (native)", name_, scheduleStack),
               .name = "WorkletsError"});
     }
   }
@@ -510,7 +510,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
           try {
             rt.drainMicrotasks();
           } catch (jsi::JSError &e) {
-            JSLogger::handleJSError(jsScheduler_, rt, name_, e, std::nullopt);
+            MainLogger::handleJSError(jsScheduler_, rt, name_, e, std::nullopt);
           }
 #else
           rt.drainMicrotasks();
@@ -553,9 +553,9 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
       return function.call(rt, std::forward<TArgs>(args)...);
     } catch (jsi::JSError &e) {
       if constexpr (std::is_same_v<TScheduleStackContext, RequestedScheduleStack>) {
-        JSLogger::handleJSError(jsScheduler_, rt, name_, e, scheduleStackContext.value);
+        MainLogger::handleJSError(jsScheduler_, rt, name_, e, scheduleStackContext.value);
       } else {
-        JSLogger::handleJSError(jsScheduler_, rt, name_, e, std::nullopt);
+        MainLogger::handleJSError(jsScheduler_, rt, name_, e, std::nullopt);
       }
       return jsi::Value::undefined();
     }

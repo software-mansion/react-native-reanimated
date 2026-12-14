@@ -2,7 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
-#include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/MainLogger.h>
 #include <worklets/Tools/MainRuntimeStatus.h>
 #include <memory>
 
@@ -15,7 +15,7 @@ class MainRuntimeDecorator {
   static void decorate(
       jsi::Runtime &mainRuntime,
       jsi::Object &&jsiWorkletsModuleProxy,
-      const std::shared_ptr<JSLogger> &jsLogger,
+      const std::shared_ptr<MainLogger> &mainLogger,
       const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus);
 
  private:

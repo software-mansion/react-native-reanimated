@@ -24,7 +24,7 @@
 #include <worklets/SharedItems/SynchronizableDynamic.h>
 #include <worklets/SharedItems/SynchronizableFixed.h>
 #include <worklets/Tools/FeatureFlags.h>
-#include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/MainLogger.h>
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
@@ -98,7 +98,7 @@ void callOnMain(
   try {
     call();
   } catch (jsi::JSError &error) {
-    JSLogger::handleJSError(jsScheduler, mainRuntime, RuntimeData::mainRuntimeName, error, scheduleStack);
+    MainLogger::handleJSError(jsScheduler, mainRuntime, RuntimeData::mainRuntimeName, error, scheduleStack);
   }
 #else
   call();
@@ -407,8 +407,8 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           } catch (const jsi::JSError &error) {
             errorMessage = error.getMessage();
 #ifndef NDEBUG
-            errorStack =
-                JSLogger::joinStacks(error.getMessage(), error.getStack(), RuntimeData::mainRuntimeName, scheduleStack);
+            errorStack = MainLogger::joinStacks(
+                error.getMessage(), error.getStack(), RuntimeData::mainRuntimeName, scheduleStack);
 #else
             errorStack = error.getStack();
 #endif // NDEBUG
@@ -632,7 +632,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
   methods.addMethod(
       "reportFatalErrorOnJS",
       [jsScheduler = jsScheduler_](const std::string &message, const std::string &stack, const std::string &name) {
-        JSLogger::reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = stack, .name = name});
+        MainLogger::reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = stack, .name = name});
       });
 
   methods.addMethod(

@@ -1,4 +1,4 @@
-#include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/MainLogger.h>
 #include <worklets/Tools/VersionUtils.h>
 #include <worklets/Tools/WorkletsVersion.h>
 
@@ -28,7 +28,7 @@ void injectWorkletsCppVersion(jsi::Runtime &mainRuntime) {
 }
 
 #ifndef NDEBUG
-void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::JSLogger> &jsLogger) {
+void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::MainLogger> &mainLogger) {
   auto cppVersion = getWorkletsCppVersion();
   auto jsVersionValue = mainRuntime.global().getProperty(mainRuntime, "__WORKLETS_VERSION_JS");
   if (jsVersionValue.isUndefined()) {
@@ -37,13 +37,13 @@ void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::J
   worklets::checkJSVersion(
       mainRuntime,
       jsVersionValue,
-      jsLogger,
+      mainLogger,
       cppVersion,
       "Worklets",
       "https://docs.swmansion.com/react-native-worklets/docs");
 }
 #else
-void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::JSLogger> &jsLogger) {
+void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::MainLogger> &mainLogger) {
   // In release builds we don't check the version, hence
   // this function is a NOOP.
 }

@@ -15,9 +15,9 @@ struct JSErrorData {
   std::string name;
 };
 
-class JSLogger {
+class MainLogger {
  public:
-  explicit JSLogger(const std::shared_ptr<JSScheduler> &jsScheduler) : jsScheduler_(jsScheduler) {}
+  explicit MainLogger(const std::shared_ptr<JSScheduler> &jsScheduler) : jsScheduler_(jsScheduler) {}
   void warnOnJS(const std::string &warning) const;
 
   static void

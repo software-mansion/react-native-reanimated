@@ -33,7 +33,7 @@ ReloadStash &getReloadStash() {
 void MainRuntimeDecorator::decorate(
     jsi::Runtime &mainRuntime,
     jsi::Object &&jsiWorkletsModuleProxy,
-    const std::shared_ptr<JSLogger> &jsLogger,
+    const std::shared_ptr<MainLogger> &mainLogger,
     const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus) {
   mainRuntime.global().setProperty(
       mainRuntime, RuntimeData::runtimeKindBindingName, static_cast<int>(RuntimeData::RuntimeKind::Main));
@@ -48,7 +48,7 @@ void MainRuntimeDecorator::decorate(
   setMainRuntimeIdentity(mainRuntime, mainRuntimeStatus);
 
 #ifndef NDEBUG
-  checkJSVersion(mainRuntime, jsLogger);
+  checkJSVersion(mainRuntime, mainLogger);
 #endif // NDEBUG
 
 #ifdef IS_REANIMATED_EXAMPLE_APP

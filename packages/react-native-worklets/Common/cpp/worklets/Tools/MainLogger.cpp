@@ -1,4 +1,4 @@
-#include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/MainLogger.h>
 
 #include <memory>
 #include <string>
@@ -6,7 +6,7 @@
 
 namespace worklets {
 
-void JSLogger::warnOnJS(const std::string &warning) const {
+void MainLogger::warnOnJS(const std::string &warning) const {
 #ifndef NDEBUG
   jsScheduler_->scheduleOnJS([warning](jsi::Runtime &mainRuntime) {
     auto console = mainRuntime.global().getPropertyAsObject(mainRuntime, "console");
@@ -16,7 +16,7 @@ void JSLogger::warnOnJS(const std::string &warning) const {
 #endif // NDEBUG
 }
 
-void JSLogger::reportFatalErrorOnJS(
+void MainLogger::reportFatalErrorOnJS(
     const std::shared_ptr<JSScheduler> &jsScheduler,
     JSErrorData &&jsErrorData,
     bool force) {
@@ -30,7 +30,7 @@ void JSLogger::reportFatalErrorOnJS(
   }
 }
 
-void JSLogger::reportFatalErrorOnJS(jsi::Runtime &mainRuntime, const JSErrorData &jsErrorData, bool force) {
+void MainLogger::reportFatalErrorOnJS(jsi::Runtime &mainRuntime, const JSErrorData &jsErrorData, bool force) {
   const auto &global = mainRuntime.global();
   const auto errorInstance = mainRuntime.global()
                                  .getPropertyAsFunction(mainRuntime, "Error")
@@ -69,7 +69,7 @@ static std::string labelStackFrames(const std::string &rawStack, const std::stri
   return result;
 }
 
-void JSLogger::handleJSError(
+void MainLogger::handleJSError(
     const std::shared_ptr<JSScheduler> &jsScheduler,
     jsi::Runtime &workletRuntime,
     const std::string &runtimeName,
@@ -92,7 +92,7 @@ void JSLogger::handleJSError(
   reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = combined, .name = name});
 }
 
-std::string JSLogger::joinStacks(
+std::string MainLogger::joinStacks(
     const std::string &message,
     const std::string &rawStack,
     const std::string &runtimeName,

@@ -5,8 +5,8 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/Networking/Networking.h>
 #include <worklets/SharedItems/MemoryManager.h>
-#include <worklets/Tools/JSLogger.h>
 #include <worklets/Tools/JSScheduler.h>
+#include <worklets/Tools/MainLogger.h>
 #include <worklets/Tools/MainRuntimeStatus.h>
 #include <worklets/Tools/ScriptBuffer.h>
 #include <worklets/Tools/SingleInstanceChecker.h>
@@ -72,8 +72,8 @@ class WorkletsModuleProxy : public std::enable_shared_from_this<WorkletsModulePr
     return uiScheduler_;
   }
 
-  [[nodiscard]] inline std::shared_ptr<JSLogger> getJSLogger() const {
-    return jsLogger_;
+  [[nodiscard]] inline std::shared_ptr<MainLogger> getMainLogger() const {
+    return mainLogger_;
   }
 
   [[nodiscard]] inline std::shared_ptr<WorkletRuntime> getUIWorkletRuntime() const {
@@ -85,7 +85,7 @@ class WorkletsModuleProxy : public std::enable_shared_from_this<WorkletsModulePr
 
   const std::shared_ptr<JSScheduler> jsScheduler_;
   const std::shared_ptr<UIScheduler> uiScheduler_;
-  const std::shared_ptr<JSLogger> jsLogger_;
+  const std::shared_ptr<MainLogger> mainLogger_;
   const std::shared_ptr<RuntimeBindings> runtimeBindings_;
   BundleModeConfig bundleModeConfig_;
   const std::shared_ptr<MemoryManager> memoryManager_;

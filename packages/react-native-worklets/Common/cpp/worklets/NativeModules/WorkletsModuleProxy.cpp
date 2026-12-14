@@ -34,7 +34,7 @@ WorkletsModuleProxy::WorkletsModuleProxy(
     const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus)
     : jsScheduler_(jsScheduler),
       uiScheduler_(uiScheduler),
-      jsLogger_(std::make_shared<JSLogger>(jsScheduler_)),
+      mainLogger_(std::make_shared<MainLogger>(jsScheduler_)),
       runtimeBindings_(runtimeBindings),
       bundleModeConfig_{},
       memoryManager_(std::make_shared<MemoryManager>()),
@@ -99,7 +99,7 @@ void WorkletsModuleProxy::attachToMainRuntime(
       RuntimeData::mainRuntimeId);
 
   MainRuntimeDecorator::decorate(
-      mainRuntime, mainRuntimeProxy_->toOptimizedObject(mainRuntime), jsLogger_, mainRuntimeStatus_);
+      mainRuntime, mainRuntimeProxy_->toOptimizedObject(mainRuntime), mainLogger_, mainRuntimeStatus_);
 }
 
 WorkletsModuleProxy::~WorkletsModuleProxy() {
