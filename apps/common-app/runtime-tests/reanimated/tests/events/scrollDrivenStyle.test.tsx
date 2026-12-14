@@ -16,6 +16,7 @@ import {
   test,
   wait,
 } from '../../../ReJest/RuntimeTestsApi';
+import { waitFor } from '../../../ReJest/utils/waitFor';
 
 type LogEntry = [kind: number, offset: number, frameTimestamp: number];
 
@@ -41,7 +42,9 @@ describe('scroll-driven animated style', () => {
   });
 
   test('is computed right after each event of an animated scroll', async () => {
+    startLog();
     await render(<Scene />);
+    await waitForFirstStyle();
     startLog();
 
     const { offsetChanges, lateStyles } = await scrollUntilEventsArrive();
@@ -50,6 +53,12 @@ describe('scroll-driven animated style', () => {
     expect(lateStyles).toBe(0);
   });
 });
+
+function waitForFirstStyle() {
+  return waitFor(() => readLog().some(([kind]) => kind === KIND_STYLE), {
+    description: 'the first animated style computed on the UI runtime',
+  });
+}
 
 async function scrollUntilEventsArrive() {
   for (let attempt = 1; attempt <= SCROLL_ATTEMPTS; attempt++) {
@@ -111,7 +120,7 @@ function startLog() {
 function readLog() {
   return runOnUISync(() => {
     'worklet';
-    return (globalThis as LogGlobal).__scrollDrivenStyleLog ?? [];
+    return [...((globalThis as LogGlobal).__scrollDrivenStyleLog ?? [])];
   });
 }
 
