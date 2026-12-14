@@ -52,6 +52,64 @@ it('keeps simultaneous bundles with identical code and different maps separate',
   ]);
 });
 
+it('uses the new modification date after an edit and revert', async () => {
+  let date = 'first';
+  const request = createClient({ lastModified: () => date });
+  const first = await request(url, 'AAAA');
+  date = 'second';
+  await request(url, 'AACA');
+  date = 'third';
+  const reverted = await request(url, 'AAAA');
+  assert.deepEqual(reverted.data, first.data);
+  assert.equal((await request(url, 'AAAA', undefined, date)).status, 304);
+});
+
+it('restores names from Metro metadata and replays previously read stacks', async () => {
+  for (const rawBody of ['string', 'buffer'] as const) {
+    const request = createClient({ rawBody, functionName: 'renderExample' });
+    const file = embeddedURL((await request(url, 'AAAA')).data);
+    const result = await request('/symbolicate', '', [
+      { file, methodName: 'fallback', lineNumber: 1, column: 8 },
+    ]);
+    assert.deepEqual(JSON.parse(result.data.toString()).stack, [
+      {
+        file: 'probe.js',
+        methodName: 'renderExample',
+        lineNumber: 1,
+        column: 0,
+      },
+    ]);
+  }
+});
+
+it('passes through responses already streamed by another middleware', () => {
+  const config = getBundleModeMetroConfig(
+    { serializer: {}, resolver: {} },
+    { devBytecode: true }
+  );
+  for (const chunk of [undefined, 'last chunk']) {
+    const output: string[] = [];
+    const response = {
+      statusCode: 200,
+      headersSent: false,
+      getHeader: () => 'application/javascript',
+      write(data: string) {
+        this.headersSent = true;
+        output.push(data);
+      },
+      end(data?: string) {
+        if (data) output.push(data);
+      },
+    };
+    const handler = config.server.enhanceMiddleware(() => {
+      response.write('first chunk');
+      response.end(chunk);
+    });
+    handler({ url, method: 'GET', headers: { host: 'localhost' } }, response);
+    assert.deepEqual(output, chunk ? ['first chunk', chunk] : ['first chunk']);
+  }
+});
+
 it('keeps four revisions by default and warns only on a missing map lookup', async () => {
   const warnings: Report[] = [];
   const request = createClient({ warnings });
@@ -249,10 +307,16 @@ function createClient({
   indexed = false,
   maxCachedBundleRevisions,
   warnings = [],
+  rawBody,
+  functionName,
+  lastModified,
 }: {
   indexed?: boolean;
   maxCachedBundleRevisions?: number;
   warnings?: Report[];
+  rawBody?: 'string' | 'buffer';
+  functionName?: string;
+  lastModified?: () => string;
 } = {}) {
   const config = getBundleModeMetroConfig(
     {
@@ -266,6 +330,7 @@ function createClient({
     async (
       req: Readable & {
         url: string;
+        rawBody?: Buffer | string;
         headers: { mappings: string; 'if-modified-since'?: string };
       },
       res: {
@@ -276,6 +341,10 @@ function createClient({
     ) => {
       if (req.url === '/symbolicate') {
         for await (const body of req) {
+          if (rawBody) {
+            assert.equal(req.rawBody?.toString(), body.toString());
+            assert.equal(Buffer.isBuffer(req.rawBody), rawBody === 'buffer');
+          }
           const result = JSON.parse(body.toString());
           if (indexed) {
             const frame = result.stack[0];
@@ -291,11 +360,12 @@ function createClient({
       }
       res.setHeader('Content-Type', 'application/javascript');
       if (!req.url.includes('inlineSourceMap=true')) return res.end('source');
-      if (req.headers['if-modified-since'] === req.headers.mappings) {
+      const date = lastModified?.() ?? req.headers.mappings;
+      if (req.headers['if-modified-since'] === date) {
         res.statusCode = 304;
         return res.end('');
       }
-      res.setHeader('Last-Modified', req.headers.mappings);
+      res.setHeader('Last-Modified', date);
       res.setHeader('Content-Location', 'http://localhost/index.bundle');
       const map = {
         version: 3,
@@ -303,6 +373,9 @@ function createClient({
         sourcesContent: ['globalThis.value = 42;'],
         names: [],
         mappings: req.headers.mappings,
+        ...(functionName && {
+          x_facebook_sources: [[{ names: [functionName], mappings: 'AA' }]],
+        }),
       };
       const sourceMap = indexed
         ? {
@@ -338,9 +411,14 @@ function createClient({
     new Promise<{ status: number; location: string | undefined; data: Buffer }>(
       (resolve, reject) => {
         const headers = new Map<string, string>();
+        const body = stack && JSON.stringify({ stack });
         const req = Object.assign(
-          Readable.from(stack ? [Buffer.from(JSON.stringify({ stack }))] : []),
+          Readable.from(body && !rawBody ? [Buffer.from(body)] : []),
           {
+            ...(body &&
+              rawBody && {
+                rawBody: rawBody === 'string' ? body : Buffer.from(body),
+              }),
             headers: {
               host: 'localhost',
               mappings,

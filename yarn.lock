@@ -27447,7 +27447,6 @@ __metadata:
   resolution: "react-native-worklets@workspace:packages/react-native-worklets"
   dependencies:
     "@babel/cli": "npm:7.28.3"
-    "@babel/code-frame": "npm:^7.29.7"
     "@babel/core": "npm:7.29.6"
     "@babel/generator": "npm:^7.27.1"
     "@babel/plugin-transform-arrow-functions": "npm:^7.27.1"
@@ -27472,7 +27471,6 @@ __metadata:
     is-tree-shakable: "npm:0.5.0"
     knip: "npm:5.61.3"
     madge: "npm:8.0.0"
-    metro-source-map: "npm:^0.88.0"
     react: "npm:19.3.0"
     react-native: "npm:0.89.0"
     semver: "npm:^7.7.4"

@@ -1,4 +1,3 @@
-const { codeFrameColumns } = require('@babel/code-frame');
 const { execFile } = require('node:child_process');
 const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { createHash } = require('node:crypto');
@@ -6,7 +5,7 @@ const path = require('node:path');
 const { tmpdir } = require('node:os');
 const { Readable } = require('node:stream');
 const { promisify } = require('node:util');
-const { Consumer } = require('metro-source-map');
+const { createRequire } = require('node:module');
 
 const maxRememberedWarnings = 64;
 
@@ -24,9 +23,12 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
     ...config.server,
     enhanceMiddleware(middleware, server) {
       const handle = enhance?.(middleware, server) ?? middleware;
+      const projectRoot =
+        server?._config?.projectRoot ?? config.projectRoot ?? __dirname;
+      const tools = getProjectTools(projectRoot);
       const cache = createRevisionCache(
         maxCachedBundleRevisions,
-        config.reporter
+        server?._config?.reporter ?? config.reporter
       );
       const pending = new Map();
 
@@ -35,7 +37,7 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
         const url = URL.parse(req.url, protocol + '//' + req.headers.host);
         if (!url) return handle(req, res, next);
         if (url.pathname === '/symbolicate' && req.method === 'POST') {
-          return remapRequest(req, res, cache)
+          return remapRequest(req, res, cache, tools.codeFrameColumns)
             .then((body) => handle(body, res, next))
             .catch(next);
         }
@@ -67,13 +69,38 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
           ['android', 'ios'].includes(query.get('platform')) &&
           ['1', 'true'].includes(query.get('dev') ?? 'true')
         ) {
-          interceptBundle(req, res, url, cache, pending);
+          interceptBundle(req, res, url, cache, pending, tools);
         }
         return handle(req, res, next);
       };
     },
   };
 };
+
+function getProjectTools(projectRoot) {
+  const fromApp = createRequire(path.resolve(projectRoot, 'package.json'));
+  let metro;
+  try {
+    metro = fromApp.resolve('metro/package.json');
+  } catch {
+    const fromReactNative = createRequire(
+      fromApp.resolve('react-native/package.json')
+    );
+    const fromCLI = createRequire(
+      fromReactNative.resolve('@react-native/community-cli-plugin/package.json')
+    );
+    metro = fromCLI.resolve('metro/package.json');
+  }
+  const fromMetro = createRequire(metro);
+  return {
+    fromApp,
+    codeFrameColumns: fromMetro('@babel/code-frame').codeFrameColumns,
+    Consumer: fromMetro('metro-source-map').Consumer,
+    SourceMetadataMapConsumer: fromMetro(
+      'metro-symbolicate/private/Symbolication'
+    ).SourceMetadataMapConsumer,
+  };
+}
 
 function createRevisionCache(limit, reporter) {
   const entries = new Map();
@@ -136,7 +163,7 @@ function isModulesOnly(query) {
   return ['1', 'true'].includes(query.get('modulesOnly'));
 }
 
-function interceptBundle(req, res, url, cache, pending) {
+function interceptBundle(req, res, url, cache, pending, tools) {
   url.searchParams.delete('hbcRevision');
   const query = new URLSearchParams(url.search);
   query.set('inlineSourceMap', 'true');
@@ -156,6 +183,8 @@ function interceptBundle(req, res, url, cache, pending) {
     }
     if (
       res.statusCode !== 200 ||
+      res.headersSent ||
+      (typeof code !== 'string' && !Buffer.isBuffer(code)) ||
       !String(res.getHeader('Content-Type')).startsWith(
         'application/javascript'
       )
@@ -169,6 +198,7 @@ function interceptBundle(req, res, url, cache, pending) {
       .update(code)
       .digest('hex');
     const send = (snapshot) => {
+      snapshot.modified = res.getHeader('Last-Modified');
       res.removeHeader('Content-Location');
       res.setHeader('Content-Length', snapshot.bytecode.length);
       return end(snapshot.bytecode, ...args);
@@ -178,26 +208,17 @@ function interceptBundle(req, res, url, cache, pending) {
     if (!pending.has(revision)) {
       const sourceURL = new URL(url);
       sourceURL.searchParams.set('hbcRevision', revision);
-      pending.set(
-        revision,
-        compile(String(code), sourceURL.href).finally(() =>
-          pending.delete(revision)
-        )
-      );
+      const compilation = compile(String(code), url.href, sourceURL.href, tools)
+        .then((snapshot) => {
+          cache.set(revision, snapshot);
+          return snapshot;
+        })
+        .finally(() => pending.delete(revision));
+      pending.set(revision, compilation);
     }
     pending
       .get(revision)
-      .then(({ bytecode, map }) => {
-        const snapshot = {
-          url: url.href,
-          modified: res.getHeader('Last-Modified'),
-          bytecode,
-          map,
-          consumer: new Consumer(map),
-        };
-        cache.set(revision, snapshot);
-        return send(snapshot);
-      })
+      .then(send)
       .catch((error) => {
         res.statusCode = 500;
         res.removeHeader('Content-Location');
@@ -208,18 +229,20 @@ function interceptBundle(req, res, url, cache, pending) {
   };
 }
 
-async function remapRequest(req, res, cache) {
+async function remapRequest(req, res, cache, codeFrameColumns) {
   const snapshots = [];
   const unmapped = new Map();
   const chunks = [];
   let length = 0;
-  for await (const chunk of req) {
-    length += chunk.length;
+  const raw = req.rawBody;
+  const hasRawBody = typeof raw === 'string' || Buffer.isBuffer(raw);
+  for await (const chunk of hasRawBody ? [raw] : req) {
+    length += Buffer.byteLength(chunk);
     if (length > 100 * 1024 * 1024)
       throw new Error('[Worklets] Stack too large');
-    chunks.push(chunk);
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
   }
-  let bytes = Buffer.concat(chunks);
+  let bytes = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
   let body;
   try {
     body = JSON.parse(bytes.toString());
@@ -243,8 +266,8 @@ async function remapRequest(req, res, cache) {
         isModulesOnly(url.searchParams)
       )
         continue;
-      const consumer = cache.getForSourceMap(revision)?.consumer;
-      const position = consumer?.originalPositionFor({
+      const snapshot = cache.getForSourceMap(revision);
+      const position = snapshot?.consumer.originalPositionFor({
         line: frame.lineNumber,
         column: frame.column,
       });
@@ -253,7 +276,12 @@ async function remapRequest(req, res, cache) {
           /(?:\.inline-[0-9a-f]{16})+(\.[^./\\?]+)\?virtual=true$/,
           '$1'
         );
-        snapshots.push({ position: { ...position, source }, consumer });
+        snapshots.push({
+          position: { ...position, source },
+          consumer: snapshot.consumer,
+        });
+        frame.methodName =
+          snapshot.metadata.functionNameFor(position) ?? frame.methodName;
         frame.file = source;
         frame.lineNumber = position.line;
         frame.column = position.column;
@@ -268,8 +296,14 @@ async function remapRequest(req, res, cache) {
     const end = res.end.bind(res);
     res.end = function (data, ...args) {
       res.end = end;
-      if (res.statusCode !== 200) return end(data, ...args);
-      const result = JSON.parse(data);
+      if (res.statusCode !== 200 || res.headersSent) return end(data, ...args);
+      let result;
+      try {
+        result = JSON.parse(data);
+      } catch {
+        return end(data, ...args);
+      }
+      if (!Array.isArray(result?.stack)) return end(data, ...args);
       for (const [index, file] of unmapped) {
         if (result.stack?.[index]?.file === null)
           result.stack[index].file = file;
@@ -278,8 +312,8 @@ async function remapRequest(req, res, cache) {
       const snapshot = snapshots.find(
         ({ position }) =>
           position.source === frame?.fileName &&
-          position.line === frame.location.row &&
-          position.column === frame.location.column
+          position.line === frame.location?.row &&
+          position.column === frame.location?.column
       );
       const source = snapshot?.consumer.sourceContentFor(frame.fileName, true);
       if (source != null) {
@@ -287,8 +321,8 @@ async function remapRequest(req, res, cache) {
           source,
           {
             start: {
-              line: frame.location.row,
-              column: frame.location.column + 1,
+              line: frame.location?.row,
+              column: frame.location?.column + 1,
             },
           },
           { forceColor: true }
@@ -302,11 +336,14 @@ async function remapRequest(req, res, cache) {
     url: req.url,
     method: req.method,
     socket: req.socket,
+    ...(hasRawBody && {
+      rawBody: typeof raw === 'string' ? bytes.toString() : bytes,
+    }),
     headers: { ...req.headers, 'content-length': String(bytes.length) },
   });
 }
 
-async function compile(bundle, sourceURL) {
+async function compile(bundle, url, sourceURL, tools) {
   const marker =
     '//# sourceMappingURL=data:application/json;charset=utf-8;base64,';
   const start = bundle.lastIndexOf(marker);
@@ -319,9 +356,15 @@ async function compile(bundle, sourceURL) {
     linux: 'linux64-bin/hermesc',
     win32: 'win64-bin/hermesc.exe',
   }[process.platform];
-  const compiler = require.resolve('hermes-compiler/hermesc/' + binary, {
-    paths: [path.dirname(require.resolve('react-native/package.json'))],
-  });
+  if (!binary) {
+    throw new Error(
+      `[Worklets] Unsupported Hermes compiler platform: ${process.platform}`
+    );
+  }
+  const fromReactNative = createRequire(
+    tools.fromApp.resolve('react-native/package.json')
+  );
+  const compiler = fromReactNative.resolve('hermes-compiler/hermesc/' + binary);
   const dir = await mkdtemp(path.join(tmpdir(), 'worklets-hbc-'));
   const input = path.join(dir, 'app.js');
   const output = path.join(dir, 'app.hbc');
@@ -340,8 +383,11 @@ async function compile(bundle, sourceURL) {
       input,
     ]);
     return {
+      url,
       bytecode: await readFile(output),
       map: metroMap,
+      consumer: new tools.Consumer(metroMap),
+      metadata: new tools.SourceMetadataMapConsumer(metroMap),
     };
   } finally {
     await rm(dir, { recursive: true, force: true });

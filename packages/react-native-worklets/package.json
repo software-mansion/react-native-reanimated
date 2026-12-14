@@ -71,7 +71,6 @@
     "react-native": "0.87 - 0.89"
   },
   "dependencies": {
-    "@babel/code-frame": "^7.29.7",
     "@babel/generator": "^7.27.1",
     "@babel/plugin-transform-arrow-functions": "^7.27.1",
     "@babel/plugin-transform-class-properties": "^7.28.6",
@@ -87,7 +86,6 @@
     "@jridgewell/sourcemap-codec": "^1.5.5",
     "@jridgewell/trace-mapping": "^0.3.31",
     "convert-source-map": "^2.0.0",
-    "metro-source-map": "^0.88.0",
     "semver": "^7.7.4",
     "whatwg-fetch": "^3.6.20"
   },
