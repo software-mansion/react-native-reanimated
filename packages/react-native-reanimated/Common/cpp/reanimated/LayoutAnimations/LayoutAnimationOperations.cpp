@@ -226,17 +226,17 @@ std::optional<SurfaceId> LayoutAnimationsProxy::progressLayoutAnimation(const in
 
 #ifdef ANDROID
   auto style = jsi::dynamicFromValue(uiRuntime_, jsi::Value(uiRuntime_, viewStyle));
-  if (layoutAnimation.opacity && !animatesOpacity) {
-    style["opacity"] = *layoutAnimation.opacity;
+  if (const auto opacity = frameOpacity(layoutAnimation, viewStyle)) {
+    style["opacity"] = *opacity;
   }
   updateMap_.insert_or_assign(
       tag,
       UpdateValues{layoutAnimation.framePropsBase(), std::move(style), Frame(uiRuntime_, viewStyle), animatesOpacity});
 #else
   auto rawProps = std::make_shared<RawProps>(uiRuntime_, jsi::Value(uiRuntime_, viewStyle));
-  if (layoutAnimation.opacity && !animatesOpacity) {
+  if (const auto opacity = frameOpacity(layoutAnimation, viewStyle)) {
     auto props = (folly::dynamic)*rawProps;
-    props["opacity"] = *layoutAnimation.opacity;
+    props["opacity"] = *opacity;
     rawProps = std::make_shared<RawProps>(std::move(props));
   }
   const PropsParserContext propsParserContext{surfaceId_, *contextContainer_};
@@ -247,6 +247,20 @@ std::optional<SurfaceId> LayoutAnimationsProxy::progressLayoutAnimation(const in
 #endif
 
   return surfaceId_;
+}
+
+std::optional<double> LayoutAnimationsProxy::frameOpacity(const LayoutAnimation &animation, const jsi::Object &style)
+    const {
+  if (!animation.opacity) {
+    return std::nullopt;
+  }
+  if (!style.hasProperty(uiRuntime_, "opacity")) {
+    return animation.opacity;
+  }
+  if (animation.multipliesOwnOpacity) {
+    return *animation.opacity * style.getProperty(uiRuntime_, "opacity").asNumber();
+  }
+  return std::nullopt;
 }
 
 // A built-in shared transition gets its frame and transform in the same update as its style. A completed carrier that
@@ -517,10 +531,13 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
     const Props::Shared &frameProps,
     const Tag parentTag,
     const std::optional<double> opacity,
+    const bool multipliesOwnOpacity,
     const LayoutAnimationType type,
     const std::shared_ptr<Serializable> &config) const {
   auto currentView = before;
   const auto activeAnimationIt = layoutAnimations_.find(tag);
+  const bool keepsMultipliedOpacity =
+      activeAnimationIt != layoutAnimations_.end() && activeAnimationIt->second.multipliesOwnOpacity;
   // An entering view starts from the view that the Insert mounted.
   if (type != LayoutAnimationType::ENTERING) {
     if (activeAnimationIt != layoutAnimations_.end()) {
@@ -549,7 +566,8 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
           .startView = currentView,
           .frameProps = frameProps,
           .parentTag = parentTag,
-          .opacity = opacity,
+          .opacity = keepsMultipliedOpacity ? std::optional<double>(getViewProps(after).opacity) : opacity,
+          .multipliesOwnOpacity = multipliesOwnOpacity || keepsMultipliedOpacity,
           .type = type,
           .config = config,
       });
@@ -575,6 +593,7 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         managedStart->frameProps,
         managedStart->parentTag,
         managedStart->opacity,
+        managedStart->multipliesOwnOpacity,
         managedStart->type,
         managedStart->config);
     return PreparedLayoutAnimationStart{
@@ -599,6 +618,7 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         progressStart->frameProps,
         progressStart->parentTag,
         std::nullopt,
+        false,
         LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS,
         progressStart->config);
     return std::monostate{};
@@ -670,9 +690,6 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
       const Snapshot target(start.after, window);
       if (start.type != LayoutAnimationType::ENTERING) {
         setCurrentValues(uiRuntime_, values, current);
-      }
-      if (start.isContentEntering && start.opacity) {
-        values.setProperty(uiRuntime_, "targetOpacity", *start.opacity);
       }
       if (start.type != LayoutAnimationType::EXITING) {
         values.setProperty(uiRuntime_, "targetOriginX", target.x);
@@ -841,8 +858,12 @@ void LayoutAnimationsProxy::updateLayoutAnimationTarget(
     react_native_assert(false && "Pending managed layout animation not found");
   }
   if (const auto animationIt = layoutAnimations_.find(tag); animationIt != layoutAnimations_.end()) {
-    animationIt->second.finalView = finalView;
-    animationIt->second.frameProps = frameProps;
+    auto &animation = animationIt->second;
+    animation.finalView = finalView;
+    animation.frameProps = frameProps;
+    if (animation.multipliesOwnOpacity) {
+      animation.opacity = getViewProps(finalView).opacity;
+    }
     return;
   }
   react_native_assert(false && "Layout animation not found");
@@ -1040,7 +1061,9 @@ void LayoutAnimationsProxy::cleanupCompletedAnimations(
         finalView.state = animation.finalView.state;
       }
     }
-    if (animation.opacity) {
+    const bool showsOwnOpacity =
+        animation.multipliesOwnOpacity && getViewProps(animation.currentView).opacity == animation.opacity;
+    if (animation.opacity && !showsOwnOpacity) {
 #ifdef ANDROID
       opacityRestorations.push_back(OpacityRestoration{
           .shadowView = animation.finalView,

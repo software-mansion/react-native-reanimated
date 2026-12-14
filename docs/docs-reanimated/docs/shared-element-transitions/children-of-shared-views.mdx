@@ -89,7 +89,7 @@ function Card() {
 
 An object with two optional fields. A field that is absent gives a fade, so `animateContent()` fades the children out and in.
 
-- `entering` controls each direct child of the target view. It accepts the same values as the [`entering`](../layout-animations/entering-exiting-animations.mdx) prop. Use a preset, a [`Keyframe`](../layout-animations/keyframe-animations.mdx) or a [custom function](../layout-animations/custom-animations.mdx) with the `'worklet'` directive. The animation starts when the view reaches the target. It uses its own duration, delay and easing. The default fade-in takes half of the transition duration.
+- `entering` controls each direct child of the target view. It accepts the same values as the [`entering`](../layout-animations/entering-exiting-animations.mdx) prop. Use a preset, a [`Keyframe`](../layout-animations/keyframe-animations.mdx) or a [custom function](../layout-animations/custom-animations.mdx) with the `'worklet'` directive. The animation starts when the view reaches the target. It uses its own duration, delay and easing. Its `opacity` multiplies the opacity of the child, so `FadeIn` takes a child with `opacity: 0.5` from 0 to 0.5. The default fade-in takes half of the transition duration.
 - `exiting` controls each direct child of the moving view. It accepts the same values as the `exiting` prop. The move controls the progress of the exit, including during an iOS back gesture. The default exit is a linear fade-out over the full move.
 
 Without `.duration()`, a timing preset or a `Keyframe` keeps its delay and uses the rest of the move. With `.duration()`, the delay and duration add up. In a 400 ms transition, `.delay(100).duration(200)` starts at 25% of the move and ends at 75%. A delay that lasts as long as the move leaves no time for the exit. Springs, custom functions and presets with a random delay keep their own timing.
@@ -128,7 +128,7 @@ Reanimated samples at most the first 10 seconds of the transition duration. For 
 - With [`SharedTransition.custom()`](./custom-animations.mdx), the exit follows the duration, easing or spring of the builder, not the timing of your worklet. To play it over the whole move, give the builder the same timing, for example `SharedTransition.custom(animation).duration(800).animateContent()`.
 - `exiting` supports only `opacity`, `originX`, `originY` and `transform`. A `transform` must use numbers, and `deg` or `rad` for angles. Reanimated ignores another key, and the full `transform` when one of its values is not supported, for example a percentage, and shows a warning in development. All predefined animations use only supported values.
 - An exit that lasts longer than the transition stops when the move ends, and a warning shows in development. `withCallback()` on `exiting` has no effect, and callbacks inside a custom `exiting` function are not supported.
-- The default fade-in and the fade-in of `fadeContent()` end at the opacity of the child. `FadeIn` on a child with an `opacity` below 1 ends at full opacity, and the child stays there, as with the `entering` prop.
+- After `entering` of `animateContent()` ends, each child has its own opacity again.
 
 ## Platform compatibility
 
