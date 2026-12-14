@@ -2,12 +2,13 @@ diff --git a/package.json b/package.json
 index 22d196a55d..775eecb0a8 100644
 --- a/package.json
 +++ b/package.json
-@@ -89,5 +89,9 @@
+@@ -89,5 +89,10 @@
      "spacer": {
        "spacer": "thanks to this spacer changes to dependencies won't require update of bundle mode toggling script patches"
      }
 +  },
 +  "resolutions": {
++    "react-native@0.89.0": "patch:react-native@npm%3A0.89.0#~/.yarn/patches/react-native-npm-0.89.0-content-location.patch",
 +    "metro": "0.88.0",
 +    "metro-runtime": "patch:metro-runtime@npm%3A0.88.0#~/.yarn/patches/metro-runtime-npm-0.88.0-bd2143c917.patch"
    }

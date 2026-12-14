@@ -1,0 +1,165 @@
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/devsupport/BundleDownloader.kt b/ReactAndroid/src/main/java/com/facebook/react/devsupport/BundleDownloader.kt
+index af09792c83f..aef9e6b906a 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/devsupport/BundleDownloader.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/devsupport/BundleDownloader.kt
+@@ -21,2 +21,4 @@ import java.io.File
+ import java.io.IOException
++import java.net.URI
++import java.net.URISyntaxException
+ import java.util.regex.Pattern
+@@ -38,2 +40,3 @@ public class BundleDownloader public constructor(private val client: OkHttpClien
+   public class BundleInfo public constructor() {
++    internal var contentLocation: String? = null
+     internal var _url: String? = null
+@@ -338,2 +341,3 @@ public class BundleDownloader public constructor(private val client: OkHttpClien
+       bundleInfo._url = url
++      bundleInfo.contentLocation = resolveContentLocation(url, headers["Content-Location"])
+
+@@ -350,2 +354,16 @@ public class BundleDownloader public constructor(private val client: OkHttpClien
+
++    internal fun resolveContentLocation(url: String, location: String?): String? {
++      if (location.isNullOrBlank()) return null
++      return try {
++        val base = URI(url)
++        val resolved =
++            base.resolve(URI(if (location.startsWith("?")) base.rawPath + location else location))
++        resolved
++            .takeIf { it.scheme == base.scheme && it.rawAuthority == base.rawAuthority }
++            ?.toString()
++      } catch (_: URISyntaxException) {
++        null
++      }
++    }
++
+     private fun isJsonContentType(value: String): Boolean = value.startsWith("application/json")
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/devsupport/DevSupportManagerBase.kt b/ReactAndroid/src/main/java/com/facebook/react/devsupport/DevSupportManagerBase.kt
+index 4d3dc66c158..bc32f729274 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/devsupport/DevSupportManagerBase.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/devsupport/DevSupportManagerBase.kt
+@@ -57,2 +57,3 @@ import com.facebook.react.devsupport.inspector.TracingStateProvider
+ import com.facebook.react.devsupport.interfaces.BundleLoadCallback
++import com.facebook.react.devsupport.interfaces.BundleLoadCallbackWithSourceUrl
+ import com.facebook.react.devsupport.interfaces.DebuggerFrontendPanelName
+@@ -802,3 +803,7 @@ public abstract class DevSupportManagerBase(
+             ReactMarker.logMarker(ReactMarkerConstants.DOWNLOAD_END, bundleInfo.toJSONString())
+-            callback.onSuccess()
++            if (callback is BundleLoadCallbackWithSourceUrl) {
++              callback.onSuccess(bundleInfo.contentLocation ?: bundleURL)
++            } else {
++              callback.onSuccess()
++            }
+           }
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/devsupport/interfaces/BundleLoadCallback.kt b/ReactAndroid/src/main/java/com/facebook/react/devsupport/interfaces/BundleLoadCallback.kt
+index 4ec4ded19f1..71a14d0dd05 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/devsupport/interfaces/BundleLoadCallback.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/devsupport/interfaces/BundleLoadCallback.kt
+@@ -14 +14,5 @@ public fun interface BundleLoadCallback {
+ }
++
++internal interface BundleLoadCallbackWithSourceUrl : BundleLoadCallback {
++  fun onSuccess(sourceUrl: String)
++}
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/modules/debug/SourceCodeModule.kt b/ReactAndroid/src/main/java/com/facebook/react/modules/debug/SourceCodeModule.kt
+index e7298617e4c..42f68862359 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/modules/debug/SourceCodeModule.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/modules/debug/SourceCodeModule.kt
+@@ -13,2 +13,3 @@ import com.facebook.react.bridge.ReactApplicationContext
+ import com.facebook.react.module.annotations.ReactModule
++import com.facebook.react.runtime.BridgelessReactContext
+
+@@ -24,3 +25,4 @@ public class SourceCodeModule(reactContext: ReactApplicationContext) :
+               Assertions.assertNotNull<String>(
+-                  reactApplicationContext.getSourceURL(),
++                  (reactApplicationContext as? BridgelessReactContext)?.devServerBundleURL
++                      ?: reactApplicationContext.getSourceURL(),
+                   "No source URL loaded, have you initialised the instance?",
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/runtime/BridgelessReactContext.kt b/ReactAndroid/src/main/java/com/facebook/react/runtime/BridgelessReactContext.kt
+index ad604e53a1e..3404f82cd7c 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/runtime/BridgelessReactContext.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/runtime/BridgelessReactContext.kt
+@@ -46,4 +46,7 @@ import java.util.concurrent.atomic.AtomicReference
+  */
+-internal class BridgelessReactContext(context: Context, private val reactHost: ReactHostImpl) :
+-    ReactApplicationContext(context), EventDispatcherProvider {
++internal class BridgelessReactContext(
++    context: Context,
++    private val reactHost: ReactHostImpl,
++    val devServerBundleURL: String? = null,
++) : ReactApplicationContext(context), EventDispatcherProvider {
+   private val sourceURLRef = AtomicReference<String>()
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/runtime/ReactHostImpl.kt b/ReactAndroid/src/main/java/com/facebook/react/runtime/ReactHostImpl.kt
+index ccf83bba163..4092f392c82 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/runtime/ReactHostImpl.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/runtime/ReactHostImpl.kt
+@@ -52,3 +52,3 @@ import com.facebook.react.devsupport.inspector.TracingState
+ import com.facebook.react.devsupport.inspector.TracingStateListener
+-import com.facebook.react.devsupport.interfaces.BundleLoadCallback
++import com.facebook.react.devsupport.interfaces.BundleLoadCallbackWithSourceUrl
+ import com.facebook.react.devsupport.interfaces.DevSupportManager
+@@ -1031,3 +1031,3 @@ public class ReactHostImpl(
+               { task ->
+-                val bundleLoader = checkNotNull(task.getResult())
++                val bundle = checkNotNull(task.getResult())
+                 val reactContext =
+@@ -1035,3 +1035,3 @@ public class ReactHostImpl(
+                       stateTracker.enterState(method, "Creating BridgelessReactContext")
+-                      BridgelessReactContext(context, this)
++                      BridgelessReactContext(context, this, bundle.requestURL)
+                     }
+@@ -1061,3 +1061,3 @@ public class ReactHostImpl(
+                 stateTracker.enterState(method, "Loading JS Bundle")
+-                instance.loadJSBundle(bundleLoader)
++                instance.loadJSBundle(bundle.loader)
+
+@@ -1134,3 +1134,5 @@ public class ReactHostImpl(
+
+-  private val jsBundleLoader: Task<JSBundleLoader>
++  private class BundleLoad(val loader: JSBundleLoader, val requestURL: String? = null)
++
++  private val jsBundleLoader: Task<BundleLoad>
+     get() {
+@@ -1141,3 +1143,5 @@ public class ReactHostImpl(
+           Task.forResult(
+-              JSBundleLoader.createFileLoader(checkNotNull(devSupportManager.bundleFilePath)),
++              BundleLoad(
++                  JSBundleLoader.createFileLoader(checkNotNull(devSupportManager.bundleFilePath))
++              ),
+           )
+@@ -1156,3 +1160,3 @@ public class ReactHostImpl(
+               } else {
+-                Task.forResult(reactHostDelegate.jsBundleLoader)
++                Task.forResult(BundleLoad(reactHostDelegate.jsBundleLoader))
+               }
+@@ -1183,3 +1187,3 @@ public class ReactHostImpl(
+         return try {
+-          Task.forResult(reactHostDelegate.jsBundleLoader)
++          Task.forResult(BundleLoad(reactHostDelegate.jsBundleLoader))
+         } catch (e: Exception) {
+@@ -1206,3 +1210,3 @@ public class ReactHostImpl(
+
+-  private fun loadJSBundleFromMetro(): Task<JSBundleLoader> {
++  private fun loadJSBundleFromMetro(): Task<BundleLoad> {
+     val method = "loadJSBundleFromMetro()"
+@@ -1210,3 +1214,3 @@ public class ReactHostImpl(
+
+-    val taskCompletionSource = TaskCompletionSource<JSBundleLoader>()
++    val taskCompletionSource = TaskCompletionSource<BundleLoad>()
+     val asyncDevSupportManager = devSupportManager as DevSupportManagerBase
+@@ -1219,4 +1223,6 @@ public class ReactHostImpl(
+         bundleURL,
+-        object : BundleLoadCallback {
+-          override fun onSuccess() {
++        object : BundleLoadCallbackWithSourceUrl {
++          override fun onSuccess() = onSuccess(bundleURL)
++
++          override fun onSuccess(sourceUrl: String) {
+             stateTracker.enterState(method, "Creating BundleLoader")
+@@ -1224,6 +1230,6 @@ public class ReactHostImpl(
+                 JSBundleLoader.createCachedBundleFromNetworkLoader(
+-                    bundleURL,
++                    sourceUrl,
+                     asyncDevSupportManager.downloadedJSBundleFile,
+                 )
+-            taskCompletionSource.setResult(bundleLoader)
++            taskCompletionSource.setResult(BundleLoad(bundleLoader, bundleURL))
+           }
