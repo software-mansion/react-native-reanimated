@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- Fix a crash when `runOnRuntimeSync`, `runOnRuntimeSyncWithId` or `runOnUISync` threw an error object that belonged to the target runtime instead of the calling runtime. ([#11481](https://github.com/software-mansion/react-native-reanimated/pull/11481) by [@tjzel](https://github.com/tjzel))
 - Keep running the other `requestAnimationFrame` callbacks of a frame and their microtasks when one of them throws, report each error, and stop leaking timer callbacks that throw, on the UI Runtime and on Worker Runtimes. ([#11546](https://github.com/software-mansion/react-native-reanimated/pull/11546) by [@tjzel](https://github.com/tjzel))
 - Fix a UI thread deadlock when a UI-thread caller scheduled a UI job while jobs from other threads were queued. ([#11552](https://github.com/software-mansion/react-native-reanimated/pull/11552) by [@sergeich](https://github.com/sergeich))
 - Preserve UI job order when scheduling work from the UI thread. ([#11439](https://github.com/software-mansion/react-native-reanimated/pull/11439) by [@tjzel](https://github.com/tjzel))
