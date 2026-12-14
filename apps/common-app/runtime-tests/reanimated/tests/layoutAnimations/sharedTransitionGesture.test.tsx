@@ -45,6 +45,8 @@ function Screens({
   tagged = true,
   sourceTag = 'gesture-retained-source',
   targetScreenClips = false,
+  targetKey = 'target',
+  keepOldTarget = false,
 }: {
   transitionStyle?: SharedTransition;
   sourceMounted?: boolean;
@@ -59,6 +61,8 @@ function Screens({
   tagged?: boolean;
   sourceTag?: string;
   targetScreenClips?: boolean;
+  targetKey?: string;
+  keepOldTarget?: boolean;
 }) {
   const sourceScreen = useTestRef('gestureSourceScreen');
   const targetScreen = useTestRef('gestureTargetScreen');
@@ -76,6 +80,7 @@ function Screens({
         <SharedTransitionBoundary
           isActive={!sourceScreenMounted || !sourceActive}>
           <Animated.View
+            key={targetKey}
             ref={target}
             sharedTransitionTag={tagged ? 'gesture-retained-source' : undefined}
             sharedTransitionStyle={transitionStyle}
@@ -91,6 +96,9 @@ function Screens({
               },
             ]}
           />
+          {keepOldTarget && (
+            <Animated.View key="target" style={styles.target} />
+          )}
         </SharedTransitionBoundary>
       </Screen>
       {sourceScreenMounted && (
@@ -177,11 +185,26 @@ function DeferredScreen({
   );
 }
 
-function NestedScreens({ innerMounted = true }: { innerMounted?: boolean }) {
+function NestedScreens({
+  innerMounted = true,
+  movedTarget,
+}: {
+  innerMounted?: boolean;
+  movedTarget?: 'inner' | 'outer' | 'both';
+}) {
   const sourceScreen = useTestRef('nestedGestureSourceScreen');
   const targetScreen = useTestRef('nestedGestureTargetScreen');
   const outer = useTestRef('nestedGestureOuter');
   const inner = useTestRef('nestedGestureInner');
+  const innerTargetRef = useTestRef('nestedGestureInnerTarget');
+  const innerTarget = (
+    <Animated.View
+      ref={innerTargetRef}
+      sharedTransitionTag="nested-gesture-inner"
+      sharedTransitionStyle={transition}
+      style={styles.nestedInnerTarget}
+    />
+  );
   return (
     <View style={styles.container}>
       <Screen
@@ -192,15 +215,22 @@ function NestedScreens({ innerMounted = true }: { innerMounted?: boolean }) {
         style={styles.screen}>
         <SharedTransitionBoundary isActive={false}>
           <Animated.View
-            sharedTransitionTag="nested-gesture-outer"
+            key={movedTarget === 'both' ? 'replacement' : 'original'}
+            sharedTransitionTag={
+              movedTarget === 'outer' ? undefined : 'nested-gesture-outer'
+            }
             sharedTransitionStyle={transition}
             style={styles.nestedOuterTarget}>
-            <Animated.View
-              sharedTransitionTag="nested-gesture-inner"
-              sharedTransitionStyle={transition}
-              style={styles.nestedInnerTarget}
-            />
+            {movedTarget !== 'inner' && innerTarget}
           </Animated.View>
+          {movedTarget === 'inner' && innerTarget}
+          {movedTarget === 'outer' && (
+            <Animated.View
+              sharedTransitionTag="nested-gesture-outer"
+              sharedTransitionStyle={transition}
+              style={styles.nestedOuterTarget}
+            />
+          )}
         </SharedTransitionBoundary>
       </Screen>
       <Screen
@@ -1413,6 +1443,48 @@ describe('Nested shared view during native Screen progress', () => {
       await expectGone(inner);
     }
   );
+
+  gestureTest.each(['inner', 'outer', 'both'] as const)(
+    'keeps the view nested only when both targets move together (replaced: %s)',
+    async (movedTarget) => {
+      await render(<NestedScreens />);
+      await waitForNotification('nested-gesture-source-appeared');
+      await waitForNotification('nested-gesture-target-appeared');
+      const targetScreen = getTestComponent(
+        'nestedGestureTargetScreen'
+      ).getTag();
+      const outer = getTestComponent('nestedGestureOuter').getTag();
+      const inner = getTestComponent('nestedGestureInner').getTag();
+      const startX = (await observer().observeLocationOnScreen(inner))!.x;
+      await observer().emitScreenTransitionProgress(
+        targetScreen,
+        0.5,
+        false,
+        false
+      );
+      await expectEventually(() => observer().observeParent(inner)).toBe(outer);
+
+      const innerTarget = getTestComponent('nestedGestureInnerTarget').getTag();
+      await render(<NestedScreens movedTarget={movedTarget} />);
+      await waitForFrames(3);
+      const nextTarget = getTestComponent('nestedGestureInnerTarget').getTag();
+      expect(nextTarget === innerTarget).toBe(movedTarget === 'outer');
+      const targetX = (await observer().observeLocationOnScreen(nextTarget))!.x;
+      await observer().emitScreenTransitionProgress(
+        targetScreen,
+        0.75,
+        false,
+        false
+      );
+      await expectEventually(async () => {
+        const parent = await observer().observeParent(inner);
+        return parent === null ? null : parent === outer;
+      }).toBe(movedTarget === 'both');
+      await expectEventually(
+        async () => (await observer().observeLocationOnScreen(inner))?.x
+      ).toBe(startX + 0.75 * (targetX - startX), ComparisonMode.PIXEL);
+    }
+  );
 });
 
 function mountedX(tag: number) {
@@ -1494,6 +1566,58 @@ describe('Target moved during native Screen progress', () => {
     );
     await expectTargetOpacity(1);
   });
+});
+
+describe('Target replaced during native Screen progress', () => {
+  const gestureTest = Platform.OS === 'ios' ? test : test.skip;
+
+  gestureTest.each([false, true])(
+    'moves the carrier toward the new target view (old view stays: %s)',
+    async (keepOldTarget) => {
+      const tags = await startGesture();
+      await observer().emitScreenTransitionProgress(
+        tags.targetScreen,
+        0.5,
+        false,
+        false
+      );
+      await expectCarrier(tags.source, 105);
+      const before = await carrierY(tags.source);
+      const oldTarget = getTestComponent('gestureTarget').getTag();
+
+      await render(
+        <Screens
+          targetKey="replaced"
+          targetOffset={100}
+          keepOldTarget={keepOldTarget}
+        />
+      );
+      await waitForFrames(3);
+      await expectEventually(() => isViewMountedNatively(oldTarget)).toBe(
+        keepOldTarget
+      );
+      if (keepOldTarget) {
+        await expectVisible(oldTarget);
+      }
+      await observer().emitScreenTransitionProgress(
+        tags.targetScreen,
+        0.5,
+        false,
+        false
+      );
+      await expectEventually(
+        async () => (await carrierY(tags.source))! - before!
+      ).toBe(50, ComparisonMode.PIXEL);
+
+      await observer().emitScreenTransitionProgress(
+        tags.targetScreen,
+        1,
+        false,
+        false
+      );
+      await expectTargetOpacity(1);
+    }
+  );
 });
 
 describe('Clip of a native Screen gesture', () => {
@@ -1743,6 +1867,10 @@ async function expectCarrier(tag: number, width: number) {
       return global._obtainMountedViewProps(tag, false)?.width;
     })
   ).toBe(width, ComparisonMode.PIXEL);
+  await expectVisible(tag);
+}
+
+async function expectVisible(tag: number) {
   await expectEventually(() =>
     runOnUIBlocking(() => {
       'worklet';
