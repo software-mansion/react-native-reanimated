@@ -6,6 +6,7 @@ import type {
   BlockStatement,
   ExpressionStatement,
   FunctionExpression,
+  Identifier,
   ReturnStatement,
   VariableDeclaration,
 } from '@babel/types';
@@ -71,16 +72,27 @@ export function makeWorkletFactory(
   // some even break them
   assert(state.file.opts.filename, '`state.file.opts.filename` is undefined.');
 
-  const codeObject = generate(fun.node, {
-    sourceMaps: true,
-    sourceFileName: state.file.opts.filename,
-  });
+  const codeObject = generate(
+    isObjectMethod(fun.node)
+      ? functionExpression(
+          null,
+          fun.node.params,
+          fun.node.body,
+          fun.node.generator,
+          fun.node.async
+        )
+      : fun.node,
+    {
+      sourceMaps: true,
+      sourceFileName: state.file.opts.filename,
+    }
+  );
 
   // We need to add a newline at the end, because there could potentially be a
   // comment after the function that gets included here, and then the closing
   // bracket would become part of the comment thus resulting in an error, since
   // there is a missing closing bracket.
-  const prefix = '(' + (fun.isObjectMethod() ? 'function ' : '');
+  const prefix = '(';
   codeObject.code = prefix + codeObject.code + '\n)';
   if (codeObject.map) {
     codeObject.map = shiftFirstLine(codeObject.map, prefix.length);
@@ -124,16 +136,27 @@ export function makeWorkletFactory(
     state
   );
   let reactName = initialReactName;
-  if (state.opts.bundleMode && closureVariables.length === 0) {
-    // The worklet binding will share module scope with forwarded imports.
-    const importedNames = new Set(
-      [...moduleBindingsToImport, ...relativeBindingsToImport].map(
-        (binding) => binding.identifier.name
-      )
-    );
-    while (importedNames.has(reactName)) {
-      reactName = `_${reactName}`;
-    }
+  const reservedNames = new Set([
+    ...closureVariables.map((variable) => variable.name),
+    ...(state.opts.bundleMode
+      ? [...moduleBindingsToImport, ...relativeBindingsToImport].map(
+          (binding) => binding.identifier.name
+        )
+      : []),
+    ...outerReferenceNames(fun),
+    ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
+  ]);
+  while (reservedNames.has(reactName)) {
+    reactName = `_${reactName}`;
+  }
+  if (
+    reactName !== initialReactName &&
+    (isFunctionDeclaration(fun.node) || isFunctionExpression(fun.node)) &&
+    isIdentifier(fun.node.id) &&
+    isFunctionExpression(funExpression) &&
+    !funExpression.id
+  ) {
+    funExpression.id = identifier(fun.node.id.name);
   }
 
   let mutatedClosureVariables;
@@ -477,6 +500,21 @@ function hash(str: string): number {
 
   // eslint-disable-next-line no-bitwise
   return (hash1 >>> 0) * 4096 + (hash2 >>> 0);
+}
+
+function outerReferenceNames(fun: NodePath<WorkletizableFunction>): string[] {
+  const names = new Set<string>();
+  fun.traverse({
+    ReferencedIdentifier(path) {
+      const name = (path.node as Identifier).name;
+      const binding = path.scope.getBinding(name);
+      if (binding && (binding.path === fun || binding.path.isDescendant(fun))) {
+        return;
+      }
+      names.add(name);
+    },
+  });
+  return [...names];
 }
 
 function makeWorkletName(
