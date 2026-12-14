@@ -651,14 +651,17 @@ function Screen3() {
 
 const Stack = createNativeStackNavigator<StackParamList>();
 
-function NavigatorFixture() {
+function NavigatorFixture({ animated }: { animated: boolean }) {
   return (
     // Keeps working if the runtime-tests host ever grows its own container.
     <NavigationIndependentTree>
       <NavigationContainer>
         {/* An animated pop keeps home detached until UIKit's transition ends. */}
         <Stack.Navigator
-          screenOptions={{ headerShown: false, animation: 'none' }}
+          screenOptions={{
+            headerShown: false,
+            animation: animated ? 'default' : 'none',
+          }}
           initialRouteName="home">
           <Stack.Screen name="home" component={HomeScreen} />
           <Stack.Screen name="screen1" component={Screen1} />
@@ -671,7 +674,7 @@ function NavigatorFixture() {
 }
 
 /** Pops every pushed screen, deepest first, and waits for home to be back. */
-export async function goHome() {
+export async function goHome(reattachTimeoutMs = REATTACH_TIMEOUT_MS) {
   for (const button of BACK_BUTTONS) {
     if (button in controls) {
       await press(button);
@@ -681,7 +684,7 @@ export async function goHome() {
 
   // A frozen subtree keeps its ShadowTree nodes, so only a mounted view
   // signals the thaw.
-  await readMountedViewProps(SWITCH_REF);
+  await readMountedViewProps(SWITCH_REF, reattachTimeoutMs);
 
   // Here, not in the driver: deep-stack cases pop through `goHome`.
   await waitForFrames(THAW_SETTLE_FRAMES);
@@ -760,15 +763,17 @@ function EmptyStack() {
   );
 }
 
+export async function mountNavigator({ animated }: { animated: boolean }) {
+  // Before the boxes, so their animations start after the stall.
+  await render(<EmptyStack />);
+  await waitForFrames(2);
+  await render(<NavigatorFixture animated={animated} />);
+  expect(await startedReport()).toBe(ALL_STARTED);
+}
+
 export const navigatorDriver: Driver = {
   name: 'under a native stack',
-  mount: async () => {
-    // Before the boxes, so their animations start after the stall.
-    await render(<EmptyStack />);
-    await waitForFrames(2);
-    await render(<NavigatorFixture />);
-    expect(await startedReport()).toBe(ALL_STARTED);
-  },
+  mount: () => mountNavigator({ animated: false }),
   freeze: async () => {
     await press(HOME_TO_SCREEN_1);
     await waitForControl(SCREEN_1_TO_SCREEN_2, true);
