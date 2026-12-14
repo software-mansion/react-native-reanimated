@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- Fix a crash in release builds when the initializer passed to `createWorkletRuntime` throws. ([#10774](https://github.com/software-mansion/react-native-reanimated/pull/10774) by [@tshmieldev](https://github.com/tshmieldev))
 - Accept Groovy `GString` values for `ndkVersion` and `ndkPath` from the root Gradle project instead of ignoring them. ([#10544](https://github.com/software-mansion/react-native-reanimated/pull/10544) by [@piaskowyk](https://github.com/piaskowyk))
 - Report "\[Worklets] Runtime id must be a number." in Debug builds when a Worklets API receives a runtime id that is not a number. ([#11512](https://github.com/software-mansion/react-native-reanimated/pull/11512) by [@tjzel](https://github.com/tjzel))
 - Fix a Shareable treating a new Worker Runtime as its host when the new runtime reuses the memory address of the destroyed host runtime. ([#11140](https://github.com/software-mansion/react-native-reanimated/pull/11140) by [@tjzel](https://github.com/tjzel))
