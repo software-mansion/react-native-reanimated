@@ -30,7 +30,11 @@ std::unique_lock<std::recursive_mutex> LayoutAnimationsManager::lockAndFlushConf
     const auto &[tag, type, config, sharedTag, contentFade, callback, followsTarget] = layoutAnimationConfig;
 
     if (type == LayoutAnimationType::ENTERING) {
-      enteringAnimationsForNativeID_[tag] = config;
+      if (config == nullptr) {
+        enteringAnimationsForNativeID_.erase(tag);
+      } else {
+        enteringAnimationsForNativeID_[tag] = config;
+      }
       continue;
     }
     if (type == LayoutAnimationType::SHARED_ELEMENT_TRANSITION_NATIVE_ID) {
