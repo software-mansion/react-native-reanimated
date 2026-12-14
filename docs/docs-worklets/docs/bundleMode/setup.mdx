@@ -148,7 +148,7 @@ To fix this issue, send Fast Refresh updates to Worklet Runtimes. How depends on
   <TabItem value="0.88.2" label="Metro 0.88.2 and newer">
     No patch is needed. `metro-runtime` 0.88.2 has `HMRClient.addModuleUpdateListener` ([react/metro#2312](https://github.com/react/metro/pull/2312)), which Worklets uses to send Fast Refresh updates to Worklet Runtimes. React Native 0.89 depends on `metro-runtime` `^0.88.0`, so a fresh install already gets it.
 
-    If you applied the `metro-runtime` patch on an older Metro, remove it when you upgrade, or each update reaches the Worklet Runtimes twice.
+    If you applied the `metro-runtime` patch on an older Metro, remove it when you upgrade. It does not apply to `metro-runtime` 0.88.2, so your package manager reports a patch error until you remove it.
   </TabItem>
 
   <TabItem value="0.88.1" label="Metro 0.88.1 and older">
