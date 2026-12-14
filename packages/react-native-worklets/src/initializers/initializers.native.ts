@@ -175,9 +175,7 @@ function initializeRNRuntime() {
 
   if (__DEV__ && globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     installLazyBundlePropagation();
-    forwardModuleUpdatesToWorkletRuntimes(
-      require('metro-runtime/src/modules/HMRClient')
-    );
+    forwardModuleUpdatesToWorkletRuntimes();
   }
 }
 

@@ -22414,18 +22414,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-cache@npm:0.88.0":
-  version: 0.88.0
-  resolution: "metro-cache@npm:0.88.0"
-  dependencies:
-    exponential-backoff: "npm:^3.1.1"
-    flow-enums-runtime: "npm:^0.0.6"
-    https-proxy-agent: "npm:^7.0.5"
-    metro-core: "npm:0.88.0"
-  checksum: 10/ac828f9a7eb13b415c5d30fbbe9c344767ec1fb71009fb0dcaddc63c8aebc4e4b66a0561f70e144a661fe63ea831a57808e27d65ec9974b509ef6ffbce5349c8
-  languageName: node
-  linkType: hard
-
 "metro-cache@npm:0.88.2":
   version: 0.88.2
   resolution: "metro-cache@npm:0.88.2"
@@ -22486,7 +22474,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-config@npm:0.88.2":
+"metro-config@npm:0.88.2, metro-config@npm:^0.88.0":
   version: 0.88.2
   resolution: "metro-config@npm:0.88.2"
   dependencies:
@@ -22514,20 +22502,6 @@ __metadata:
     metro-runtime: "npm:0.83.7"
     yaml: "npm:^2.6.1"
   checksum: 10/e73a76b1b5a2bd27d1e1cd3b221ddef4ec7a19a00379bd9ad124038d7705810b75fcaa44a7dd6e20f70950c0309ed78f9510821bfe8fda7910dad93c827419c8
-  languageName: node
-  linkType: hard
-
-"metro-config@npm:^0.88.0":
-  version: 0.88.0
-  resolution: "metro-config@npm:0.88.0"
-  dependencies:
-    connect: "npm:^3.6.5"
-    flow-enums-runtime: "npm:^0.0.6"
-    jest-validate: "npm:^29.7.0"
-    metro: "npm:0.88.0"
-    metro-cache: "npm:0.88.0"
-    metro-core: "npm:0.88.0"
-  checksum: 10/04d73fdeca9805779670241decd29c3f59552d7011b6faf3b052620ef6affa107e32df5f648c615a9ea123bf9501bc4c685677305b99e407f595a3c53fa6f3c5
   languageName: node
   linkType: hard
 
@@ -22572,16 +22546,6 @@ __metadata:
     lodash.throttle: "npm:^4.1.1"
     metro-resolver: "npm:0.84.4"
   checksum: 10/9ee8513522277c5fe00a8d1ef6b698763b9fd2bd2cdc90786617eef36896d3e1e778a0fd8aadd42027d5ca222a54056e734a51f5adb321195878f06341692713
-  languageName: node
-  linkType: hard
-
-"metro-core@npm:0.88.0":
-  version: 0.88.0
-  resolution: "metro-core@npm:0.88.0"
-  dependencies:
-    flow-enums-runtime: "npm:^0.0.6"
-    metro-resolver: "npm:0.88.0"
-  checksum: 10/7728f94871b18602e9e60c89341de295679a2741c3915e5acff14857dcff69e2db75c03b8415c4aab5e506dda54fe57d8a466d4180eed47b3ab6fb3277e8f1b1
   languageName: node
   linkType: hard
 
@@ -22785,15 +22749,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-resolver@npm:0.88.0":
-  version: 0.88.0
-  resolution: "metro-resolver@npm:0.88.0"
-  dependencies:
-    flow-enums-runtime: "npm:^0.0.6"
-  checksum: 10/0a4bf4d34391b57a97a78b69f646c0aa169d1edc1dc768f2ebc2ac51ed6bb937192e4491d4a3712c1e2aea03e5f437ca7698ca7f4025d2026e466f504e581e91
-  languageName: node
-  linkType: hard
-
 "metro-resolver@npm:0.88.2":
   version: 0.88.2
   resolution: "metro-resolver@npm:0.88.2"
@@ -22883,24 +22838,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-source-map@npm:0.88.0, metro-source-map@npm:^0.88.0":
-  version: 0.88.0
-  resolution: "metro-source-map@npm:0.88.0"
-  dependencies:
-    "@babel/core": "npm:^7.25.2"
-    "@babel/traverse": "npm:^7.29.10"
-    "@babel/types": "npm:^7.29.8"
-    flow-enums-runtime: "npm:^0.0.6"
-    invariant: "npm:^2.2.4"
-    metro-symbolicate: "npm:0.88.0"
-    nullthrows: "npm:^1.1.1"
-    ob1: "npm:0.88.0"
-    source-map: "npm:^0.5.6"
-  checksum: 10/937a7077c88a05c14189654f7bd04f45bce844c6541b6018694ff0b229cc610db5d21e975766470e7e994984d542712969a6be03c9f969e3386a3aef6792198a
-  languageName: node
-  linkType: hard
-
-"metro-source-map@npm:0.88.2":
+"metro-source-map@npm:0.88.2, metro-source-map@npm:^0.88.0":
   version: 0.88.2
   resolution: "metro-source-map@npm:0.88.2"
   dependencies:
@@ -22979,22 +22917,6 @@ __metadata:
   bin:
     metro-symbolicate: src/index.js
   checksum: 10/a6aebc3a604aebd1c83dc090249c4f91f2bad25bcdd48c05c5f0cfc56ad223ac2c1ba558123b68ba6c3e97de7515d81b6ba9b048012746395f3eb68a9e90a189
-  languageName: node
-  linkType: hard
-
-"metro-symbolicate@npm:0.88.0":
-  version: 0.88.0
-  resolution: "metro-symbolicate@npm:0.88.0"
-  dependencies:
-    flow-enums-runtime: "npm:^0.0.6"
-    invariant: "npm:^2.2.4"
-    metro-source-map: "npm:0.88.0"
-    nullthrows: "npm:^1.1.1"
-    source-map: "npm:^0.5.6"
-    vlq: "npm:^1.0.0"
-  bin:
-    metro-symbolicate: src/index.js
-  checksum: 10/820d9ab32ed05fac5aa618969b218e4312396a27eba82d31ca94a3db4a09a8c6a414b44894df3615d0de267d7b4b48dd5e50a3deee6d87448fd28099acbce40a
   languageName: node
   linkType: hard
 
@@ -24583,15 +24505,6 @@ __metadata:
   dependencies:
     flow-enums-runtime: "npm:^0.0.6"
   checksum: 10/15621cfa2d6bb196c5046031b3f85259735a245d9d7087f41758be3c31589c464e6eef53d94ec3d680fd8286ef08944782b9112f18d790a99421fbc7e311bb32
-  languageName: node
-  linkType: hard
-
-"ob1@npm:0.88.0":
-  version: 0.88.0
-  resolution: "ob1@npm:0.88.0"
-  dependencies:
-    flow-enums-runtime: "npm:^0.0.6"
-  checksum: 10/504d6fc541edc7e89c31218bc40cc23579efa74c0536e4c6d40be5bdd7c9e0df1bbc86313c84cb6a10d1e035de2dcdc1f28cbd2ff2ebe1c00ca78cc75e4cb49c
   languageName: node
   linkType: hard
 
