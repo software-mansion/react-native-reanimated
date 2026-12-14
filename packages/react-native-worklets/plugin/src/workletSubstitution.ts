@@ -93,6 +93,10 @@ export function substituteObjectMethodWithObjectProperty(
   path: NodePath<ObjectMethod>,
   workletFactoryCall: CallExpression | MemberExpression
 ): void {
-  const replacement = objectProperty(path.node.key, workletFactoryCall);
+  const replacement = objectProperty(
+    path.node.key,
+    workletFactoryCall,
+    path.node.computed
+  );
   path.replaceWith(replacement);
 }
