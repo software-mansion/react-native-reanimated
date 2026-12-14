@@ -68,7 +68,10 @@ function createLegacyConfig(base = {}) {
 
 // eslint-disable-next-line jsdoc/require-param, jsdoc/require-returns
 /** Apply to your Metro config, in React Native Community and Expo projects. */
-function getBundleModeMetroConfig(/** @type {any} */ config) {
+function getBundleModeMetroConfig(
+  /** @type {any} */ config,
+  { devBytecode = false } = {}
+) {
   config.serializer.createModuleIdFactory = bundleModeCreateModuleIdFactory;
   config.serializer.polyfillModuleNames = [
     ...(config.serializer.polyfillModuleNames ?? []),
@@ -91,6 +94,11 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
 
   config.resolver ??= {};
   config.resolver.unstable_allowVirtualModules = true;
+
+  if (devBytecode) {
+    require('./devBytecode')(config);
+  }
+
   return config;
 }
 
