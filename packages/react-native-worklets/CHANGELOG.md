@@ -12,6 +12,7 @@
 
 ### 🐛 Bug fixes
 
+- Stop the Babel plugin reading every worklet's sources off disk to fill `sourcesContent`, a field it deletes again before returning the map, so a source that is not on disk no longer aborts the whole transform. ([#10510](https://github.com/software-mansion/react-native-reanimated/pull/10510) by [@YevheniiKotyrlo](https://github.com/YevheniiKotyrlo))
 - Run the worklet transform self-test before installing the unpackers, so a missing Babel plugin reports itself instead of throwing on an undefined value. ([#11705](https://github.com/software-mansion/react-native-reanimated/pull/11705) by [@Alauddinkhan29](https://github.com/Alauddinkhan29))
 - Report a worklet whose module cannot be loaded on a Worklet Runtime as a JavaScript error instead of aborting the app in development builds. ([#11594](https://github.com/software-mansion/react-native-reanimated/pull/11594) by [@tjzel](https://github.com/tjzel))
 - Bundle Mode works with Metro `inlineRequires` disabled, and `getBundleModeMetroConfig` no longer forces it. ([#10862](https://github.com/software-mansion/react-native-reanimated/pull/10862) by [@tjzel](https://github.com/tjzel))
