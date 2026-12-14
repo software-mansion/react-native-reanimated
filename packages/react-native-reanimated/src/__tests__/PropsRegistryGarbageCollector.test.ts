@@ -160,6 +160,7 @@ describe('unprocessSettledUpdate', () => {
   describe('backgroundImage', () => {
     test.each([
       'linear-gradient(45deg, #ff0000 0%, #0000ff 100%)',
+      'linear-gradient(-0.0000001deg, red, blue)',
       'linear-gradient(to top right, red, 30%, blue 90%)',
       'linear-gradient(rgba(255, 0, 0, 0.5) 10px, transparent 20px)',
       'radial-gradient(circle at 30% 50%, #ffffff, #0000ff00 20px)',
@@ -179,6 +180,49 @@ describe('unprocessSettledUpdate', () => {
       expect(processBackgroundImageRN(style.backgroundImage)).toEqual(
         processBackgroundImageRN(backgroundImage)
       );
+    });
+
+    test.each(['0.0000001', '-0.0000000123', '1200000000000000000000'])(
+      'writes %s degrees without exponent notation for React Native',
+      (angle) => {
+        const style = {
+          backgroundImage: processBackgroundImage(
+            `conic-gradient(from ${angle}deg, red, blue)`,
+            context
+          ),
+        } as unknown as StyleProps;
+
+        unprocessSettledUpdate({
+          props: {},
+          style,
+          keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+        });
+
+        expect(style.backgroundImage).toEqual([
+          expect.objectContaining({ from: `${angle}deg` }),
+        ]);
+      }
+    );
+
+    test('round-trips a conic gradient through Reanimated', () => {
+      const processed = processBackgroundImage(
+        'conic-gradient(from 0.25turn at 10% 20px, #ff0000 0 90deg, 50%, #0000ff)',
+        context
+      );
+      const style = { backgroundImage: processed } as unknown as StyleProps;
+
+      unprocessSettledUpdate({
+        props: {},
+        style,
+        keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+      });
+
+      expect(
+        processBackgroundImage(
+          style.backgroundImage as Parameters<typeof processBackgroundImage>[0],
+          context
+        )
+      ).toEqual(processed);
     });
 
     test('leaves a backgroundImage last written by animated props untouched', () => {

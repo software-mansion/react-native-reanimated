@@ -185,12 +185,34 @@ function unprocessBackgroundImage(value: unknown) {
           colorStops,
         };
       }
+      if (backgroundImage.type === 'conic-gradient') {
+        return {
+          ...backgroundImage,
+          from: formatGradientAngle(backgroundImage.from),
+          colorStops,
+        };
+      }
       return { ...backgroundImage, colorStops };
     });
 }
 
 function unprocessDirection({ type, value }: ProcessedDirection) {
-  return type === 'angle' ? `${value}deg` : value;
+  return type === 'angle' ? formatGradientAngle(value) : value;
+}
+
+function formatGradientAngle(value: number) {
+  const angle = String(value);
+  if (!angle.includes('e')) {
+    return `${angle}deg`;
+  }
+
+  // React Native accepts decimal angles only.
+  const [mantissa, exponent] = String(Math.abs(value)).split('e');
+  const digits = mantissa.replace('.', '');
+  const point = Number(exponent) + 1;
+  const decimal =
+    point <= 0 ? `0.${'0'.repeat(-point)}${digits}` : digits.padEnd(point, '0');
+  return `${value < 0 ? '-' : ''}${decimal}deg`;
 }
 
 function unprocessColorStop({ color, position }: ProcessedColorStop) {
