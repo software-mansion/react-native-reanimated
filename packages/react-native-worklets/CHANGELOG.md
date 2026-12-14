@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- Report "\[Worklets] Runtime id must be a number." in Debug builds when a Worklets API receives a runtime id that is not a number. ([#11512](https://github.com/software-mansion/react-native-reanimated/pull/11512) by [@tjzel](https://github.com/tjzel))
 - Fix a Shareable treating a new Worker Runtime as its host when the new runtime reuses the memory address of the destroyed host runtime. ([#11140](https://github.com/software-mansion/react-native-reanimated/pull/11140) by [@tjzel](https://github.com/tjzel))
 - Fix crashes and use-after-free errors when a Worklet Runtime is created at the memory address of a destroyed one: Worklets now identify runtimes by their React Native instance and runtime id instead of their address, so values cached for a destroyed runtime, Remote Functions hosted on it and Networking callbacks are never read or released through another runtime. ([#11073](https://github.com/software-mansion/react-native-reanimated/pull/11073) by [@tjzel](https://github.com/tjzel))
 
