@@ -3,6 +3,8 @@ package com.fabricexample
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
@@ -18,6 +20,9 @@ import com.facebook.react.uimanager.IllegalViewOperationException
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
+import com.facebook.react.uimanager.events.TouchEvent
+import com.facebook.react.uimanager.events.TouchEventCoalescingKeyHelper
+import com.facebook.react.uimanager.events.TouchEventType
 import com.facebook.react.views.textinput.ReactEditText
 import java.util.Locale
 import kotlin.math.cos
@@ -44,6 +49,31 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
       headlessTaskFinishWaiters.clear()
     }
     super.invalidate()
+  }
+
+  override fun emitTouchStart(tag: Double, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      val view = mountedView(tag)
+      val dispatcher = UIManagerHelper.getEventDispatcher(reactApplicationContext)
+      if (view == null || dispatcher == null) {
+        promise.reject("E_TARGET", "No mounted touch target")
+        return@runOnUiThread
+      }
+      val surfaceId = UIManagerHelper.getSurfaceId(view)
+      val start = SystemClock.uptimeMillis()
+      val keys = TouchEventCoalescingKeyHelper()
+      fun dispatch(type: TouchEventType, action: Int) {
+        val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, 1f, 1f, 0)
+        try {
+          dispatcher.dispatchEvent(TouchEvent.obtain(surfaceId, view.id, type, event, start, 1f, 1f, keys))
+        } finally {
+          event.recycle()
+        }
+      }
+      dispatch(TouchEventType.START, MotionEvent.ACTION_DOWN)
+      dispatch(TouchEventType.CANCEL, MotionEvent.ACTION_CANCEL)
+      promise.resolve(null)
+    }
   }
 
   override fun emitScreenTransitionProgress(

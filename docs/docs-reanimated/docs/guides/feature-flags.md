@@ -96,11 +96,11 @@ This feature flag works only on Android and has no effect on iOS. For more detai
 
 However, there are some unwanted side effects that one needs to take into account and properly compensate for:
 
-1. Reanimated writes each prop to the view first. After four frames without a new value for that prop, Reanimated commits its last value to the `ShadowTree`. Other props can keep animating. Reanimated treats the full `transform` array as one prop. A React commit can pause this update. Until the commit, `measure`, `measureInWindow`, `getBoundingClientRect` and touch handling can use an old position.
+1. Reanimated writes each prop to the view first. After four frames without a new value for that prop, Reanimated commits its last value to the `ShadowTree`. Other props can keep animating. Reanimated treats the full `transform` array as one prop. When a touch starts, Reanimated also commits the current values on that surface. A React commit can pause this update. Until the commit, `measure`, `measureInWindow`, `getBoundingClientRect` and touch handling can use an old position.
 
 1. This update does not cover animations that use `IOS_CSS_CORE_ANIMATION`, `ANDROID_CSS_PLATFORM_TRANSITIONS` or `USE_ANIMATION_BACKEND`. With React Native's `enableFabricCommitBranching`, a measurement can still read the old React revision until React Native merges it.
 
-1. A `Pressable` from `react-native` can fire `onPressIn` and then miss `onPress` during an animation. Use `Pressable`, `Touchable` or `GestureDetector` from `react-native-gesture-handler` to check the native view. See [issue #10121](https://github.com/software-mansion/react-native-reanimated/issues/10121).
+1. A `Pressable` from `react-native` keeps the area it measured at the start of the press. If the view moves, it can miss `onPress`. Use `Pressable`, `Touchable` or `GestureDetector` from `react-native-gesture-handler` to check the native view. See [issue #10121](https://github.com/software-mansion/react-native-reanimated/issues/10121).
 
 1. Changes applied via `synchronouslyUpdateViewOnUIThread` are not synchronized with changes applied by `ShadowTree::commit` which may lead to minor inconsistencies of animated styles or animated components in a single animation frame.
 
