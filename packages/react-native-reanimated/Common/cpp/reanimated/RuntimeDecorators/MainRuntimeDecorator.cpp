@@ -14,8 +14,8 @@ void MainRuntimeDecorator::decorate(
                                  .getPropertyAsObject(mainRuntime, "ArrayBuffer")
                                  .asFunction(mainRuntime)
                                  .callAsConstructor(mainRuntime, {static_cast<double>(sizeof(void *))});
-  uintptr_t *workletRuntimeData =
-      reinterpret_cast<uintptr_t *>(workletRuntimeValue.getObject(mainRuntime).getArrayBuffer(mainRuntime).data(mainRuntime));
+  uintptr_t *workletRuntimeData = reinterpret_cast<uintptr_t *>(
+      workletRuntimeValue.getObject(mainRuntime).getArrayBuffer(mainRuntime).data(mainRuntime));
   workletRuntimeData[0] = reinterpret_cast<uintptr_t>(&uiRuntime);
   mainRuntime.global().setProperty(mainRuntime, "__WORKLET_RUNTIME", workletRuntimeValue);
 
@@ -29,7 +29,8 @@ void MainRuntimeDecorator::decorate(
 
   injectReanimatedCppVersion(mainRuntime);
 
-  mainRuntime.global().setProperty(mainRuntime, "_REANIMATED_IS_REDUCED_MOTION", reanimatedModuleProxy->isReducedMotion());
+  mainRuntime.global().setProperty(
+      mainRuntime, "_REANIMATED_IS_REDUCED_MOTION", reanimatedModuleProxy->isReducedMotion());
 
   mainRuntime.global().setProperty(
       mainRuntime, "__reanimatedModuleProxy", reanimatedModuleProxy->toOptimizedObject(mainRuntime));
@@ -47,7 +48,8 @@ void MainRuntimeDecorator::installDebugBindings(
       });
 #endif // TARGET_OS_X
 
-  jsi_utils::installJsiFunction(mainRuntime, "_registriesLeakCheck", reanimatedModuleProxy->createRegistriesLeakCheck());
+  jsi_utils::installJsiFunction(
+      mainRuntime, "_registriesLeakCheck", reanimatedModuleProxy->createRegistriesLeakCheck());
 }
 #endif // IS_REANIMATED_EXAMPLE_APP
 

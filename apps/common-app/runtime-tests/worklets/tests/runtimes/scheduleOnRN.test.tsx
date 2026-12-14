@@ -108,7 +108,7 @@ describe('scheduleOnRN', () => {
 
       await waitForNotification(FAIL_NOTIFICATION);
       expect(errorMessage).toInclude(
-        'Locally defined function passed to scheduleOnRN'
+        'Locally defined function passed to scheduleOnMain'
       );
     })
   );
@@ -126,7 +126,7 @@ describe('scheduleOnRN', () => {
 
       await waitForNotification(FAIL_NOTIFICATION);
       expect(errorMessage).toInclude(
-        'Locally defined function passed to scheduleOnRN'
+        'Locally defined function passed to scheduleOnMain'
       );
       expect(errorMessage).toInclude('fooFunction');
     })

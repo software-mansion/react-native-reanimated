@@ -164,8 +164,8 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
   react_native_assert(self.bridge.runtime != nullptr);
 
   jsi::Runtime &mainRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
-  const auto jsScheduler =
-      std::make_shared<JSScheduler>(mainRuntime, callInvoker_.callInvoker, []() -> bool { return IsJavaScriptQueue(); });
+  const auto jsScheduler = std::make_shared<JSScheduler>(
+      mainRuntime, callInvoker_.callInvoker, []() -> bool { return IsJavaScriptQueue(); });
   initializer_ = std::make_shared<WorkletsModuleProxyInitializer>(
       jsScheduler, uiScheduler_, [self getRuntimeBindings], mainRuntimeStatus_);
 }
