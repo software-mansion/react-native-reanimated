@@ -129,7 +129,6 @@ Reanimated samples at most the first 10 seconds of the transition duration. For 
 - `exiting` supports only `opacity`, `originX`, `originY` and `transform`. A `transform` must use numbers, and `deg` or `rad` for angles. Reanimated ignores another key, and the full `transform` when one of its values is not supported, for example a percentage, and shows a warning in development. All predefined animations use only supported values.
 - An exit that lasts longer than the transition stops when the move ends, and a warning shows in development. `withCallback()` on `exiting` has no effect, and callbacks inside a custom `exiting` function are not supported.
 - After `entering` of `animateContent()` ends, each child has its own opacity again.
-- If you enable [`ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS`](../guides/feature-flags.md#android_synchronously_update_ui_props) or [`IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS`](../guides/feature-flags.md#ios_synchronously_update_ui_props), a synchronous update to a child's `opacity` during the fade can show the new opacity without the fade for one frame.
 
 ## Platform compatibility
 
