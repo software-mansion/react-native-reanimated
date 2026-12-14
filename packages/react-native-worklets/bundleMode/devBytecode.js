@@ -1,6 +1,6 @@
 const { execFile } = require('node:child_process');
 const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { tmpdir } = require('node:os');
 const { Readable } = require('node:stream');
@@ -244,6 +244,7 @@ function interceptBundle(req, res, url, cache, pending, tools) {
 async function remapRequest(req, res, cache, codeFrameColumns) {
   const snapshots = [];
   const unmapped = new Map();
+  const frameIdKey = `__workletsFrameId_${randomUUID()}`;
   const chunks = [];
   let length = 0;
   const raw = await req.rawBody;
@@ -299,6 +300,7 @@ async function remapRequest(req, res, cache, codeFrameColumns) {
         frame.column = position.column;
       } else {
         unmapped.set(index, frame.file);
+        frame[frameIdKey] = index;
         frame.file = null;
       }
     }
@@ -316,9 +318,11 @@ async function remapRequest(req, res, cache, codeFrameColumns) {
         return end(data, ...args);
       }
       if (!Array.isArray(result?.stack)) return end(data, ...args);
-      for (const [index, file] of unmapped) {
-        if (result.stack?.[index]?.file === null)
-          result.stack[index].file = file;
+      for (const frame of result.stack) {
+        const file = unmapped.get(frame?.[frameIdKey]);
+        if (file === undefined) continue;
+        delete frame[frameIdKey];
+        if (frame.file === null) frame.file = file;
       }
       const frame = result.codeFrame;
       const snapshot = snapshots.find(

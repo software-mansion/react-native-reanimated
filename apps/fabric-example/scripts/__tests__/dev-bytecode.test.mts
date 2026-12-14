@@ -164,6 +164,31 @@ it('keeps four revisions by default and warns only on a missing map lookup', asy
   assert.equal(warnings.length, 1);
 });
 
+it('restores missing-map URLs after Metro filters and reorders frames', async () => {
+  const request = createClient({
+    customizeStack: ([, second, third, native]) => [
+      { ...third },
+      native,
+      second,
+      { ...second, file: 'custom.js' },
+    ],
+  });
+  const frames = ['a', 'b', 'c'].map((id) => ({
+    file: `http://localhost${url}&hbcRevision=${id.repeat(64)}`,
+    methodName: id,
+    lineNumber: 1,
+    column: 8,
+  }));
+  const native = { file: null, methodName: 'native' };
+  const result = await request('/symbolicate', '', [...frames, native]);
+  assert.deepEqual(JSON.parse(result.data.toString()).stack, [
+    frames[2],
+    native,
+    frames[1],
+    { ...frames[1], file: 'custom.js' },
+  ]);
+});
+
 it('rejects invalid limits when development bytecode is enabled', () => {
   for (const limit of [
     0,
@@ -353,6 +378,7 @@ function createClient({
   rawBody,
   functionName,
   lastModified,
+  customizeStack,
 }: {
   indexed?: boolean;
   maxCachedBundleRevisions?: number;
@@ -360,11 +386,15 @@ function createClient({
   rawBody?: 'string' | 'buffer' | 'promised buffer';
   functionName?: string;
   lastModified?: () => string;
+  customizeStack?: (
+    stack: Record<string, unknown>[]
+  ) => Record<string, unknown>[];
 } = {}) {
   const config = getBundleModeMetroConfig(
     {
       serializer: {},
       resolver: {},
+      symbolicator: { customizeStack },
       reporter: { update: (event: Report) => warnings.push(event) },
     },
     { devBytecode: true, maxCachedBundleRevisions }
@@ -389,6 +419,11 @@ function createClient({
             assert.equal(Buffer.isBuffer(req.rawBody), rawBody !== 'string');
           }
           const result = JSON.parse(body.toString());
+          if (customizeStack) {
+            const symbolicate =
+              require('metro/private/Server/symbolicate').default;
+            result.stack = await symbolicate(result.stack, [], config, {});
+          }
           if (indexed) {
             const frame = result.stack[0];
             result.codeFrame = {
