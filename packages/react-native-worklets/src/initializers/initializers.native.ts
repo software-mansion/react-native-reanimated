@@ -8,6 +8,7 @@ import {
   makeLazyBundleRegistrar,
 } from '../bundleMode/lazyBundles';
 import { silenceHMRWarnings } from '../bundleMode/metroOverrides';
+import { forwardModuleUpdatesToWorkletRuntimes } from '../bundleMode/moduleUpdates';
 import { registerReportFatalRemoteError } from '../debug/errors';
 import { bundleValueUnpacker } from '../memory/bundleUnpacker';
 import { installCustomSerializableUnpacker } from '../memory/customSerializableUnpacker';
@@ -174,6 +175,9 @@ function initializeRNRuntime() {
 
   if (__DEV__ && globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     installLazyBundlePropagation();
+    forwardModuleUpdatesToWorkletRuntimes(
+      require('metro-runtime/src/modules/HMRClient')
+    );
   }
 }
 
