@@ -2,7 +2,7 @@
 
 ## Fast Refresh on Worklet Runtimes
 
-Worklets 1.0 forwards Fast Refresh updates to Worklet Runtimes through `HMRClient.addModuleUpdateListener` from `metro-runtime`. Metro 0.88.2 and newer ship it ([react/metro#2312](https://github.com/react/metro/pull/2312)), so no patch and no tarball is needed. React Native 0.89 depends on `metro-runtime` `^0.88.0`, so a fresh install gets it. An older lockfile can still hold 0.88.0 or 0.88.1; update it, for example with `yarn up -R metro-runtime` or `npm update metro-runtime`.
+Worklets 1.0 forwards Fast Refresh updates to Worklet Runtimes through `HMRClient.addModuleUpdateListener` from `metro-runtime`. Metro 0.88.2 and newer ship it ([react/metro#2312](https://github.com/react/metro/pull/2312)), so no patch and no tarball is needed. React Native 0.89 depends on `metro-runtime` `^0.88.0`, so a fresh install gets it. An older lockfile can still hold 0.88.0 or 0.88.1. Update it with `npm update` (npm), `yarn up -R metro metro-config metro-runtime` (Yarn Modern), `yarn upgrade` (Yarn Classic) or `pnpm update --depth 100 metro metro-config metro-runtime` (pnpm). `bun update` does not reach packages that the app only gets through other packages; with Bun, add `"overrides": {"metro": "0.88.2", "metro-config": "0.88.2", "metro-runtime": "0.88.2"}` to `package.json` and run `bun install`.
 
 ## Development bytecode (optional)
 
