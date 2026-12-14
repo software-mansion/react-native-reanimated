@@ -33,12 +33,21 @@ class NativeWorklets implements IWorkletsModule {
     const bundleModeEnabled = isBundleModeEnabled();
     globalThis._WORKLETS_VERSION_JS = jsVersion;
     const onRNRuntime = isRNRuntime();
-    if (globalThis.__workletsModuleProxy === undefined && onRNRuntime) {
-      WorkletsTurboModule?.installTurboModule(bundleModeEnabled);
-      if (!bundleModeEnabled) {
-        installUnpackers(globalThis.__workletsModuleProxy);
+    if (
+      globalThis.__workletsModuleProxy === undefined &&
+      onRNRuntime &&
+      WorkletsTurboModule != null
+    ) {
+      if (__DEV__ && !bundleModeEnabled) {
+        assertUnpackersTransformed();
       }
-      WorkletsTurboModule?.start();
+      WorkletsTurboModule.installTurboModule(bundleModeEnabled);
+      if (globalThis.__workletsModuleProxy !== undefined) {
+        if (!bundleModeEnabled) {
+          installUnpackers(globalThis.__workletsModuleProxy);
+        }
+        WorkletsTurboModule.start();
+      }
     }
     if (globalThis.__workletsModuleProxy === undefined) {
       throw new Error(
@@ -430,6 +439,21 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 }
 
 export const WorkletsModule: IWorkletsModule = new NativeWorklets();
+
+function assertUnpackersTransformed() {
+  if (
+    !(installValueUnpacker as WorkletFunction).__initData ||
+    !(installSynchronizableUnpacker as WorkletFunction).__initData ||
+    !(installCustomSerializableUnpacker as WorkletFunction).__initData ||
+    !(installShareableHostUnpacker as WorkletFunction).__initData ||
+    !(installShareableGuestUnpacker as WorkletFunction).__initData ||
+    !(installRemoteFunctionUnpacker as WorkletFunction).__initData
+  ) {
+    throw new Error(
+      `[Worklets] Failed to create a worklet. See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#failed-to-create-a-worklet for more details.`
+    );
+  }
+}
 
 function installUnpackers(workletsModuleProxy: WorkletsModuleProxy) {
   const value = (installValueUnpacker as WorkletFunction).__initData!;
