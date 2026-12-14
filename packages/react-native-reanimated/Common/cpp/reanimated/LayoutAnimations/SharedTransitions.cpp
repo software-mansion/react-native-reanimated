@@ -3789,9 +3789,12 @@ void LayoutAnimationsProxy::takeReplacedProgressTargets(
   }
   bool targetReplaced = false;
   for (auto &run : activeSharedTransitionRuns()) {
-    if (run.driver != SharedTransitionDriver::GESTURE ||
-        (isLightNodeMapped(run.target) && !run.target->isExiting() &&
-         findSharedTag(run.target->current) == run.sharedTag)) {
+    if (run.driver != SharedTransitionDriver::GESTURE) {
+      continue;
+    }
+    const bool targetIsPresent = isLightNodeMapped(run.target) && !run.target->isExiting();
+    const bool targetStillMatches = targetIsPresent && findSharedTag(run.target->current) == run.sharedTag;
+    if (targetStillMatches) {
       continue;
     }
     const auto replacement = viewOfSharedTagIn(run.sharedTag, findRevealedBoundary(transition_->targetScreen));
