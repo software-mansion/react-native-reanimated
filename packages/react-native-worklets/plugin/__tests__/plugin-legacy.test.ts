@@ -8,6 +8,7 @@ import { strict as assert } from 'assert';
 import { html } from 'code-tag';
 import type { PluginOptions } from 'react-native-worklets/plugin';
 import plugin from 'react-native-worklets/plugin';
+import { runInThisContext } from 'vm';
 
 import { version as packageVersion } from '../../package.json';
 
@@ -453,6 +454,86 @@ describe('babel plugin', () => {
   });
 
   describe('for closure capturing', () => {
+    function runWorkletCode(input: string, args: unknown[] = []) {
+      const { code } = runPlugin(input, {}, { disableSourceMaps: true });
+      assert(code);
+      const workletCode = code.match(/code: ("(?:[^"\\]|\\.)*")/)?.[1];
+      assert(workletCode);
+      const fun = runInThisContext(JSON.parse(workletCode));
+      const self: { __closure: unknown[]; _recur?: unknown } = {
+        __closure: [5],
+      };
+      self._recur = fun.bind(self);
+      return fun.apply(self, args);
+    }
+
+    test('lets parameter defaults read captured values', () => {
+      expect(
+        runWorkletCode(html`<script>
+          const k = 5;
+          const w = (x = k) => {
+            'worklet';
+            return x;
+          };
+        </script>`)
+      ).toBe(5);
+    });
+
+    test('lets destructuring defaults read captured values', () => {
+      expect(
+        runWorkletCode(html`<script>
+          const k = 5;
+          const w = ({ y = k } = {}) => {
+            'worklet';
+            return y;
+          };
+        </script>`)
+      ).toBe(5);
+    });
+
+    test('keeps generators working when a default reads a captured value', () => {
+      expect([
+        ...runWorkletCode(html`<script>
+          const k = 5;
+          function* g(x = k) {
+            'worklet';
+            yield x;
+            yield x + 1;
+          }
+        </script>`),
+      ]).toEqual([5, 6]);
+    });
+
+    test('initializes generator parameters when the worklet is called', () => {
+      expect(() =>
+        runWorkletCode(
+          html`<script>
+            const k = 5;
+            function* g(x = k, { y } = {}) {
+              'worklet';
+              yield x;
+            }
+          </script>`,
+          [1, null]
+        )
+      ).toThrow(/Cannot destructure/);
+    });
+
+    test('keeps an explicit argument over a captured default', () => {
+      expect(
+        runWorkletCode(
+          html`<script>
+            const k = 5;
+            const w = (x = k) => {
+              'worklet';
+              return x;
+            };
+          </script>`,
+          [1]
+        )
+      ).toBe(1);
+    });
+
     test('captures worklets environment', () => {
       const input = html`<script>
         const x = 5;
