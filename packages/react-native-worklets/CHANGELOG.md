@@ -12,6 +12,7 @@
 
 ### 🐛 Bug fixes
 
+- Autoworkletize worklet callbacks of `runOnRuntimeAsyncWithId`, `createWorkletRuntime`, `createShareable`, `registerCustomSerializable`, the `withTiming` `easing` option and `useHandler` in the Babel and Oxc plugins. ([#11083](https://github.com/software-mansion/react-native-reanimated/pull/11083) by [@tjzel](https://github.com/tjzel))
 - Rebase relative `require()` calls inside worklet bodies in Bundle Mode also in files that are not in `importForwarding.relativePaths`. ([#10935](https://github.com/software-mansion/react-native-reanimated/pull/10935) by [@tjzel](https://github.com/tjzel))
 - Fix a worklet that assigns to a captured variable failing with `invalid assignment left-hand side` on Hermes when Bundle Mode is disabled. ([#10889](https://github.com/software-mansion/react-native-reanimated/pull/10889) by [@tshmieldev](https://github.com/tshmieldev))
 - Keep the library prefix in the names the Oxc plugin gives worklets under `node_modules` when the path uses Windows separators. ([#10856](https://github.com/software-mansion/react-native-reanimated/pull/10856) by [@YevheniiKotyrlo](https://github.com/YevheniiKotyrlo))
