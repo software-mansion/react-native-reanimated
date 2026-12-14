@@ -58,3 +58,14 @@ index c1c6422..8867c13 100644
    unstable_inlineDependencyMap: boolean,
    // When true, the default bundle serializer emits modules inside a single
    // segment definer (`__registerSegment(0, function (moduleId) { switch ... })`)
+diff --git a/src/types.d.ts b/src/types.d.ts
+--- a/src/types.d.ts
++++ b/src/types.d.ts
+@@ -111,6 +111,7 @@
+   polyfillModuleNames: ReadonlyArray<string>;
+   processModuleFilter: (modules: Module) => boolean;
+   isThirdPartyModule: (module: Readonly<{path: string}>) => boolean;
++  unstable_hermesCompilerPath: string | null | undefined;
+   unstable_inlineDependencyMap: boolean;
+   unstable_lazilyDefineModules: boolean;
+ };

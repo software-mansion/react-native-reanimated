@@ -82,8 +82,8 @@
     "typescript": "5.9.3"
   },
   "resolutions": {
-    "metro": "file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.1.tgz",
-    "metro-config": "file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.1.tgz",
+    "metro": "file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.2.tgz",
+    "metro-config": "file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.2.tgz",
     "metro-runtime": "0.88.2",
     "@react-native/metro-babel-transformer": "0.89.0-rc.3"
   }

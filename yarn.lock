@@ -22294,9 +22294,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.1.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
+"metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.2.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
   version: 0.88.2
-  resolution: "metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.1.tgz#./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.1.tgz::hash=ebc848&locator=react-native-reanimated-monorepo%40workspace%3A."
+  resolution: "metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.2.tgz#./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.2.tgz::hash=c1ef55&locator=react-native-reanimated-monorepo%40workspace%3A."
   dependencies:
     "@types/connect": "npm:^3.4.35"
     connect: "npm:^3.6.5"
@@ -22305,7 +22305,7 @@ __metadata:
     metro: "npm:0.88.2"
     metro-cache: "npm:0.88.2"
     metro-core: "npm:0.88.2"
-  checksum: 10/7f0f99765ca34f9c5ad071b95841d60176813eae60dcae5316ab7fd865c85a6654b28a003f9778d6737fca69b74742ebce222d63793bc78d1e3fd9737c9fe4da
+  checksum: 10/e41aaee1e9a80114a95ac26908b7364364cc7b4828e4ccd533424c07937031a25dbc3a7855da7138a7d8101588bad4fe0e50fbc98cb2db7d3f68b9e5ce81bc67
   languageName: node
   linkType: hard
 
@@ -22918,9 +22918,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.1.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
+"metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.2.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
   version: 0.88.2
-  resolution: "metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.1.tgz#./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.1.tgz::hash=a208f8&locator=react-native-reanimated-monorepo%40workspace%3A."
+  resolution: "metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.2.tgz#./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.2.tgz::hash=a208f8&locator=react-native-reanimated-monorepo%40workspace%3A."
   dependencies:
     "@babel/code-frame": "npm:^7.29.0"
     "@babel/core": "npm:^7.25.2"
