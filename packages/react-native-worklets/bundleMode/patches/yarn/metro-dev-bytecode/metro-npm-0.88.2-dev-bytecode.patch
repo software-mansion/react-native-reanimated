@@ -1,5 +1,5 @@
 diff --git a/src/Server.js b/src/Server.js
-index 74ecedd..711f8bd 100644
+index 74ecedd..49f7b1d 100644
 --- a/src/Server.js
 +++ b/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -61,7 +61,7 @@ index 74ecedd..711f8bd 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -969,13 +986,89 @@ class Server {
+@@ -969,13 +986,91 @@ class Server {
        );
        bundlePerfLogger.point("serializingBundle_end");
        const bundleCode = typeof bundle === "string" ? bundle : bundle.code;
@@ -88,7 +88,9 @@ index 74ecedd..711f8bd 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            await (0, _sourceMapString.sourceMapStringNonBlocking)(modules, {
++            typeof bundle !== "string" && bundle.map != null
++              ? bundle.map
++              : await (0, _sourceMapString.sourceMapStringNonBlocking)(modules, {
 +              excludeSource: serializerOptions.excludeSource,
 +              processModuleFilter: this._config.serializer.processModuleFilter,
 +              shouldAddToIgnoreList: (module) =>
@@ -152,7 +154,7 @@ index 74ecedd..711f8bd 100644
        };
      },
      finish({ req, mres, serializerOptions, result, bundlePerfLogger }) {
-@@ -1026,6 +1119,13 @@ class Server {
+@@ -1026,6 +1121,13 @@ class Server {
      },
      delete: async ({ graphId, res }) => {
        await this._bundler.endGraph(graphId);
@@ -166,7 +168,7 @@ index 74ecedd..711f8bd 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1063,6 +1163,24 @@ class Server {
+@@ -1063,6 +1165,24 @@ class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -191,7 +193,7 @@ index 74ecedd..711f8bd 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1295,7 +1413,9 @@ class Server {
+@@ -1295,7 +1415,9 @@ class Server {
        };
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -202,7 +204,7 @@ index 74ecedd..711f8bd 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1315,10 +1435,13 @@ class Server {
+@@ -1315,10 +1437,13 @@ class Server {
        });
        debug("Getting source maps for symbolication");
        const sourceMaps = await Promise.all(
@@ -220,7 +222,7 @@ index 74ecedd..711f8bd 100644
          ),
        );
        debug("Performing fast symbolication");
-@@ -1348,6 +1471,28 @@ class Server {
+@@ -1348,6 +1473,28 @@ class Server {
        );
      }
    }
@@ -250,7 +252,7 @@ index 74ecedd..711f8bd 100644
      const {
        entryFile,
 diff --git a/src/Server.js.flow b/src/Server.js.flow
-index 5b7d164..11b75b3 100644
+index 5b7d164..5cf5a05 100644
 --- a/src/Server.js.flow
 +++ b/src/Server.js.flow
 @@ -31,6 +31,7 @@ import type {
@@ -361,7 +363,7 @@ index 5b7d164..11b75b3 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -1199,13 +1235,86 @@ export default class Server {
+@@ -1199,13 +1235,88 @@ export default class Server {
  
        const bundleCode = typeof bundle === 'string' ? bundle : bundle.code;
  
@@ -388,7 +390,9 @@ index 5b7d164..11b75b3 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            await sourceMapStringNonBlocking(modules, {
++            typeof bundle !== 'string' && bundle.map != null
++              ? bundle.map
++              : await sourceMapStringNonBlocking(modules, {
 +              excludeSource: serializerOptions.excludeSource,
 +              processModuleFilter: this._config.serializer.processModuleFilter,
 +              shouldAddToIgnoreList: (module: Module<>) =>
@@ -449,7 +453,7 @@ index 5b7d164..11b75b3 100644
        };
      },
      finish({req, mres, serializerOptions, result, bundlePerfLogger}) {
-@@ -1259,6 +1368,13 @@ export default class Server {
+@@ -1259,6 +1370,13 @@ export default class Server {
      },
      delete: async ({graphId, res}) => {
        await this._bundler.endGraph(graphId);
@@ -463,7 +467,7 @@ index 5b7d164..11b75b3 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1311,6 +1427,25 @@ export default class Server {
+@@ -1311,6 +1429,25 @@ export default class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -489,7 +493,7 @@ index 5b7d164..11b75b3 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1574,7 +1709,9 @@ export default class Server {
+@@ -1574,7 +1711,9 @@ export default class Server {
  
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -500,7 +504,7 @@ index 5b7d164..11b75b3 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1600,10 +1737,13 @@ export default class Server {
+@@ -1600,10 +1739,13 @@ export default class Server {
  
        debug('Getting source maps for symbolication');
        const sourceMaps = await Promise.all(
@@ -518,7 +522,7 @@ index 5b7d164..11b75b3 100644
          ),
        );
  
-@@ -1632,6 +1772,29 @@ export default class Server {
+@@ -1632,6 +1774,29 @@ export default class Server {
      }
    }
  
@@ -548,111 +552,3 @@ index 5b7d164..11b75b3 100644
    async _explodedSourceMapForBundleOptions(
      bundleOptions: BundleOptions,
    ): Promise<ExplodedSourceMap> {
-diff --git a/src/lib/compileHermesBytecode.js b/src/lib/compileHermesBytecode.js
-new file mode 100644
-index 0000000..bb1303b
---- /dev/null
-+++ b/src/lib/compileHermesBytecode.js
-@@ -0,0 +1,45 @@
-+"use strict";
-+
-+Object.defineProperty(exports, "__esModule", {
-+  value: true,
-+});
-+exports.default = compileHermesBytecode;
-+var _nodeChild_process = require("node:child_process");
-+var _promises = require("node:fs/promises");
-+var _nodeOs = _interopRequireDefault(require("node:os"));
-+var _nodePath = _interopRequireDefault(require("node:path"));
-+var _nodeUtil = require("node:util");
-+function _interopRequireDefault(e) {
-+  return e && e.__esModule ? e : { default: e };
-+}
-+const execFileAsync = (0, _nodeUtil.promisify)(_nodeChild_process.execFile);
-+async function compileHermesBytecode(hermesCompilerPath, bundle) {
-+  const workingDirectory = await (0, _promises.mkdtemp)(
-+    _nodePath.default.join(_nodeOs.default.tmpdir(), "metro-hermes-bytecode-"),
-+  );
-+  const sourcePath = _nodePath.default.join(workingDirectory, "bundle.js");
-+  const bytecodePath = _nodePath.default.join(workingDirectory, "bundle.hbc");
-+  try {
-+    await (0, _promises.writeFile)(sourcePath, bundle);
-+    await execFileAsync(hermesCompilerPath, [
-+      "-emit-binary",
-+      "-O0",
-+      "-w",
-+      "-output-source-map",
-+      "-out",
-+      bytecodePath,
-+      sourcePath,
-+    ]);
-+    return {
-+      bytecode: await (0, _promises.readFile)(bytecodePath),
-+      sourceMap: JSON.parse(
-+        await (0, _promises.readFile)(`${bytecodePath}.map`, "utf8"),
-+      ),
-+    };
-+  } finally {
-+    await (0, _promises.rm)(workingDirectory, {
-+      force: true,
-+      recursive: true,
-+    });
-+  }
-+}
-diff --git a/src/lib/compileHermesBytecode.js.flow b/src/lib/compileHermesBytecode.js.flow
-new file mode 100644
-index 0000000..ffde82a
---- /dev/null
-+++ b/src/lib/compileHermesBytecode.js.flow
-@@ -0,0 +1,51 @@
-+/**
-+ * Copyright (c) Meta Platforms, Inc. and affiliates.
-+ *
-+ * This source code is licensed under the MIT license found in the
-+ * LICENSE file in the root directory of this source tree.
-+ *
-+ * @flow strict-local
-+ * @format
-+ * @oncall react_native
-+ */
-+
-+import type {MixedSourceMap} from 'metro-source-map';
-+
-+import {execFile} from 'node:child_process';
-+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
-+import os from 'node:os';
-+import path from 'node:path';
-+import {promisify} from 'node:util';
-+
-+const execFileAsync = promisify(execFile);
-+
-+export default async function compileHermesBytecode(
-+  hermesCompilerPath: string,
-+  bundle: string,
-+): Promise<{bytecode: Buffer, sourceMap: MixedSourceMap}> {
-+  const workingDirectory = await mkdtemp(
-+    path.join(os.tmpdir(), 'metro-hermes-bytecode-'),
-+  );
-+  const sourcePath = path.join(workingDirectory, 'bundle.js');
-+  const bytecodePath = path.join(workingDirectory, 'bundle.hbc');
-+
-+  try {
-+    await writeFile(sourcePath, bundle);
-+    await execFileAsync(hermesCompilerPath, [
-+      '-emit-binary',
-+      '-O0',
-+      '-w',
-+      '-output-source-map',
-+      '-out',
-+      bytecodePath,
-+      sourcePath,
-+    ]);
-+
-+    return {
-+      bytecode: await readFile(bytecodePath),
-+      sourceMap: JSON.parse(await readFile(`${bytecodePath}.map`, 'utf8')),
-+    };
-+  } finally {
-+    await rm(workingDirectory, {force: true, recursive: true});
-+  }
-+}
