@@ -885,22 +885,21 @@ describe('Animated.Text with a shared value as children', () => {
     test('stress: every row survives many toggles before reaching the end', async () => {
       const progress = makeMutable(0);
       await render(<AnimatedTextScreen progress={progress} />);
-      await mockAnimationTimer();
+      await mockAnimationTimer({ autoAdvance: false });
       const atZero = await measureScreen();
 
       // Frames per direction. Odd count, so the last animation goes down to 0.
       const SEGMENTS = [10, 5, 12, 4, 8, 10, 6, 4, 15, 6, 5];
       const { counter, empty } = await recordScreenFrames(async () => {
-        let framesSoFar = 0;
         let target = 100;
         for (const length of SEGMENTS) {
           animateTo(progress, target, 'INTERRUPTED');
-          framesSoFar += length;
-          await waitForAnimationUpdates(framesSoFar);
+          for (let frame = 0; frame < length; frame++) {
+            await advanceAnimationTimer(FRAME_MS);
+          }
           target = target === 100 ? 0 : 100;
         }
-        animateTo(progress, target, 'STRESS_FINISHED');
-        await waitForNotification('STRESS_FINISHED');
+        await animateWithHeldClock(progress, target, 'STRESS_FINISHED');
       });
       const atEnd = await measureScreen();
       await unmockAnimationTimer();
