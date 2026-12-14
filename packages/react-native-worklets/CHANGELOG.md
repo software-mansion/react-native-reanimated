@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- Preserve UI job order when scheduling work from the UI thread. ([#11439](https://github.com/software-mansion/react-native-reanimated/pull/11439) by [@tjzel](https://github.com/tjzel))
 - Report an error thrown by a microtask at the checkpoint of a scheduled worklet the same way as an error thrown by the worklet, instead of crashing the app in debug builds. ([#11421](https://github.com/software-mansion/react-native-reanimated/pull/11421) by [@tjzel](https://github.com/tjzel))
 - Fix the UI runtime frame loop running on every vsync on Android when React starts without an Activity and no headless JS task is active. ([#11400](https://github.com/software-mansion/react-native-reanimated/pull/11400) by [@tjzel](https://github.com/tjzel))
 - Stop the Android dev bundle download in Bundle Mode from blocking forever when the development server stops sending data. ([#11167](https://github.com/software-mansion/react-native-reanimated/pull/11167) by [@tjzel](https://github.com/tjzel))
