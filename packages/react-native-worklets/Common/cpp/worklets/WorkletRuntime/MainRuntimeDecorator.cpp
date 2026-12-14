@@ -3,7 +3,7 @@
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/Tools/WorkletsVersion.h>
 #include <worklets/WorkletRuntime/HermesProfiling.h>
-#include <worklets/WorkletRuntime/MainRuntimeWorkletDecorator.h>
+#include <worklets/WorkletRuntime/MainRuntimeDecorator.h>
 #include <worklets/WorkletRuntime/RuntimeIdentity.h>
 
 #include <algorithm>
@@ -30,7 +30,7 @@ ReloadStash &getReloadStash() {
 
 } // namespace
 
-void MainRuntimeWorkletDecorator::decorate(
+void MainRuntimeDecorator::decorate(
     jsi::Runtime &mainRuntime,
     jsi::Object &&jsiWorkletsModuleProxy,
     const std::shared_ptr<JSLogger> &jsLogger,
@@ -80,7 +80,7 @@ void MainRuntimeWorkletDecorator::decorate(
   });
 }
 
-void MainRuntimeWorkletDecorator::installReloadTestBindings(jsi::Runtime &mainRuntime) {
+void MainRuntimeDecorator::installReloadTestBindings(jsi::Runtime &mainRuntime) {
   jsi_utils::installJsiFunction(
       mainRuntime, "__stashSerializableForReload", [](jsi::Runtime &rt, const jsi::Value &value) {
         auto serializable =
@@ -115,7 +115,7 @@ void MainRuntimeWorkletDecorator::installReloadTestBindings(jsi::Runtime &mainRu
 }
 
 #ifdef IS_REANIMATED_EXAMPLE_APP
-void MainRuntimeWorkletDecorator::installDebugBindings(jsi::Runtime &mainRuntime) {
+void MainRuntimeDecorator::installDebugBindings(jsi::Runtime &mainRuntime) {
   jsi_utils::installJsiFunction(mainRuntime, "__hasNativeState", [](jsi::Runtime &rt, const jsi::Value &value) {
     return jsi::Value(value.isObject() && value.asObject(rt).hasNativeState(rt));
   });

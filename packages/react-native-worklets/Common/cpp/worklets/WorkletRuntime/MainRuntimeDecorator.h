@@ -10,8 +10,7 @@ using namespace facebook;
 
 namespace worklets {
 
-class MainRuntimeWorkletDecorator {
-  // TODO: Rename to `MainRuntimeWorkletsDecorator` or something more suitable.
+class MainRuntimeDecorator {
  public:
   static void decorate(
       jsi::Runtime &mainRuntime,

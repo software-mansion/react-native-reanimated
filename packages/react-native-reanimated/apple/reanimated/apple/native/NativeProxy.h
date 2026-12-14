@@ -11,7 +11,7 @@ std::shared_ptr<reanimated::ReanimatedModuleProxy> createReanimatedModuleProxy(
     REANodesManager *nodesManager,
     REAKeyboardEventObserver *keyboardObserver,
     RCTModuleRegistry *moduleRegistry,
-    jsi::Runtime &mainRuntime,
+    jsi::Runtime &rnRuntime,
     const std::shared_ptr<facebook::react::CallInvoker> &jsInvoker,
     const std::shared_ptr<worklets::WorkletRuntime> &uiWorkletRuntime,
     const std::shared_ptr<worklets::UIScheduler> &uiScheduler);

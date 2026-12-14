@@ -64,7 +64,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   ReanimatedModuleProxy(
       const std::shared_ptr<worklets::WorkletRuntime> &uiRuntime,
       const std::shared_ptr<worklets::UIScheduler> &uiScheduler,
-      jsi::Runtime &mainRuntime,
+      jsi::Runtime &rnRuntime,
       const std::shared_ptr<CallInvoker> &jsCallInvoker,
       const PlatformDepMethodsHolder &platformDepMethodsHolder,
       const bool isReducedMotion);
@@ -96,7 +96,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   jsi::Value setDynamicFeatureFlag(jsi::Runtime &rt, const std::string &name, bool value);
 
   jsi::Value configureLayoutAnimationBatch(jsi::Runtime &rt, const jsi::Array &layoutAnimationsBatch);
-  void setShouldAnimateExitingForTag(jsi::Runtime &rt, Tag viewTag, bool shouldAnimate);
+  void setShouldAnimateExiting(jsi::Runtime &rt, Tag viewTag, bool shouldAnimate);
 
   bool isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag);
 

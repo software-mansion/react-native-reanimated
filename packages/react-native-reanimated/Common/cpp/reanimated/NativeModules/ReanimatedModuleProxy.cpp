@@ -184,7 +184,7 @@ double fadeOutEnd(jsi::Runtime &rt, const jsi::Object &contentFade) {
 ReanimatedModuleProxy::ReanimatedModuleProxy(
     const std::shared_ptr<WorkletRuntime> &uiRuntime,
     const std::shared_ptr<UIScheduler> &uiScheduler,
-    jsi::Runtime &mainRuntime,
+    jsi::Runtime &rnRuntime,
     const std::shared_ptr<CallInvoker> &jsCallInvoker,
     const PlatformDepMethodsHolder &platformDepMethodsHolder,
     const bool isReducedMotion)
@@ -423,7 +423,7 @@ ReanimatedModuleProxy::~ReanimatedModuleProxy() {
   // event handler registry and frame callbacks store some JSI values from UI
   // runtime, so they have to go away before we tear down the runtime
   eventHandlerRegistry_.reset();
-  // The emitter holds a function from the Main Runtime and is still reachable
+  // The emitter holds a function from the RN runtime and is still reachable
   // from a frame in flight, so stop it before that runtime goes away.
   cssEventsEmitter_->invalidate();
 }
@@ -470,12 +470,12 @@ std::string ReanimatedModuleProxy::obtainPropFromShadowNode(
 }
 
 jsi::Value ReanimatedModuleProxy::getViewProp(
-    jsi::Runtime &mainRuntime,
+    jsi::Runtime &rnRuntime,
     const jsi::Value &shadowNodeWrapper,
     const std::string &propName,
     jsi::Function callback) {
   const auto funPtr = std::make_shared<jsi::Function>(std::move(callback));
-  const auto shadowNode = shadowNodeFromValue(mainRuntime, shadowNodeWrapper);
+  const auto shadowNode = shadowNodeFromValue(rnRuntime, shadowNodeWrapper);
   scheduleOnUI(uiScheduler_, [=, weakThis = weak_from_this()]() {
     auto strongThis = weakThis.lock();
     if (!strongThis) {
@@ -489,9 +489,9 @@ jsi::Value ReanimatedModuleProxy::getViewProp(
       resultStr = std::string("error: ") + error.what();
     }
 
-    strongThis->jsInvoker_->invokeAsync([=](jsi::Runtime &mainRuntime) {
-      const auto resultValue = jsi::String::createFromUtf8(mainRuntime, resultStr);
-      funPtr->call(mainRuntime, resultValue);
+    strongThis->jsInvoker_->invokeAsync([=](jsi::Runtime &rnRuntime) {
+      const auto resultValue = jsi::String::createFromUtf8(rnRuntime, resultStr);
+      funPtr->call(rnRuntime, resultValue);
     });
   });
   return jsi::Value::undefined();
@@ -567,7 +567,7 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
   return jsi::Value::undefined();
 }
 
-void ReanimatedModuleProxy::setShouldAnimateExitingForTag(jsi::Runtime &, Tag viewTag, bool shouldAnimate) {
+void ReanimatedModuleProxy::setShouldAnimateExiting(jsi::Runtime &, Tag viewTag, bool shouldAnimate) {
   layoutAnimationsManager_->setShouldAnimateExiting(viewTag, shouldAnimate);
 }
 
@@ -1592,7 +1592,7 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
   methods.addMethod(
       "setShouldAnimateExitingForTag",
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag, bool shouldAnimate) {
-        self.setShouldAnimateExitingForTag(rt, viewTag, shouldAnimate);
+        self.setShouldAnimateExiting(rt, viewTag, shouldAnimate);
       });
 
   methods.addMethod(

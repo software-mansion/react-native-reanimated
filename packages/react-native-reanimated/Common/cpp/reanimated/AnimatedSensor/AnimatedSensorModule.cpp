@@ -16,7 +16,7 @@ bool AnimatedSensorModule::isSensorAvailable(double sensorType) const {
 }
 
 jsi::Value AnimatedSensorModule::registerSensor(
-    jsi::Runtime &mainRuntime,
+    jsi::Runtime &rnRuntime,
     const std::shared_ptr<WorkletRuntime> &uiWorkletRuntime,
     double sensorType,
     double interval,

@@ -19,7 +19,7 @@ std::shared_ptr<ReanimatedModuleProxy> createReanimatedModuleProxy(
     REANodesManager *nodesManager,
     REAKeyboardEventObserver *keyboardObserver,
     RCTModuleRegistry *moduleRegistry,
-    jsi::Runtime &mainRuntime,
+    jsi::Runtime &rnRuntime,
     const std::shared_ptr<CallInvoker> &jsInvoker,
     const std::shared_ptr<WorkletRuntime> &uiWorkletRuntime,
     const std::shared_ptr<UIScheduler> &uiScheduler)
@@ -30,7 +30,7 @@ std::shared_ptr<ReanimatedModuleProxy> createReanimatedModuleProxy(
       makePlatformDepMethodsHolder(moduleRegistry, nodesManager, keyboardObserver);
 
   auto reanimatedModuleProxy = std::make_shared<ReanimatedModuleProxy>(
-      uiWorkletRuntime, uiScheduler, mainRuntime, jsInvoker, platformDepMethodsHolder, getIsReducedMotion());
+      uiWorkletRuntime, uiScheduler, rnRuntime, jsInvoker, platformDepMethodsHolder, getIsReducedMotion());
   reanimatedModuleProxy->init(platformDepMethodsHolder);
 
   if constexpr (!StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {

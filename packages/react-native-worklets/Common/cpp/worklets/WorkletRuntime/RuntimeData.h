@@ -13,6 +13,7 @@ namespace RuntimeData {
  */
 enum class RuntimeKind : std::uint8_t {
   Main = 1,
+  ReactNative [[deprecated("Use RuntimeKind::Main instead.")]] = Main,
   UI = 2,
   Worker = 3,
 };

@@ -1,7 +1,7 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
 #include <worklets/RunLoop/AsyncQueueImpl.h>
-#include <worklets/WorkletRuntime/MainRuntimeWorkletDecorator.h>
+#include <worklets/WorkletRuntime/MainRuntimeDecorator.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/UIRuntimeDecorator.h>
@@ -98,7 +98,7 @@ void WorkletsModuleProxy::attachToMainRuntime(
       mainRuntimeStatus_,
       RuntimeData::mainRuntimeId);
 
-  MainRuntimeWorkletDecorator::decorate(
+  MainRuntimeDecorator::decorate(
       mainRuntime, mainRuntimeProxy_->toOptimizedObject(mainRuntime), jsLogger_, mainRuntimeStatus_);
 }
 
