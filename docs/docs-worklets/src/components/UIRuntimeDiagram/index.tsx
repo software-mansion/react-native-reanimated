@@ -2,6 +2,7 @@ import React from 'react';
 
 import LaneTimeline from '@site/src/components/LaneTimeline';
 import type { TimelineBlock } from '@site/src/components/LaneTimeline';
+import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 
 const DURATION = 9.467;
 const TAP = 0.45;
@@ -26,6 +27,7 @@ const handlers: TimelineBlock[] = TAPS.map((time) => ({
 }));
 
 export default function UIRuntimeDiagram() {
+  const mainRuntimeName = useMainRuntimeName();
   return (
     <LaneTimeline
       name="UIRuntimeDiagram"
@@ -52,7 +54,7 @@ export default function UIRuntimeDiagram() {
         },
       ]}
       legend={[
-        { kind: 'busy', label: 'RN Runtime' },
+        { kind: 'busy', label: `${mainRuntimeName} Runtime` },
         { kind: 'ui', label: 'UI Runtime' },
       ]}
       recording={{

@@ -2,6 +2,7 @@ import React from 'react';
 
 import LaneTimeline from '@site/src/components/LaneTimeline';
 import type { TimelineBlock } from '@site/src/components/LaneTimeline';
+import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 
 const DURATION = 9.5;
 const TAP = 0.45;
@@ -18,6 +19,7 @@ const taps: TimelineBlock[] = [...TAPS, BUSY_TAP].map((time) => ({
 }));
 
 export default function SameThreadRuntimeDiagram() {
+  const mainRuntimeName = useMainRuntimeName();
   return (
     <LaneTimeline
       name="SameThreadRuntimeDiagram"
@@ -47,7 +49,7 @@ export default function SameThreadRuntimeDiagram() {
         },
       ]}
       legend={[
-        { kind: 'busy', label: 'RN Runtime' },
+        { kind: 'busy', label: `${mainRuntimeName} Runtime` },
         { kind: 'ui', label: 'new Runtime' },
       ]}
     />

@@ -54,6 +54,8 @@ import ScheduleOnRNsrc from '!!raw-loader!@site/src/examples/ScheduleOnRN';
 
 ## Remarks
 
+<a id="what-functions-can-be-passed-to-scheduleonrn"></a>
+
 ### What functions can be passed to `scheduleOnMain`?
 
 Functions passed to `scheduleOnMain` must be defined on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime) scope, i.e. in the component body or the global scope. The code below won't work because `myFunction` is defined in the `scheduleOnUI` callback, which is only executed on the [UI Runtime](../concepts/runtimeKinds.mdx#ui-runtime).

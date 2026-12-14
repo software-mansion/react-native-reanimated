@@ -18,7 +18,7 @@ You can use Synchronizable on multiple Runtimes to poll some shared state inform
 
 Synchronizable can be accessed both non-exclusively or exclusively - meaning that a thread (Runtime) could obtain it and all other threads (Runtimes) trying to access it will have to wait until it's released.
 
-<SVGDiagram>![Synchronizable](/img/synchronizable.svg)</SVGDiagram>
+<SVGDiagram>![Synchronizable](/img/synchronizable-main.svg)</SVGDiagram>
 
 <figcaption style={{ textAlign: 'center' }}>
   Synchronizable memory model
@@ -67,7 +67,7 @@ The Main Runtime updates the value before scheduling the UI read, so UI reads `{
 
 When reads and writes compete on different threads, the value read depends on which thread acquires the Synchronizable first. The diagram below illustrates a read that happens before a competing write.
 
-<SVGDiagram>![Synchronizable flow](/img/synchronizable-flow.svg)</SVGDiagram>
+<SVGDiagram>![Synchronizable flow](/img/synchronizable-flow-main.svg)</SVGDiagram>
 
 <figcaption style={{ textAlign: 'center' }}>
   Competing operations with `getBlocking` executing first. Time axis is not to

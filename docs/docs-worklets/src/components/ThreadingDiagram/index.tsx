@@ -3,8 +3,10 @@ import clsx from 'clsx';
 
 import PhoneFrame from '@site/src/components/PhoneFrame';
 import styles from './styles.module.css';
+import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 
 export default function ThreadingDiagram() {
+  const mainRuntimeName = useMainRuntimeName();
   return (
     <figure
       data-figure="ThreadingDiagram"
@@ -14,7 +16,7 @@ export default function ThreadingDiagram() {
         <section className={clsx(styles.panel, styles.js)}>
           <span className={styles.title}>JS thread</span>
           <div className={styles.box}>
-            <span className={styles.boxTitle}>RN Runtime</span>
+            <span className={styles.boxTitle}>{mainRuntimeName} Runtime</span>
             <span className={styles.boxDetail}>your JavaScript</span>
             <code className={styles.code}>
               {'<View>\n  <Text>{count}</Text>\n</View>'}
