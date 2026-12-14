@@ -166,8 +166,8 @@ Download the tarballs into your project and commit them:
 ```bash
 mkdir -p vendor/worklets-metro
 for name in metro metro-config; do
-  curl -fL -o "vendor/worklets-metro/$name-0.88.2-worklets.1.tgz" \
-    "https://github.com/software-mansion/react-native-reanimated/raw/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro/$name-0.88.2-worklets.1.tgz"
+  curl -fL -o "vendor/worklets-metro/$name-0.88.2-worklets.2.tgz" \
+    "https://github.com/software-mansion/react-native-reanimated/raw/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro/$name-0.88.2-worklets.2.tgz"
 done
 ```
 
@@ -177,8 +177,8 @@ Then replace `metro` and `metro-config` in your whole dependency tree with your 
   <TabItem value="npm" label="NPM">
     ```json title="package.json"
     "overrides": {
-      "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.1.tgz",
-      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.1.tgz"
+      "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz",
+      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz"
     }
     ```
   </TabItem>
@@ -186,8 +186,8 @@ Then replace `metro` and `metro-config` in your whole dependency tree with your 
   <TabItem value="yarn" label="YARN">
     ```json title="package.json"
     "resolutions": {
-      "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.1.tgz",
-      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.1.tgz"
+      "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz",
+      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz"
     }
     ```
   </TabItem>
@@ -195,16 +195,16 @@ Then replace `metro` and `metro-config` in your whole dependency tree with your 
   <TabItem value="pnpm" label="PNPM">
     ```yaml title="pnpm-workspace.yaml"
     overrides:
-      metro: file:./vendor/worklets-metro/metro-0.88.2-worklets.1.tgz
-      metro-config: file:./vendor/worklets-metro/metro-config-0.88.2-worklets.1.tgz
+      metro: file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz
+      metro-config: file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz
     ```
   </TabItem>
 
   <TabItem value="bun" label="BUN">
     ```json title="package.json"
     "overrides": {
-      "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.1.tgz",
-      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.1.tgz"
+      "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz",
+      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz"
     }
     ```
   </TabItem>
