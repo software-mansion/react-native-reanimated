@@ -99,6 +99,85 @@ describe('bundle mode Metro config', () => {
     });
   });
 
+  test('restores URL-server paths before Metro generates code frames', async () => {
+    const config = getBundleModeMetroConfig({ resolver: {}, serializer: {} });
+    expect(
+      await config.symbolicator.customizeFrame({
+        file: '/[metro-project]/Foo.inline-0123456789abcdef.tsx?virtual=true',
+      })
+    ).toEqual({ file: '/[metro-project]/Foo.tsx' });
+  });
+
+  test('symbolicates refreshed virtual modules using their own Metro maps', async () => {
+    const hook = jest.fn();
+    const rewrite = jest.fn((url: string) => url.replace('/prefix/', '/'));
+    const config = getBundleModeMetroConfig({
+      projectRoot: '/repo/app',
+      server: { rewriteRequestUrl: rewrite },
+      resolver: {},
+      serializer: { experimentalSerializerHook: hook },
+      symbolicator: { customizeFrame: () => ({ collapse: true }) },
+    });
+    const name = 'Foo bar.inline-0123456789abcdef.tsx';
+    const file = 'virtual:/repo/shared/' + name;
+    const url =
+      'http://localhost/prefix/shared/' +
+      encodeURIComponent(name) +
+      '.bundle?platform=ios&virtual=true&modulesOnly=true';
+    const graph = { transformOptions: { platform: 'ios', dev: true } };
+    const data = { map: { mappings: ';EAGE', names: [] } };
+    const output = [{ type: 'js/module', data }];
+    const delta = {
+      added: new Map([[file, { output }]]),
+      modified: new Map(),
+      deleted: new Set(),
+    };
+    config.serializer.experimentalSerializerHook(graph, delta);
+    expect(hook).toHaveBeenCalledWith(graph, delta);
+    const frame = {
+      file: config.server.rewriteRequestUrl(url),
+      lineNumber: 2,
+      column: 3,
+    };
+    expect(rewrite).toHaveBeenCalledWith(url);
+    expect(frame.file).not.toMatch(/^http/);
+    expect(await config.symbolicator.customizeFrame(frame)).toEqual({
+      file: '/repo/shared/Foo bar.tsx',
+      lineNumber: 4,
+      column: 2,
+      collapse: true,
+    });
+    const original = url.replace('/prefix/', '/');
+    expect(
+      await config.symbolicator.customizeFrame({ ...frame, column: null })
+    ).toEqual({
+      file: original,
+      collapse: true,
+    });
+    expect(
+      await config.symbolicator.customizeFrame({
+        ...frame,
+        file: frame.file.replace('ios', 'android'),
+      })
+    ).toEqual({
+      file: original.replace('ios', 'android'),
+      collapse: true,
+    });
+    config.serializer.experimentalSerializerHook(graph, {
+      added: new Map(),
+      modified: new Map(),
+      deleted: new Set([file]),
+    });
+    expect(await config.symbolicator.customizeFrame(frame)).toEqual({
+      file: original,
+      collapse: true,
+    });
+    const regular = 'http://localhost/prefix/App.tsx.bundle?modulesOnly=true';
+    expect(config.server.rewriteRequestUrl(regular)).toBe(
+      regular.replace('/prefix/', '/')
+    );
+  });
+
   test('keeps existing polyfills and appends the prepareBundleMode polyfill', () => {
     const config = getBundleModeMetroConfig({
       resolver: {},
