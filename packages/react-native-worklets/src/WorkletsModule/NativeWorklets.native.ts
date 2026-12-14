@@ -38,11 +38,13 @@ class NativeWorklets implements IWorkletsModule {
       onRNRuntime &&
       WorkletsTurboModule != null
     ) {
-      const unpackers = bundleModeEnabled ? undefined : getUnpackersInitData();
+      if (__DEV__ && !bundleModeEnabled) {
+        assertUnpackersTransformed();
+      }
       WorkletsTurboModule.installTurboModule(bundleModeEnabled);
       if (globalThis.__workletsModuleProxy !== undefined) {
-        if (unpackers !== undefined) {
-          installUnpackers(globalThis.__workletsModuleProxy, unpackers);
+        if (!bundleModeEnabled) {
+          installUnpackers(globalThis.__workletsModuleProxy);
         }
         WorkletsTurboModule.start();
       }
@@ -484,65 +486,34 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 
 export const WorkletsModule: IWorkletsModule = new NativeWorklets();
 
-type UnpackerInitData = NonNullable<WorkletFunction['__initData']>;
-
-type UnpackersInitData = {
-  value: UnpackerInitData;
-  synchronizable: UnpackerInitData;
-  customSerializable: UnpackerInitData;
-  shareableHost: UnpackerInitData;
-  shareableGuest: UnpackerInitData;
-  remoteFunction: UnpackerInitData;
-};
-
-function getUnpackersInitData(): UnpackersInitData {
-  const value = (installValueUnpacker as WorkletFunction).__initData;
-  const synchronizable = (installSynchronizableUnpacker as WorkletFunction)
-    .__initData;
-  const customSerializable = (
-    installCustomSerializableUnpacker as WorkletFunction
-  ).__initData;
-  const shareableHost = (installShareableHostUnpacker as WorkletFunction)
-    .__initData;
-  const shareableGuest = (installShareableGuestUnpacker as WorkletFunction)
-    .__initData;
-  const remoteFunction = (installRemoteFunctionUnpacker as WorkletFunction)
-    .__initData;
-
+function assertUnpackersTransformed() {
   if (
-    !value ||
-    !synchronizable ||
-    !customSerializable ||
-    !shareableHost ||
-    !shareableGuest ||
-    !remoteFunction
+    !(installValueUnpacker as WorkletFunction).__initData ||
+    !(installSynchronizableUnpacker as WorkletFunction).__initData ||
+    !(installCustomSerializableUnpacker as WorkletFunction).__initData ||
+    !(installShareableHostUnpacker as WorkletFunction).__initData ||
+    !(installShareableGuestUnpacker as WorkletFunction).__initData ||
+    !(installRemoteFunctionUnpacker as WorkletFunction).__initData
   ) {
     throw new Error(
       `[Worklets] Failed to create a worklet. See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#failed-to-create-a-worklet for more details.`
     );
   }
-
-  return {
-    value,
-    synchronizable,
-    customSerializable,
-    shareableHost,
-    shareableGuest,
-    remoteFunction,
-  };
 }
 
-function installUnpackers(
-  workletsModuleProxy: WorkletsModuleProxy,
-  {
-    value,
-    synchronizable,
-    customSerializable,
-    shareableHost,
-    shareableGuest,
-    remoteFunction,
-  }: UnpackersInitData
-) {
+function installUnpackers(workletsModuleProxy: WorkletsModuleProxy) {
+  const value = (installValueUnpacker as WorkletFunction).__initData!;
+  const synchronizable = (installSynchronizableUnpacker as WorkletFunction)
+    .__initData!;
+  const customSerializable = (
+    installCustomSerializableUnpacker as WorkletFunction
+  ).__initData!;
+  const shareableHost = (installShareableHostUnpacker as WorkletFunction)
+    .__initData!;
+  const shareableGuest = (installShareableGuestUnpacker as WorkletFunction)
+    .__initData!;
+  const remoteFunction = (installRemoteFunctionUnpacker as WorkletFunction)
+    .__initData!;
   if (value.bytecode !== undefined) {
     if (__DEV__) {
       throw new Error(

@@ -13,6 +13,7 @@ import type { WorkletsModuleProxy } from '../src/WorkletsModule/workletsModulePr
 
 describe('NativeWorklets initialization', () => {
   const globals = globalThis as unknown as {
+    __DEV__?: boolean;
     __workletsModuleProxy?: WorkletsModuleProxy;
     __RUNTIME_KIND?: number;
     _WORKLETS_VERSION_JS?: string;
@@ -20,6 +21,7 @@ describe('NativeWorklets initialization', () => {
     _WORKLETS_BUNDLE_MODE_ENABLED?: boolean;
   };
 
+  let previousDev: boolean | undefined;
   let previousProxy: WorkletsModuleProxy | undefined;
   let previousRuntimeKind: number | undefined;
   let previousJsVersion: string | undefined;
@@ -27,12 +29,14 @@ describe('NativeWorklets initialization', () => {
   let previousBundleMode: boolean | undefined;
 
   beforeEach(() => {
+    previousDev = globals.__DEV__;
     previousProxy = globals.__workletsModuleProxy;
     previousRuntimeKind = globals.__RUNTIME_KIND;
     previousJsVersion = globals._WORKLETS_VERSION_JS;
     previousCppVersion = globals._WORKLETS_VERSION_CPP;
     previousBundleMode = globals._WORKLETS_BUNDLE_MODE_ENABLED;
 
+    globals.__DEV__ = true;
     delete globals.__workletsModuleProxy;
     delete globals.__RUNTIME_KIND;
     delete globals._WORKLETS_VERSION_JS;
@@ -41,6 +45,7 @@ describe('NativeWorklets initialization', () => {
   });
 
   afterEach(() => {
+    globals.__DEV__ = previousDev;
     globals.__workletsModuleProxy = previousProxy;
     globals.__RUNTIME_KIND = previousRuntimeKind;
     globals._WORKLETS_VERSION_JS = previousJsVersion;
@@ -171,6 +176,31 @@ describe('NativeWorklets initialization', () => {
       }).toThrow(
         "[Worklets] Native part of Worklets doesn't seem to be initialized."
       );
+    });
+
+    expect(installTurboModule).toHaveBeenCalledWith(false);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  test('skips the unpacker transform pre-check when __DEV__ is false', () => {
+    globals.__DEV__ = false;
+    const installTurboModule = jest.fn((_bundleModeEnabled: boolean) => {
+      globals.__workletsModuleProxy = createMockProxy();
+    });
+    const start = jest.fn();
+
+    jest.isolateModules(() => {
+      jest.doMock('../src/specs', () => ({
+        WorkletsTurboModule: {
+          installTurboModule,
+          start,
+        },
+      }));
+      mockUntransformedUnpackers();
+
+      expect(() => {
+        require('../src/WorkletsModule/NativeWorklets');
+      }).toThrow(TypeError);
     });
 
     expect(installTurboModule).toHaveBeenCalledWith(false);
