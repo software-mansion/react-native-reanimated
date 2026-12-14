@@ -615,7 +615,7 @@ function parseURLValue(value: string): string | null {
   for (let i = quote.length; i < value.length; i++) {
     const char = value[i];
     if (quote ? char === quote : /[ \t\n]/.test(char)) {
-      return value.slice(i + 1).trim() ? null : uri;
+      return /[^ \t\n]/.test(value.slice(i + 1)) ? null : uri;
     }
     if (char !== '\\') {
       if (quote ? char === '\n' : /["'()]/.test(char)) {
@@ -654,7 +654,7 @@ const parseBackgroundImageCSSString = (
   for (const imageString of splitByComma(value.replace(NEWLINE_REGEX, '\n'))) {
     const urlMatch = URL_REGEX.exec(imageString);
     if (urlMatch) {
-      const uri = parseURLValue(urlMatch[1].trimStart());
+      const uri = parseURLValue(urlMatch[1].replace(/^[ \t\n]+/, ''));
       if (uri !== null) {
         result.push({ type: 'url', uri });
       }
