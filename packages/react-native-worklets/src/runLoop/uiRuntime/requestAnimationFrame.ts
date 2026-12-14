@@ -2,6 +2,8 @@
 
 export function setupRequestAnimationFrame() {
   'worklet';
+  const UNREPORTABLE_ERROR_MESSAGE =
+    '[Worklets] A requestAnimationFrame callback threw a value that cannot be reported.';
 
   let queuedCallbacks: ((timestamp: number) => void)[] = [];
   let queuedCallbacksBegin = 0;
@@ -21,21 +23,97 @@ export function setupRequestAnimationFrame() {
     flushedCallbacksEnd = queuedCallbacksEnd;
     queuedCallbacksBegin = queuedCallbacksEnd;
 
+    const errors: unknown[] = [];
     if (flushedCallbacks.length > 0) {
       for (const callback of flushedCallbacks) {
-        callback(timestamp);
-        globalThis.__drainMicrotasks();
+        try {
+          callback(timestamp);
+        } catch (error) {
+          errors.push(error);
+        }
+        drainMicrotasks(errors);
       }
     } else {
-      globalThis.__drainMicrotasks();
+      drainMicrotasks(errors);
     }
-
     flushedCallbacksBegin = flushedCallbacksEnd;
+    flushedCallbacks = [];
 
     const finalizers = queuedFinalizers;
     queuedFinalizers = [];
-    for (const finalizer of finalizers) {
-      finalizer();
+    let finalizerIndex = 0;
+    try {
+      for (; finalizerIndex < finalizers.length; finalizerIndex++) {
+        finalizers[finalizerIndex]();
+      }
+    } catch (error) {
+      errors.push(error);
+    } finally {
+      if (finalizerIndex < finalizers.length) {
+        queuedFinalizers = finalizers
+          .slice(finalizerIndex + 1)
+          .concat(queuedFinalizers);
+      }
+    }
+    drainMicrotasks(errors);
+
+    throwErrors(errors);
+  }
+
+  function drainMicrotasks(errors: unknown[]) {
+    for (;;) {
+      try {
+        globalThis.__drainMicrotasks();
+        return;
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+  }
+
+  function throwErrors(errors: unknown[]) {
+    if (errors.length === 0) {
+      return;
+    }
+    for (let i = 1; i < errors.length; i++) {
+      reportError(errors[i]);
+    }
+    throw errors[0];
+  }
+
+  function reportError(error: unknown) {
+    try {
+      const { message, stack, name } = describeError(error);
+      globalThis.__workletsModuleProxy.reportFatalErrorOnJS(
+        message,
+        stack,
+        name
+      );
+    } catch {
+      globalThis.__workletsModuleProxy.reportFatalErrorOnJS(
+        UNREPORTABLE_ERROR_MESSAGE,
+        '',
+        'Error'
+      );
+    }
+  }
+
+  function describeError(error: unknown) {
+    if (error instanceof Error) {
+      return {
+        message: typeof error.message === 'string' ? error.message : '',
+        stack: typeof error.stack === 'string' ? error.stack : '',
+        name: typeof error.name === 'string' ? error.name : 'Error',
+      };
+    }
+    return { message: describeThrownValue(error), stack: '', name: 'Error' };
+  }
+
+  function describeThrownValue(value: unknown): string {
+    try {
+      return String(value);
+    } catch {
+      return Object.prototype.toString.call(value);
     }
   }
 
@@ -60,16 +138,21 @@ export function setupRequestAnimationFrame() {
   }
 
   function nativeFlushQueue(timestamp: number) {
-    flushQueue(timestamp);
-
-    /* Schedule next frame */
-    globalThis.__nativeRequestAnimationFrame(nativeFlushQueue);
+    try {
+      flushQueue(timestamp);
+    } finally {
+      /* Schedule next frame */
+      globalThis.__nativeRequestAnimationFrame(nativeFlushQueue);
+    }
   }
 
   function flushQueue(timestamp: number) {
     globalThis.__frameTimestamp = timestamp;
-    executeQueue(timestamp);
-    globalThis.__frameTimestamp = undefined;
+    try {
+      executeQueue(timestamp);
+    } finally {
+      globalThis.__frameTimestamp = undefined;
+    }
   }
 
   globalThis.requestAnimationFrame = requestAnimationFrame;
