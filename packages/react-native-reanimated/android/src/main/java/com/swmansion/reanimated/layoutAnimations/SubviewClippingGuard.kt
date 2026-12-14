@@ -1,40 +1,44 @@
 package com.swmansion.reanimated.layoutAnimations
 
 import android.view.View
+import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.fabric.FabricUIManager
 import com.facebook.react.uimanager.IllegalViewOperationException
 
 internal class SubviewClippingGuard(
+    private val context: ReactApplicationContext,
     private val fabricUIManager: FabricUIManager,
     private val setExcluded: (View, Boolean) -> Unit,
 ) {
-    private val lock = Any()
-    private var invalidated = false
-    private var pending = HashMap<Int, Update>()
+    private val exclusions = ClippingExclusions(::afterBatchQueued, ::release)
 
     // Only the UI thread can read or change these maps.
     private val excludedViews = HashMap<Int, HashMap<Int, View>>()
-    private val mounting = HashMap<Int, IntArray>()
+    private val mounting = HashMap<Int, HashSet<Int>>()
     private var dispatching = false
 
     fun updateClippingExclusions(
         surfaceId: Int,
         tags: IntArray?,
     ) {
-        synchronized(lock) {
-            if (invalidated) return
-            if (tags != null) {
-                val update = pending.getOrPut(surfaceId) { Update() }
-                update.latest = tags
-                tags.toCollection(update.additions)
-                return
-            }
-            pending.remove(surfaceId)
+        if (tags != null) {
+            exclusions.update(surfaceId, tags)
+            return
         }
+        exclusions.removeSurface(surfaceId)
         UiThreadUtil.runOnUiThread {
             mounting.remove(surfaceId)
             excludedViews.remove(surfaceId)?.forEach { (tag, view) -> clear(tag, view) }
+        }
+    }
+
+    private fun afterBatchQueued(queued: Runnable) {
+        // Fabric queues the batch after the pull. A dispatch already in progress has its own list of items.
+        if (UiThreadUtil.isOnUiThread()) {
+            UiThreadUtil.runOnUiThread(queued)
+        } else {
+            context.runOnJSQueueThread { UiThreadUtil.runOnUiThread(queued) }
         }
     }
 
@@ -48,16 +52,10 @@ internal class SubviewClippingGuard(
     }
 
     private fun applyExclusions() {
-        val updates =
-            synchronized(lock) {
-                if (pending.isEmpty()) return
-                pending.also { pending = HashMap() }
-            }
-        for ((surfaceId, update) in updates) {
-            mounting[surfaceId] = update.latest
+        for ((surfaceId, tags) in exclusions.takeAdditions()) {
+            mounting.getOrPut(surfaceId) { HashSet() }.addAll(tags)
             val views = excludedViews.getOrPut(surfaceId) { HashMap() }
-            // One dispatch can contain several pulls. Keep all their tags until the dispatch ends.
-            for (tag in update.additions) exclude(views, tag)
+            for (tag in tags) exclude(views, tag)
         }
     }
 
@@ -66,25 +64,25 @@ internal class SubviewClippingGuard(
         if (mounting.isEmpty()) return
         for ((surfaceId, tags) in mounting) {
             val views = excludedViews[surfaceId] ?: continue
-            views.entries.removeAll { (tag, view) ->
-                if (view.id == tag && tags.binarySearch(tag) >= 0) {
-                    false
-                } else {
-                    clear(tag, view)
-                    true
-                }
-            }
             for (tag in tags) exclude(views, tag)
             if (views.isEmpty()) excludedViews.remove(surfaceId)
         }
         mounting.clear()
     }
 
+    fun finishDispatch() = exclusions.finishDispatch()
+
+    private fun release(
+        surfaceId: Int,
+        tag: Int,
+    ) {
+        val views = excludedViews[surfaceId] ?: return
+        views.remove(tag)?.let { clear(tag, it) }
+        if (views.isEmpty()) excludedViews.remove(surfaceId)
+    }
+
     fun invalidate() {
-        synchronized(lock) {
-            invalidated = true
-            pending.clear()
-        }
+        exclusions.invalidate()
         UiThreadUtil.runOnUiThread {
             mounting.clear()
             for (views in excludedViews.values) {
@@ -115,10 +113,5 @@ internal class SubviewClippingGuard(
         view: View,
     ) {
         if (view.id == tag) setExcluded(view, false)
-    }
-
-    private class Update {
-        val additions = HashSet<Int>()
-        var latest = IntArray(0)
     }
 }

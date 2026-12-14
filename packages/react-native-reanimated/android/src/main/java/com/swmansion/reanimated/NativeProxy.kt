@@ -122,7 +122,9 @@ open class NativeProxy {
                     }
                 }
 
-            override fun didDispatchMountItems(uiManager: UIManager) = Unit
+            override fun didDispatchMountItems(uiManager: UIManager) {
+                subviewClippingGuard?.finishDispatch()
+            }
 
             override fun didScheduleMountItems(uiManager: UIManager) {
                 subviewClippingGuard?.onBatchScheduled()
@@ -159,7 +161,7 @@ open class NativeProxy {
         pseudoSelectorManager = PseudoSelectorManager(mFabricUIManager, mContext)
         cssPlatformTransitionsManager =
             CSSPlatformTransitionsManager(mFabricUIManager, mContext, ::getAnimationTimestamp)
-        subviewClippingGuard = setClippingExclusion?.let { SubviewClippingGuard(mFabricUIManager, it) }
+        subviewClippingGuard = setClippingExclusion?.let { SubviewClippingGuard(context, mFabricUIManager, it) }
 
         val callInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
         mHybridData =
