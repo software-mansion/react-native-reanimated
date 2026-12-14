@@ -1,5 +1,5 @@
 diff --git a/node_modules/metro/src/Server.js b/node_modules/metro/src/Server.js
-index 5867a0c..6b74ffd 100644
+index 5867a0c..b33e2ea 100644
 --- a/node_modules/metro/src/Server.js
 +++ b/node_modules/metro/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -88,7 +88,7 @@ index 5867a0c..6b74ffd 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            typeof bundle !== "string" && bundle.map != null
++            typeof bundle !== "string" && bundle.map
 +              ? bundle.map
 +              : await (0, _sourceMapString.sourceMapStringNonBlocking)(modules, {
 +              excludeSource: serializerOptions.excludeSource,
@@ -269,7 +269,7 @@ index 5867a0c..6b74ffd 100644
      const {
        entryFile,
 diff --git a/node_modules/metro/src/Server.js.flow b/node_modules/metro/src/Server.js.flow
-index bae5f1f..cf06b37 100644
+index bae5f1f..3cc991a 100644
 --- a/node_modules/metro/src/Server.js.flow
 +++ b/node_modules/metro/src/Server.js.flow
 @@ -30,6 +30,7 @@ import type {
@@ -407,7 +407,7 @@ index bae5f1f..cf06b37 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            typeof bundle !== 'string' && bundle.map != null
++            typeof bundle !== 'string' && bundle.map
 +              ? bundle.map
 +              : await sourceMapStringNonBlocking(modules, {
 +              excludeSource: serializerOptions.excludeSource,
@@ -586,3 +586,111 @@ index bae5f1f..cf06b37 100644
    async _explodedSourceMapForBundleOptions(
      bundleOptions: BundleOptions,
    ): Promise<ExplodedSourceMap> {
+diff --git a/node_modules/metro/src/lib/compileHermesBytecode.js b/node_modules/metro/src/lib/compileHermesBytecode.js
+new file mode 100644
+index 0000000..bb1303b
+--- /dev/null
++++ b/node_modules/metro/src/lib/compileHermesBytecode.js
+@@ -0,0 +1,45 @@
++"use strict";
++
++Object.defineProperty(exports, "__esModule", {
++  value: true,
++});
++exports.default = compileHermesBytecode;
++var _nodeChild_process = require("node:child_process");
++var _promises = require("node:fs/promises");
++var _nodeOs = _interopRequireDefault(require("node:os"));
++var _nodePath = _interopRequireDefault(require("node:path"));
++var _nodeUtil = require("node:util");
++function _interopRequireDefault(e) {
++  return e && e.__esModule ? e : { default: e };
++}
++const execFileAsync = (0, _nodeUtil.promisify)(_nodeChild_process.execFile);
++async function compileHermesBytecode(hermesCompilerPath, bundle) {
++  const workingDirectory = await (0, _promises.mkdtemp)(
++    _nodePath.default.join(_nodeOs.default.tmpdir(), "metro-hermes-bytecode-"),
++  );
++  const sourcePath = _nodePath.default.join(workingDirectory, "bundle.js");
++  const bytecodePath = _nodePath.default.join(workingDirectory, "bundle.hbc");
++  try {
++    await (0, _promises.writeFile)(sourcePath, bundle);
++    await execFileAsync(hermesCompilerPath, [
++      "-emit-binary",
++      "-O0",
++      "-w",
++      "-output-source-map",
++      "-out",
++      bytecodePath,
++      sourcePath,
++    ]);
++    return {
++      bytecode: await (0, _promises.readFile)(bytecodePath),
++      sourceMap: JSON.parse(
++        await (0, _promises.readFile)(`${bytecodePath}.map`, "utf8"),
++      ),
++    };
++  } finally {
++    await (0, _promises.rm)(workingDirectory, {
++      force: true,
++      recursive: true,
++    });
++  }
++}
+diff --git a/node_modules/metro/src/lib/compileHermesBytecode.js.flow b/node_modules/metro/src/lib/compileHermesBytecode.js.flow
+new file mode 100644
+index 0000000..ffde82a
+--- /dev/null
++++ b/node_modules/metro/src/lib/compileHermesBytecode.js.flow
+@@ -0,0 +1,51 @@
++/**
++ * Copyright (c) Meta Platforms, Inc. and affiliates.
++ *
++ * This source code is licensed under the MIT license found in the
++ * LICENSE file in the root directory of this source tree.
++ *
++ * @flow strict-local
++ * @format
++ * @oncall react_native
++ */
++
++import type {MixedSourceMap} from 'metro-source-map';
++
++import {execFile} from 'node:child_process';
++import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
++import os from 'node:os';
++import path from 'node:path';
++import {promisify} from 'node:util';
++
++const execFileAsync = promisify(execFile);
++
++export default async function compileHermesBytecode(
++  hermesCompilerPath: string,
++  bundle: string,
++): Promise<{bytecode: Buffer, sourceMap: MixedSourceMap}> {
++  const workingDirectory = await mkdtemp(
++    path.join(os.tmpdir(), 'metro-hermes-bytecode-'),
++  );
++  const sourcePath = path.join(workingDirectory, 'bundle.js');
++  const bytecodePath = path.join(workingDirectory, 'bundle.hbc');
++
++  try {
++    await writeFile(sourcePath, bundle);
++    await execFileAsync(hermesCompilerPath, [
++      '-emit-binary',
++      '-O0',
++      '-w',
++      '-output-source-map',
++      '-out',
++      bytecodePath,
++      sourcePath,
++    ]);
++
++    return {
++      bytecode: await readFile(bytecodePath),
++      sourceMap: JSON.parse(await readFile(`${bytecodePath}.map`, 'utf8')),
++    };
++  } finally {
++    await rm(workingDirectory, {force: true, recursive: true});
++  }
++}
