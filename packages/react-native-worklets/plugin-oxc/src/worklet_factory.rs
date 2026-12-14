@@ -12,7 +12,7 @@ use crate::closure::get_closure;
 use crate::factory_expression::{
     build_closure_array, build_factory_expression, function_references_name,
 };
-use crate::imports::update_relative_requires;
+use crate::imports::{collect_bound_require_spans, update_relative_requires};
 use crate::naming::make_worklet_name;
 use crate::naming::worklet_hash;
 use crate::types::State;
@@ -125,10 +125,13 @@ pub fn make_worklet_factory<'a>(
     if let Expression::FunctionExpression(func) = &mut factory_expr
         && let Some(body) = func.body.as_mut()
     {
+        let bound_require_spans =
+            collect_bound_require_spans(input.params, input.body, input.function_scope_id, scoping);
         update_relative_requires(
             body,
             filename,
             state.opts.worklets_package_dir.as_deref(),
+            &bound_require_spans,
             builder,
         );
     }
