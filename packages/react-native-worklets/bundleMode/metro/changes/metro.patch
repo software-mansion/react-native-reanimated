@@ -1,5 +1,5 @@
 diff --git a/src/Server.js b/src/Server.js
-index 74ecedd..2d6aa6a 100644
+index 74ecedd..097b22a 100644
 --- a/src/Server.js
 +++ b/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -88,7 +88,7 @@ index 74ecedd..2d6aa6a 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            typeof bundle !== "string" && bundle.map != null
++            typeof bundle !== "string" && bundle.map
 +              ? bundle.map
 +              : await (0, _sourceMapString.sourceMapStringNonBlocking)(modules, {
 +              excludeSource: false,
@@ -261,7 +261,7 @@ index 74ecedd..2d6aa6a 100644
      const {
        entryFile,
 diff --git a/src/Server.js.flow b/src/Server.js.flow
-index 5b7d164..9e719c7 100644
+index 5b7d164..9b83bfe 100644
 --- a/src/Server.js.flow
 +++ b/src/Server.js.flow
 @@ -31,6 +31,7 @@ import type {
@@ -399,7 +399,7 @@ index 5b7d164..9e719c7 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            typeof bundle !== 'string' && bundle.map != null
++            typeof bundle !== 'string' && bundle.map
 +              ? bundle.map
 +              : await sourceMapStringNonBlocking(modules, {
 +              excludeSource: false,

@@ -22294,9 +22294,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.3.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
+"metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.4.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
   version: 0.88.2
-  resolution: "metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.3.tgz#./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.3.tgz::hash=c1ef55&locator=react-native-reanimated-monorepo%40workspace%3A."
+  resolution: "metro-config@file:./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.4.tgz#./packages/react-native-worklets/bundleMode/metro/metro-config-0.88.2-worklets.4.tgz::hash=c1ef55&locator=react-native-reanimated-monorepo%40workspace%3A."
   dependencies:
     "@types/connect": "npm:^3.4.35"
     connect: "npm:^3.6.5"
@@ -22918,9 +22918,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.3.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
+"metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.4.tgz::locator=react-native-reanimated-monorepo%40workspace%3A.":
   version: 0.88.2
-  resolution: "metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.3.tgz#./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.3.tgz::hash=121257&locator=react-native-reanimated-monorepo%40workspace%3A."
+  resolution: "metro@file:./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.4.tgz#./packages/react-native-worklets/bundleMode/metro/metro-0.88.2-worklets.4.tgz::hash=10f326&locator=react-native-reanimated-monorepo%40workspace%3A."
   dependencies:
     "@babel/code-frame": "npm:^7.29.0"
     "@babel/core": "npm:^7.25.2"
@@ -22964,7 +22964,7 @@ __metadata:
     yargs: "npm:^17.6.2"
   bin:
     metro: src/cli.js
-  checksum: 10/d39f3dee9e350a6f482fc58cbd88735d941eade2e492946817a3977210939652ff092c0839444cd4ec10a1fec401586981b445963d82c39c0b779bfae297a576
+  checksum: 10/9b566642713a3977d13511915c802b66f100160a20d8cdc4eb59c513569f7028f3d5809f82a17a4b9c8df380e927fb0236ee096527031df76cb5d8d69fc936b2
   languageName: node
   linkType: hard
 
