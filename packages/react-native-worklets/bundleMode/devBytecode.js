@@ -25,7 +25,15 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
       const handle = enhance?.(middleware, server) ?? middleware;
       const projectRoot =
         server?._config?.projectRoot ?? config.projectRoot ?? __dirname;
-      const tools = getProjectTools(projectRoot);
+      let tools;
+      try {
+        tools = getProjectTools(projectRoot);
+      } catch (cause) {
+        throw new Error(
+          `[Worklets] Cannot load Metro’s symbolication tools from ${projectRoot}. Check the project’s Metro installation or disable devBytecode.`,
+          { cause }
+        );
+      }
       const cache = createRevisionCache(
         maxCachedBundleRevisions,
         server?._config?.reporter ?? config.reporter
@@ -92,14 +100,19 @@ function getProjectTools(projectRoot) {
     metro = fromCLI.resolve('metro/package.json');
   }
   const fromMetro = createRequire(metro);
-  return {
-    fromApp,
+  const tools = {
     codeFrameColumns: fromMetro('@babel/code-frame').codeFrameColumns,
     Consumer: fromMetro('metro-source-map').Consumer,
     SourceMetadataMapConsumer: fromMetro(
       'metro-symbolicate/private/Symbolication'
     ).SourceMetadataMapConsumer,
   };
+  for (const [name, tool] of Object.entries(tools)) {
+    if (typeof tool !== 'function') {
+      throw new Error(`[Worklets] Metro does not provide ${name}.`);
+    }
+  }
+  return { fromApp, ...tools };
 }
 
 function createRevisionCache(limit, reporter) {
@@ -234,7 +247,7 @@ async function remapRequest(req, res, cache, codeFrameColumns) {
   const unmapped = new Map();
   const chunks = [];
   let length = 0;
-  const raw = req.rawBody;
+  const raw = await req.rawBody;
   const hasRawBody = typeof raw === 'string' || Buffer.isBuffer(raw);
   for await (const chunk of hasRawBody ? [raw] : req) {
     length += Buffer.byteLength(chunk);

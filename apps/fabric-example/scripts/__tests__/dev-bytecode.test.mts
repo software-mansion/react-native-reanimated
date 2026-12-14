@@ -65,7 +65,7 @@ it('uses the new modification date after an edit and revert', async () => {
 });
 
 it('restores names from Metro metadata and replays previously read stacks', async () => {
-  for (const rawBody of ['string', 'buffer'] as const) {
+  for (const rawBody of ['string', 'buffer', 'promised buffer'] as const) {
     const request = createClient({ rawBody, functionName: 'renderExample' });
     const file = embeddedURL((await request(url, 'AAAA')).data);
     const result = await request('/symbolicate', '', [
@@ -314,7 +314,7 @@ function createClient({
   indexed?: boolean;
   maxCachedBundleRevisions?: number;
   warnings?: Report[];
-  rawBody?: 'string' | 'buffer';
+  rawBody?: 'string' | 'buffer' | 'promised buffer';
   functionName?: string;
   lastModified?: () => string;
 } = {}) {
@@ -343,7 +343,7 @@ function createClient({
         for await (const body of req) {
           if (rawBody) {
             assert.equal(req.rawBody?.toString(), body.toString());
-            assert.equal(Buffer.isBuffer(req.rawBody), rawBody === 'buffer');
+            assert.equal(Buffer.isBuffer(req.rawBody), rawBody !== 'string');
           }
           const result = JSON.parse(body.toString());
           if (indexed) {
@@ -412,12 +412,16 @@ function createClient({
       (resolve, reject) => {
         const headers = new Map<string, string>();
         const body = stack && JSON.stringify({ stack });
+        const bytes = body && (rawBody === 'string' ? body : Buffer.from(body));
         const req = Object.assign(
           Readable.from(body && !rawBody ? [Buffer.from(body)] : []),
           {
             ...(body &&
               rawBody && {
-                rawBody: rawBody === 'string' ? body : Buffer.from(body),
+                rawBody:
+                  rawBody === 'promised buffer'
+                    ? Promise.resolve(bytes)
+                    : bytes,
               }),
             headers: {
               host: 'localhost',
