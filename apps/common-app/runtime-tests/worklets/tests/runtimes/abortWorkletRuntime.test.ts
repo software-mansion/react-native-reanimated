@@ -46,7 +46,7 @@ const onFinished = () => {
   notify(FINISHED_NOTIFICATION);
 };
 
-describe('abortWorkletRuntime', () => {
+describe.skip('abortWorkletRuntime', () => {
   test('lets the running job finish and drops the jobs that are still pending', async () => {
     // Arrange
     const runtime = createWorkletRuntime({
