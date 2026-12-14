@@ -337,9 +337,9 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          bool shouldPersistRemote) {
         std::shared_ptr<Serializable> moduleIdSerializable;
         if (moduleId.isNumber()) {
-          moduleIdSerializable = std::make_shared<SerializableScalar>(moduleId.asNumber());
+          moduleIdSerializable = std::make_shared<SerializableScalar>(moduleId.getNumber());
         } else if (moduleId.isString()) {
-          moduleIdSerializable = std::make_shared<SerializableString>(moduleId.asString(rt).utf8(rt));
+          moduleIdSerializable = std::make_shared<SerializableString>(moduleId.getString(rt).utf8(rt));
         }
         return makeSerializableWorklet(
             rt, workletHash, closure.value(), initData.value(), moduleIdSerializable, shouldPersistRemote);

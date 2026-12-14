@@ -9,6 +9,7 @@ import { html } from 'code-tag';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { runInNewContext } from 'vm';
 
 import { countOccurrences } from '../jest/pluginTestUtils';
 
@@ -185,6 +186,62 @@ describe('babel plugin in bundleMode', () => {
         { caller }
       );
       expect(decodeModule(code)).toMatch(/__moduleId = ___workletModuleId/);
+    });
+
+    function executeModule(code: string) {
+      const output = transformSync(decodeModule(code), {
+        configFile: false,
+        babelrc: false,
+        plugins: ['@babel/plugin-transform-modules-commonjs'],
+      });
+      assert(output?.code);
+      const exports = {} as { default: (...args: unknown[]) => unknown };
+      runInNewContext(output.code, {
+        module: { id: 17 },
+        exports,
+        __workletModuleId: 42,
+        require: () => ({ helper: () => 42 }),
+      });
+      return exports.default;
+    }
+
+    test.each(['module', 'exports', 'global', 'require'])(
+      'preserves recursive references to %s',
+      (name) => {
+        const { code } = runPlugin(
+          `function ${name}(n) { 'worklet'; return n ? ${name}(n - 1) : ${name}; }`,
+          { caller }
+        );
+        const worklet = executeModule(code);
+        expect(worklet(1)).toBe(worklet);
+      }
+    );
+
+    test.each(['some-library', './local'])(
+      'forwards reserved import aliases from %s',
+      (source) => {
+        const { code } = runPlugin(
+          `import { helper as module } from '${source}'; function f() { 'worklet'; return module(); }`,
+          { caller },
+          { importForwarding: { moduleNames: ['some-library'] } },
+          'react-native-worklets/src/test.ts'
+        );
+        expect(decodeModule(code)).toContain(source);
+        const worklet = executeModule(code);
+        expect(worklet()).toBe(42);
+        expect(worklet).toHaveProperty('__moduleId', 17);
+      }
+    );
+
+    test('keeps the module ID separate from free references', () => {
+      const { code } = runPlugin(
+        "function f() { 'worklet'; return __workletModuleId; }",
+        { caller },
+        { strictGlobal: true }
+      );
+      const worklet = executeModule(code);
+      expect(worklet()).toBe(42);
+      expect(worklet).toHaveProperty('__moduleId', 17);
     });
 
     test('restores inline worklet positions in development only', () => {

@@ -15,7 +15,6 @@ import {
   isImportRelative,
 } from './imports';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { moduleScopeReservedNames } from './types';
 
 function toClosureIdentifier(node: Identifier | JSXIdentifier): Identifier {
   return isJSXIdentifier(node) ? identifier(node.name) : cloneNode(node, true);
@@ -106,11 +105,7 @@ export function getClosure(
           scope = scope.parent;
         }
 
-        if (
-          state.opts.bundleMode &&
-          isImport(binding) &&
-          (!state.inlineModules || !moduleScopeReservedNames.has(name))
-        ) {
+        if (state.opts.bundleMode && isImport(binding)) {
           if (
             isImportRelative(binding) &&
             canForwardRelativeImport(

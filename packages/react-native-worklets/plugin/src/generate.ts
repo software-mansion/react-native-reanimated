@@ -16,7 +16,7 @@ import {
   expressionStatement,
   identifier,
   importDeclaration,
-  isArrayPattern,
+  callExpression,
   isIdentifier,
   isReturnStatement,
   memberExpression,
@@ -34,6 +34,7 @@ import type { WorkletsPluginPass } from './types';
 import {
   generatedWorkletsDir,
   inlineModuleSpecifierPrefix,
+  moduleScopeReservedNames,
   workletModuleDirective,
   workletModuleIdBinding,
 } from './types';
@@ -45,7 +46,8 @@ export function generateWorkletModule(
   relativeBindingsToImport: Set<Binding>,
   factory: FunctionExpression,
   workletHash: number,
-  state: WorkletsPluginPass
+  state: WorkletsPluginPass,
+  takenNames: Set<string>
 ): string {
   const imports = [...moduleBindingsToImport, ...relativeBindingsToImport]
     .filter(
@@ -73,24 +75,31 @@ export function generateWorkletModule(
   );
   const importsAndBindings: Statement[] = imports;
   const directives = [];
+  let wrapFactory = false;
   if (state.inlineModules) {
-    const takenNames = new Set<string>([
-      returnedWorklet.argument.name,
-      ...[...moduleBindingsToImport, ...relativeBindingsToImport].map(
-        (binding) => binding.identifier.name
-      ),
-      ...factory.params.flatMap((param) =>
-        isArrayPattern(param)
-          ? param.elements.flatMap((element) =>
-              isIdentifier(element) ? [element.name] : []
-            )
-          : []
-      ),
-    ]);
-    let moduleIdBinding = workletModuleIdBinding;
-    while (takenNames.has(moduleIdBinding)) {
-      moduleIdBinding = `_${moduleIdBinding}`;
+    takenNames.add(returnedWorklet.argument.name);
+    const freshName = (base: string) => {
+      let name = base;
+      while (takenNames.has(name)) {
+        name = `_${name}`;
+      }
+      takenNames.add(name);
+      return name;
+    };
+    for (const declaration of imports) {
+      const local = declaration.specifiers[0].local;
+      if (moduleScopeReservedNames.has(local.name)) {
+        const alias = freshName(local.name);
+        factory.body.body.unshift(
+          variableDeclaration('const', [
+            variableDeclarator(identifier(local.name), identifier(alias)),
+          ])
+        );
+        local.name = alias;
+        wrapFactory = true;
+      }
     }
+    const moduleIdBinding = freshName(workletModuleIdBinding);
     const readModuleId = variableDeclaration('const', [
       variableDeclarator(
         identifier(moduleIdBinding),
@@ -109,7 +118,7 @@ export function generateWorkletModule(
     );
     importsAndBindings.push(readModuleId);
     directives.push(directive(directiveLiteral(workletModuleDirective)));
-    if (factory.params.length === 0) {
+    if (factory.params.length === 0 && !wrapFactory) {
       statements.push(recordModuleId);
     } else {
       factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
@@ -118,9 +127,15 @@ export function generateWorkletModule(
   const newProg = program(
     [
       ...importsAndBindings,
-      ...(factory.params.length === 0
+      ...(factory.params.length === 0 && !wrapFactory
         ? [...statements, exportDefaultDeclaration(returnedWorklet.argument)]
-        : [exportDefaultDeclaration(factory)]),
+        : [
+            exportDefaultDeclaration(
+              factory.params.length === 0
+                ? callExpression(factory, [])
+                : factory
+            ),
+          ]),
     ],
     directives
   );

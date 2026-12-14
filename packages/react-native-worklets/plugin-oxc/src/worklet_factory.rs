@@ -137,6 +137,7 @@ pub fn make_worklet_factory<'a>(
         filename,
         state,
         inline.then_some(InlineModule {
+            scoping,
             closure_variables: &closure.closure_variables,
             react_name: &names.react_name,
         }),

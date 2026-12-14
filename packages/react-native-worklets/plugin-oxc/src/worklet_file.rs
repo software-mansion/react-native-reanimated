@@ -7,9 +7,10 @@ use oxc_ast::NONE;
 use oxc_ast::ast::{Expression, Statement, VariableDeclarationKind};
 use oxc_span::SPAN;
 
-use crate::ast::identifier_binding_pattern;
+use crate::ast::{const_decl, identifier_binding_pattern};
 use crate::factory_expression::build_member_assign;
 use crate::imports::create_import_path;
+use crate::types::MODULE_SCOPE_RESERVED_NAMES;
 
 pub const WORKLET_MODULE_DIRECTIVE: &str = "worklet-module";
 
@@ -19,6 +20,7 @@ const GENERATED_WORKLETS_DIR: &str = ".worklets";
 const SOURCE_MAP_COMMENT_PREFIX: &str = "//# workletSourceMap=";
 
 pub struct InlineModule<'b> {
+    pub scoping: &'b oxc_semantic::Scoping,
     pub closure_variables: &'b [String],
     pub react_name: &'b str,
 }
@@ -34,6 +36,7 @@ pub fn generate_worklet_module<'a>(
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
     let mut body = builder.vec_with_capacity(imports.len() + 3);
+    let mut aliases = builder.vec();
     for info in imports {
         let mut info = info.clone();
         if inline.is_none() && info.source.starts_with('.') {
@@ -48,22 +51,24 @@ pub fn generate_worklet_module<'a>(
                 info.source = rebased;
             }
         }
+        if let Some(inline) = &inline
+            && MODULE_SCOPE_RESERVED_NAMES.contains(&info.local.as_str())
+        {
+            let alias = inline.fresh_name(&info.local, imports);
+            aliases.push(const_decl(
+                builder,
+                identifier_binding_pattern(builder, &info.local),
+                builder.expression_identifier(SPAN, builder.ident(&alias)),
+            ));
+            info.local = alias;
+        }
         body.push(build_import_declaration(builder, &info));
     }
     let mut directives = builder.vec();
-    if let Some(InlineModule {
-        closure_variables,
-        react_name,
-    }) = inline
-    {
-        let mut module_id_binding = WORKLET_MODULE_ID_BINDING.to_string();
-        while module_id_binding == react_name
-            || closure_variables.contains(&module_id_binding)
-            || imports.iter().any(|info| info.local == module_id_binding)
-        {
-            module_id_binding = format!("_{module_id_binding}");
-        }
-
+    let wrap_factory = !aliases.is_empty();
+    if let Some(inline) = &inline {
+        let react_name = inline.react_name;
+        let module_id_binding = inline.fresh_name(WORKLET_MODULE_ID_BINDING, imports);
         let binding_atom = builder.ident(&module_id_binding);
         let read_module_id = builder.variable_declarator(
             SPAN,
@@ -95,6 +100,9 @@ pub fn generate_worklet_module<'a>(
 
         if let Expression::FunctionExpression(function) = &mut factory {
             let statements = &mut function.body.as_mut().unwrap().statements;
+            for alias in aliases {
+                statements.insert(0, alias);
+            }
             let return_index = statements.len() - 1;
             statements.insert(return_index, record_module_id);
         }
@@ -110,12 +118,16 @@ pub fn generate_worklet_module<'a>(
     if let Expression::FunctionExpression(function) = &mut factory
         && function.params.items.is_empty()
     {
-        let statements = &mut function.body.as_mut().unwrap().statements;
-        let Some(Statement::ReturnStatement(mut returned)) = statements.pop() else {
-            unreachable!("a worklet factory must return its worklet");
-        };
-        body.extend(statements.take_in(builder));
-        factory = returned.argument.take().unwrap();
+        if wrap_factory {
+            factory = builder.expression_call(SPAN, factory, NONE, builder.vec(), false);
+        } else {
+            let statements = &mut function.body.as_mut().unwrap().statements;
+            let Some(Statement::ReturnStatement(mut returned)) = statements.pop() else {
+                unreachable!("a worklet factory must return its worklet");
+            };
+            body.extend(statements.take_in(builder));
+            factory = returned.argument.take().unwrap();
+        }
     }
     let export =
         builder.alloc_export_default_declaration(SPAN, ExportDefaultDeclarationKind::from(factory));
@@ -151,6 +163,23 @@ pub fn generate_worklet_module<'a>(
         return format!("// __workletOrigin: {filename}\n{code}");
     }
     code
+}
+
+impl InlineModule<'_> {
+    fn fresh_name(&self, base: &str, imports: &[crate::types::ImportInfo]) -> String {
+        let mut name = base.to_owned();
+        while name == self.react_name
+            || self.closure_variables.contains(&name)
+            || imports.iter().any(|info| info.local == name)
+            || self
+                .scoping
+                .root_unresolved_references()
+                .contains_key(name.as_str())
+        {
+            name.insert(0, '_');
+        }
+        name
+    }
 }
 
 fn build_import_declaration<'a>(

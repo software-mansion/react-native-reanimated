@@ -451,7 +451,8 @@ export function makeWorkletFactory(
       relativeBindingsToImport,
       factory,
       workletHash,
-      state
+      state,
+      reservedNames
     );
   }
 
