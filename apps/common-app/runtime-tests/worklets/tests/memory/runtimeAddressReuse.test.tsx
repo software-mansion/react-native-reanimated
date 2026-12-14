@@ -2,7 +2,7 @@ import {
   createWorkletRuntime,
   registerCustomSerializable,
   runOnRuntimeSync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
 } from 'react-native-worklets';
 
@@ -163,7 +163,7 @@ function scheduleOnce(work: () => number, index: number) {
   return new Promise<number>((resolve) => {
     scheduleOnRuntime(runtime, () => {
       'worklet';
-      scheduleOnRN(resolve, work());
+      scheduleOnMain(resolve, work());
     });
   });
 }

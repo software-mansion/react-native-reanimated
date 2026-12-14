@@ -5,7 +5,7 @@ import type {
   SharedValue,
 } from 'react-native-reanimated';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import {
   beforeEach,
@@ -167,7 +167,7 @@ function countCallsOverFrames(probe: string, frames: number) {
         if (remaining > 0) {
           requestAnimationFrame(onFrame);
         } else {
-          scheduleOnRN(resolve, count.value - start);
+          scheduleOnMain(resolve, count.value - start);
         }
       };
       requestAnimationFrame(onFrame);

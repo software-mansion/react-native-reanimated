@@ -28,7 +28,7 @@ interface Payload {
 
 interface OldInstanceValues {
   worklet: () => Payload;
-  rnRemoteFunction: () => number;
+  mainRemoteFunction: () => number;
   workerRemoteFunction: () => number;
 }
 
@@ -48,9 +48,9 @@ describe('Values from an old React Native instance after a reload', () => {
     }
     expect(stashed.length).toBe(3);
     stashed.forEach((ref) => setSerializableMapping(ref, ref));
-    const [worklet, rnRemoteFunction, workerRemoteFunction] =
+    const [worklet, mainRemoteFunction, workerRemoteFunction] =
       stashed as unknown as [() => Payload, () => number, () => number];
-    oldValues = { worklet, rnRemoteFunction, workerRemoteFunction };
+    oldValues = { worklet, mainRemoteFunction, workerRemoteFunction };
   });
 
   test('run an old cached worklet on the new UI Runtime', () => {
@@ -77,15 +77,15 @@ describe('Values from an old React Native instance after a reload', () => {
     expect(marker).toBe(MARKER);
   });
 
-  test('unpack an old RN Runtime Remote Function as a guard on the new RN Runtime', () => {
-    const { rnRemoteFunction } = getOldValues();
+  test('unpack an old Main Runtime Remote Function as a guard on the new Main Runtime', () => {
+    const { mainRemoteFunction } = getOldValues();
     const carrier = createWorkletRuntime({
       name: 'reload-carrier',
       enableEventLoop: false,
     });
     const unpacked = runOnRuntimeSync(carrier, () => {
       'worklet';
-      return rnRemoteFunction;
+      return mainRemoteFunction;
     }) as MaybeRemoteFunction;
     expect(unpacked.__remoteFunction).toBe(true);
   });
@@ -130,7 +130,7 @@ function stashValuesOfThisInstance() {
   };
   runOnUISync(worklet);
   runOnRuntimeSync(worker, worklet);
-  const rnFunction = () => 1;
+  const mainFunction = () => 1;
   const workerRemoteFunction = runOnRuntimeSync(worker, () => {
     'worklet';
     const hostedFunction = () => 1;
@@ -139,7 +139,7 @@ function stashValuesOfThisInstance() {
 
   globalThis.__stashSerializableForReload(createSerializable(worklet));
   globalThis.__stashSerializableForReload(
-    createSerializableRemoteFunction(rnFunction)
+    createSerializableRemoteFunction(mainFunction)
   );
   globalThis.__stashSerializableForReload(workerRemoteFunction);
 }

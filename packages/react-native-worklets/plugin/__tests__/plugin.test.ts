@@ -1378,11 +1378,11 @@ describe('babel plugin', () => {
       expect(code).toMatchSnapshot();
     });
 
-    test('transpiles nested worklets embedded in scheduleOnRN in scheduleOnUI', () => {
+    test('transpiles nested worklets embedded in scheduleOnMain in scheduleOnUI', () => {
       const input = html`<script>
         scheduleOnUI(() => {
           console.log('Hello from UI thread');
-          scheduleOnRN(() => {
+          scheduleOnMain(() => {
             'worklet';
             console.log('Hello from JS thread');
           });
@@ -1394,11 +1394,11 @@ describe('babel plugin', () => {
       expect(code).toMatchSnapshot();
     });
 
-    test('transpiles nested worklets embedded in scheduleOnUI in scheduleOnRN in scheduleOnUI', () => {
+    test('transpiles nested worklets embedded in scheduleOnUI in scheduleOnMain in scheduleOnUI', () => {
       const input = html`<script>
         scheduleOnUI(() => {
           console.log('Hello from UI thread');
-          scheduleOnRN(() => {
+          scheduleOnMain(() => {
             'worklet';
             console.log('Hello from JS thread');
             scheduleOnUI(() => {
@@ -1425,7 +1425,7 @@ describe('babel plugin', () => {
             console.log('Good afternoon from JS thread');
           };
           const func = Math.random() < 0.5 ? a : b;
-          scheduleOnRN(func);
+          scheduleOnMain(func);
         });
       </script>`;
       const { code, files } = runPlugin(input, {});

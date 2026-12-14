@@ -5,7 +5,7 @@ import { mockedRequestAnimationFrame } from '../runLoop/uiRuntime/mockedRequestA
 import { RuntimeKind } from '../runtimeKind';
 
 export function init() {
-  globalThis.__RUNTIME_KIND = RuntimeKind.ReactNative;
+  globalThis.__RUNTIME_KIND = RuntimeKind.Main;
   globalThis.__log = console.log;
   globalThis.__getAnimationTimestamp = () => performance.now();
   if (IS_JEST) {

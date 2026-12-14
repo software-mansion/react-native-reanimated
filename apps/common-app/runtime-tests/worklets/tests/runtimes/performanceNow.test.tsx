@@ -11,41 +11,41 @@ import {
 describe('performance.now', () => {
   const [workletRuntime] = getWorkletRuntimesFromPool(1);
 
-  test('uses the same clock on the UI Runtime as on the RN Runtime', () => {
-    const rnBefore = performance.now();
+  test('uses the same clock on the UI Runtime as on the Main Runtime', () => {
+    const mainBefore = performance.now();
     const uiNow = runOnUISync(() => {
       'worklet';
       return performance.now();
     });
-    const rnAfter = performance.now();
+    const mainAfter = performance.now();
 
-    expect(uiNow).toBeWithinRange(rnBefore, rnAfter);
+    expect(uiNow).toBeWithinRange(mainBefore, mainAfter);
   });
 
-  test('uses the same clock on a Worker Runtime as on the RN Runtime', () => {
-    const rnBefore = performance.now();
+  test('uses the same clock on a Worker Runtime as on the Main Runtime', () => {
+    const mainBefore = performance.now();
     const workerNow = runOnRuntimeSync(workletRuntime, () => {
       'worklet';
       return performance.now();
     });
-    const rnAfter = performance.now();
+    const mainAfter = performance.now();
 
-    expect(workerNow).toBeWithinRange(rnBefore, rnAfter);
+    expect(workerNow).toBeWithinRange(mainBefore, mainAfter);
   });
 });
 
 describe('UI Runtime timer clock', () => {
   test('uses the clock of React Native timers on this platform', () => {
-    const readRNClock =
+    const readMainClock =
       Platform.OS === 'android' ? () => performance.now() : () => Date.now();
-    const rnBefore = Math.floor(readRNClock());
+    const mainBefore = Math.floor(readMainClock());
     const timerNow = runOnUISync(() => {
       'worklet';
       return globalThis.__getTimerTimestamp();
     });
-    const rnAfter = Math.floor(readRNClock()) + 1;
+    const mainAfter = Math.floor(readMainClock()) + 1;
 
-    expect(timerNow).toBeWithinRange(rnBefore, rnAfter);
+    expect(timerNow).toBeWithinRange(mainBefore, mainAfter);
   });
 });
 

@@ -4,7 +4,7 @@ import {
   isSynchronizable,
   runOnRuntimeSync,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
   type Synchronizable,
@@ -81,25 +81,25 @@ function dispatch(
   runtime: WorkletRuntime,
   synchronizable: Synchronizable<number>,
   method: (synchronizable: Synchronizable<number>) => number,
-  callbackRN: (value: number) => void,
+  callbackMain: (value: number) => void,
   callbackUI: (value: number) => void,
   callbackBG: (value: number) => void
 ) {
   scheduleOnRuntime(runtime, () => {
     'worklet';
     const value = method(synchronizable);
-    scheduleOnRN(callbackBG, value);
+    scheduleOnMain(callbackBG, value);
   });
 
   scheduleOnUI(() => {
     'worklet';
     const value = method(synchronizable);
-    scheduleOnRN(callbackUI, value);
+    scheduleOnMain(callbackUI, value);
   });
 
   queueMicrotask(() => {
     const value = method(synchronizable);
-    scheduleOnRN(callbackRN, value);
+    scheduleOnMain(callbackMain, value);
   });
 }
 
@@ -107,15 +107,15 @@ async function runDispatched(
   config: SynchronizableConfig | undefined,
   method: (synchronizable: Synchronizable<number>) => number
 ) {
-  const values = { valueRN: 0, valueUI: 0, valueBG: 0 };
+  const values = { valueMain: 0, valueUI: 0, valueBG: 0 };
 
   const maybeNotify = () => {
-    if (values.valueRN > 0 && values.valueUI > 0 && values.valueBG > 0) {
+    if (values.valueMain > 0 && values.valueUI > 0 && values.valueBG > 0) {
       notify(NOTIFICATION);
     }
   };
-  const setValueRN = (value: number) => {
-    values.valueRN = value;
+  const setValueMain = (value: number) => {
+    values.valueMain = value;
     maybeNotify();
   };
   const setValueUI = (value: number) => {
@@ -131,7 +131,7 @@ async function runDispatched(
     workletRuntime,
     createSynchronizable(initialValue, config),
     method,
-    setValueRN,
+    setValueMain,
     setValueUI,
     setValueBG
   );
@@ -149,7 +149,7 @@ for (const { variantName, config } of VARIANTS) {
       expect(isSynchronizable(synchronizable)).toBe(true);
     });
 
-    test('Synchronizable serializes correctly from RN Runtime to UI Runtime', () => {
+    test('Synchronizable serializes correctly from Main Runtime to UI Runtime', () => {
       const synchronizable = createSynchronizable(0, config);
       const value = runOnUISync(() => {
         return synchronizable.getBlocking();
@@ -158,7 +158,7 @@ for (const { variantName, config } of VARIANTS) {
       expect(value).toBe(0);
     });
 
-    test('Synchronizable serializes correctly from RN Runtime to BG Runtime', async () => {
+    test('Synchronizable serializes correctly from Main Runtime to BG Runtime', async () => {
       const synchronizable = createSynchronizable(42, config);
 
       let readValue = 0;
@@ -171,7 +171,7 @@ for (const { variantName, config } of VARIANTS) {
       scheduleOnRuntime(workletRuntime, () => {
         'worklet';
         const value = synchronizable.getBlocking();
-        scheduleOnRN(onJSCallback, value);
+        scheduleOnMain(onJSCallback, value);
       });
       await waitForNotification(NOTIFICATION);
 
@@ -179,7 +179,7 @@ for (const { variantName, config } of VARIANTS) {
       expect(readValue).toBe(42);
     });
 
-    test('Synchronizable serializes correctly from UI Runtime to RN runtime', () => {
+    test('Synchronizable serializes correctly from UI Runtime to Main Runtime', () => {
       const synchronizable = createSynchronizable(0, config);
       const synchronizableCopy = runOnUISync(() => {
         return synchronizable;
@@ -189,7 +189,7 @@ for (const { variantName, config } of VARIANTS) {
       expect(value).toBe(0);
     });
 
-    test('Synchronizable serializes correctly from BG Runtime to RN Runtime', async () => {
+    test('Synchronizable serializes correctly from BG Runtime to Main Runtime', async () => {
       const synchronizable = createSynchronizable(42, config);
       let synchronizableCopy: Synchronizable<number>;
 
@@ -201,7 +201,7 @@ for (const { variantName, config } of VARIANTS) {
       // Act
       scheduleOnRuntime(workletRuntime, () => {
         'worklet';
-        scheduleOnRN(onJSCallback, synchronizable);
+        scheduleOnMain(onJSCallback, synchronizable);
       });
       await waitForNotification(NOTIFICATION);
 
@@ -224,7 +224,7 @@ for (const { variantName, config } of VARIANTS) {
         scheduleOnRuntime(workletRuntime, () => {
           'worklet';
           const value = synchronizable.getBlocking();
-          scheduleOnRN(onJSCallback, value);
+          scheduleOnMain(onJSCallback, value);
         });
       });
 
@@ -241,43 +241,49 @@ for (const { variantName, config } of VARIANTS) {
     const intermediateUpperBound = targetValue * 3;
 
     test('dirty reading yields intermediate values', async () => {
-      const { valueRN, valueUI, valueBG } = await runDispatched(
+      const { valueMain, valueUI, valueBG } = await runDispatched(
         config,
         getDirtySetBlocking
       );
 
-      expect(valueRN).toBeWithinRange(initialValue + 1, intermediateUpperBound);
+      expect(valueMain).toBeWithinRange(
+        initialValue + 1,
+        intermediateUpperBound
+      );
       expect(valueUI).toBeWithinRange(initialValue + 1, intermediateUpperBound);
       expect(valueBG).toBeWithinRange(initialValue + 1, intermediateUpperBound);
     });
 
     test('blocking reading yields intermediate values', async () => {
-      const { valueRN, valueUI, valueBG } = await runDispatched(
+      const { valueMain, valueUI, valueBG } = await runDispatched(
         config,
         getBlockingSetBlocking
       );
 
-      expect(valueRN).toBeWithinRange(initialValue + 1, intermediateUpperBound);
+      expect(valueMain).toBeWithinRange(
+        initialValue + 1,
+        intermediateUpperBound
+      );
       expect(valueUI).toBeWithinRange(initialValue + 1, intermediateUpperBound);
       expect(valueBG).toBeWithinRange(initialValue + 1, intermediateUpperBound);
     });
 
     test('transaction reading is atomic', async () => {
-      const { valueRN, valueUI, valueBG } = await runDispatched(
+      const { valueMain, valueUI, valueBG } = await runDispatched(
         config,
         transactionGetSet
       );
 
-      expect(Math.max(valueRN, valueUI, valueBG)).toBe(targetValue * 3);
+      expect(Math.max(valueMain, valueUI, valueBG)).toBe(targetValue * 3);
     });
 
     test('imperative locking reading is atomic', async () => {
-      const { valueRN, valueUI, valueBG } = await runDispatched(
+      const { valueMain, valueUI, valueBG } = await runDispatched(
         config,
         imperativeLockGetSet
       );
 
-      expect(Math.max(valueRN, valueUI, valueBG)).toBe(targetValue * 3);
+      expect(Math.max(valueMain, valueUI, valueBG)).toBe(targetValue * 3);
     });
   });
 
@@ -285,7 +291,7 @@ for (const { variantName, config } of VARIANTS) {
     test('Synchronizable accepts primitives', () => {
       const synchronizable = createSynchronizable(0, config);
 
-      // RN Runtime
+      // Main Runtime
       synchronizable.setBlocking(1);
       expect(synchronizable.getBlocking()).toBe(1);
 
@@ -318,7 +324,7 @@ describe('Test dynamic Synchronizable serialization', () => {
   test('Synchronizable accepts objects', () => {
     const synchronizable = createSynchronizable({ a: 0 });
 
-    // RN Runtime
+    // Main Runtime
     synchronizable.setBlocking({ a: 1 });
     expect(synchronizable.getBlocking().a).toBe(1);
 
@@ -423,7 +429,7 @@ describe('Test fixed-type Synchronizable writes', () => {
 });
 
 describe('Test fixed-type Synchronizable serialization', () => {
-  test('fixed Synchronizable works across RN, UI and Worker Runtimes', () => {
+  test('fixed Synchronizable works across Main, UI and Worker Runtimes', () => {
     const synchronizable = createSynchronizable(0, { fixedType: true });
 
     synchronizable.setDirty(1);
@@ -442,7 +448,7 @@ describe('Test fixed-type Synchronizable serialization', () => {
     expect(synchronizable.getDirty()).toBe(3);
   });
 
-  test('fixed boolean Synchronizable works across RN, UI and Worker Runtimes', async () => {
+  test('fixed boolean Synchronizable works across Main, UI and Worker Runtimes', async () => {
     const synchronizable = createSynchronizable(false, { fixedType: true });
 
     runOnUISync(() => {
@@ -462,7 +468,7 @@ describe('Test fixed-type Synchronizable serialization', () => {
       'worklet';
       const value = synchronizable.getDirty();
       synchronizable.setBlocking(false);
-      scheduleOnRN(onJSCallback, value);
+      scheduleOnMain(onJSCallback, value);
     });
     await waitForNotification(NOTIFICATION);
 
@@ -471,7 +477,7 @@ describe('Test fixed-type Synchronizable serialization', () => {
     expect(synchronizable.getDirty()).toBe(false);
   });
 
-  test('fixed Synchronizable keeps setDirty after RN to UI to RN roundtrip', () => {
+  test('fixed Synchronizable keeps setDirty after Main to UI to Main roundtrip', () => {
     const synchronizable = createSynchronizable(7, { fixedType: true });
     const synchronizableCopy = runOnUISync(() => {
       'worklet';
@@ -483,7 +489,7 @@ describe('Test fixed-type Synchronizable serialization', () => {
     expect(synchronizable.getDirty()).toBe(8);
   });
 
-  test('fixed Synchronizable keeps setDirty after BG to RN hop', async () => {
+  test('fixed Synchronizable keeps setDirty after BG to Main hop', async () => {
     const synchronizable = createSynchronizable(42, { fixedType: true });
     let synchronizableCopy: FixedSynchronizable<number>;
 
@@ -495,7 +501,7 @@ describe('Test fixed-type Synchronizable serialization', () => {
     scheduleOnRuntime(workletRuntime, () => {
       'worklet';
       synchronizable.setDirty(43);
-      scheduleOnRN(onJSCallback, synchronizable);
+      scheduleOnMain(onJSCallback, synchronizable);
     });
     await waitForNotification(NOTIFICATION);
 
@@ -520,7 +526,7 @@ describe('Test fixed-type Synchronizable access', () => {
       for (let i = 0; i < targetValue; i++) {
         synchronizable.setDirty(oddValue);
       }
-      scheduleOnRN(onBGDone);
+      scheduleOnMain(onBGDone);
     });
 
     scheduleOnUI(() => {
@@ -580,7 +586,7 @@ describe('Test fixed-type Synchronizable access', () => {
       const secondRead = synchronizable.getBlocking();
       const writerDoneBeforeUnlock = writerDone.getDirty();
       synchronizable.unlock();
-      scheduleOnRN(onLockHolderDone, {
+      scheduleOnMain(onLockHolderDone, {
         firstRead,
         secondRead,
         writerDoneBeforeUnlock,
@@ -595,7 +601,7 @@ describe('Test fixed-type Synchronizable access', () => {
       }
       synchronizable.setDirty(42);
       writerDone.setDirty(true);
-      scheduleOnRN(onDirtyWriterDone);
+      scheduleOnMain(onDirtyWriterDone);
     });
 
     await waitForNotification(LOCK_HOLDER_DONE);
@@ -632,7 +638,7 @@ describe('Test Synchronizable error handling', () => {
 
         scheduleOnRuntime(workletRuntime, () => {
           'worklet';
-          scheduleOnRN(onReadDone, synchronizable.getBlocking());
+          scheduleOnMain(onReadDone, synchronizable.getBlocking());
         });
 
         await waitForNotification(READ_DONE);

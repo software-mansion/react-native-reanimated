@@ -2,7 +2,7 @@ import {
   createSerializable,
   isSerializableRef,
   runOnRuntimeAsyncWithId,
-  scheduleOnRN,
+  scheduleOnMain,
   UIRuntimeId,
 } from 'react-native-worklets';
 
@@ -19,7 +19,7 @@ const CYCLES = 5;
 
 async function collectBothRuntimes() {
   // Releasing a worklet that calls back into React Native takes alternating
-  // collections: the React Native runtime frees the worklet's serializable,
+  // collections: the Main Runtime frees the worklet's serializable,
   // which releases its UI copy, which releases the callback.
   for (let round = 0; round < 4; round++) {
     globalThis.gc!();
@@ -46,7 +46,7 @@ describe('Worklet and callback cycle', () => {
       const callback = () => [sentinel, scope.worklet];
       const worklet = () => {
         'worklet';
-        scheduleOnRN(callback);
+        scheduleOnMain(callback);
       };
       scope.worklet = worklet;
       return worklet;
@@ -66,7 +66,7 @@ describe('Worklet and callback cycle', () => {
     const sentinels: WeakRef<object>[] = [];
 
     // The same shape, serialized but never sent: the cycle closes within the
-    // React Native runtime, through the clone's native state.
+    // Main Runtime, through the clone's native state.
     const makeWorklet = () => {
       const sentinel = {};
       sentinels.push(new WeakRef(sentinel));
@@ -74,7 +74,7 @@ describe('Worklet and callback cycle', () => {
       const callback = () => [sentinel, scope.worklet];
       const worklet = () => {
         'worklet';
-        scheduleOnRN(callback);
+        scheduleOnMain(callback);
       };
       scope.worklet = worklet;
       return worklet;
@@ -98,7 +98,7 @@ describe('Worklet and callback cycle', () => {
       const callback = () => notify(CALLED);
       const handler = () => {
         'worklet';
-        scheduleOnRN(callback);
+        scheduleOnMain(callback);
       };
       return () => {
         'worklet';
@@ -126,7 +126,7 @@ describe('Worklet and callback cycle', () => {
       };
       return () => {
         'worklet';
-        scheduleOnRN(callback);
+        scheduleOnMain(callback);
       };
     })();
 

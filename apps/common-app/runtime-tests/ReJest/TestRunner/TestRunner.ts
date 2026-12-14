@@ -1,7 +1,7 @@
 import type { Component, ReactElement, RefObject } from 'react';
 import { useRef } from 'react';
 import { findNodeHandle } from 'react-native';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import type { ValueGetter } from '../matchers/EventualMatchers';
 import { EventualMatchers } from '../matchers/EventualMatchers';
@@ -140,7 +140,7 @@ export class TestRunner {
     };
     const setter = (value?: T | DefaultValue, notificationName?: string) => {
       'worklet';
-      scheduleOnRN(jsSetter, value, notificationName);
+      scheduleOnMain(jsSetter, value, notificationName);
     };
     return [state, setter];
   }

@@ -323,7 +323,7 @@ async function mockConsole(): Promise<
   };
   const mockedConsoleFunction = (message: string | Error) => {
     'worklet';
-    if (getRuntimeKind() === RuntimeKind.ReactNative) {
+    if (getRuntimeKind() === RuntimeKind.Main) {
       incrementJS();
     } else {
       counterUI.setBlocking((prev) => {

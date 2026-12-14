@@ -37,7 +37,7 @@ function recordNotifications(
 }
 
 describe('_modify_ on sharedValue', () => {
-  test('modify called on the RN runtime is asynchronous', () => {
+  test('modify called on the Main Runtime is asynchronous', () => {
     const sv = makeMutable([1]);
 
     sv.modify(pushMutation);
@@ -45,7 +45,7 @@ describe('_modify_ on sharedValue', () => {
     expect(sv.value).toBe([1], ComparisonMode.ARRAY);
   });
 
-  test('modify called on the RN runtime is applied on the UI runtime', async () => {
+  test('modify called on the Main Runtime is applied on the UI runtime', async () => {
     const sv = makeMutable([1]);
 
     sv.modify(pushMutation);
@@ -58,7 +58,7 @@ describe('_modify_ on sharedValue', () => {
     expect(onUI).toBe(2);
   });
 
-  test('modify called on the UI runtime is visible on the RN runtime', () => {
+  test('modify called on the UI runtime is visible on the Main Runtime', () => {
     const sv = makeMutable([1]);
 
     runOnUISync(() => {

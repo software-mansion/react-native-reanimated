@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-floating-promises */
 import {
   runOnRuntimeAsyncWithId,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
   UIRuntimeId,
@@ -41,7 +41,7 @@ describe('runOnRuntimeAsyncWithId', () => {
     reason = '';
   });
 
-  test('schedules from RN Runtime to UI Runtime', async () => {
+  test('schedules from Main Runtime to UI Runtime', async () => {
     const result = await runOnRuntimeAsyncWithId(UIRuntimeId, () => {
       'worklet';
       return 42;
@@ -50,7 +50,7 @@ describe('runOnRuntimeAsyncWithId', () => {
     expect(result).toBe(42);
   });
 
-  test('rejects when scheduling from RN Runtime to UI Runtime with error', async () => {
+  test('rejects when scheduling from Main Runtime to UI Runtime with error', async () => {
     try {
       await runOnRuntimeAsyncWithId(UIRuntimeId, () => {
         'worklet';
@@ -63,7 +63,7 @@ describe('runOnRuntimeAsyncWithId', () => {
     expect(reason).toBe('test error');
   });
 
-  test('schedules from RN Runtime to Worker Runtime', async () => {
+  test('schedules from Main Runtime to Worker Runtime', async () => {
     const result = await runOnRuntimeAsyncWithId(
       workletRuntime1.runtimeId,
       () => {
@@ -75,7 +75,7 @@ describe('runOnRuntimeAsyncWithId', () => {
     expect(result).toBe(42);
   });
 
-  test('rejects when scheduling from RN Runtime to Worker Runtime with error', async () => {
+  test('rejects when scheduling from Main Runtime to Worker Runtime with error', async () => {
     try {
       await runOnRuntimeAsyncWithId(workletRuntime1.runtimeId, () => {
         'worklet';
@@ -88,7 +88,7 @@ describe('runOnRuntimeAsyncWithId', () => {
     expect(reason).toBe('test error');
   });
 
-  test('throws when scheduling from RN Runtime to non-existing Runtime', async () => {
+  test('throws when scheduling from Main Runtime to non-existing Runtime', async () => {
     const fun = () =>
       runOnRuntimeAsyncWithId(9999, () => {
         'worklet';
@@ -107,7 +107,7 @@ describe('runOnRuntimeAsyncWithId', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -122,10 +122,10 @@ describe('runOnRuntimeAsyncWithId', () => {
         throw new Error('test error');
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );
@@ -144,10 +144,10 @@ describe('runOnRuntimeAsyncWithId', () => {
         return 42;
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );
@@ -167,7 +167,7 @@ describe('runOnRuntimeAsyncWithId', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -182,10 +182,10 @@ describe('runOnRuntimeAsyncWithId', () => {
         throw new Error('test error');
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );
@@ -203,7 +203,7 @@ describe('runOnRuntimeAsyncWithId', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -218,10 +218,10 @@ describe('runOnRuntimeAsyncWithId', () => {
         throw new Error('test error');
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );
@@ -239,7 +239,7 @@ describe('runOnRuntimeAsyncWithId', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -254,10 +254,10 @@ describe('runOnRuntimeAsyncWithId', () => {
         throw new Error('test error');
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );
@@ -275,7 +275,7 @@ describe('runOnRuntimeAsyncWithId', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -290,10 +290,10 @@ describe('runOnRuntimeAsyncWithId', () => {
         throw new Error('test error');
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );
@@ -312,10 +312,10 @@ describe('runOnRuntimeAsyncWithId', () => {
         return 42;
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );

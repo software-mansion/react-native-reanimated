@@ -19,7 +19,7 @@ jest.mock('react-native-worklets', () => ({
   })),
   createWorkletRuntime: jest.fn(() => ({ runtimeId: 3 })),
   isWorkletRuntime: jest.fn(() => false),
-  scheduleOnRN: jest.fn(),
+  scheduleOnMain: jest.fn(),
   scheduleOnRuntime: jest.fn(),
   scheduleOnUI: jest.fn(),
 }));

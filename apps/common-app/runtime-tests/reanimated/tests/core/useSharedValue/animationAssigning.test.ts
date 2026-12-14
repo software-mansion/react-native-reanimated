@@ -1,5 +1,5 @@
 import { makeMutable, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import {
   describe,
@@ -34,12 +34,12 @@ describe('Test animation reassignments on mutable', () => {
   test('previous animation is canceled on direct assignment', async () => {
     const mutable = makeMutable(0);
     mutable.value = withTiming(100, {}, (finished) => {
-      scheduleOnRN(notifyFirst, finished!);
+      scheduleOnMain(notifyFirst, finished!);
     });
 
     requestAnimationFrame(() => {
       mutable.value = withTiming(200, {}, (finished) => {
-        scheduleOnRN(notifySecond, finished!);
+        scheduleOnMain(notifySecond, finished!);
       });
     });
 
@@ -53,9 +53,9 @@ describe('Test animation reassignments on mutable', () => {
   test('reassignment in callback', async () => {
     const mutable = makeMutable(0);
     mutable.value = withTiming(100, {}, (finished) => {
-      scheduleOnRN(notifyFirst, finished!);
+      scheduleOnMain(notifyFirst, finished!);
       mutable.value = withTiming(200, {}, (innerFinished) => {
-        scheduleOnRN(notifySecond, innerFinished!);
+        scheduleOnMain(notifySecond, innerFinished!);
       });
     });
 
@@ -69,13 +69,13 @@ describe('Test animation reassignments on mutable', () => {
   test('reassignment both directly and in callback', async () => {
     const mutable = makeMutable(0);
     mutable.value = withTiming(100, {}, (finished) => {
-      scheduleOnRN(notifyFirst, finished!);
+      scheduleOnMain(notifyFirst, finished!);
       mutable.value = withTiming(200, {});
     });
 
     requestAnimationFrame(() => {
       mutable.value = withTiming(300, {}, (finished) => {
-        scheduleOnRN(notifySecond, finished!);
+        scheduleOnMain(notifySecond, finished!);
       });
     });
 

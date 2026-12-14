@@ -15,7 +15,7 @@ import {
   createSerializableString,
   createSerializableUndefined,
   createSerializableWorklet,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -71,7 +71,7 @@ describe('Test createSerializable[Type]', () => {
             string,
             { b: number },
           ];
-          scheduleOnRN(
+          scheduleOnMain(
             callbackPass,
             Array.isArray(value) &&
               value[0] === 1 &&
@@ -88,7 +88,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as { a: number; b: number[] };
-          scheduleOnRN(callbackPass, value.a === 1 && value.b[0] === 2);
+          scheduleOnMain(callbackPass, value.a === 1 && value.b[0] === 2);
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -99,7 +99,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as Map<string, number>;
-          scheduleOnRN(
+          scheduleOnMain(
             callbackPass,
             value instanceof Map && value.get('a') === 1
           );
@@ -113,7 +113,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as Set<number>;
-          scheduleOnRN(
+          scheduleOnMain(
             callbackPass,
             value instanceof Set && value.has(1) && value.has(2)
           );
@@ -127,7 +127,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as Error;
-          scheduleOnRN(
+          scheduleOnMain(
             callbackPass,
             value instanceof Error && value.message === 'test'
           );
@@ -141,7 +141,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as RegExp;
-          scheduleOnRN(
+          scheduleOnMain(
             callbackPass,
             value instanceof RegExp &&
               value.source === 'te.t' &&
@@ -158,7 +158,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as ArrayBuffer;
-          scheduleOnRN(
+          scheduleOnMain(
             callbackPass,
             value instanceof ArrayBuffer && new Uint8Array(value)[2] === 3
           );
@@ -174,7 +174,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as Uint8Array;
-          scheduleOnRN(
+          scheduleOnMain(
             callbackPass,
             value instanceof Uint8Array && value[2] === 3
           );
@@ -188,7 +188,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown;
-          scheduleOnRN(callbackPass, value === 'foo');
+          scheduleOnMain(callbackPass, value === 'foo');
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -199,7 +199,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown;
-          scheduleOnRN(callbackPass, value === 42);
+          scheduleOnMain(callbackPass, value === 42);
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -210,7 +210,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown;
-          scheduleOnRN(callbackPass, value === true);
+          scheduleOnMain(callbackPass, value === true);
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -221,7 +221,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown;
-          scheduleOnRN(callbackPass, value === BigInt(42));
+          scheduleOnMain(callbackPass, value === BigInt(42));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -232,7 +232,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown;
-          scheduleOnRN(callbackPass, value === null);
+          scheduleOnMain(callbackPass, value === null);
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -243,7 +243,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown;
-          scheduleOnRN(callbackPass, value === undefined);
+          scheduleOnMain(callbackPass, value === undefined);
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -257,7 +257,7 @@ describe('Test createSerializable[Type]', () => {
         scheduleOnTarget(() => {
           'worklet';
           const value = serializable as unknown as (a: number) => number;
-          scheduleOnRN(callbackPass, value(41) === 42);
+          scheduleOnMain(callbackPass, value(41) === 42);
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -267,7 +267,7 @@ describe('Test createSerializable[Type]', () => {
         const serializable = createSerializableRemoteFunction(callbackPass);
         scheduleOnTarget(() => {
           'worklet';
-          scheduleOnRN(serializable as unknown as typeof callbackPass, true);
+          scheduleOnMain(serializable as unknown as typeof callbackPass, true);
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);

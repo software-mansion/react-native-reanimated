@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import {
   createSynchronizable,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from 'react-native-worklets';
 
@@ -14,7 +14,7 @@ import {
 } from '../../../ReJest/RuntimeTestsApi';
 import {
   countNativeFrameRequests,
-  sleepOnRN,
+  sleepOnMain,
 } from '../../../ReJest/utils/nativeFrameRequests';
 
 const SETTLE_MS = 200;
@@ -56,7 +56,7 @@ describe('native frame requests of the UI Runtime', () => {
   const iosTest = Platform.OS === 'ios' ? test : test.skip;
 
   test('requests no frames while idle', async () => {
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     const count = await countNativeFrameRequests(WINDOW_MS);
 
@@ -64,7 +64,7 @@ describe('native frame requests of the UI Runtime', () => {
   });
 
   test('requests one frame for a requestAnimationFrame callback', async () => {
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     const count = await countNativeFrameRequests(WINDOW_MS, () => {
       scheduleOnUI(() => {
@@ -77,7 +77,7 @@ describe('native frame requests of the UI Runtime', () => {
   });
 
   iosTest('pauses after four idle frames and resumes', async () => {
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     const displayLinkTicks = createSynchronizable(0, { fixedType: true });
     const referenceTicks = createSynchronizable(0, { fixedType: true });
@@ -118,7 +118,7 @@ describe('native frame requests of the UI Runtime', () => {
 
       scheduleOnUI(() => {
         'worklet';
-        requestAnimationFrame(() => scheduleOnRN(onCompleted));
+        requestAnimationFrame(() => scheduleOnMain(onCompleted));
       });
       await expectEventually(() => completedCount).toBe(1);
 
@@ -140,7 +140,7 @@ describe('native frame requests of the UI Runtime', () => {
 
       scheduleOnUI(() => {
         'worklet';
-        requestAnimationFrame(() => scheduleOnRN(onCompleted));
+        requestAnimationFrame(() => scheduleOnMain(onCompleted));
       });
       await expectEventually(() => completedCount).toBe(2);
 
@@ -228,7 +228,7 @@ describe('native frame requests of the UI Runtime', () => {
   });
 
   test('requests one frame for many callbacks queued together', async () => {
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     let completedCount = 0;
     const onCompleted = () => {
@@ -239,13 +239,13 @@ describe('native frame requests of the UI Runtime', () => {
       scheduleOnUI(() => {
         'worklet';
         requestAnimationFrame(() => {
-          scheduleOnRN(onCompleted);
+          scheduleOnMain(onCompleted);
         });
         requestAnimationFrame(() => {
-          scheduleOnRN(onCompleted);
+          scheduleOnMain(onCompleted);
         });
         globalThis.requestAnimationFrameFinalizer(() => {
-          scheduleOnRN(onCompleted);
+          scheduleOnMain(onCompleted);
         });
       });
     });
@@ -255,7 +255,7 @@ describe('native frame requests of the UI Runtime', () => {
   });
 
   test('requests one frame for a finalizer', async () => {
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     const count = await countNativeFrameRequests(WINDOW_MS, () => {
       scheduleOnUI(() => {
@@ -268,7 +268,7 @@ describe('native frame requests of the UI Runtime', () => {
   });
 
   test('runs a microtask queued by a finalizer in the same frame', async () => {
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
     let ranInSameFrame = false;
     const onMicrotask = (value: boolean) => {
       ranInSameFrame = value;
@@ -280,7 +280,7 @@ describe('native frame requests of the UI Runtime', () => {
         globalThis.requestAnimationFrameFinalizer(() => {
           const frameTimestamp = globalThis.__frameTimestamp;
           queueMicrotask(() => {
-            scheduleOnRN(
+            scheduleOnMain(
               onMicrotask,
               frameTimestamp !== undefined &&
                 globalThis.__frameTimestamp === frameTimestamp
@@ -297,7 +297,7 @@ describe('native frame requests of the UI Runtime', () => {
   debugTest(
     'runs the finalizers queued after a finalizer that throws',
     async () => {
-      await sleepOnRN(SETTLE_MS);
+      await sleepOnMain(SETTLE_MS);
       let laterFinalizerRan = false;
       const onLaterFinalizer = () => {
         laterFinalizerRan = true;
@@ -310,11 +310,11 @@ describe('native frame requests of the UI Runtime', () => {
             throw new Error(FINALIZER_ERROR);
           });
           globalThis.requestAnimationFrameFinalizer(() => {
-            scheduleOnRN(onLaterFinalizer);
+            scheduleOnMain(onLaterFinalizer);
           });
         });
       }).toThrow(FINALIZER_ERROR);
-      await sleepOnRN(SETTLE_MS);
+      await sleepOnMain(SETTLE_MS);
 
       expect(laterFinalizerRan).toBe(true);
       const count = await countNativeFrameRequests(WINDOW_MS);
@@ -324,7 +324,7 @@ describe('native frame requests of the UI Runtime', () => {
 
   test('releases a completed callback while idle', async () => {
     expect(typeof globalThis.gc).toBe('function');
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     const count = await countNativeFrameRequests(WINDOW_MS, () => {
       runOnUISync(() => {
@@ -341,7 +341,7 @@ describe('native frame requests of the UI Runtime', () => {
     let isAlive = true;
     for (let round = 0; round < GC_ROUNDS && isAlive; round++) {
       isAlive = isCompletedCallbackCaptureAlive();
-      await sleepOnRN(GC_ROUND_MS);
+      await sleepOnMain(GC_ROUND_MS);
     }
 
     expect(count).toBe(1);
@@ -349,7 +349,7 @@ describe('native frame requests of the UI Runtime', () => {
   });
 
   test('requests frames only while callbacks request more', async () => {
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     const count = await countNativeFrameRequests(WINDOW_MS, () => {
       scheduleOnUI(() => {

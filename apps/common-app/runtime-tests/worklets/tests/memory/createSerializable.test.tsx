@@ -4,7 +4,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   createSerializable,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -70,7 +70,7 @@ describe('Test createSerializable', () => {
             typeof testString === 'string',
             testString === 'test',
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -81,7 +81,7 @@ describe('Test createSerializable', () => {
         scheduleOnTarget(() => {
           'worklet';
           const checks = [typeof testNumber === 'number', testNumber === 123];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -92,7 +92,7 @@ describe('Test createSerializable', () => {
         scheduleOnTarget(() => {
           'worklet';
           const checks = [typeof trueValue === 'boolean', trueValue === true];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -106,7 +106,7 @@ describe('Test createSerializable', () => {
             typeof falseValue === 'boolean',
             falseValue === false,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -120,7 +120,7 @@ describe('Test createSerializable', () => {
             typeof undefinedValue === 'undefined',
             undefinedValue === undefined,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -131,7 +131,7 @@ describe('Test createSerializable', () => {
         scheduleOnTarget(() => {
           'worklet';
           const checks = [typeof nullValue === 'object', nullValue === null];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -145,7 +145,7 @@ describe('Test createSerializable', () => {
             typeof bigIntValue === 'bigint',
             bigIntValue === BigInt(123),
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -160,7 +160,7 @@ describe('Test createSerializable', () => {
             typeof bigIntValue === 'bigint',
             bigIntValue === maxInt64 * maxInt64,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -174,7 +174,7 @@ describe('Test createSerializable', () => {
             typeof symbolValue === 'string',
             symbolValue === 'Symbol(test)',
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -191,7 +191,7 @@ describe('Test createSerializable', () => {
             Object.keys(hostObjectValue).length === hostObjectKeys.length,
             hostObjectKeys.every((key) => hostObjectValue[key] !== undefined),
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -290,7 +290,7 @@ describe('Test createSerializable', () => {
             uint8ArrayUI[1] === 2,
             uint8ArrayUI[2] === 3,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -310,7 +310,7 @@ describe('Test createSerializable', () => {
             ligatureString === '\uFB01\uFB02\u00E6\u0153',
             nonLatinString === '\u4F60\u597D\u0645\u0631\u062D\u0431\u0430',
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -331,7 +331,7 @@ describe('Test createSerializable', () => {
             floatArrayValue[1] === -1.25,
             floatArrayValue[2] === 3.75,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -353,7 +353,7 @@ describe('Test createSerializable', () => {
             typedArrayValue[2] === 3,
             typedArrayValue[3] === 4,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -371,7 +371,7 @@ describe('Test createSerializable', () => {
             typedArrayValue[0] === -1,
             typedArrayValue[1] === 42,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -394,7 +394,7 @@ describe('Test createSerializable', () => {
             typedArrayValue[0] === 3,
             typedArrayValue[1] === 4,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -413,7 +413,7 @@ describe('Test createSerializable', () => {
             dataViewValue.getUint8(0) === 0xab,
             dataViewValue.getUint8(1) === 0xcd,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -431,7 +431,7 @@ describe('Test createSerializable', () => {
             typeof setValue === 'object',
             setValue instanceof Set,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -453,7 +453,7 @@ describe('Test createSerializable', () => {
             typeof mapValue === 'object',
             mapValue instanceof Map,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -467,7 +467,7 @@ describe('Test createSerializable', () => {
             errorValue instanceof Error,
             String(errorValue).includes('test'),
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -482,7 +482,7 @@ describe('Test createSerializable', () => {
             errorValue instanceof Error,
             String(errorValue).includes('test'),
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -493,7 +493,7 @@ describe('Test createSerializable', () => {
         scheduleOnTarget(() => {
           'worklet';
           const checks = [regExpValue instanceof RegExp, regExpValue.test('a')];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -560,7 +560,7 @@ describe('Test createSerializable', () => {
             obj[key.arrayBuffer] instanceof ArrayBuffer,
             obj[key.arrayBuffer].byteLength === 3,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -577,7 +577,7 @@ describe('Test createSerializable', () => {
             typeof workletFunction === 'function',
             workletFunction() === 1,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -595,7 +595,7 @@ describe('Test createSerializable', () => {
               ('__remoteFunction' in remoteFunction &&
                 !!remoteFunction.__remoteFunction),
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -612,7 +612,7 @@ describe('Test createSerializable', () => {
             typeof hostFunction === 'function',
             serializableBoolean.__serializableRef,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -630,7 +630,7 @@ describe('Test createSerializable', () => {
             arrayBuffer instanceof ArrayBuffer,
             arrayBuffer.byteLength === 3,
           ];
-          scheduleOnRN(callbackPass, checks.every(Boolean));
+          scheduleOnMain(callbackPass, checks.every(Boolean));
         });
         await waitForNotification(PASS_NOTIFICATION);
         expect(result).toBe(true);
@@ -653,9 +653,9 @@ describe('Test createSerializable', () => {
           'worklet';
           try {
             fooFunction();
-            scheduleOnRN(callbackPass, false);
+            scheduleOnMain(callbackPass, false);
           } catch (error) {
-            scheduleOnRN(
+            scheduleOnMain(
               callbackFail,
               error instanceof Error ? error.message : String(error)
             );
@@ -675,9 +675,9 @@ describe('Test createSerializable', () => {
           'worklet';
           try {
             foo[0]();
-            scheduleOnRN(callbackPass, false);
+            scheduleOnMain(callbackPass, false);
           } catch (error) {
-            scheduleOnRN(
+            scheduleOnMain(
               callbackFail,
               error instanceof Error ? error.message : String(error)
             );

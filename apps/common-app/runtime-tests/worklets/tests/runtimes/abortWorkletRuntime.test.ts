@@ -6,7 +6,7 @@ import {
   runOnRuntimeAsync,
   runOnRuntimeAsyncWithId,
   runOnRuntimeSync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
   scheduleOnRuntime,
   UIRuntimeId,
@@ -54,12 +54,12 @@ describe('abortWorkletRuntime', () => {
     const pendingRan = createSynchronizable(false);
     scheduleOnRuntime(runtime, () => {
       'worklet';
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
       finished.setBlocking(true);
-      scheduleOnRN(onFinished);
+      scheduleOnMain(onFinished);
     });
     scheduleOnRuntime(runtime, () => {
       'worklet';
@@ -91,7 +91,7 @@ describe('abortWorkletRuntime', () => {
     const rescheduledRan = createSynchronizable(false);
     scheduleOnRuntime(runtime, () => {
       'worklet';
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
@@ -100,7 +100,7 @@ describe('abortWorkletRuntime', () => {
         rescheduledRan.setBlocking(true);
       });
       finished.setBlocking(true);
-      scheduleOnRN(onFinished);
+      scheduleOnMain(onFinished);
     });
 
     // Act
@@ -157,7 +157,7 @@ describe('abortWorkletRuntime', () => {
     const syncResult = createSynchronizable(0);
     scheduleOnRuntime(runtime, () => {
       'worklet';
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
@@ -167,7 +167,7 @@ describe('abortWorkletRuntime', () => {
           return 42;
         })
       );
-      scheduleOnRN(onFinished);
+      scheduleOnMain(onFinished);
     });
 
     // Act
@@ -255,7 +255,7 @@ describe('abortWorkletRuntime', () => {
     scheduleOnUI(() => {
       'worklet';
       abortWorkletRuntime(runtimeId);
-      scheduleOnRN(onAborted);
+      scheduleOnMain(onAborted);
     });
     await waitForNotification(ABORTED_NOTIFICATION);
 
@@ -281,7 +281,7 @@ describe('abortWorkletRuntime', () => {
     scheduleOnRuntime(caller, () => {
       'worklet';
       abortWorkletRuntime(runtimeId);
-      scheduleOnRN(onAborted);
+      scheduleOnMain(onAborted);
     });
     await waitForNotification(ABORTED_NOTIFICATION);
 
@@ -317,7 +317,7 @@ describe('abortWorkletRuntime', () => {
     const release = createSynchronizable(false);
     const running = runOnRuntimeAsync(runtime, () => {
       'worklet';
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
@@ -361,7 +361,7 @@ describe('abortWorkletRuntime', () => {
         'worklet';
         return 1;
       }).catch(() => {});
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
@@ -396,7 +396,7 @@ describe('abortWorkletRuntime', () => {
       'worklet';
       runOnRuntimeAsync(target, () => {
         'worklet';
-        scheduleOnRN(onStarted);
+        scheduleOnMain(onStarted);
         while (!release.getBlocking()) {
           // Wait until the test releases the job.
         }
@@ -434,7 +434,7 @@ describe('abortWorkletRuntime', () => {
     };
     scheduleOnRuntime(runtime, () => {
       'worklet';
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
@@ -449,7 +449,7 @@ describe('abortWorkletRuntime', () => {
         const record = (event: string) => {
           events.push(event);
           if (events.length === 3) {
-            scheduleOnRN(onOrder, events.join(', '));
+            scheduleOnMain(onOrder, events.join(', '));
           }
         };
         runOnRuntimeAsync(runtime, () => {
@@ -478,7 +478,7 @@ describe('abortWorkletRuntime', () => {
     const release = createSynchronizable(false);
     scheduleOnRuntime(runtime, () => {
       'worklet';
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
       while (!release.getBlocking()) {
         // Wait until the test releases the job.
       }
@@ -515,7 +515,7 @@ describe('abortWorkletRuntime', () => {
       setInterval(() => {
         ticks.setBlocking((prev) => prev + 1);
       }, 10);
-      scheduleOnRN(onStarted);
+      scheduleOnMain(onStarted);
     });
     await waitForNotification(STARTED_NOTIFICATION);
     await wait(100);

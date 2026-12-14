@@ -22,7 +22,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 const AnimatedImage = Animated.createAnimatedComponent(Image);
 
@@ -152,7 +152,7 @@ function ImageTransition({ activeImage, onClose }: ImageTransitionProps) {
 
         animationProgress.value = withTiming(0, timingConfig, () => {
           imageOpacity.value = 1;
-          scheduleOnRN(onClose);
+          scheduleOnMain(onClose);
         });
 
         backdropOpacity.value = withTiming(0, timingConfig);

@@ -1,6 +1,6 @@
 import {
   scheduleOnRuntime,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from 'react-native-worklets';
 
@@ -14,7 +14,7 @@ import {
   beforeEach,
 } from '../../../ReJest/RuntimeTestsApi';
 
-describe('scheduleOnRN', () => {
+describe('scheduleOnMain', () => {
   const PASS_NOTIFICATION = 'PASS';
   let value = 0;
   const FAIL_NOTIFICATION = 'FAIL';
@@ -32,8 +32,8 @@ describe('scheduleOnRN', () => {
     notify(FAIL_NOTIFICATION);
   };
 
-  const rnSource = {
-    name: 'RN',
+  const mainSource = {
+    name: 'Main',
     scheduleOnTarget: (fn: (...args: unknown[]) => void, ...args: unknown[]) =>
       fn(...args),
   };
@@ -52,7 +52,7 @@ describe('scheduleOnRN', () => {
     },
   ];
 
-  const allSources = [rnSource, ...workletSources];
+  const allSources = [mainSource, ...workletSources];
 
   beforeEach(() => {
     value = 0;
@@ -60,10 +60,10 @@ describe('scheduleOnRN', () => {
   });
 
   allSources.forEach(({ name, scheduleOnTarget }) => {
-    test(`schedules remoteFunction from ${name} Runtime to RN Runtime`, async () => {
+    test(`schedules remoteFunction from ${name} Runtime to Main Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
 
       await waitForNotification(PASS_NOTIFICATION);
@@ -72,13 +72,13 @@ describe('scheduleOnRN', () => {
   });
 
   allSources.forEach(({ name, scheduleOnTarget }) =>
-    test(`schedules hostFunction from ${name} Runtime to RN Runtime`, async () => {
+    test(`schedules hostFunction from ${name} Runtime to Main Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
         const hostFunction = globalThis.__workletsModuleProxy
           .createSerializableBoolean as (value: boolean) => void;
-        scheduleOnRN(hostFunction, true);
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(hostFunction, true);
+        scheduleOnMain(callbackPass, 42);
       });
 
       await waitForNotification(PASS_NOTIFICATION);
@@ -86,9 +86,9 @@ describe('scheduleOnRN', () => {
     })
   );
 
-  test('schedules locally defined function from RN Runtime to RN Runtime without errors', async () => {
-    scheduleOnRN(() => {
-      scheduleOnRN(() => callbackPass(42));
+  test('schedules locally defined function from Main Runtime to Main Runtime without errors', async () => {
+    scheduleOnMain(() => {
+      scheduleOnMain(() => callbackPass(42));
     });
 
     await waitForNotification(PASS_NOTIFICATION);
@@ -96,13 +96,13 @@ describe('scheduleOnRN', () => {
   });
 
   workletSources.forEach(({ name, scheduleOnTarget }) =>
-    test(`throws actionable error when a locally defined anonymous function is passed to scheduleOnRN on ${name} Runtime`, async () => {
+    test(`throws actionable error when a locally defined anonymous function is passed to scheduleOnMain on ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
         try {
-          scheduleOnRN(() => {});
+          scheduleOnMain(() => {});
         } catch (error) {
-          scheduleOnRN(callbackFail, (error as Error).message);
+          scheduleOnMain(callbackFail, (error as Error).message);
         }
       });
 
@@ -114,13 +114,13 @@ describe('scheduleOnRN', () => {
   );
 
   workletSources.forEach(({ name, scheduleOnTarget }) =>
-    test(`throws actionable error when a locally defined named function is passed to scheduleOnRN on ${name} Runtime`, async () => {
+    test(`throws actionable error when a locally defined named function is passed to scheduleOnMain on ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
         try {
-          scheduleOnRN(function fooFunction() {});
+          scheduleOnMain(function fooFunction() {});
         } catch (error) {
-          scheduleOnRN(callbackFail, (error as Error).message);
+          scheduleOnMain(callbackFail, (error as Error).message);
         }
       });
 

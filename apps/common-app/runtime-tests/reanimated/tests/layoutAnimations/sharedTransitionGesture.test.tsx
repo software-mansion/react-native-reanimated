@@ -5,7 +5,7 @@ import Animated, {
   SharedTransitionBoundary,
 } from 'react-native-reanimated';
 import { Screen, ScreenContainer } from 'react-native-screens';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import RuntimeTestObserver from '../../../ReJest/native/NativeRuntimeTestObserver';
 import {
@@ -766,7 +766,7 @@ describe('Deferred native progress callbacks', () => {
       const style = SharedTransition.reduceMotion(mode).withCallback(
         (value) => {
           'worklet';
-          scheduleOnRN(record, value);
+          scheduleOnMain(record, value);
         }
       );
       await render(<DeferredScreens top={2} transitionStyle={style} />);
@@ -846,14 +846,14 @@ describe('Callbacks during native Screen progress', () => {
       const style = SharedTransition.duration(30000).withCallback(
         (finished) => {
           'worklet';
-          scheduleOnRN(record, finished);
+          scheduleOnMain(record, finished);
         }
       );
       const tags = await startGesture(style);
       const replacement = SharedTransition.duration(30000).withCallback(
         (finished) => {
           'worklet';
-          scheduleOnRN(recordReplacement, finished);
+          scheduleOnMain(recordReplacement, finished);
         }
       );
       await render(<Screens transitionStyle={replacement} />);
@@ -905,7 +905,7 @@ describe('Callback when native progress loses its screens', () => {
       const style = SharedTransition.duration(30000).withCallback(
         (finished) => {
           'worklet';
-          scheduleOnRN(record, finished);
+          scheduleOnMain(record, finished);
         }
       );
       await startGesture(style);
@@ -936,7 +936,7 @@ describe('Callback of a back gesture that SET refuses', () => {
       const style = SharedTransition.duration(30000).withCallback(
         (finished) => {
           'worklet';
-          scheduleOnRN(record, finished);
+          scheduleOnMain(record, finished);
         }
       );
       await render(<OffWindowSourceScreens transitionStyle={style} />);

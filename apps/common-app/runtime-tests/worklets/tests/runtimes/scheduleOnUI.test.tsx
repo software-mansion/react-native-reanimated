@@ -1,6 +1,6 @@
 import {
   createSynchronizable,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -31,10 +31,10 @@ describe('scheduleOnUI', () => {
     value = 0;
   });
 
-  test('schedules on RN Runtime to UI Runtime', async () => {
+  test('schedules on Main Runtime to UI Runtime', async () => {
     scheduleOnUI(() => {
       'worklet';
-      scheduleOnRN(callbackPass, 42);
+      scheduleOnMain(callbackPass, 42);
     });
 
     await waitForNotification(PASS_NOTIFICATION);
@@ -91,7 +91,7 @@ describe('scheduleOnUI', () => {
       'worklet';
       scheduleOnUI(() => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
 
@@ -104,7 +104,7 @@ describe('scheduleOnUI', () => {
       'worklet';
       scheduleOnUI(() => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
 

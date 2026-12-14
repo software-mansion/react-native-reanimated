@@ -15,10 +15,10 @@ function importLazyModule() {
 }
 
 describe('lazy import()', () => {
-  test('evaluates the module on the RN Runtime', async () => {
+  test('evaluates the module on the Main Runtime', async () => {
     const module = await importLazyModule();
 
-    expect(module.evaluatedOn).toBe(RuntimeKind.ReactNative);
+    expect(module.evaluatedOn).toBe(RuntimeKind.Main);
   });
 
   test.each([RuntimeKind.UI, RuntimeKind.Worker])(

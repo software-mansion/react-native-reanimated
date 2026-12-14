@@ -29,7 +29,7 @@ function getWorklet(
     } catch (e) {
       return (() => {
         throw new Error(
-          `[Worklets] Unable to resolve worklet from module ${moduleId}. If the worklet is defined in a lazily loaded module, load the module with \`import()\` on the RN Runtime first. Try reloading the app. Original error: ${describeThrownValue(e)}`
+          `[Worklets] Unable to resolve worklet from module ${moduleId}. If the worklet is defined in a lazily loaded module, load the module with \`import()\` on the Main Runtime first. Try reloading the app. Original error: ${describeThrownValue(e)}`
         );
       }) as unknown as WorkletFunction;
     }

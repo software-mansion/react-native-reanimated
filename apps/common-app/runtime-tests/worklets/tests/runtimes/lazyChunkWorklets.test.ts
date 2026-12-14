@@ -84,7 +84,7 @@ const queuelessVariants: Record<
 
 const queuelessConfigs = Object.keys(queuelessVariants) as QueuelessConfig[];
 
-describe('worklets from a lazy chunk loaded on the RN Runtime', () => {
+describe('worklets from a lazy chunk loaded on the Main Runtime', () => {
   afterEach(destroyCreatedRuntimes);
 
   test.each([RuntimeKind.UI, RuntimeKind.Worker])(
@@ -335,7 +335,7 @@ function trackRuntime(workletRuntime: WorkletRuntime): WorkletRuntime {
 
 async function destroyCreatedRuntimes() {
   const runtimeIds = createdRuntimeIds.splice(0);
-  await collectGarbageOnRNAndUI();
+  await collectGarbageOnMainAndUI();
   for (const runtimeId of runtimeIds) {
     expect(await waitUntilRuntimeIsDestroyed(runtimeId)).toBe(true);
   }
@@ -344,7 +344,7 @@ async function destroyCreatedRuntimes() {
 async function waitUntilRuntimeIsDestroyed(runtimeId: number) {
   const deadline = Date.now() + DESTRUCTION_TIMEOUT_MS;
   for (;;) {
-    await collectGarbageOnRNAndUI();
+    await collectGarbageOnMainAndUI();
     if (!isRuntimeAlive(runtimeId)) {
       return true;
     }
@@ -355,7 +355,7 @@ async function waitUntilRuntimeIsDestroyed(runtimeId: number) {
   }
 }
 
-async function collectGarbageOnRNAndUI() {
+async function collectGarbageOnMainAndUI() {
   await collectGarbage();
   runOnUISync(() => {
     'worklet';

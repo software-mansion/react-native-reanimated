@@ -1,6 +1,6 @@
 'use strict';
 
-import { createSynchronizable, scheduleOnRN } from 'react-native-worklets';
+import { createSynchronizable, scheduleOnMain } from 'react-native-worklets';
 
 import { IS_JEST } from './common';
 import type {
@@ -42,7 +42,7 @@ export function requestSettledPropsSync() {
     return true;
   });
   if (shouldStartSync) {
-    scheduleOnRN(startSettledPropsSync);
+    scheduleOnMain(startSettledPropsSync);
   }
 }
 

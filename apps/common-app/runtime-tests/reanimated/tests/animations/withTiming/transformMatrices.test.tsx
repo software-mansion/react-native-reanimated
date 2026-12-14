@@ -8,7 +8,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import {
   describe,
@@ -42,7 +42,7 @@ function MatrixAnimation({
   useEffect(() => {
     const callback = (finished?: boolean) => {
       'worklet';
-      scheduleOnRN(onFinish, finished === true);
+      scheduleOnMain(onFinish, finished === true);
     };
     matrix.value = spring
       ? withSpring(to, { reduceMotion: ReduceMotion.Never }, callback)

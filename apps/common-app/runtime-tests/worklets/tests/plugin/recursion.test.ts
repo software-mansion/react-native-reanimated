@@ -1,4 +1,4 @@
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import {
   beforeEach,
@@ -25,7 +25,7 @@ describe('Test recursion in worklets', () => {
   test('on Worklet runtime', async () => {
     function recursiveWorklet(a: number) {
       if (a === 2) {
-        scheduleOnRN(callbackPass, a);
+        scheduleOnMain(callbackPass, a);
       } else {
         recursiveWorklet(a + 1);
       }
@@ -52,7 +52,7 @@ describe('Test recursion in worklets', () => {
   test('from React to Worklet runtime', async () => {
     function recursiveWorklet(a: number) {
       if (a === 2) {
-        scheduleOnRN(callbackPass, a);
+        scheduleOnMain(callbackPass, a);
       } else if (a === 1) {
         scheduleOnUI(recursiveWorklet, a + 1);
       } else {
@@ -68,12 +68,12 @@ describe('Test recursion in worklets', () => {
   test('from Worklet to React runtime', async () => {
     function recursiveWorklet(a: number) {
       if (a === 1) {
-        scheduleOnRN(callbackPass, a);
+        scheduleOnMain(callbackPass, a);
       } else if (a === 2) {
         // TODO: Such case isn't supported at the moment -
         // a function can't be a Worklet and a Remote function at the same time.
         // Consider supporting it in the future.
-        // scheduleOnRN(recursiveWorklet, a + 1);
+        // scheduleOnMain(recursiveWorklet, a + 1);
       } else {
         recursiveWorklet(a + 1);
       }

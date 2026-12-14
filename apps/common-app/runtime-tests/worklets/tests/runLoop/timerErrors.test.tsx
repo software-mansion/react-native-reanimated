@@ -1,7 +1,7 @@
 import {
   createWorkletRuntime,
   runOnRuntimeSync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -56,7 +56,7 @@ describe('errors thrown by timer callbacks', () => {
       scheduleOnRuntime(workletRuntime, () => {
         'worklet';
         setTimeout(() => {
-          scheduleOnRN(onAlive);
+          scheduleOnMain(onAlive);
         });
       });
       await waitForNotification(ALIVE_NOTIFICATION);
@@ -80,7 +80,7 @@ describe('errors thrown by timer callbacks', () => {
       scheduleOnRuntime(workletRuntime, () => {
         'worklet';
         setTimeout(() => {
-          scheduleOnRN(onAlive);
+          scheduleOnMain(onAlive);
         });
       });
       await waitForNotification(ALIVE_NOTIFICATION);
@@ -101,7 +101,7 @@ describe('errors thrown by timer callbacks', () => {
             }
             if (calls === 3) {
               clearInterval(intervalId);
-              scheduleOnRN(onAlive);
+              scheduleOnMain(onAlive);
             }
           }, 10);
         });
@@ -156,7 +156,7 @@ describe('errors thrown by timer callbacks', () => {
               throw new Error(FRAME_ERROR);
             });
             requestAnimationFrame(() => {
-              scheduleOnRN(onAlive);
+              scheduleOnMain(onAlive);
             });
           });
         }).toThrow(FRAME_ERROR);
@@ -216,7 +216,7 @@ describe('errors thrown by timer callbacks', () => {
               });
             });
             requestAnimationFrame(() => {
-              scheduleOnRN(onAlive);
+              scheduleOnMain(onAlive);
             });
           });
         });
@@ -298,7 +298,7 @@ describe('errors thrown by timer callbacks', () => {
               ran = true;
             });
             requestAnimationFrame(() => {
-              scheduleOnRN(onResult, ran);
+              scheduleOnMain(onResult, ran);
             });
           });
         }).toThrow(FRAME_CANCEL_ERROR);
@@ -333,7 +333,7 @@ describe('errors thrown by timer callbacks', () => {
               ran = true;
             });
             requestAnimationFrame(() => {
-              scheduleOnRN(onResult, ran);
+              scheduleOnMain(onResult, ran);
             });
           });
         }).toThrow(FRAME_MICROTASK_ERROR);

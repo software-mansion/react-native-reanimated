@@ -61,7 +61,7 @@ export type AnimatedRef<TRef extends InstanceOrElement = HostInstance> = {
   getTag?: () => Maybe<number>;
 };
 
-export type AnimatedRefOnRN = AnimatedRef<InternalHostInstance>;
+export type AnimatedRefOnMain = AnimatedRef<InternalHostInstance>;
 
 export type AnimatedRefOnUI = ShareableHost<ShadowNodeWrapper | null>;
 

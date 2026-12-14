@@ -20,7 +20,7 @@ const BODY_ERROR_MESSAGE = 'worklet body failure';
 type ErrorProbe = {
   caught: boolean;
   isError: boolean;
-  hasRNErrorPrototype: boolean;
+  hasMainErrorPrototype: boolean;
   message: string;
 };
 
@@ -39,7 +39,7 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
       )
     );
 
-    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+    expectErrorOfMainRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
   });
 
   test('runOnRuntimeSyncWithId, the worklet cannot be unpacked on the Worker Runtime', () => {
@@ -54,7 +54,7 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
       )
     );
 
-    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+    expectErrorOfMainRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
   });
 
   test('runOnUISync, the worklet cannot be unpacked on the UI Runtime', () => {
@@ -65,7 +65,7 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
       }, createUnpackableValue())
     );
 
-    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+    expectErrorOfMainRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
   });
 
   if (!__DEV__) {
@@ -77,7 +77,7 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
         })
       );
 
-      expectErrorOfRNRuntime(probeError(error), BODY_ERROR_MESSAGE);
+      expectErrorOfMainRuntime(probeError(error), BODY_ERROR_MESSAGE);
     });
   }
 
@@ -95,7 +95,7 @@ describe('synchronous calls rethrow errors as objects of the calling runtime', (
 
     await collectGarbage(workletRuntime);
 
-    expectErrorOfRNRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
+    expectErrorOfMainRuntime(probeError(error), UNPACK_ERROR_MESSAGE);
   });
 });
 
@@ -165,7 +165,7 @@ function probeError(error: unknown): ErrorProbe {
   return {
     caught: error !== undefined,
     isError: error instanceof Error,
-    hasRNErrorPrototype:
+    hasMainErrorPrototype:
       typeof error === 'object' &&
       error !== null &&
       Object.getPrototypeOf(error) === Error.prototype,
@@ -173,10 +173,10 @@ function probeError(error: unknown): ErrorProbe {
   };
 }
 
-function expectErrorOfRNRuntime(probe: ErrorProbe, expectedMessage: string) {
+function expectErrorOfMainRuntime(probe: ErrorProbe, expectedMessage: string) {
   console.log(`[syncCallCrossRuntimeError] ${JSON.stringify(probe)}`);
   expect(probe.caught).toBe(true);
   expect(probe.isError).toBe(true);
-  expect(probe.hasRNErrorPrototype).toBe(true);
+  expect(probe.hasMainErrorPrototype).toBe(true);
   expect(probe.message.includes(expectedMessage)).toBe(true);
 }

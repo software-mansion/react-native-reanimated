@@ -25,7 +25,7 @@ import Animated, {
   ZoomIn,
   ZoomOut,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 type Option = {
   key: string;
@@ -183,7 +183,7 @@ const WheelPicker: React.FC<WheelPickerProps> = ({
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       contentOffsetY.value = event.contentOffset.y;
-      scheduleOnRN(calculateSelectedValue, event.contentOffset.y);
+      scheduleOnMain(calculateSelectedValue, event.contentOffset.y);
     },
   });
 

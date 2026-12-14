@@ -6,7 +6,7 @@ import Animated, {
   useEvent,
   useSharedValue,
 } from 'react-native-reanimated';
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import {
   describe,
@@ -50,7 +50,7 @@ const TestComponent = ({ result }: { result: TestResult }) => {
 
   const animatedOnLayout = useEvent(() => {
     'worklet';
-    scheduleOnRN(setAnimatedHandlerCalled);
+    scheduleOnMain(setAnimatedHandlerCalled);
   }, ['onLayout']);
 
   return (

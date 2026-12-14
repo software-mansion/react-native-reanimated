@@ -1,8 +1,8 @@
 import {
   getCurrentThreadId,
-  runOnRNSync,
+  runOnMainSync,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -17,14 +17,14 @@ import {
   waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
 
-describe('runOnRNSync', () => {
+describe('runOnMainSync', () => {
   const PASS_NOTIFICATION = 'PASS';
   const FAIL_NOTIFICATION = 'FAIL';
   let value: number | string | undefined;
   let errorMessage = '';
   let counter = 0;
   let callerThreadId = '';
-  let rnThreadId = '';
+  let mainThreadId = '';
 
   const [workletRuntime] = getWorkletRuntimesFromPool(1);
 
@@ -41,28 +41,28 @@ describe('runOnRNSync', () => {
   };
 
   const add = (a: number, b: number) => {
-    rnThreadId = getCurrentThreadId();
+    mainThreadId = getCurrentThreadId();
     return a + b;
   };
 
   const getRuntimeKind = () => {
-    rnThreadId = getCurrentThreadId();
+    mainThreadId = getCurrentThreadId();
     return globalThis.__RUNTIME_KIND;
   };
 
   const makeObject = () => {
-    rnThreadId = getCurrentThreadId();
+    mainThreadId = getCurrentThreadId();
     return { a: 1, b: [2, 3], c: { d: 'e' } };
   };
 
   const increment = () => {
-    rnThreadId = getCurrentThreadId();
+    mainThreadId = getCurrentThreadId();
     return ++counter;
   };
 
   const throwError = () => {
-    rnThreadId = getCurrentThreadId();
-    throw new Error('Error thrown on the RN Runtime');
+    mainThreadId = getCurrentThreadId();
+    throw new Error('Error thrown on the Main Runtime');
   };
 
   const workletSources = [
@@ -84,53 +84,53 @@ describe('runOnRNSync', () => {
     errorMessage = '';
     counter = 0;
     callerThreadId = '';
-    rnThreadId = '';
+    mainThreadId = '';
   });
 
-  test('calls the function directly on the RN Runtime', () => {
-    expect(runOnRNSync(add, 20, 22)).toBe(42);
-    expect(rnThreadId).toBe(getCurrentThreadId());
+  test('calls the function directly on the Main Runtime', () => {
+    expect(runOnMainSync(add, 20, 22)).toBe(42);
+    expect(mainThreadId).toBe(getCurrentThreadId());
   });
 
   workletSources.forEach(({ name, scheduleOnTarget }) => {
     test(`returns the result of a remote function from ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
-        scheduleOnRN(
+        scheduleOnMain(
           callbackPass,
-          runOnRNSync(add, 20, 22),
+          runOnMainSync(add, 20, 22),
           getCurrentThreadId()
         );
       });
 
       await waitForNotification(PASS_NOTIFICATION);
       expect(value).toBe(42);
-      expect(rnThreadId).toBe(callerThreadId);
+      expect(mainThreadId).toBe(callerThreadId);
     });
 
-    test(`runs a remote function on the RN Runtime from ${name} Runtime`, async () => {
+    test(`runs a remote function on the Main Runtime from ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
-        scheduleOnRN(
+        scheduleOnMain(
           callbackPass,
-          runOnRNSync(getRuntimeKind),
+          runOnMainSync(getRuntimeKind),
           getCurrentThreadId()
         );
       });
 
       await waitForNotification(PASS_NOTIFICATION);
       expect(value).toBe(1);
-      expect(rnThreadId).toBe(callerThreadId);
+      expect(mainThreadId).toBe(callerThreadId);
     });
 
-    test(`runs a worklet on the RN Runtime from ${name} Runtime`, async () => {
+    test(`runs a worklet on the Main Runtime from ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
-        const [runtimeKind, threadId] = runOnRNSync(() => {
+        const [runtimeKind, threadId] = runOnMainSync(() => {
           'worklet';
           return [globalThis.__RUNTIME_KIND, getCurrentThreadId()];
         });
-        scheduleOnRN(
+        scheduleOnMain(
           callbackPass,
           runtimeKind,
           threadId === getCurrentThreadId() ? 'same' : 'different'
@@ -145,24 +145,24 @@ describe('runOnRNSync', () => {
     test(`returns an object from ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
-        scheduleOnRN(
+        scheduleOnMain(
           callbackPass,
-          JSON.stringify(runOnRNSync(makeObject)),
+          JSON.stringify(runOnMainSync(makeObject)),
           getCurrentThreadId()
         );
       });
 
       await waitForNotification(PASS_NOTIFICATION);
-      expect(rnThreadId).toBe(callerThreadId);
+      expect(mainThreadId).toBe(callerThreadId);
       expect(value).toBe(JSON.stringify(makeObject()));
     });
 
-    test(`sees RN Runtime state synchronously from ${name} Runtime`, async () => {
+    test(`sees Main Runtime state synchronously from ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
-        const first = runOnRNSync(increment);
-        const second = runOnRNSync(increment);
-        scheduleOnRN(
+        const first = runOnMainSync(increment);
+        const second = runOnMainSync(increment);
+        scheduleOnMain(
           callbackPass,
           JSON.stringify([first, second]),
           getCurrentThreadId()
@@ -171,16 +171,16 @@ describe('runOnRNSync', () => {
 
       await waitForNotification(PASS_NOTIFICATION);
       expect(value).toBe(JSON.stringify([1, 2]));
-      expect(rnThreadId).toBe(callerThreadId);
+      expect(mainThreadId).toBe(callerThreadId);
     });
 
-    test(`rethrows an error from the RN Runtime on ${name} Runtime`, async () => {
+    test(`rethrows an error from the Main Runtime on ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
         try {
-          runOnRNSync(throwError);
+          runOnMainSync(throwError);
         } catch (error) {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             (error as Error).message,
             getCurrentThreadId()
@@ -189,17 +189,17 @@ describe('runOnRNSync', () => {
       });
 
       await waitForNotification(FAIL_NOTIFICATION);
-      expect(errorMessage).toInclude('Error thrown on the RN Runtime');
-      expect(rnThreadId).toBe(callerThreadId);
+      expect(errorMessage).toInclude('Error thrown on the Main Runtime');
+      expect(mainThreadId).toBe(callerThreadId);
     });
 
-    test(`rethrows an Error instance from the RN Runtime on ${name} Runtime`, async () => {
+    test(`rethrows an Error instance from the Main Runtime on ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
         try {
-          runOnRNSync(throwError);
+          runOnMainSync(throwError);
         } catch (error) {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : 'not an Error instance',
             getCurrentThreadId()
@@ -208,16 +208,16 @@ describe('runOnRNSync', () => {
       });
 
       await waitForNotification(FAIL_NOTIFICATION);
-      expect(errorMessage).toInclude('Error thrown on the RN Runtime');
+      expect(errorMessage).toInclude('Error thrown on the Main Runtime');
     });
 
     test(`throws when a locally defined function is passed on ${name} Runtime`, async () => {
       scheduleOnTarget(() => {
         'worklet';
         try {
-          runOnRNSync(() => 42);
+          runOnMainSync(() => 42);
         } catch (error) {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             (error as Error).message,
             getCurrentThreadId()
@@ -232,13 +232,13 @@ describe('runOnRNSync', () => {
     });
   });
 
-  test('runs on the RN Runtime from runOnUISync without a deadlock', () => {
+  test('runs on the Main Runtime from runOnUISync without a deadlock', () => {
     const result = runOnUISync(() => {
       'worklet';
-      return runOnRNSync(add, 20, 22);
+      return runOnMainSync(add, 20, 22);
     });
 
     expect(result).toBe(42);
-    expect(rnThreadId).toBe(getCurrentThreadId());
+    expect(mainThreadId).toBe(getCurrentThreadId());
   });
 });

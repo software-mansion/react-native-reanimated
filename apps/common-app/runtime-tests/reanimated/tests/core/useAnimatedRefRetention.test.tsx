@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   runOnRuntimeAsyncWithId,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
   UIRuntimeId,
 } from 'react-native-worklets';
@@ -25,7 +25,7 @@ import {
 const MOUNTS = 5;
 const sentinels: WeakRef<object>[] = [];
 
-// The scroll worklet schedules `report` on the RN runtime, so the worklet's UI
+// The scroll worklet schedules `report` on the Main Runtime, so the worklet's UI
 // copy holds `report` strongly. `report` closes over the animated ref, so if the
 // ref still points at the unmounted ScrollView after unmount, the ScrollView's
 // props reach the scroll worklet again and nothing in the cycle is ever freed.
@@ -45,7 +45,7 @@ function ScrollingComponent() {
   const onScroll = useAnimatedScrollHandler({
     onScroll: () => {
       'worklet';
-      scheduleOnRN(report);
+      scheduleOnMain(report);
     },
   });
 
@@ -68,7 +68,7 @@ function ScrollingComponent() {
 }
 
 async function collectBothRuntimes() {
-  // Releasing the cycle takes alternating collections: the RN runtime frees the
+  // Releasing the cycle takes alternating collections: the Main Runtime frees the
   // worklet's serializable, which releases the UI copy, which releases `report`.
   for (let round = 0; round < 4; round++) {
     globalThis.gc!();

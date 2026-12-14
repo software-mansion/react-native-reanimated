@@ -10,8 +10,8 @@ import type { SerializableRef } from './types';
  * trace through. If the cache owned the clone, a JS function whose closure
  * reaches the cache key (for example a `runOnJS` callback that captures the
  * worklet calling it) would close a cycle that no garbage collector can see,
- * even if the clone never leaves the React Native runtime, and leak everything
- * the closure reaches. So the cache holds such a clone through a
+ * even if the clone never leaves the Main Runtime, and leak everything the
+ * closure reaches. So the cache holds such a clone through a
  * `RemoteFunctionBearingEntry`, and only owns it when it is persisted.
  */
 export const remoteFunctionBearingFlag = Symbol(

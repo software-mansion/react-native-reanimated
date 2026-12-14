@@ -8,7 +8,7 @@ import {
   createSynchronizable,
   registerCustomSerializable,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
 } from 'react-native-worklets';
 
@@ -66,7 +66,7 @@ const getTestData = () => {
 describe('Test HybridObject Support', () => {
   const [workletRuntime] = getWorkletRuntimesFromPool(1);
 
-  test('passes HybridObjects from RN runtime to UI runtime', () => {
+  test('passes HybridObjects from Main Runtime to UI runtime', () => {
     // Arrange
     const { storage, testValue, testKey } = getTestData();
     storage.set(testKey, testValue);
@@ -81,7 +81,7 @@ describe('Test HybridObject Support', () => {
     expect(readValue).toBe(testValue);
   });
 
-  test('passes HybridObjects from UI runtime to RN runtime', () => {
+  test('passes HybridObjects from UI runtime to Main Runtime', () => {
     // Arrange
     const { storage, testValue, testKey } = getTestData();
 
@@ -96,7 +96,7 @@ describe('Test HybridObject Support', () => {
     expect(returnedStorage.getNumber(testKey)).toBe(testValue);
   });
 
-  test('passes HybridObjects from RN runtime to Worker runtime', async () => {
+  test('passes HybridObjects from Main Runtime to Worker runtime', async () => {
     // Arrange
     const pass = createSynchronizable<undefined | number>(undefined);
     const notificationName = 'done';
@@ -116,7 +116,7 @@ describe('Test HybridObject Support', () => {
     expect(pass.getBlocking()).toBe(testValue);
   });
 
-  test('passes HybridObjects from Worker Runtime to RN runtime', async () => {
+  test('passes HybridObjects from Worker Runtime to Main Runtime', async () => {
     // Arrange
     const notificationName = 'done';
     let returnedStorage: MMKV | null = null;
@@ -128,7 +128,7 @@ describe('Test HybridObject Support', () => {
     // Act
     scheduleOnRuntime(workletRuntime, () => {
       'worklet';
-      scheduleOnRN(setReturnValue, storage);
+      scheduleOnMain(setReturnValue, storage);
       notify(notificationName);
     });
 

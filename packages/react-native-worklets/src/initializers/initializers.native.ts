@@ -26,15 +26,15 @@ import { setupSetInterval } from '../runLoop/common/setIntervalPolyfill';
 import { setupRequestAnimationFrame } from '../runLoop/uiRuntime/requestAnimationFrame';
 import { setupSetTimeout } from '../runLoop/uiRuntime/setTimeoutPolyfill';
 import { RuntimeKind } from '../runtimeKind';
-import { runOnUISync, scheduleOnRN } from '../threads';
+import { runOnUISync, scheduleOnMain } from '../threads';
 import type { ValueUnpacker } from '../types';
 import { isWorkletFunction } from '../workletFunction';
 import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
 
 if (globalThis.__RUNTIME_KIND === undefined) {
   // The only runtime that doesn't have `__RUNTIME_KIND` preconfigured
-  // is the RN Runtime. We must set it as soon as possible.
-  globalThis.__RUNTIME_KIND = RuntimeKind.ReactNative;
+  // is the Main Runtime. We must set it as soon as possible.
+  globalThis.__RUNTIME_KIND = RuntimeKind.Main;
 }
 
 let capturableConsole: typeof console;
@@ -91,19 +91,19 @@ export function setupConsoleForwarding(boundCapturableConsole: typeof console) {
   globalThis.nativeLoggingHook = (message: string, level: number) => {
     switch (level) {
       case 0:
-        scheduleOnRN(boundCapturableConsole.debug, message);
+        scheduleOnMain(boundCapturableConsole.debug, message);
         break;
       case 1:
-        scheduleOnRN(boundCapturableConsole.log, message);
+        scheduleOnMain(boundCapturableConsole.log, message);
         break;
       case 2:
-        scheduleOnRN(boundCapturableConsole.warn, message);
+        scheduleOnMain(boundCapturableConsole.warn, message);
         break;
       case 3:
-        scheduleOnRN(boundCapturableConsole.error, message);
+        scheduleOnMain(boundCapturableConsole.error, message);
         break;
       default:
-        scheduleOnRN(boundCapturableConsole.log, message);
+        scheduleOnMain(boundCapturableConsole.log, message);
     }
   };
 }
@@ -141,11 +141,11 @@ export function init() {
 
   initializeRuntime();
 
-  if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND !== RuntimeKind.Main) {
     initializeWorkletRuntime();
   } else {
-    initializeRNRuntime();
-    installRNBindingsOnUIRuntime();
+    initializeMainRuntime();
+    installMainBindingsOnUIRuntime();
   }
 }
 
@@ -159,8 +159,8 @@ function initializeRuntime() {
   installRemoteFunctionUnpacker();
 }
 
-/** A function that should be run only on React Native runtime. */
-function initializeRNRuntime() {
+/** A function that should be run only on Main Runtime. */
+function initializeMainRuntime() {
   registerReportFatalRemoteError();
   setupSerializer();
   setupAnonymousRuntimeCounter(createSynchronizable(0, { fixedType: true }));
@@ -184,10 +184,10 @@ function initializeWorkletRuntime() {
 }
 
 /**
- * A function that should be run on the RN Runtime to configure the UI Runtime
+ * A function that should be run on the Main Runtime to configure the UI Runtime
  * with callback bindings.
  */
-function installRNBindingsOnUIRuntime() {
+function installMainBindingsOnUIRuntime() {
   if (!WorkletsModule) {
     throw new Error(
       '[Worklets] Worklets are trying to initialize the UI runtime without a valid WorkletsModule'

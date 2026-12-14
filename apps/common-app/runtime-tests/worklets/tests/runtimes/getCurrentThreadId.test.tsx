@@ -21,24 +21,24 @@ describe('getCurrentThreadId', () => {
     return getCurrentThreadId();
   };
 
-  test('returns a non-empty string on the RN Runtime', () => {
+  test('returns a non-empty string on the Main Runtime', () => {
     const threadId = getCurrentThreadId();
 
     expect(typeof threadId).toBe('string');
     expect(threadId.length > 0).toBe(true);
   });
 
-  test('returns the same id for every call on the RN Runtime', () => {
+  test('returns the same id for every call on the Main Runtime', () => {
     expect(getCurrentThreadId()).toBe(getCurrentThreadId());
   });
 
-  test('returns a different id on the UI Runtime than on the RN Runtime', async () => {
-    const rnThreadId = getCurrentThreadId();
+  test('returns a different id on the UI Runtime than on the Main Runtime', async () => {
+    const mainThreadId = getCurrentThreadId();
 
     const uiThreadId = await runOnUIAsync(readThreadId);
 
     expect(uiThreadId.length > 0).toBe(true);
-    expect(uiThreadId).not.toBe(rnThreadId);
+    expect(uiThreadId).not.toBe(mainThreadId);
   });
 
   test('returns the same id for every job on the UI Runtime', async () => {
@@ -48,8 +48,8 @@ describe('getCurrentThreadId', () => {
     expect(secondThreadId).toBe(firstThreadId);
   });
 
-  test('returns a different id on a Worker Runtime than on the RN and UI Runtimes', async () => {
-    const rnThreadId = getCurrentThreadId();
+  test('returns a different id on a Worker Runtime than on the Main and UI Runtimes', async () => {
+    const mainThreadId = getCurrentThreadId();
     const uiThreadId = await runOnUIAsync(readThreadId);
 
     const workerThreadId = await runOnRuntimeAsync(
@@ -58,7 +58,7 @@ describe('getCurrentThreadId', () => {
     );
 
     expect(workerThreadId.length > 0).toBe(true);
-    expect(workerThreadId).not.toBe(rnThreadId);
+    expect(workerThreadId).not.toBe(mainThreadId);
     expect(workerThreadId).not.toBe(uiThreadId);
   });
 
@@ -89,19 +89,19 @@ describe('getCurrentThreadId', () => {
   });
 
   test('returns the calling thread id inside runOnRuntimeSync', () => {
-    const rnThreadId = getCurrentThreadId();
+    const mainThreadId = getCurrentThreadId();
 
     const syncThreadId = runOnRuntimeSync(workletRuntime1, readThreadId);
 
-    expect(syncThreadId).toBe(rnThreadId);
+    expect(syncThreadId).toBe(mainThreadId);
   });
 
   test('returns the calling thread id inside runOnUISync', () => {
-    const rnThreadId = getCurrentThreadId();
+    const mainThreadId = getCurrentThreadId();
 
     const syncThreadId = runOnUISync(readThreadId);
 
-    expect(syncThreadId).toBe(rnThreadId);
+    expect(syncThreadId).toBe(mainThreadId);
   });
 
   test('returns a different id for runOnRuntimeSync and runOnRuntimeAsync on the same Worker Runtime', async () => {

@@ -1875,7 +1875,7 @@ null2.__moduleId = __workletModuleId;
 export default null2;"
 `;
 
-exports[`babel plugin for worklet nesting transpiles nested worklets embedded in scheduleOnRN in scheduleOnUI 1`] = `
+exports[`babel plugin for worklet nesting transpiles nested worklets embedded in scheduleOnMain in scheduleOnUI 1`] = `
 "scheduleOnUI(require("inline-module-2").default);
 
 /* inline module 1 */
@@ -1900,7 +1900,7 @@ const null2 = function () {
   "use no memo";
 
   console.log("Hello from UI thread");
-  scheduleOnRN(require("inline-module-1").default);
+  scheduleOnMain(require("inline-module-1").default);
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
@@ -1908,7 +1908,7 @@ null2.__moduleId = __workletModuleId;
 export default null2;"
 `;
 
-exports[`babel plugin for worklet nesting transpiles nested worklets embedded in scheduleOnUI in scheduleOnRN in scheduleOnUI 1`] = `
+exports[`babel plugin for worklet nesting transpiles nested worklets embedded in scheduleOnUI in scheduleOnMain in scheduleOnUI 1`] = `
 "scheduleOnUI(require("inline-module-3").default);
 
 /* inline module 1 */
@@ -1948,7 +1948,7 @@ const null3 = function () {
   "use no memo";
 
   console.log("Hello from UI thread");
-  scheduleOnRN(require("inline-module-2").default);
+  scheduleOnMain(require("inline-module-2").default);
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";
@@ -2044,7 +2044,7 @@ const null3 = function () {
   const a = require("inline-module-1").default;
   const b = require("inline-module-2").default;
   const func = Math.random() < 0.5 ? a : b;
-  scheduleOnRN(func);
+  scheduleOnMain(func);
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";

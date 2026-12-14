@@ -11,7 +11,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import RuntimeTestObserver from '../../../ReJest/native/NativeRuntimeTestObserver';
 import {
@@ -45,7 +45,7 @@ function recordingTransition(duration: number, results: boolean[]) {
   const record = (finished: boolean) => results.push(finished);
   return SharedTransition.duration(duration).withCallback((finished) => {
     'worklet';
-    scheduleOnRN(record, finished);
+    scheduleOnMain(record, finished);
   });
 }
 
