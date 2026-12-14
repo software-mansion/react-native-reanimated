@@ -1,1 +1,1 @@
-Added an experimental `devBytecode` option to `getBundleModeMetroConfig` to serve native development bundles as Hermes bytecode.
+Added the experimental `devBytecode` option to `getBundleModeMetroConfig` to serve Hermes bytecode in development and match stack traces from each Worklet Runtime to the correct bundle revision.
