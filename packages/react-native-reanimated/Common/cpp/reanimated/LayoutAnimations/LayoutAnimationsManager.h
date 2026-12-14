@@ -83,11 +83,11 @@ struct SharedTransitionManager {
   }
 };
 
-// The children of the carrier fade out until fadeOutEnd of the move. The children of the target play the entering
-// animation after the landing.
+// The children of the carrier play the exiting animation with the progress of the move. The children of the target play
+// the entering animation after the landing.
 struct SharedTransitionContentAnimation {
   std::shared_ptr<Serializable> entering;
-  double fadeOutEnd = 1;
+  std::shared_ptr<Serializable> buildExitTables;
 };
 
 struct SharedTransitionConfig {

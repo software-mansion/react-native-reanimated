@@ -45,7 +45,7 @@ const LAYOUT_ANIMATION_SUPPORTED_PROPS = {
   opacity: true,
   transform: true,
   backgroundColor: true,
-  contentOpacity: true,
+  contentProgress: true,
   fontSize: true,
   sharedTransitionGeometryProgress: true,
   sharedTransitionClipProgress: true,
