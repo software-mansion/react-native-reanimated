@@ -109,6 +109,7 @@ const CONNECT_TIMEOUT = positiveInt(
   args['connect-timeout'] ?? 900
 );
 const IDLE_TIMEOUT = positiveInt('idle-timeout', args['idle-timeout'] ?? 900);
+const KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000;
 
 // ── process helpers ──
 
@@ -332,6 +333,11 @@ async function runLibrary() {
   const serverExit = new Promise<number>((resolve) => {
     server.on('exit', (code) => resolve(code ?? 1));
   });
+  const keepalive = setInterval(() => {
+    simRemote(['keepalive']).catch((error: unknown) =>
+      log(`keepalive failed: ${errorMessage(error)}`)
+    );
+  }, KEEPALIVE_INTERVAL_MS);
 
   log(`launching ${BUNDLE_ID} (library: ${LIBRARY})`);
   await simRemote(['simctl', 'terminate', UDID, BUNDLE_ID]).catch(() => {});
@@ -360,6 +366,7 @@ async function runLibrary() {
   }
 
   const exitCode = await serverExit;
+  clearInterval(keepalive);
   log(`library '${LIBRARY}' finished with exit code ${exitCode}`);
   process.exit(exitCode);
 }

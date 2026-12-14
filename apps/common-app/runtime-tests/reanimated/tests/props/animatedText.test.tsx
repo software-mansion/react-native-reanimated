@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import { memo } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import Animated, {
   Easing,
   makeMutable,
+  useAnimatedProps,
   useAnimatedStyle,
   useDerivedValue,
   withTiming,
@@ -290,6 +292,32 @@ function CounterText({ progress }: { progress: SharedValue<number> }) {
   );
 }
 
+const MemoCounterText = memo(function MemoCounterText({
+  progress,
+}: {
+  progress: SharedValue<number>;
+  version: number;
+}) {
+  return <CounterText progress={progress} />;
+});
+
+function LabelAndCounterText({
+  label,
+  progress,
+  version,
+}: {
+  label: string;
+  progress: SharedValue<number>;
+  version: number;
+}) {
+  return (
+    <View>
+      <Text>{label}</Text>
+      <MemoCounterText progress={progress} version={version} />
+    </View>
+  );
+}
+
 function CounterWithBox({ progress }: { progress: SharedValue<number> }) {
   const ref = useTestRef(TEXT_REF);
   const text = useDerivedValue(() => String(Math.round(progress.value)));
@@ -341,6 +369,25 @@ function StringText({ text }: { text: SharedValue<string> }) {
     <View style={styles.container}>
       <Animated.Text ref={ref} style={styles.text}>
         {text}
+      </Animated.Text>
+    </View>
+  );
+}
+
+function AnimatedPropsText({
+  text,
+}: {
+  text: SharedValue<string | null | undefined>;
+}) {
+  const ref = useTestRef(TEXT_REF);
+  const animatedProps = useAnimatedProps(() => ({ children: text.value }));
+  return (
+    <View style={styles.container}>
+      <Animated.Text
+        ref={ref}
+        style={styles.text}
+        animatedProps={animatedProps}>
+        xyz
       </Animated.Text>
     </View>
   );
@@ -713,6 +760,18 @@ function animateTo(
   );
 }
 
+async function animateWithHeldClock(
+  progress: SharedValue<number>,
+  toValue: number,
+  notificationName: string
+) {
+  animateTo(progress, toValue, notificationName);
+  for (let elapsed = 0; elapsed < DURATION; elapsed += FRAME_MS) {
+    await advanceAnimationTimer(FRAME_MS);
+  }
+  await waitForNotification(notificationName);
+}
+
 async function recordTextFrames(run: () => Promise<void>) {
   const updates = await recordAnimationUpdates();
   try {
@@ -742,22 +801,20 @@ describe('Animated.Text with a shared value as children', () => {
           onLayoutWidth={(width) => layoutWidths.push(width)}
         />
       );
-      await mockAnimationTimer();
+      await mockAnimationTimer({ autoAdvance: false });
       const atZero = await measureScreen();
 
-      const up = await recordScreenFrames(async () => {
-        animateTo(progress, 100, 'UP_FINISHED');
-        await waitForNotification('UP_FINISHED');
-      });
+      const up = await recordScreenFrames(() =>
+        animateWithHeldClock(progress, 100, 'UP_FINISHED')
+      );
       const atHundred = await measureScreen();
       const opacityAtHundred = Number(
         await getTestComponent(ROW.OPACITY).getAnimatedStyle('opacity')
       );
 
-      const down = await recordScreenFrames(async () => {
-        animateTo(progress, 0, 'DOWN_FINISHED');
-        await waitForNotification('DOWN_FINISHED');
-      });
+      const down = await recordScreenFrames(() =>
+        animateWithHeldClock(progress, 0, 'DOWN_FINISHED')
+      );
       const backAtZero = await measureScreen();
       const opacityBackAtZero = Number(
         await getTestComponent(ROW.OPACITY).getAnimatedStyle('opacity')
@@ -1073,6 +1130,29 @@ describe('Animated.Text with a shared value as children', () => {
       expect(widthAtHundred > widthAtZero).toBe(true);
     });
 
+    test('a re-render after an unrelated commit keeps the text', async () => {
+      const progress = makeMutable(0);
+      await render(
+        <LabelAndCounterText label="a" progress={progress} version={0} />
+      );
+      const widthAtZero = await readSettled('width');
+      progress.value = 100;
+      const widthAtHundred = await readSettled('width');
+
+      await render(
+        <LabelAndCounterText label="b" progress={progress} version={0} />
+      );
+      await render(
+        <LabelAndCounterText label="b" progress={progress} version={1} />
+      );
+
+      expect(await readSettled('width')).toBe(
+        widthAtHundred,
+        ComparisonMode.PIXEL
+      );
+      expect(widthAtHundred > widthAtZero).toBe(true);
+    });
+
     test('re-render during the animation does not reset the text', async () => {
       const progress = makeMutable(0);
       await render(<CounterText progress={progress} />);
@@ -1131,6 +1211,44 @@ describe('Animated.Text with a shared value as children', () => {
 
       text.value = undefined;
       await expectShows(references, 'empty', 'undefined after text');
+    });
+
+    test('null children from useAnimatedProps show empty text', async () => {
+      const references = await measureReferences({
+        empty: EMPTY_TEXT,
+        abc: 'abc',
+        xyz: 'xyz',
+      });
+      const text = makeMutable<string | null | undefined>('xyz');
+      await render(<AnimatedPropsText text={text} />);
+      await expectShows(references, 'xyz', 'initial text');
+
+      text.value = 'abc';
+      await expectShows(references, 'abc', 'text');
+
+      text.value = undefined;
+      await expectShows(references, 'abc', 'undefined keeps the text');
+
+      text.value = null;
+      await expectShows(references, 'empty', 'null after text');
+      await wait(SYNC_BACK_DELAY_MS);
+      await expectShows(references, 'empty', 'null after sync-back');
+
+      text.value = 'abc';
+      await expectShows(references, 'abc', 'text after null');
+    });
+
+    test('initial null children from useAnimatedProps show empty text', async () => {
+      const references = await measureReferences({
+        empty: EMPTY_TEXT,
+        abc: 'abc',
+      });
+      const text = makeMutable<string | null | undefined>(null);
+      await render(<AnimatedPropsText text={text} />);
+      await expectShows(references, 'empty', 'initial null');
+
+      text.value = 'abc';
+      await expectShows(references, 'abc', 'text after initial null');
     });
 
     test('remounting shows the current value', async () => {

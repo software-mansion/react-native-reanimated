@@ -196,6 +196,89 @@ export function runCommonTests() {
 
         expect(result.current.doDependenciesDiffer).toBe(false);
       });
+
+      test.each([
+        { name: 'stays undefined', after: { onPress: undefined } },
+        { name: 'is left out', after: {} },
+      ])('when an undefined handler $name', ({ after }) => {
+        const w = worklet();
+        const { result, rerender } = renderUseHandler({
+          onScroll: w,
+          onPress: undefined,
+        });
+
+        rerender({ handlers: { onScroll: w, ...after } });
+
+        expect(result.current.doDependenciesDiffer).toBe(false);
+      });
+
+      test('when every handler stays undefined', () => {
+        const { result, rerender } = renderUseHandler({ onScroll: undefined });
+
+        rerender({ handlers: { onScroll: undefined } });
+
+        expect(result.current.doDependenciesDiffer).toBe(false);
+      });
+    });
+
+    test('is true when a worklet handler becomes undefined', () => {
+      const w = worklet();
+      const { result, rerender } = renderUseHandler({ onScroll: w });
+
+      rerender({ handlers: { onScroll: undefined } });
+
+      expect(result.current.doDependenciesDiffer).toBe(true);
+    });
+
+    test('is true when an undefined handler becomes a worklet', () => {
+      const w = worklet();
+      const { result, rerender } = renderUseHandler({
+        onScroll: w,
+        onPress: undefined,
+      });
+
+      rerender({ handlers: { onScroll: w, onPress: worklet() } });
+
+      expect(result.current.doDependenciesDiffer).toBe(true);
+    });
+  });
+
+  describe('doDependenciesDiffer outside development', () => {
+    const globalWithDev = globalThis as unknown as { __DEV__: boolean };
+    let originalDev: boolean;
+
+    beforeEach(() => {
+      originalDev = globalWithDev.__DEV__;
+      globalWithDev.__DEV__ = false;
+    });
+
+    afterEach(() => {
+      globalWithDev.__DEV__ = originalDev;
+    });
+
+    test('is true when a handler that is not a worklet changes', () => {
+      const w = worklet();
+      const { result, rerender } = renderUseHandler({
+        onScroll: w,
+        onPress: jest.fn(),
+      });
+
+      rerender({ handlers: { onScroll: w, onPress: jest.fn() } });
+
+      expect(result.current.doDependenciesDiffer).toBe(true);
+    });
+
+    test('is false when a handler that is not a worklet stays the same', () => {
+      const w = worklet();
+      const handler = jest.fn();
+      const { result, rerender } = renderUseHandler({
+        onScroll: w,
+        onPress: handler,
+      });
+
+      rerender({ handlers: { onScroll: w, onPress: handler } });
+
+      expect(result.current.doDependenciesDiffer).toBe(false);
     });
   });
 

@@ -49,10 +49,11 @@ let config = {
 
 config = mergeConfig(defaultConfig, config);
 
-const { bundleModeMetroConfig } = require('react-native-worklets/bundleMode');
-config = mergeConfig(config, bundleModeMetroConfig);
+const {
+  getBundleModeMetroConfig,
+} = require('react-native-worklets/bundleMode');
 
 /** @type {import('@react-native/metro-config').MetroConfig} */
 module.exports = wrapWithReanimatedMetroConfig(
-  mergeConfig(defaultConfig, config)
+  getBundleModeMetroConfig(mergeConfig(defaultConfig, config))
 );

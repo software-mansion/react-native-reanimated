@@ -11,6 +11,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import {
+  allowUncaughtFatalErrors,
+  beforeEach,
   describe,
   expect,
   expectEventually,
@@ -118,6 +120,11 @@ async function restoreLayoutAnimationStart() {
 
 if (__DEV__) {
   describe('Layout animation start that throws', () => {
+    beforeEach(() => {
+      allowUncaughtFatalErrors(START_ERROR);
+      allowUncaughtFatalErrors(ON_START_ERROR);
+    });
+
     test('is reported without terminating the app', async () => {
       await throwFromLayoutAnimationStart();
       try {

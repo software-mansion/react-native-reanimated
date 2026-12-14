@@ -195,6 +195,24 @@ describe('runOnRNSync', () => {
         expect(rnThreadId).toBe(callerThreadId);
       });
 
+      test(`rethrows an Error instance from the RN Runtime on ${name} Runtime`, async () => {
+        scheduleOnTarget(() => {
+          'worklet';
+          try {
+            runOnRNSync(throwError);
+          } catch (error) {
+            scheduleOnRN(
+              callbackFail,
+              error instanceof Error ? error.message : 'not an Error instance',
+              getCurrentThreadId()
+            );
+          }
+        });
+
+        await waitForNotification(FAIL_NOTIFICATION);
+        expect(errorMessage).toInclude('Error thrown on the RN Runtime');
+      });
+
       test(`throws when a locally defined function is passed on ${name} Runtime`, async () => {
         scheduleOnTarget(() => {
           'worklet';

@@ -20,7 +20,6 @@ import { ReanimatedModule } from './ReanimatedModule';
 export {
   configureLayoutAnimationBatch,
   enableLayoutAnimations,
-  getViewProp,
   initializeSensor,
   isConfigured,
   isReanimated3,

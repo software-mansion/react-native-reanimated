@@ -7,7 +7,6 @@ import {
   isFunctionParameter,
   isIdentifier,
 } from '@babel/types';
-import { strict as assert } from 'assert';
 
 export function processIfWorkletMethod(path: NodePath<ClassMethod>) {
   if (path.node.kind !== 'method') {
@@ -15,23 +14,27 @@ export function processIfWorkletMethod(path: NodePath<ClassMethod>) {
   }
 
   if (path.node.body.directives.some((d) => d.value.value === 'worklet')) {
-    assert(
-      isIdentifier(path.node.key),
-      'ClassMethod key must be an Identifier'
+    const method = functionExpression(
+      null,
+      path.node.params.filter((p) => isFunctionParameter(p)),
+      path.node.body,
+      path.node.generator,
+      path.node.async
     );
-    const methodIdentifier = path.node.key;
+    if (!path.node.computed && isIdentifier(path.node.key)) {
+      method.extra = {
+        ...method.extra,
+        workletsMethodName: path.node.key.name,
+      };
+    }
     path.replaceWith(
       classProperty(
-        cloneNode(methodIdentifier, true),
-        functionExpression(
-          cloneNode(methodIdentifier, true),
-          path.node.params
-            .filter((p) => isFunctionParameter(p))
-            .map((p) => cloneNode(p, true)),
-          cloneNode(path.node.body, true),
-          path.node.generator,
-          path.node.async
-        )
+        cloneNode(path.node.key, true),
+        method,
+        null,
+        null,
+        path.node.computed,
+        path.node.static
       )
     );
   }

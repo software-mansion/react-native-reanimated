@@ -141,6 +141,29 @@ describe('FileReader', () => {
     expect(reader.error).toBe(null);
   });
 
+  test('passes a non-string encoding to native code as a string', async () => {
+    const decodeText = jest.fn(() => 'decoded');
+    const previousNetworking = globalThis.__workletsNetworking;
+    globalThis.__workletsNetworking = {
+      decodeText,
+    } as unknown as typeof globalThis.__workletsNetworking;
+    try {
+      const reader = new FileReader();
+      const done = new Promise<void>((resolve) => {
+        reader.onloadend = () => resolve();
+      });
+      reader.readAsText(
+        new Blob([new Uint8Array([0x61])]),
+        1252 as unknown as string
+      );
+      await done;
+      expect(decodeText).toHaveBeenCalledWith(expect.any(ArrayBuffer), '1252');
+      expect(reader.result).toBe('decoded');
+    } finally {
+      globalThis.__workletsNetworking = previousNetworking;
+    }
+  });
+
   test('rejects a second read while loading', () => {
     const reader = new FileReader();
     reader.readAsText(new Blob(['first']));
