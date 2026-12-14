@@ -140,13 +140,7 @@ config = getBundleModeMetroConfig(config, { devBytecode: true });
 
 Keep your usual Bundle Mode patches. Remove any older development-bytecode patches for `metro` and `metro-config` and the `serializer.unstable_hermesCompilerPath` setting before enabling this option.
 
-The React Native 0.89.0 patch uses the bundle's `Content-Location` header for Android stack traces. Fast Refresh keeps the original request URL.
-
-1. Apply the [React Native patch](https://github.com/software-mansion/react-native-reanimated/blob/main/.yarn/patches/react-native-npm-0.89.0-content-location.patch) to the `react-native` package using the [Yarn patch instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches#using-yarn-modern-yarn-2).
-
-1. Run `yarn install`. On Android, [build React Native from source](https://reactnative.dev/contributing/how-to-build-from-source#android) and rebuild the app. A prebuilt Android library won't include your patch.
-
-iOS already uses this header for the main React Native Runtime. Additional Worklet Runtimes on iOS may use the original bundle URL, so their stack traces may lack the revision.
+The middleware embeds a revision in the bytecode so Metro can match stack traces from each Runtime to the source map for the bundle it loaded. This works with prebuilt React Native on Android and iOS. You don't need to patch React Native.
 
 Restart Metro with a cleared cache. Rebuild the app after changing React Native so that the Hermes Runtime matches the compiler. This option requires React Native's `hermes-compiler` package and Metro's inline source maps. The bundled Linux compiler requires an x86-64 host.
 

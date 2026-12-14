@@ -6,8 +6,8 @@ const path = require('node:path');
 const { tmpdir } = require('node:os');
 const { Readable } = require('node:stream');
 const { promisify } = require('node:util');
-const { toNormalUrl, toJscSafeUrl } = require('jsc-safe-url');
-const { composeSourceMaps, Consumer } = require('metro-source-map');
+const { toNormalUrl } = require('jsc-safe-url');
+const { Consumer } = require('metro-source-map');
 
 const maxSnapshots = 4;
 
@@ -43,10 +43,17 @@ module.exports = function enableDevBytecode(config) {
           }
           res.setHeader('Access-Control-Allow-Origin', 'devtools://devtools');
           res.setHeader('Content-Type', 'application/json');
-          const map = ['1', 'true'].includes(query.get('excludeSource'))
-            ? { ...snapshot.map, sourcesContent: undefined }
-            : snapshot.map;
-          return res.end(JSON.stringify(map));
+          const excludeSource = ['1', 'true'].includes(
+            query.get('excludeSource')
+          );
+          return res.end(
+            JSON.stringify(
+              snapshot.map,
+              excludeSource
+                ? (key, value) => (key === 'sourcesContent' ? undefined : value)
+                : undefined
+            )
+          );
         }
         if (
           url.pathname.endsWith('.bundle') &&
@@ -104,17 +111,20 @@ function interceptBundle(req, res, url, served, pending) {
         served.delete(served.keys().next().value);
       }
       served.set(revision, snapshot);
-      url.searchParams.set('hbcRevision', revision);
-      res.setHeader('Content-Location', toJscSafeUrl(url.href));
+      res.removeHeader('Content-Location');
       res.setHeader('Content-Length', snapshot.bytecode.length);
       return end(snapshot.bytecode, ...args);
     };
     const previous = served.get(revision);
     if (previous) return send(previous);
     if (!pending.has(revision)) {
+      const sourceURL = new URL(url);
+      sourceURL.searchParams.set('hbcRevision', revision);
       pending.set(
         revision,
-        compile(String(code)).finally(() => pending.delete(revision))
+        compile(String(code), sourceURL.href).finally(() =>
+          pending.delete(revision)
+        )
       );
     }
     pending
@@ -179,8 +189,12 @@ async function remapRequest(req, res, served) {
         column: frame.column,
       });
       if (position?.source != null) {
-        snapshots.push({ position, consumer });
-        frame.file = position.source;
+        const source = position.source.replace(
+          /(?:\.inline-[0-9a-f]{16})+(\.[^./\\?]+)\?virtual=true$/,
+          '$1'
+        );
+        snapshots.push({ position: { ...position, source }, consumer });
+        frame.file = source;
         frame.lineNumber = position.line;
         frame.column = position.column;
       } else {
@@ -232,7 +246,7 @@ async function remapRequest(req, res, served) {
   });
 }
 
-async function compile(bundle) {
+async function compile(bundle, sourceURL) {
   const marker =
     '//# sourceMappingURL=data:application/json;charset=utf-8;base64,';
   const start = bundle.lastIndexOf(marker);
@@ -252,20 +266,22 @@ async function compile(bundle) {
   const input = path.join(dir, 'app.js');
   const output = path.join(dir, 'app.hbc');
   try {
-    await writeFile(input, bundle.slice(0, start));
+    await writeFile(
+      input,
+      bundle.slice(0, start) + '\n//# sourceURL=' + sourceURL + '\n'
+    );
     await promisify(execFile)(compiler, [
       '-emit-binary',
       '-O0',
       '-w',
-      '-output-source-map',
+      '-g1',
       '-out',
       output,
       input,
     ]);
-    const hermesMap = JSON.parse(await readFile(output + '.map', 'utf8'));
     return {
       bytecode: await readFile(output),
-      map: composeSourceMaps([metroMap, hermesMap]),
+      map: metroMap,
     };
   } finally {
     await rm(dir, { recursive: true, force: true });
