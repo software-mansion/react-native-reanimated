@@ -143,63 +143,50 @@ The remaining steps depend on how you build your app — pick your framework:
   </TabItem>
 </Tabs>
 
-## Step 3: Install the Worklets build of Metro
+## Step 3: Use Metro 0.88.2 or newer
 
-Fast Refresh on Worklet Runtimes needs `HMRClient.addModuleUpdateListener` from `metro-runtime`, proposed in [react/metro#2312](https://github.com/react/metro/pull/2312). No Metro release has it yet, so Worklets ships Metro 0.88.0 with this change as npm tarballs. The same build can also [serve development bundles as Hermes bytecode](../bundleMode/setup.mdx#reduce-development-memory-usage). Without it, a worklet function that Fast Refresh changes fails on Worklet Runtimes until you reload the app.
-
-Download the tarballs into your project and commit them:
-
-```bash
-mkdir -p vendor/worklets-metro
-for name in metro metro-config metro-runtime; do
-  curl -fL -o "vendor/worklets-metro/$name-0.88.0-worklets.1.tgz" \
-    "https://github.com/software-mansion/react-native-reanimated/raw/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro/$name-0.88.0-worklets.1.tgz"
-done
-```
-
-Then replace `metro`, `metro-config` and `metro-runtime` in your whole dependency tree with your package manager's override field, so that exactly one copy of each is installed:
+Fast Refresh on Worklet Runtimes uses `HMRClient.addModuleUpdateListener` from `metro-runtime`, added in Metro 0.88.2 ([react/metro#2312](https://github.com/react/metro/pull/2312)). React Native 0.89 depends on `metro-runtime` `^0.88.0`, so a fresh install gets it. If your lockfile still holds an older 0.88 version, update it:
 
 <Tabs groupId="package-managers">
   <TabItem value="npm" label="NPM">
-    ```json title="package.json"
-    "overrides": {
-      "metro": "file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz",
-      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz",
-      "metro-runtime": "file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz"
-    }
+    `npm update` updates every package within the version range its dependents allow:
+
+    ```bash
+    npm update
     ```
   </TabItem>
 
   <TabItem value="yarn" label="YARN">
-    ```json title="package.json"
-    "resolutions": {
-      "metro": "file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz",
-      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz",
-      "metro-runtime": "file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz"
-    }
+    With Yarn Modern:
+
+    ```bash
+    yarn up -R metro metro-config metro-runtime
+    ```
+
+    With Yarn Classic, `yarn upgrade` updates every package within its allowed range:
+
+    ```bash
+    yarn upgrade
     ```
   </TabItem>
 
   <TabItem value="pnpm" label="PNPM">
-    ```yaml title="pnpm-workspace.yaml"
-    overrides:
-      metro: file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz
-      metro-config: file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz
-      metro-runtime: file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz
+    ```bash
+    pnpm update --depth 100 metro metro-config metro-runtime
     ```
   </TabItem>
 
   <TabItem value="bun" label="BUN">
+    `bun update` does not update packages that your app only gets through other packages. Add an override to `package.json` instead, then run `bun install`:
+
     ```json title="package.json"
     "overrides": {
-      "metro": "file:./vendor/worklets-metro/metro-0.88.0-worklets.1.tgz",
-      "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.0-worklets.1.tgz",
-      "metro-runtime": "file:./vendor/worklets-metro/metro-runtime-0.88.0-worklets.1.tgz"
+      "metro": "0.88.2",
+      "metro-config": "0.88.2",
+      "metro-runtime": "0.88.2"
     }
     ```
   </TabItem>
 </Tabs>
 
-Finally, reinstall the dependencies and restart Metro with `--reset-cache`.
-
-The [Worklets build of Metro README](https://github.com/software-mansion/react-native-reanimated/tree/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro) lists the changes, the commands that check that each package is installed once, notes for Yarn workspaces and pnpm 9, and steps for coding agents.
+Without it, a worklet function that Fast Refresh changes fails on Worklet Runtimes until you reload the app.
