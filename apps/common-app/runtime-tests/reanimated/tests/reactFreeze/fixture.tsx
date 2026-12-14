@@ -19,7 +19,6 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import {
-  beforeAll,
   callTracker,
   clearRenderOutput,
   describe,
@@ -726,8 +725,6 @@ export async function expectSwitchToSurvive(
 
 export type Driver = {
   name: string;
-  /** Runs once before the cases, outside their timing. */
-  warmUp?: () => Promise<void>;
   mount: () => Promise<void>;
   freeze: () => Promise<void>;
   thaw: () => Promise<void>;
@@ -765,12 +762,10 @@ function EmptyStack() {
 
 export const navigatorDriver: Driver = {
   name: 'under a native stack',
-  warmUp: async () => {
+  mount: async () => {
+    // Before the boxes, so their animations start after the stall.
     await render(<EmptyStack />);
     await waitForFrames(2);
-    await clearRenderOutput();
-  },
-  mount: async () => {
     await render(<NavigatorFixture />);
     expect(await startedReport()).toBe(ALL_STARTED);
   },
@@ -785,10 +780,6 @@ export const navigatorDriver: Driver = {
 
 export function describeSharedCases(driver: Driver) {
   describe(`react-freeze *${driver.name}*`, () => {
-    if (driver.warmUp) {
-      beforeAll(driver.warmUp);
-    }
-
     test('animations keep running while the subtree is frozen', async () => {
       await driver.mount();
       expect(await worstAlignmentReport(ALIGNMENT_WATCH_MS)).toBe(ALIGNED);
