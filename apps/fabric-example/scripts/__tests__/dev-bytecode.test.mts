@@ -52,7 +52,26 @@ it('keeps simultaneous bundles with identical code and different maps separate',
   ]);
 });
 
-it('uses the new modification date after an edit and revert', async () => {
+it('serves the current revision when an evicted map has the same timestamp', async () => {
+  const date = 'Mon, 14 Dec 2026 20:00:00 GMT';
+  const request = createClient({
+    maxCachedBundleRevisions: 1,
+    lastModified: () => date,
+  });
+  const first = embeddedURL((await request(url, 'AAAA')).data);
+  const second = await request(url, 'AACA');
+  assert.equal(second.lastModified, undefined);
+  assert.equal((await request(first.replace('.bundle', '.map'))).status, 410);
+  const reloaded = await request(url, 'AACA', undefined, date);
+  assert.equal(reloaded.status, 200);
+  assert.deepEqual(reloaded.data, second.data);
+  const current = embeddedURL(reloaded.data);
+  const map = await request(current.replace('.bundle', '.map'));
+  assert.equal(map.status, 200);
+  assert.equal(JSON.parse(map.data.toString()).mappings, 'AACA');
+});
+
+it('reuses the original bytecode after an edit and revert', async () => {
   let date = 'first';
   const request = createClient({ lastModified: () => date });
   const first = await request(url, 'AAAA');
@@ -61,7 +80,10 @@ it('uses the new modification date after an edit and revert', async () => {
   date = 'third';
   const reverted = await request(url, 'AAAA');
   assert.deepEqual(reverted.data, first.data);
-  assert.equal((await request(url, 'AAAA', undefined, date)).status, 304);
+  assert.deepEqual(
+    (await request(url, 'AAAA', undefined, date)).data,
+    first.data
+  );
 });
 
 it('restores names from Metro metadata and replays previously read stacks', async () => {
@@ -190,7 +212,9 @@ it('refreshes recency on map reads, symbolication and conditional bundle hits', 
   assert.equal(JSON.parse(result.data.toString()).stack[0].file, 'probe.js');
   const fourth = embeddedURL((await request(url, 'AAGA')).data);
   assert.equal(await mapStatus(third), 410);
-  assert.equal((await request(url, 'AAAA', undefined, 'AAAA')).status, 304);
+  const hit = await request(url, 'AAAA', undefined, 'AAAA');
+  assert.equal(hit.status, 200);
+  assert.equal(embeddedURL(hit.data), first);
   await request(url, 'AAIA');
   assert.equal(await mapStatus(fourth), 410);
   assert.equal(await mapStatus(first), 200);
@@ -280,9 +304,28 @@ it('uses the parent source and filters source text in indexed Metro maps', async
   assert.match(codeFrame.content, /originalSource/);
 });
 
+it('infers native platforms from the bundle entry when the query omits them', async () => {
+  const request = createClient();
+  for (const path of [
+    '/index.ios.bundle?dev=true',
+    '/src/index.android.bundle',
+    '/index.bundle?bundleEntry=src/index.ios.bundle',
+    '/index.web.bundle?platform=ios',
+  ]) {
+    const { data } = await request(path, 'AAAA');
+    assert.equal(data.subarray(0, 8).toString('hex'), 'c61fbc03c103191f');
+  }
+});
+
 it('passes through web, production and partial bundles', async () => {
   const request = createClient();
   for (const path of [
+    '/index.bundle',
+    '/index.web.bundle',
+    '/index.ios.bundle?platform=web',
+    '/index.android.bundle?dev=false',
+    '/index.ios.bundle?modulesOnly=true',
+    '/index.ios.bundle?bundleEntry=src/index.web.bundle',
     url.replace('android', 'web'),
     url.replace('true', 'false'),
     url + '&modulesOnly=1',
@@ -408,44 +451,46 @@ function createClient({
   );
 
   return (path: string, mappings = '', stack?: unknown[], modified?: string) =>
-    new Promise<{ status: number; location: string | undefined; data: Buffer }>(
-      (resolve, reject) => {
-        const headers = new Map<string, string>();
-        const body = stack && JSON.stringify({ stack });
-        const bytes = body && (rawBody === 'string' ? body : Buffer.from(body));
-        const req = Object.assign(
-          Readable.from(body && !rawBody ? [Buffer.from(body)] : []),
-          {
-            ...(body &&
-              rawBody && {
-                rawBody:
-                  rawBody === 'promised buffer'
-                    ? Promise.resolve(bytes)
-                    : bytes,
-              }),
-            headers: {
-              host: 'localhost',
-              mappings,
-              'if-modified-since': modified,
-            },
-            method: stack ? 'POST' : 'GET',
-            url: path,
-          }
-        );
-        const res = {
-          statusCode: 200,
-          setHeader: headers.set.bind(headers),
-          getHeader: headers.get.bind(headers),
-          removeHeader: headers.delete.bind(headers),
-          end(data: Buffer | string) {
-            resolve({
-              status: res.statusCode,
-              location: headers.get('Content-Location'),
-              data: Buffer.from(data),
-            });
+    new Promise<{
+      status: number;
+      location: string | undefined;
+      lastModified: string | undefined;
+      data: Buffer;
+    }>((resolve, reject) => {
+      const headers = new Map<string, string>();
+      const body = stack && JSON.stringify({ stack });
+      const bytes = body && (rawBody === 'string' ? body : Buffer.from(body));
+      const req = Object.assign(
+        Readable.from(body && !rawBody ? [Buffer.from(body)] : []),
+        {
+          ...(body &&
+            rawBody && {
+              rawBody:
+                rawBody === 'promised buffer' ? Promise.resolve(bytes) : bytes,
+            }),
+          headers: {
+            host: 'localhost',
+            mappings,
+            'if-modified-since': modified,
           },
-        };
-        handle(req, res, reject);
-      }
-    );
+          method: stack ? 'POST' : 'GET',
+          url: path,
+        }
+      );
+      const res = {
+        statusCode: 200,
+        setHeader: headers.set.bind(headers),
+        getHeader: headers.get.bind(headers),
+        removeHeader: headers.delete.bind(headers),
+        end(data: Buffer | string) {
+          resolve({
+            status: res.statusCode,
+            location: headers.get('Content-Location'),
+            lastModified: headers.get('Last-Modified'),
+            data: Buffer.from(data),
+          });
+        },
+      };
+      handle(req, res, reject);
+    });
 }

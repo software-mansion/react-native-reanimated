@@ -39,6 +39,8 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
         server?._config?.reporter ?? config.reporter
       );
       const pending = new Map();
+      const platforms =
+        server?._config?.resolver?.platforms ?? config.resolver?.platforms;
 
       return (req, res, next) => {
         const protocol = req.socket?.encrypted ? 'https:' : 'http:';
@@ -74,7 +76,7 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
         }
         if (
           url.pathname.endsWith('.bundle') &&
-          ['android', 'ios'].includes(query.get('platform')) &&
+          isNativeBundle(url, platforms) &&
           ['1', 'true'].includes(query.get('dev') ?? 'true')
         ) {
           interceptBundle(req, res, url, cache, pending, tools);
@@ -141,16 +143,6 @@ function createRevisionCache(limit, reporter) {
       if (!snapshot) warnMissingRevision(revision, warned, reporter);
       return snapshot;
     },
-    findRevision(url, modified) {
-      let match;
-      for (const [revision, entry] of entries) {
-        if (entry.url === url && entry.modified === modified) {
-          if (match) return undefined;
-          match = revision;
-        }
-      }
-      return match;
-    },
   };
 }
 
@@ -176,6 +168,18 @@ function isModulesOnly(query) {
   return ['1', 'true'].includes(query.get('modulesOnly'));
 }
 
+function isNativeBundle(url, platforms) {
+  const platform = url.searchParams.get('platform');
+  if (platform) return platform === 'android' || platform === 'ios';
+  const entry = url.searchParams.get('bundleEntry') || url.pathname;
+  const inferred = path.posix
+    .basename(entry)
+    .match(/^.+\.(android|ios)\.[^.]+$/)?.[1];
+  return (
+    inferred != null && (platforms == null || platforms.includes(inferred))
+  );
+}
+
 function interceptBundle(req, res, url, cache, pending, tools) {
   url.searchParams.delete('hbcRevision');
   const query = new URLSearchParams(url.search);
@@ -183,17 +187,11 @@ function interceptBundle(req, res, url, cache, pending, tools) {
   query.set('excludeSource', 'false');
   req.url = url.pathname + '?' + query;
   req.headers.accept = 'application/javascript';
-  const modified = req.headers['if-modified-since'];
-  const cachedRevision = modified && cache.findRevision(url.href, modified);
-  if (modified && !cachedRevision) {
-    delete req.headers['if-modified-since'];
-  }
+  delete req.headers['if-modified-since'];
+  delete req.headers['if-none-match'];
   const end = res.end.bind(res);
   res.end = function (code, ...args) {
     res.end = end;
-    if (res.statusCode === 304 && cachedRevision) {
-      cache.get(cachedRevision);
-    }
     if (
       res.statusCode !== 200 ||
       res.headersSent ||
@@ -205,13 +203,14 @@ function interceptBundle(req, res, url, cache, pending, tools) {
       return end(code, ...args);
     }
     res.removeHeader('Content-Length');
+    res.removeHeader('Last-Modified');
+    res.removeHeader('ETag');
     const revision = createHash('sha256')
       .update(url.href)
       .update('\0')
       .update(code)
       .digest('hex');
     const send = (snapshot) => {
-      snapshot.modified = res.getHeader('Last-Modified');
       res.removeHeader('Content-Location');
       res.setHeader('Content-Length', snapshot.bytecode.length);
       return end(snapshot.bytecode, ...args);
@@ -221,7 +220,7 @@ function interceptBundle(req, res, url, cache, pending, tools) {
     if (!pending.has(revision)) {
       const sourceURL = new URL(url);
       sourceURL.searchParams.set('hbcRevision', revision);
-      const compilation = compile(String(code), url.href, sourceURL.href, tools)
+      const compilation = compile(String(code), sourceURL.href, tools)
         .then((snapshot) => {
           cache.set(revision, snapshot);
           return snapshot;
@@ -356,7 +355,7 @@ async function remapRequest(req, res, cache, codeFrameColumns) {
   });
 }
 
-async function compile(bundle, url, sourceURL, tools) {
+async function compile(bundle, sourceURL, tools) {
   const marker =
     '//# sourceMappingURL=data:application/json;charset=utf-8;base64,';
   const start = bundle.lastIndexOf(marker);
@@ -396,7 +395,6 @@ async function compile(bundle, url, sourceURL, tools) {
       input,
     ]);
     return {
-      url,
       bytecode: await readFile(output),
       map: metroMap,
       consumer: new tools.Consumer(metroMap),
