@@ -10,6 +10,7 @@
 
 ### 🐛 Bug fixes
 
+- Fix RegExp, Error and typed array Serializables being serialized again when passed to `createSerializable`. ([#10771](https://github.com/software-mansion/react-native-reanimated/pull/10771) by [@tshmieldev](https://github.com/tshmieldev))
 - Stop a Worklets `XMLHttpRequest` that was aborted or reopened after `send` to a non-HTTP URL from later firing a stale `error` and failing the next request. ([#10731](https://github.com/software-mansion/react-native-reanimated/pull/10731) by [@ahmdshrif](https://github.com/ahmdshrif))
 - Fall back to a timer in web `scheduleOnUI` and `runOnUIAsync` when `requestAnimationFrame` is unavailable, such as during server-side rendering in Node.js. ([#10667](https://github.com/software-mansion/react-native-reanimated/pull/10667) by [@robhogan](https://github.com/robhogan))
 - Errors thrown on a Worklet Runtime while it loads its bundle, applies a Fast Refresh update, loads a custom serializable or initializes a synchronous Shareable now reach the caller as regular errors instead of crashing the app. ([#11694](https://github.com/software-mansion/react-native-reanimated/pull/11694) by [@tjzel](https://github.com/tjzel))
