@@ -1057,7 +1057,7 @@ var require_imports = __commonJS({
             return;
           }
           const callee = nodePath.get("callee");
-          if (callee.isImport() || callee.isIdentifier({ name: "require" }) && !hasOuterRequireBinding && !callee.scope.hasBinding("require")) {
+          if (callee.isImport() || callee.isIdentifier({ name: "require" }) && !hasOuterRequireBinding && !callee.scope.getBinding("require")) {
             specifier.replaceWith(createImportPathLiteral(specifier.node.value, state));
           }
         }
@@ -2053,7 +2053,7 @@ var require_workletFactory = __commonJS({
     var REAL_VERSION = require("../package.json").version;
     var MOCK_VERSION = "x.y.z";
     function makeWorkletFactory(fun, state) {
-      var _a, _b, _c;
+      var _a, _b;
       const includeClosure = state.opts.bundleMode || !hasDirective(fun, "no-worklet-closure");
       const limitInitDataHoisting = hasDirective(fun, "limit-init-data-hoisting");
       stripWorkletDirectives(fun);
@@ -2194,7 +2194,7 @@ var require_workletFactory = __commonJS({
       const factoryCallArgs = factoryParams.map((param) => (0, types_12.cloneNode)(param, true));
       const factoryCallParamPack = (0, types_12.arrayExpression)(factoryCallArgs);
       if (state.opts.bundleMode) {
-        (0, imports_1.updateRelativeRequires)(factory, state, (_c = (_b = fun.scope.parent) === null || _b === void 0 ? void 0 : _b.hasBinding("require")) !== null && _c !== void 0 ? _c : false);
+        (0, imports_1.updateRelativeRequires)(factory, state, Boolean((_b = fun.scope.parent) === null || _b === void 0 ? void 0 : _b.getBinding("require")));
         (0, generate_1.generateWorkletFile)(moduleBindingsToImport, relativeBindingsToImport, factory, workletHash, state);
       }
       factory.workletized = true;

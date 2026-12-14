@@ -111,7 +111,8 @@ pub fn make_worklet_factory<'a>(
     if let Expression::FunctionExpression(func) = &mut factory_expr
         && let Some(body) = func.body.as_mut()
     {
-        let bound_require_spans = collect_bound_require_spans(input.params, input.body, scoping);
+        let bound_require_spans =
+            collect_bound_require_spans(input.params, input.body, input.function_scope_id, scoping);
         update_relative_requires(
             body,
             filename,

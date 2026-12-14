@@ -33,7 +33,7 @@ export function updateRelativeRequires(
         callee.isImport() ||
         (callee.isIdentifier({ name: 'require' }) &&
           !hasOuterRequireBinding &&
-          !callee.scope.hasBinding('require'))
+          !callee.scope.getBinding('require'))
       ) {
         specifier.replaceWith(
           createImportPathLiteral(specifier.node.value, state)

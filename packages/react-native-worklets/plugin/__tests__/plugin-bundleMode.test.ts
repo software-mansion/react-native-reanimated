@@ -835,6 +835,30 @@ describe('babel plugin in bundleMode', () => {
       expect(files[0].content).toMatch(/require\(['"]\.\/helper['"]\)/);
       expect(files[0].content).not.toContain('not-a-workletizable-package');
     });
+
+    test('rebases require in a parameter default even when the function body shadows require', () => {
+      const input = html`<script>
+        function baz() {
+          'worklet';
+          const nested = (x = require('./helper')) => {
+            const require = (y) => y;
+            return [x, require('./local')];
+          };
+          return nested();
+        }
+      </script>`;
+
+      const fakeFilename = path.resolve(
+        __dirname,
+        '../../../not-a-workletizable-package/src/file.ts'
+      );
+      const { files } = runPlugin(input, {}, {}, fakeFilename);
+      expect(files).toHaveLength(1);
+      expect(files[0].content).toMatch(
+        /require\(['"]\.\.\/\.\.\/not-a-workletizable-package\/src\/helper['"]\)/
+      );
+      expect(files[0].content).toMatch(/require\(['"]\.\/local['"]\)/);
+    });
   });
 
   describe('bundle mode flag toggle', () => {

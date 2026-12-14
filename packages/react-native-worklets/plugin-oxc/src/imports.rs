@@ -5,8 +5,8 @@ use oxc_ast::AstBuilder;
 
 use oxc_allocator::Box;
 use oxc_ast::ast::{
-    Argument, Expression, FormalParameters, FunctionBody, IdentifierReference, ImportExpression,
-    StringLiteral,
+    Argument, ArrowFunctionExpression, Expression, FormalParameters, Function, FunctionBody,
+    IdentifierReference, ImportExpression, StringLiteral,
 };
 use oxc_ast_visit::{
     Visit, VisitMut,
@@ -15,35 +15,86 @@ use oxc_ast_visit::{
 };
 use oxc_semantic::Scoping;
 use oxc_span::{SPAN, Span};
+use oxc_syntax::scope::ScopeId;
 
 pub fn collect_bound_require_spans<'a>(
     params: &FormalParameters<'a>,
     body: &FunctionBody<'a>,
+    function_scope_id: ScopeId,
     scoping: &Scoping,
 ) -> HashSet<Span> {
     let mut collector = BoundRequireCollector {
         scoping,
+        param_scopes: Vec::new(),
         spans: HashSet::new(),
     };
+    collector.param_scopes.push((function_scope_id, body.span));
     collector.visit_formal_parameters(params);
+    collector.param_scopes.pop();
     collector.visit_function_body(body);
     collector.spans
 }
 
 struct BoundRequireCollector<'s> {
     scoping: &'s Scoping,
+    param_scopes: Vec<(ScopeId, Span)>,
     spans: HashSet<Span>,
 }
 
+impl<'a> BoundRequireCollector<'_> {
+    fn is_require_bound(&self, ident: &IdentifierReference<'a>) -> bool {
+        let Some(symbol_id) = ident
+            .reference_id
+            .get()
+            .and_then(|id| self.scoping.get_reference(id).symbol_id())
+        else {
+            return false;
+        };
+        let decl_span = self.scoping.symbol_span(symbol_id);
+        let symbol_scope = self.scoping.symbol_scope_id(symbol_id);
+        if let Some((fn_scope_id, _)) = self.param_scopes.iter().find(|(fn_scope_id, body_span)| {
+            *fn_scope_id == symbol_scope && body_span.contains_inclusive(decl_span)
+        }) {
+            return self
+                .scoping
+                .scope_parent_id(*fn_scope_id)
+                .and_then(|parent| self.scoping.find_binding(parent, "require".into()))
+                .is_some();
+        }
+        true
+    }
+}
+
 impl<'a> Visit<'a> for BoundRequireCollector<'_> {
-    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        if ident.name == "require"
-            && ident
-                .reference_id
-                .get()
-                .and_then(|id| self.scoping.get_reference(id).symbol_id())
-                .is_some()
+    fn visit_function(&mut self, func: &Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
+        if let Some(body) = &func.body
+            && let Some(scope_id) = func.scope_id.get()
         {
+            if let Some(id) = &func.id {
+                self.visit_binding_identifier(id);
+            }
+            self.param_scopes.push((scope_id, body.span));
+            self.visit_formal_parameters(&func.params);
+            self.param_scopes.pop();
+            self.visit_function_body(body);
+        } else {
+            walk::walk_function(self, func, flags);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        if let Some(scope_id) = arrow.scope_id.get() {
+            self.param_scopes.push((scope_id, arrow.body.span));
+            self.visit_formal_parameters(&arrow.params);
+            self.param_scopes.pop();
+            self.visit_function_body(&arrow.body);
+        } else {
+            walk::walk_arrow_function_expression(self, arrow);
+        }
+    }
+
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        if ident.name == "require" && self.is_require_bound(ident) {
             self.spans.insert(ident.span);
         }
         walk::walk_identifier_reference(self, ident);

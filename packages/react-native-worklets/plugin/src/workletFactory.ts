@@ -435,7 +435,7 @@ export function makeWorkletFactory(
     updateRelativeRequires(
       factory,
       state,
-      fun.scope.parent?.hasBinding('require') ?? false
+      Boolean(fun.scope.parent?.getBinding('require'))
     );
 
     generateWorkletFile(
