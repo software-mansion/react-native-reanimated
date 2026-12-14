@@ -1,7 +1,7 @@
 import HMRClient from 'metro-runtime/src/modules/HMRClient';
 import { describe, expect, test } from 'tstyche';
 
-describe('HMRClient of the vendored metro-runtime', () => {
+describe('HMRClient of metro-runtime', () => {
   test('declares addModuleUpdateListener', () => {
     expect(HMRClient.addModuleUpdateListener).type.toBeCallableWith(
       (code: string, sourceURL: string) => {

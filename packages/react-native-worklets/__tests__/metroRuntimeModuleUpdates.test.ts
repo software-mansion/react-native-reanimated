@@ -7,7 +7,7 @@ type GlobalWithHmr = typeof globalThis & {
 
 const testGlobal = globalThis as GlobalWithHmr;
 
-describe('HMRClient of the vendored metro-runtime', () => {
+describe('HMRClient of metro-runtime', () => {
   let originalWebSocket: unknown;
   let sockets: FakeSocket[];
   let events: string[];

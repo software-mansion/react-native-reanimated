@@ -5,15 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import * as tar from 'tar';
 
-const METRO_VERSION = '0.88.0';
+const METRO_VERSION = '0.88.2';
 const VENDOR_REVISION = 1;
 const PUBLISHED_INTEGRITY: Record<string, string> = {
   metro:
-    'sha512-hmgQ/mnZI/JkJYNZlMgQig6SDSSKZc9v7alkxmIuMX+jSpDn9KcqCGWH+o66EP6XE7cj+/FESKuVkQbjcv5gtg==',
+    'sha512-50zgYtEdV4R9XSn5zbfM/BWrbtQLcpj6Bhp73duORlgJzHX3LDkNwQylFPV2XopZXzBOsT046vkcoPP9dJcEAA==',
   'metro-config':
-    'sha512-J78Z/WzgxM5gJtAOqYoNs2ExhJ8kLjE9VN9OA+MK1AEmINBcI9yb7pn8pHADEmQAB7LHUZmONo/D5a9+lK5Ziw==',
-  'metro-runtime':
-    'sha512-iOfgKcBctX+spDCqxp/PTp8WEW9t12QUkEacOdBPd8SzyEkTTH+qrUvYzX9qHYeY8lxqZqJ+4e71Dyn9e1v3rQ==',
+    'sha512-fb814JpkQ968WnOKuK/KE2atPvqobadCIwRu8Elg+Gb/EoiWLTFlcu4reLc5Flq2tcsMSJcKqTDhBBqBOr6Gig==',
 };
 const PACKAGES = Object.keys(PUBLISHED_INTEGRITY);
 const VENDOR_DIR = import.meta.dirname;

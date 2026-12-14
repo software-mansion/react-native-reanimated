@@ -1,5 +1,5 @@
 diff --git a/src/Server.js b/src/Server.js
-index 5867a0c..884bf1a 100644
+index 74ecedd..d19ac5d 100644
 --- a/src/Server.js
 +++ b/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -53,7 +53,7 @@ index 5867a0c..884bf1a 100644
        this._isEnded = true;
      }
    }
-@@ -863,6 +879,7 @@ class Server {
+@@ -879,6 +895,7 @@ class Server {
        graphId,
        graphOptions,
        onProgress,
@@ -61,7 +61,7 @@ index 5867a0c..884bf1a 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -952,13 +969,89 @@ class Server {
+@@ -969,13 +986,89 @@ class Server {
        );
        bundlePerfLogger.point("serializingBundle_end");
        const bundleCode = typeof bundle === "string" ? bundle : bundle.code;
@@ -152,7 +152,7 @@ index 5867a0c..884bf1a 100644
        };
      },
      finish({ req, mres, serializerOptions, result, bundlePerfLogger }) {
-@@ -1009,6 +1102,13 @@ class Server {
+@@ -1026,6 +1119,13 @@ class Server {
      },
      delete: async ({ graphId, res }) => {
        await this._bundler.endGraph(graphId);
@@ -166,7 +166,7 @@ index 5867a0c..884bf1a 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1046,6 +1146,33 @@ class Server {
+@@ -1063,6 +1163,33 @@ class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -200,24 +200,7 @@ index 5867a0c..884bf1a 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1069,7 +1196,7 @@ class Server {
-       if (serializerOptions.modulesOnly) {
-         prepend = [];
-       }
--      return await (0, _sourceMapString.sourceMapStringNonBlocking)(
-+      const sourceMap = await (0, _sourceMapString.sourceMapStringNonBlocking)(
-         [...prepend, ...this._getSortedModules(graph)],
-         {
-           excludeSource: serializerOptions.excludeSource,
-@@ -1080,6 +1207,7 @@ class Server {
-             this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
-         },
-       );
-+      return sourceMap;
-     },
-     finish({ mres, result }) {
-       mres.setHeader("Content-Type", "application/json");
-@@ -1257,7 +1385,9 @@ class Server {
+@@ -1295,7 +1422,9 @@ class Server {
        };
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -228,7 +211,7 @@ index 5867a0c..884bf1a 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1277,10 +1407,13 @@ class Server {
+@@ -1315,10 +1444,13 @@ class Server {
        });
        debug("Getting source maps for symbolication");
        const sourceMaps = await Promise.all(
@@ -246,7 +229,7 @@ index 5867a0c..884bf1a 100644
          ),
        );
        debug("Performing fast symbolication");
-@@ -1310,6 +1443,28 @@ class Server {
+@@ -1348,6 +1480,28 @@ class Server {
        );
      }
    }
@@ -276,10 +259,10 @@ index 5867a0c..884bf1a 100644
      const {
        entryFile,
 diff --git a/src/Server.js.flow b/src/Server.js.flow
-index bae5f1f..5f77b02 100644
+index 5b7d164..51eafb0 100644
 --- a/src/Server.js.flow
 +++ b/src/Server.js.flow
-@@ -30,6 +30,7 @@ import type {
+@@ -31,6 +31,7 @@ import type {
    BundleOptions,
    GraphOptions,
    ResolverInputOptions,
@@ -287,7 +270,7 @@ index bae5f1f..5f77b02 100644
    SplitBundleOptions,
  } from './shared/types';
  import type {IncomingMessage} from 'connect';
-@@ -40,6 +41,8 @@ import type {
+@@ -41,6 +42,8 @@ import type {
    ActionStartLogEntry,
  } from 'metro-core/private/Logger';
  import type {CustomResolverOptions} from 'metro-resolver/private/types';
@@ -296,7 +279,7 @@ index bae5f1f..5f77b02 100644
  import type {CustomTransformOptions} from 'metro-transform-worker';
  import type {ServerResponse} from 'node:http';
  
-@@ -54,6 +57,7 @@ import IncrementalBundler from './IncrementalBundler';
+@@ -55,6 +58,7 @@ import IncrementalBundler from './IncrementalBundler';
  import ResourceNotFoundError from './IncrementalBundler/ResourceNotFoundError';
  import {calculateBundleProgressRatio} from './lib/bundleProgressUtils';
  import bundleToString from './lib/bundleToString';
@@ -304,7 +287,7 @@ index bae5f1f..5f77b02 100644
  import formatBundlingError from './lib/formatBundlingError';
  import getGraphId from './lib/getGraphId';
  import {
-@@ -77,6 +81,7 @@ import {codeFrameColumns} from '@babel/code-frame';
+@@ -78,6 +82,7 @@ import {codeFrameColumns} from '@babel/code-frame';
  import debugModule from 'debug';
  import * as jscSafeUrl from 'jsc-safe-url';
  import {Logger} from 'metro-core';
@@ -312,7 +295,7 @@ index bae5f1f..5f77b02 100644
  import mime from 'mime-types';
  import fs from 'node:fs';
  import path from 'node:path';
-@@ -146,6 +151,30 @@ type FetchTiming = {
+@@ -147,6 +152,30 @@ type FetchTiming = {
    isPrefetch: boolean,
  };
  
@@ -343,7 +326,7 @@ index bae5f1f..5f77b02 100644
  export default class Server {
    _bundler: IncrementalBundler;
    _config: ConfigT;
-@@ -160,6 +189,8 @@ export default class Server {
+@@ -161,6 +190,8 @@ export default class Server {
    _rootUrlMap: RootUrlMap;
    _fetchTimings: Array<FetchTiming>;
    _activeFetchCount: number;
@@ -352,7 +335,7 @@ index bae5f1f..5f77b02 100644
  
    constructor(config: ConfigT, options?: ServerOptions) {
      this._config = config;
-@@ -190,6 +221,8 @@ export default class Server {
+@@ -191,6 +222,8 @@ export default class Server {
      this._isEnded = false;
      this._fetchTimings = [];
      this._activeFetchCount = 0;
@@ -361,7 +344,7 @@ index bae5f1f..5f77b02 100644
  
      // TODO(T34760917): These two properties should eventually be instantiated
      // elsewhere and passed as parameters, since they are also needed by
-@@ -206,6 +239,8 @@ export default class Server {
+@@ -207,6 +240,8 @@ export default class Server {
    async end() {
      if (!this._isEnded) {
        await this._bundler.end();
@@ -370,7 +353,7 @@ index bae5f1f..5f77b02 100644
        this._isEnded = true;
      }
    }
-@@ -1066,7 +1101,7 @@ export default class Server {
+@@ -1089,7 +1124,7 @@ export default class Server {
      },
      createEndEntry(
        context: ProcessEndContext<{
@@ -379,7 +362,7 @@ index bae5f1f..5f77b02 100644
          lastModifiedDate: Date,
          nextRevId: RevisionId,
          numModifiedFiles: number,
-@@ -1081,6 +1116,7 @@ export default class Server {
+@@ -1104,6 +1139,7 @@ export default class Server {
        graphId,
        graphOptions,
        onProgress,
@@ -387,7 +370,7 @@ index bae5f1f..5f77b02 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -1175,13 +1211,86 @@ export default class Server {
+@@ -1199,13 +1235,86 @@ export default class Server {
  
        const bundleCode = typeof bundle === 'string' ? bundle : bundle.code;
  
@@ -475,7 +458,7 @@ index bae5f1f..5f77b02 100644
        };
      },
      finish({req, mres, serializerOptions, result, bundlePerfLogger}) {
-@@ -1235,6 +1344,13 @@ export default class Server {
+@@ -1259,6 +1368,13 @@ export default class Server {
      },
      delete: async ({graphId, res}) => {
        await this._bundler.endGraph(graphId);
@@ -489,7 +472,7 @@ index bae5f1f..5f77b02 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1287,6 +1403,37 @@ export default class Server {
+@@ -1311,6 +1427,37 @@ export default class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -527,24 +510,7 @@ index bae5f1f..5f77b02 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1309,7 +1456,7 @@ export default class Server {
-         prepend = [];
-       }
- 
--      return await sourceMapStringNonBlocking(
-+      const sourceMap = await sourceMapStringNonBlocking(
-         [...prepend, ...this._getSortedModules(graph)],
-         {
-           excludeSource: serializerOptions.excludeSource,
-@@ -1320,6 +1467,7 @@ export default class Server {
-             this._getModuleSourceUrl(module, serializerOptions.sourcePaths),
-         },
-       );
-+      return sourceMap;
-     },
-     finish({mres, result}) {
-       mres.setHeader('Content-Type', 'application/json');
-@@ -1524,7 +1672,9 @@ export default class Server {
+@@ -1574,7 +1721,9 @@ export default class Server {
  
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -555,7 +521,7 @@ index bae5f1f..5f77b02 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1550,10 +1700,13 @@ export default class Server {
+@@ -1600,10 +1749,13 @@ export default class Server {
  
        debug('Getting source maps for symbolication');
        const sourceMaps = await Promise.all(
@@ -573,7 +539,7 @@ index bae5f1f..5f77b02 100644
          ),
        );
  
-@@ -1582,6 +1735,29 @@ export default class Server {
+@@ -1632,6 +1784,29 @@ export default class Server {
      }
    }
  
