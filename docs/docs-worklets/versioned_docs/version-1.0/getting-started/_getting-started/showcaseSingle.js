@@ -1,6 +1,6 @@
 import {
   requestAnimationFrame,
-  scheduleOnRN,
+  scheduleOnMain,
   setNativeProps,
   setTimeout,
   updateScreen,
@@ -53,7 +53,7 @@ export function* renderMarkdown(doc, revision) {
 
 export function* handlePress(count) {
   'native';
-  yield scheduleOnRN(onPress, count);
+  yield scheduleOnMain(onPress, count);
 }
 
 export function* onPress(count) {

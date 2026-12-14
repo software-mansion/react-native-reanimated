@@ -12,7 +12,7 @@ import ApiIsWorkletFunctionSource from '!!raw-loader!./_examples/apiIsWorkletFun
 
 ## Reference
 
-Both checks run on the RN Runtime. Checking a function doesn't execute it or schedule it on another thread.
+Both checks run on the Main Runtime. Checking a function doesn't execute it or schedule it on another thread.
 
 <ThreadingSimulation module={ApiIsWorkletFunctionSnippet} source={ApiIsWorkletFunctionSource} uiRuntime={false}/>
 
@@ -53,7 +53,7 @@ A function to check if it is a worklet function.
 
 ### Remarks
 
-- Call it on the RN Runtime. On a Worklet Runtime, it returns `false` even for worklet functions.
+- Call it on the Main Runtime. On a Worklet Runtime, it returns `false` even for worklet functions.
 
 - Call it only after the worklet function is declared. Before the declaration, it never returns `true`.
 

@@ -1,0 +1,35 @@
+---
+sidebar_position: 42 # Use alphabetical order
+title: isMainRuntime
+---
+
+import * as ApiIsMainRuntimeSnippet from './_examples/apiIsMainRuntime';
+import ApiIsMainRuntimeSource from '!!raw-loader!./_examples/apiIsMainRuntime';
+
+# isMainRuntime
+
+Checks if the current runtime is the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime).
+
+:::info
+Before Worklets 1.0 `isMainRuntime` was called `isRNRuntime`. `isRNRuntime` still works as a deprecated alias of `isMainRuntime`.
+:::
+
+## Reference
+
+<ThreadingSimulation module={ApiIsMainRuntimeSnippet} source={ApiIsMainRuntimeSource}/>
+
+<details>
+  <summary>Type definitions</summary>
+
+  ```typescript
+  function isMainRuntime(): boolean;
+  ```
+</details>
+
+### Returns
+
+`true` if the current runtime is the Main Runtime, `false` otherwise.
+
+## Remarks
+
+- The function checks the value of `globalThis.__RUNTIME_KIND` to determine the kind of the current runtime. See [getRuntimeKind](./getRuntimeKind.mdx) for more details.

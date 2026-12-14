@@ -35,7 +35,7 @@ poll the data only occasionally?
 
 <ThreadingSimulation autoplay={false} skipIdleTicks module={SyncPeriodicSnippet} source={SyncPeriodicSource} durationTicks={12} tickMs={300}/>
 
-We'll explore how we can obtain the value of the local `result` variable and pass it to the RN Runtime.
+We'll explore how we can obtain the value of the local `result` variable and pass it to the Main Runtime.
 
 ## With callbacks — anti-pattern
 
@@ -75,7 +75,7 @@ the transaction is complete.
 
 <ThreadingSimulation autoplay={false} module={SyncSynchronizableSnippet} source={SyncSynchronizableSource} durationTicks={88} tickMs={300}/>
 
-Even though the Synchronizable was created on the RN Runtime, the value actually lives in the native
+Even though the Synchronizable was created on the Main Runtime, the value actually lives in the native
 heap and both Runtimes (threads) can access it with little overhead and without excessively blocking one
 another.
 
@@ -125,19 +125,19 @@ hasn't changed.
 This is how [Reanimated Shared Values](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary/#shared-value) are
 implemented.
 
-A Shareable hosted on the UI Runtime stores the animation progress. When the RN
+A Shareable hosted on the UI Runtime stores the animation progress. When the Main
 Runtime wants
 to read the value to synchronize with the UI — e.g. for a component's first render — it checks a
 Synchronizable flag, `needsSync`, attached to the Shared Value, to see if the UI Runtime has updated the value. If not,
 it returns the last
-read value, which was cached locally on the RN Runtime.
+read value, which was cached locally on the Main Runtime.
 
-If the value has been updated — the `needsSync` flag is set — only then does the RN Runtime synchronously preempt the UI Runtime from the UI thread to read the value directly from the Host
+If the value has been updated — the `needsSync` flag is set — only then does the Main Runtime synchronously preempt the UI Runtime from the UI thread to read the value directly from the Host
 Runtime. This whole flow is visualized by the simulation below.
 
 <ThreadingSimulation autoplay={false} module={SyncMixedSnippet} source={SyncMixedSource} durationTicks={200} tickMs={300}/>
 
-You might've noticed that the RN Runtime can read the `needsSync` flag in the tiny window when the UI Runtime has already updated the Shareable value but not yet the flag, so it reuses its cached result (lines 6-7 and 24-25). This is intended, as that example didn't aim for perfect synchronization.
+You might've noticed that the Main Runtime can read the `needsSync` flag in the tiny window when the UI Runtime has already updated the Shareable value but not yet the flag, so it reuses its cached result (lines 6-7 and 24-25). This is intended, as that example didn't aim for perfect synchronization.
 
 If you want to avoid such tiny data races, you can lock the Synchronizable and perform a transaction instead. Do it only when you have to, as locking the Synchronizable like this is much more expensive than a plain `setDirty` call.
 

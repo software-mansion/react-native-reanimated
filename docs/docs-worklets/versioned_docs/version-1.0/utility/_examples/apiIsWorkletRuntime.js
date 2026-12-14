@@ -16,7 +16,7 @@ export function* checkWorker() {
 }
 
 export default function* main() {
-  yield console.log(isWorkletRuntime()); // false (RN Runtime)
+  yield console.log(isWorkletRuntime()); // false (Main Runtime)
   yield scheduleOnUI(checkUI);
   const workerRuntime = yield createWorkletRuntime({ name: 'background' });
   yield scheduleOnRuntime(workerRuntime, checkWorker);

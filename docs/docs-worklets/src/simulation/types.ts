@@ -49,6 +49,7 @@ export interface CoreSpec {
 export type ScheduleApi =
   | 'scheduleOnUI'
   | 'scheduleOnRN'
+  | 'scheduleOnMain'
   | 'scheduleOnRuntime'
   | 'sendToUIThread'
   | 'runOnUIAsync'
@@ -328,8 +329,11 @@ export const APP_MS_PER_TICK = FRAME_MS / TICKS_PER_FRAME;
 export const INPUT_DEADLINE_MS = FRAME_MS;
 export const MIN_TICK_MS = 16;
 
+export type MainRuntimeName = 'RN' | 'Main';
+
 export interface SimulateOptions {
   bundleMode?: boolean;
+  mainRuntimeName?: MainRuntimeName;
   uiRuntime?: boolean;
   screen?: ScreenState;
   skipTicks?: number;

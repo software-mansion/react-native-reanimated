@@ -1,6 +1,8 @@
 import Link from '@docusaurus/Link';
 import { useActiveVersion } from '@docusaurus/plugin-content-docs/client';
 
+import { useMainRuntimeName } from '@site/src/mainRuntimeName';
+
 import styles from './styles.module.css';
 
 interface RuntimeCallTableProps {
@@ -24,13 +26,14 @@ function renderCellValue(value: boolean) {
 
 export function RuntimeCallTable({ calls }: RuntimeCallTableProps) {
   const versionPath = useActiveVersion(undefined)?.path ?? '/docs';
+  const mainRuntimeName = useMainRuntimeName();
 
   return (
     <div className={styles.container}>
       <table className={styles.table}>
         <thead>
           <tr>
-            <th scope="col">RN Runtime</th>
+            <th scope="col">{mainRuntimeName} Runtime</th>
             <th scope="col">UI Runtime</th>
             <th scope="col">Worker Runtime</th>
           </tr>

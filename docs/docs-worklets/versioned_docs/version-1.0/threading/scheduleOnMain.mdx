@@ -1,0 +1,115 @@
+---
+sidebar_position: 42 # Use alphabetical order
+---
+
+import * as ApiScheduleOnMainSnippet from './_examples/apiScheduleOnMain';
+import ApiScheduleOnMainSource from '!!raw-loader!./_examples/apiScheduleOnMain';
+
+# scheduleOnMain
+
+`scheduleOnMain` lets you schedule a function to be executed on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime) from any [Worklet Runtime](../concepts/runtimeKinds.mdx#worklet-runtime).
+
+To learn more about the different runtime kinds, check [Runtime Kinds](../concepts/runtimeKinds.mdx).
+
+:::info
+Before Worklets 1.0 `scheduleOnMain` was called `scheduleOnRN`. `scheduleOnRN` still works as a deprecated alias of `scheduleOnMain`.
+:::
+
+`scheduleOnMain` is commonly used to update React state from [UI Runtime](../concepts/runtimeKinds.mdx#ui-runtime), e.g. when animation finishes or conditionally within a gesture.
+
+## Reference
+
+<ThreadingSimulation module={ApiScheduleOnMainSnippet} source={ApiScheduleOnMainSource}/>
+
+<details>
+  <summary>Type definitions</summary>
+
+  ```typescript
+  function scheduleOnMain<Args extends unknown[], ReturnValue>(
+    fun:
+      | ((...args: Args) => ReturnValue)
+      | RemoteFunction<Args, ReturnValue>
+      | WorkletFunction<Args, ReturnValue>,
+    ...args: Args
+  ): void;
+  ```
+</details>
+
+### Arguments
+
+#### fn
+
+A reference to a function you want to execute on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime).
+
+#### args
+
+Arguments to the function you want to execute on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime).
+
+## Example
+
+import ScheduleOnRN from '@site/src/examples/ScheduleOnRN';
+import ScheduleOnRNsrc from '!!raw-loader!@site/src/examples/ScheduleOnRN';
+
+<InteractiveExample src={ScheduleOnRNsrc.replaceAll('scheduleOnRN', 'scheduleOnMain').replaceAll('ScheduleOnRN', 'ScheduleOnMain')} component={ScheduleOnRN}/>
+
+## Remarks
+
+### What functions can be passed to `scheduleOnMain`?
+
+Functions passed to `scheduleOnMain` must be defined on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime) scope, i.e. in the component body or the global scope. The code below won't work because `myFunction` is defined in the `scheduleOnUI` callback, which is only executed on the [UI Runtime](../concepts/runtimeKinds.mdx#ui-runtime).
+
+```jsx
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
+
+function App() {
+  //... component code
+
+  scheduleOnUI(() => {
+    // callback is defined on the UI Runtime 🚨
+    // highlight-next-line
+    scheduleOnMain(() => {}); // 💥
+  });
+
+  //... other component code
+}
+```
+
+To fix it, you have to move the function definition to the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime) scope:
+
+```jsx
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
+
+function App() {
+  //... component code
+
+  // myFunction is defined on the Main Runtime ✅
+  // highlight-next-line
+  const myFunction = () => {};
+
+  scheduleOnUI(() => {
+    scheduleOnMain(myFunction); // 🥳
+  });
+
+  //... other component code
+}
+```
+
+## Implementation Details
+
+- Scheduling function from the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime) (we are already on Main Runtime) simply
+  uses `queueMicrotask`.
+- When functions need to be scheduled from a [Worklet Runtime](../concepts/runtimeKinds.mdx#worklet-runtime), they rely on React Native's scheduling model to forward the function call to the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime).
+
+## Call table
+
+<RuntimeCallTable
+  calls={{
+rnRuntime: true,
+uiRuntime: true,
+workerRuntime: true,
+}}
+/>
+
+## Platform compatibility
+
+<PlatformTable native={true} web={true}/>

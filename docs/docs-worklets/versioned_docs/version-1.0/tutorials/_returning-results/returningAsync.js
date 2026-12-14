@@ -18,7 +18,7 @@ export default function* main() {
   const worker = yield createWorkletRuntime();
   const uiResult = yield runOnUIAsync(complexTask);
   const result = yield runOnRuntimeAsync(worker, complexTask);
-  yield console.log('dispatched, RN Runtime keeps going');
+  yield console.log('dispatched, Main Runtime keeps going');
   const first = yield awaitPromise(uiResult);
   const second = yield awaitPromise(result);
   yield console.log(first, second);

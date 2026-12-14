@@ -1,7 +1,7 @@
 import {
   createWorkletRuntime,
   heapVariable,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   setInterval,
 } from '@site/src/simulation/worklets';
@@ -19,7 +19,7 @@ export default function* main() {
 
     function* task() {
       yield result.value++;
-      yield scheduleOnRN(pollResult, result.value);
+      yield scheduleOnMain(pollResult, result.value);
     }
 
     yield setInterval(task, 16);

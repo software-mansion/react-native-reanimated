@@ -22,7 +22,7 @@ and draws them on screen.
 
 Your JavaScript doesn't run there. At startup, the native app creates two things: a separate thread, the **JavaScript thread** (JS thread), and a [Hermes](https://reactnative.dev/docs/hermes) JavaScript
 Virtual Machine (JSVM), also called a **JavaScript Runtime**. We'll call this Runtime the
-[React Native Runtime](../concepts/runtimeKinds.mdx#rn-runtime). Then, it delegates the execution of your JavaScript Bundle and its [event loop](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model#agent_execution_model) to the JS thread.
+[Main Runtime](../concepts/runtimeKinds.mdx#main-runtime). Then, it delegates the execution of your JavaScript Bundle and its [event loop](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model#agent_execution_model) to the JS thread.
 
 The JS thread executes all of your app's JavaScript code — your React components, your business
 logic, your event handlers. Its job is to figure out what the screen should look like and tell the
@@ -67,10 +67,10 @@ the JS thread. We can't use a
 [native module](https://reactnative.dev/docs/turbo-native-modules-introduction) if we want to keep
 our logic
 purely in JavaScript code. We can't forcefully run some JavaScript code on the UI thread
-concurrently with the RN Runtime. JavaScript Runtimes are single-threaded by design, and doing so would result in an immediate crash.
+concurrently with the Main Runtime. JavaScript Runtimes are single-threaded by design, and doing so would result in an immediate crash.
 
 This means that we have to create a new Runtime and move the event and animation logic outside the
-RN Runtime to the new Runtime.
+Main Runtime to the new Runtime.
 
 <SameThreadRuntimeDiagram/>
 
@@ -89,7 +89,7 @@ What we can do is spawn _another Runtime and a thread_. We'll dedicate that thre
 
 <WorkerRuntimeDiagram/>
 
-This is how the Worklets library allows you to overcome bottlenecks on the RN Runtime and the JS
+This is how the Worklets library allows you to overcome bottlenecks on the Main Runtime and the JS
 thread, while keeping your app's logic strictly in JavaScript.
 
 ## Delegating JavaScript

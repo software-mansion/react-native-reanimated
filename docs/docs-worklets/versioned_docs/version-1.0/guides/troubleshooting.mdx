@@ -58,7 +58,7 @@ See [Mismatch between JavaScript part and native part of Worklets](#mismatch-bet
 
 ### Unable to resolve worklet from module
 
-**Problem:** A worklet function changed and Fast Refresh updated the RN Runtime, but the Worklet Runtime did not receive the new worklet module.
+**Problem:** A worklet function changed and Fast Refresh updated the Main Runtime, but the Worklet Runtime did not receive the new worklet module.
 
 **Solution:** Apply the `metro-runtime` patch, see [Enable fast refresh on Worklet Runtimes](../bundleMode/setup.mdx#enable-fast-refresh-on-worklet-runtimes), or reload the app.
 
@@ -174,18 +174,18 @@ In this example, `callee` cannot be called from a worklet function ran on UI Run
  }
 ```
 
-2. If you want to execute this function on the RN Runtime, wrap it using `scheduleOnRN`:
+2. If you want to execute this function on the Main Runtime, wrap it using `scheduleOnMain`:
 
 ```diff
  function caller() {
    'worklet';
 -  callee();
-+  scheduleOnRN(callee);
++  scheduleOnMain(callee);
  }
 ```
 
 Check [this page](../tutorials/0-concurrency-model.mdx#worklet-functions) to learn more about worklet functions.
 
-### Locally defined function passed to scheduleOnRN
+### Locally defined function passed to scheduleOnMain
 
-See [this page](../threading/scheduleOnRN.mdx#what-functions-can-be-passed-to-scheduleonrn) to learn more about functions that can be passed to `scheduleOnRN`.
+See [this page](../threading/scheduleOnMain.mdx#what-functions-can-be-passed-to-scheduleonmain) to learn more about functions that can be passed to `scheduleOnMain`.

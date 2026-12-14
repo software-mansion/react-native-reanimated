@@ -1,7 +1,7 @@
 import {
   createSerializable,
   globalThis,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from '@site/src/simulation/worklets';
 
@@ -10,7 +10,7 @@ export default function* main() {
   const settingsRef = yield createSerializable(globalThis.settings);
 
   function* logOriginal() {
-    yield console.log('RN original:', globalThis.settings.volume); // 10
+    yield console.log('Main original:', globalThis.settings.volume); // 10
   }
 
   function* changeCopy(settings) {
@@ -18,7 +18,7 @@ export default function* main() {
     yield (globalThis.settings = settings);
     yield (globalThis.settings.volume = 20);
     yield console.log('UI copy:', globalThis.settings.volume); // 20
-    yield scheduleOnRN(logOriginal);
+    yield scheduleOnMain(logOriginal);
   }
 
   // The Serializable is deserialized into a JavaScript object on UI.
