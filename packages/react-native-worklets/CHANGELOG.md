@@ -12,6 +12,8 @@
 
 ### 💡 Others
 
+- Added a `RuntimeIdentity` that identifies every runtime by its owner and runtime id, and tracked alive Worklet Runtimes in `RuntimeManager`, without any reader yet. ([#11072](https://github.com/software-mansion/react-native-reanimated/pull/11072) by [@tjzel](https://github.com/tjzel))
+
 ## 0.13.2 — 2026-11-30
 
 ### 🛠 Breaking changes
