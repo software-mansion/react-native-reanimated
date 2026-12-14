@@ -6,7 +6,7 @@ import type {
 import type { ReanimatedKeyframe } from './layoutReanimation/animationBuilder/Keyframe';
 import type {
   ProgressSharedTransitionAnimation,
-  SharedTransitionContentFade,
+  SharedTransitionContentAnimation,
 } from './layoutReanimation/SharedTransition';
 
 /**
@@ -34,7 +34,7 @@ export const updateLayoutAnimations: (
     | ProgressSharedTransitionAnimation,
   isUnmounting?: boolean,
   sharedTransitionTag?: string,
-  sharedTransitionContentFade?: SharedTransitionContentFade,
+  sharedTransitionContentAnimation?: SharedTransitionContentAnimation,
   sharedTransitionCallback?: (finished: boolean) => void,
   sharedTransitionFollowsTarget?: boolean
 ) => void = () => {

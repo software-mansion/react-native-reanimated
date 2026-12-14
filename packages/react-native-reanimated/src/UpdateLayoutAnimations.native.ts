@@ -11,7 +11,7 @@ import type { ReanimatedKeyframe } from './layoutReanimation/animationBuilder/Ke
 import { initializeLayoutAnimationsManager } from './layoutReanimation/animationsManager';
 import type {
   ProgressSharedTransitionAnimation,
-  SharedTransitionContentFade,
+  SharedTransitionContentAnimation,
 } from './layoutReanimation/SharedTransition';
 
 function createUpdateManager() {
@@ -58,7 +58,8 @@ function createUpdateManager() {
  *   those that were updated later). This is used to retain the correct ordering
  *   of shared elements. Defaults to `false`.
  * @param sharedTransitionTag - The shared tag that pairs the views.
- * @param sharedTransitionContentFade - The content fade settings of the run.
+ * @param sharedTransitionContentAnimation - The content animation settings of
+ *   the run.
  * @param sharedTransitionCallback - The callback of the run.
  * @param sharedTransitionFollowsTarget - Whether the animation aims at the
  *   current geometry of the target in each frame.
@@ -74,7 +75,7 @@ export const updateLayoutAnimations: (
     | ProgressSharedTransitionAnimation,
   isUnmounting?: boolean,
   sharedTransitionTag?: string,
-  sharedTransitionContentFade?: SharedTransitionContentFade,
+  sharedTransitionContentAnimation?: SharedTransitionContentAnimation,
   sharedTransitionCallback?: (finished: boolean) => void,
   sharedTransitionFollowsTarget?: boolean
 ) => void = (
@@ -83,7 +84,7 @@ export const updateLayoutAnimations: (
   config,
   isUnmounting,
   sharedTransitionTag,
-  sharedTransitionContentFade,
+  sharedTransitionContentAnimation,
   sharedTransitionCallback,
   sharedTransitionFollowsTarget
 ) =>
@@ -96,10 +97,12 @@ export const updateLayoutAnimations: (
       sharedTransitionCallback: sharedTransitionCallback
         ? createSerializable(sharedTransitionCallback)
         : undefined,
-      sharedTransitionContentFade: sharedTransitionContentFade
+      sharedTransitionContentAnimation: sharedTransitionContentAnimation
         ? {
-            entering: createSerializable(sharedTransitionContentFade.entering),
-            fadeOutEnd: sharedTransitionContentFade.fadeOutEnd,
+            entering: createSerializable(
+              sharedTransitionContentAnimation.entering
+            ),
+            fadeOutEnd: sharedTransitionContentAnimation.fadeOutEnd,
           }
         : undefined,
       sharedTransitionFollowsTarget,

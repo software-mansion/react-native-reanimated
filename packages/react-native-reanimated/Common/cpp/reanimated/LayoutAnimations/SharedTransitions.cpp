@@ -63,9 +63,9 @@ constexpr std::array kAnimatedStyleProps{
 #endif
 
 namespace {
-double fadeLength(const ContentFade &contentFade) {
-  const auto &[from, to] = contentFade.range;
-  return to < from ? contentFade.options.fadeOutEnd : 1;
+double fadeLength(const ContentAnimation &contentAnimation) {
+  const auto &[from, to] = contentAnimation.range;
+  return to < from ? contentAnimation.options.fadeOutEnd : 1;
 }
 
 bool isQueuedOrRunning(const LayoutAnimationPhase phase) {
@@ -445,11 +445,11 @@ void LayoutAnimationsProxy::handleProgressTransition(
             collectedTransition.nodes,
             config,
             SharedTransitionDriver::GESTURE,
-            sharedTransitionConfig ? sharedTransitionConfig->contentFade : std::nullopt,
+            sharedTransitionConfig ? sharedTransitionConfig->contentAnimation : std::nullopt,
             sharedTransitionConfig ? sharedTransitionConfig->callback : nullptr,
             transaction,
             propsParserContext);
-        restartContentFade(run);
+        restartContentExit(run);
         moveClipTo(run, transition.clip[AFTER]);
 
         const auto target = targetInCarrierSpace(run, after, propsParserContext);
@@ -515,9 +515,9 @@ void LayoutAnimationsProxy::applyProgressAnimations() {
       continue;
     }
     auto &layoutAnimation = layoutAnimationIt->second;
-    if (const auto &contentFade = run.contentFade) {
-      const auto &[from, to] = contentFade->range;
-      const auto fadeProgress = std::clamp(transition_->progress / fadeLength(*contentFade), 0.0, 1.0);
+    if (const auto &contentAnimation = run.contentAnimation) {
+      const auto &[from, to] = contentAnimation->range;
+      const auto fadeProgress = std::clamp(transition_->progress / fadeLength(*contentAnimation), 0.0, 1.0);
       layoutAnimation.contentOpacity = from + fadeProgress * (to - from);
     }
     if (run.clip) {
@@ -1130,7 +1130,7 @@ SharedTransitionRun &LayoutAnimationsProxy::startSharedTransitionRun(
     const std::array<std::shared_ptr<LightNode>, 2> &nodes,
     const std::shared_ptr<Serializable> &config,
     const SharedTransitionDriver driver,
-    const std::optional<SharedTransitionContentFade> &contentFade,
+    const std::optional<SharedTransitionContentAnimation> &contentAnimation,
     std::shared_ptr<Serializable> callback,
     TransactionMeta &transaction,
     const PropsParserContext &propsParserContext) const {
@@ -1153,8 +1153,8 @@ SharedTransitionRun &LayoutAnimationsProxy::startSharedTransitionRun(
     if (clip) {
       run->clip = createCarrierClip(*clip, before, propsParserContext);
     }
-    if (contentFade) {
-      run->contentFade = ContentFade{.options = *contentFade, .range = {1, 1}};
+    if (contentAnimation) {
+      run->contentAnimation = ContentAnimation{.options = *contentAnimation, .range = {1, 1}};
     }
     const bool nested = keepsNesting(carrier, nodes[AFTER]);
     detachCarrier(
@@ -1441,8 +1441,8 @@ void LayoutAnimationsProxy::attachCarrier(
   if (!node->isExiting()) {
     hideInSharedElement(run.sharedTag, node);
   }
-  if (run.contentFade) {
-    restoreFadedChildren(*run.contentFade, {}, hiddenViewTags(), mutations, propsParserContext);
+  if (run.contentAnimation) {
+    restoreContentChildren(*run.contentAnimation, {}, hiddenViewTags(), mutations, propsParserContext);
   }
 }
 
@@ -1778,7 +1778,7 @@ void LayoutAnimationsProxy::moveNestedCarriersOutOf(
             asCarrierView(target, run.carrier, propsParserContext),
             carrierFrameProps(run, target, carrierViewOnScreen(run), propsParserContext),
             run.config,
-            restartContentFade(run));
+            restartContentExit(run));
       }
     }
   }
@@ -2284,7 +2284,7 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
           collectedTransition.nodes,
           config->animation,
           SharedTransitionDriver::TIME,
-          config->contentFade,
+          config->contentAnimation,
           config->callback,
           transaction,
           propsParserContext);
@@ -2299,7 +2299,7 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
           asCarrierView(target, run.carrier, propsParserContext),
           carrierFrameProps(run, target, carrierViewOnScreen(run), propsParserContext),
           config->animation,
-          restartContentFade(run),
+          restartContentExit(run),
           moveClipTo(run, transition.clip[AFTER]));
       run.targetAncestorOpacity = transition.ancestorOpacity[AFTER];
     }
@@ -2394,7 +2394,7 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
             carrierAfter,
             carrierFrameProps(run, target, carrierViewOnScreen(run), propsParserContext),
             run.config,
-            restartContentFade(run),
+            restartContentExit(run),
             moveClipTo(run, clipAfter));
       } else if (!targetChanged && !leavesMovingParent && followsWithoutRestart(run, carrierAfter)) {
         followSharedTransitionTarget(run, propsParserContext);
@@ -2409,7 +2409,7 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
             carrierAfter,
             carrierFrameProps(run, target, carrierViewOnScreen(run), propsParserContext),
             animation,
-            restartContentFade(run),
+            restartContentExit(run),
             moveClipTo(run, clipAfter));
       } else if (targetChanged) {
         takeTargetScroll(run);
@@ -2744,7 +2744,7 @@ std::vector<std::shared_ptr<LightNode>> LayoutAnimationsProxy::viewsHiddenByCont
 }
 
 // The teardown of a nested carrier can remove this carrier and finish its run. A removed carrier does not attach,
-// but its faded children show again.
+// but its animated children show again.
 void LayoutAnimationsProxy::finishSharedTransition(
     SharedTransitionRun &run,
     TransactionMeta &transaction,
@@ -2756,13 +2756,14 @@ void LayoutAnimationsProxy::finishSharedTransition(
   restoreEndsOf(run, transaction);
   if (run.lifecycle != SharedTransitionLifecycle::FINISHED) {
     attachCarrier(run, transaction.filteredMutations, propsParserContext);
-  } else if (run.contentFade) {
-    restoreFadedChildren(*run.contentFade, {}, hiddenViewTags(), transaction.filteredMutations, propsParserContext);
+  } else if (run.contentAnimation) {
+    restoreContentChildren(
+        *run.contentAnimation, {}, hiddenViewTags(), transaction.filteredMutations, propsParserContext);
   }
   if (run.restoreCarrierOnFinish) {
     transaction.restoreRequests.push_back({run.sharedTag, run.carrier});
   }
-  if (landed && !targetGone && run.contentFade && run.carrier != run.target) {
+  if (landed && !targetGone && run.contentAnimation && run.carrier != run.target) {
     startTargetContentEntering(run, transaction, propsParserContext);
   }
   run.lifecycle = SharedTransitionLifecycle::FINISHED;
@@ -2791,17 +2792,17 @@ void LayoutAnimationsProxy::finishNestedSharedTransitions(
   }
 }
 
-// MARK: Content Fade
+// MARK: Content Animation
 
 // The animation aims past the end of a fade-out that ends before the move, and the frames clamp it.
-std::optional<ContentOpacityRange> LayoutAnimationsProxy::restartContentFade(SharedTransitionRun &run) const {
-  if (!run.contentFade) {
+std::optional<ContentOpacityRange> LayoutAnimationsProxy::restartContentExit(SharedTransitionRun &run) const {
+  if (!run.contentAnimation) {
     return std::nullopt;
   }
-  auto &contentFade = *run.contentFade;
-  contentFade.range = {contentOpacityOnScreen(run), run.carrier == run.target ? 1.0 : 0.0};
-  const auto &[from, to] = contentFade.range;
-  return ContentOpacityRange{.from = from, .to = from + (to - from) / fadeLength(contentFade)};
+  auto &contentAnimation = *run.contentAnimation;
+  contentAnimation.range = {contentOpacityOnScreen(run), run.carrier == run.target ? 1.0 : 0.0};
+  const auto &[from, to] = contentAnimation.range;
+  return ContentOpacityRange{.from = from, .to = from + (to - from) / fadeLength(contentAnimation)};
 }
 
 double LayoutAnimationsProxy::contentOpacityOnScreen(const SharedTransitionRun &run) const {
@@ -2812,12 +2813,12 @@ double LayoutAnimationsProxy::contentOpacityOnScreen(const SharedTransitionRun &
   } else if (const auto it = completedAnimations_.find(tag); it != completedAnimations_.end()) {
     animated = it->second.animation.contentOpacity;
   }
-  return animated.value_or(run.contentFade->range.from);
+  return animated.value_or(run.contentAnimation->range.from);
 }
 
-// Nested carriers and hidden endpoints keep their own opacity. A view that holds one does not fade, its other
+// Nested carriers and hidden endpoints keep their own opacity. A view that holds one does not animate, its other
 // children do.
-std::vector<std::shared_ptr<LightNode>> LayoutAnimationsProxy::fadingChildren(
+std::vector<std::shared_ptr<LightNode>> LayoutAnimationsProxy::contentChildren(
     const std::shared_ptr<LightNode> &node,
     const std::unordered_set<Tag> &hiddenTags) const {
   std::unordered_set<Tag> holdingViews;
@@ -2880,14 +2881,15 @@ double LayoutAnimationsProxy::ownOpacity(const std::shared_ptr<LightNode> &node,
 }
 
 // Synchronous writes skip pullTransaction. Only pull mutations change the opacity of a hidden view, because a pull
-// can hide a carrier before the mutations that move it mount. A child of a fading carrier gets the content opacity.
+// can hide a carrier before the mutations that move it mount. A child of a carrier with content animation gets the
+// content opacity.
 void LayoutAnimationsProxy::composeSynchronousProps(UpdatesBatch &updatesBatch) const {
   const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto hiddenTags = viewTagsKeptHidden();
   std::unordered_map<Tag, double> factors;
-  for (const auto *run : contentFadeRuns()) {
-    for (const auto &child : fadingChildren(run->carrier, hiddenTags)) {
-      factors[child->current.tag] = run->contentFade->mountedOpacity;
+  for (const auto *run : contentExitRuns()) {
+    for (const auto &child : contentChildren(run->carrier, hiddenTags)) {
+      factors[child->current.tag] = run->contentAnimation->mountedOpacity;
     }
   }
   if (hiddenTags.empty() && factors.empty()) {
@@ -2911,12 +2913,12 @@ void LayoutAnimationsProxy::composeSynchronousProps(UpdatesBatch &updatesBatch) 
 }
 
 void LayoutAnimationsProxy::applyContentOpacity(
-    FadedChild &fadedChild,
+    ContentChild &contentChild,
     const double fromContentOpacity,
     const double toContentOpacity,
     ShadowViewMutationList &mutations,
     const PropsParserContext &propsParserContext) const {
-  const auto &child = fadedChild.node;
+  const auto &child = contentChild.node;
   const auto tag = child->current.tag;
   auto mountedContentOpacity = fromContentOpacity;
   for (auto &mutation : mutations) {
@@ -2924,7 +2926,7 @@ void LayoutAnimationsProxy::applyContentOpacity(
         mutation.newChildShadowView.tag != tag) {
       continue;
     }
-    fadedChild.mounted.reset();
+    contentChild.mounted.reset();
     if (mutation.type == ShadowViewMutation::Update) {
       const auto &oldView = mutation.oldChildShadowView;
       mutation.oldChildShadowView =
@@ -2942,17 +2944,17 @@ void LayoutAnimationsProxy::applyContentOpacity(
   }
   const auto &view = mountedView(child);
   const auto opacity = ownOpacity(child, view);
-  const auto &mounted = fadedChild.mounted;
-  const bool isMountedFadeCurrent = mounted && mounted->source == view && mounted->ownOpacity == opacity &&
+  const auto &mounted = contentChild.mounted;
+  const bool isMountedContentCurrent = mounted && mounted->source == view && mounted->ownOpacity == opacity &&
       mounted->contentOpacity == fromContentOpacity;
-  const auto oldView = isMountedFadeCurrent
+  const auto oldView = isMountedContentCurrent
       ? mounted->view
       : cloneViewWithOpacity(view, opacity * fromContentOpacity, propsParserContext);
   auto newView = cloneViewWithOpacity(view, opacity * toContentOpacity, propsParserContext);
   const auto parent = child->parent.lock();
   mutations.push_back(
       createPropsUpdate(oldView, newView, parent ? parent->current.tag : surfaceId_, propsParserContext));
-  fadedChild.mounted = MountedFade{
+  contentChild.mounted = MountedContent{
       .source = view,
       .ownOpacity = opacity,
       .contentOpacity = toContentOpacity,
@@ -2960,61 +2962,61 @@ void LayoutAnimationsProxy::applyContentOpacity(
   };
 }
 
-// A retiring run keeps the fade of its children until its carrier attaches.
-std::vector<SharedTransitionRun *> LayoutAnimationsProxy::contentFadeRuns() const {
+// A retiring run keeps the content animation of its children until its carrier attaches.
+std::vector<SharedTransitionRun *> LayoutAnimationsProxy::contentExitRuns() const {
   std::vector<SharedTransitionRun *> runs;
   for (auto &[_, run] : sharedTransitionRuns_) {
-    const bool fades =
+    const bool animates =
         run.lifecycle == SharedTransitionLifecycle::ACTIVE || run.lifecycle == SharedTransitionLifecycle::RETIRING;
-    if (fades && run.contentFade) {
+    if (animates && run.contentAnimation) {
       runs.push_back(&run);
     }
   }
   return runs;
 }
 
-// Runs after all other mutations of the pull, so that React updates of the children keep the fade.
-// All restores come first, so that a child that moves to another carrier gets the fade of that carrier.
+// Runs after all other mutations of the pull, so that React updates of the children keep the content style.
+// All restores come first, so that a child that moves to another carrier gets the content style of that carrier.
 void LayoutAnimationsProxy::composeCarrierContent(
     ShadowViewMutationList &filteredMutations,
     const PropsParserContext &propsParserContext) const {
-  std::vector<std::pair<SharedTransitionRun *, std::vector<std::shared_ptr<LightNode>>>> fadingRuns;
+  std::vector<std::pair<SharedTransitionRun *, std::vector<std::shared_ptr<LightNode>>>> animatedRuns;
   std::optional<std::unordered_set<Tag>> hiddenTags;
-  for (auto *run : contentFadeRuns()) {
+  for (auto *run : contentExitRuns()) {
     if (!hiddenTags) {
       hiddenTags = hiddenViewTags();
     }
-    auto children = fadingChildren(run->carrier, *hiddenTags);
-    restoreFadedChildren(*run->contentFade, children, *hiddenTags, filteredMutations, propsParserContext);
-    fadingRuns.emplace_back(run, std::move(children));
+    auto children = contentChildren(run->carrier, *hiddenTags);
+    restoreContentChildren(*run->contentAnimation, children, *hiddenTags, filteredMutations, propsParserContext);
+    animatedRuns.emplace_back(run, std::move(children));
   }
-  for (const auto &[run, children] : fadingRuns) {
-    auto &contentFade = *run->contentFade;
+  for (const auto &[run, children] : animatedRuns) {
+    auto &contentAnimation = *run->contentAnimation;
     const auto opacity = contentOpacityOnScreen(*run);
     for (const auto &child : children) {
-      const auto [entry, isNew] = contentFade.fadedChildren.try_emplace(child->current.tag);
-      auto &fadedChild = entry->second;
-      fadedChild.node = child;
+      const auto [entry, isNew] = contentAnimation.children.try_emplace(child->current.tag);
+      auto &contentChild = entry->second;
+      contentChild.node = child;
       applyContentOpacity(
-          fadedChild, isNew ? 1.0 : contentFade.mountedOpacity, opacity, filteredMutations, propsParserContext);
+          contentChild, isNew ? 1.0 : contentAnimation.mountedOpacity, opacity, filteredMutations, propsParserContext);
     }
-    contentFade.mountedOpacity = opacity;
+    contentAnimation.mountedOpacity = opacity;
   }
 }
 
-void LayoutAnimationsProxy::restoreFadedChildren(
-    ContentFade &contentFade,
+void LayoutAnimationsProxy::restoreContentChildren(
+    ContentAnimation &contentAnimation,
     const std::vector<std::shared_ptr<LightNode>> &keptChildren,
     const std::unordered_set<Tag> &hiddenTags,
     ShadowViewMutationList &mutations,
     const PropsParserContext &propsParserContext) const {
-  std::erase_if(contentFade.fadedChildren, [&](auto &entry) {
-    auto &[tag, fadedChild] = entry;
-    if (std::ranges::find(keptChildren, fadedChild.node) != keptChildren.end()) {
+  std::erase_if(contentAnimation.children, [&](auto &entry) {
+    auto &[tag, contentChild] = entry;
+    if (std::ranges::find(keptChildren, contentChild.node) != keptChildren.end()) {
       return false;
     }
-    if (isLightNodeMapped(fadedChild.node) && !hiddenTags.contains(tag)) {
-      applyContentOpacity(fadedChild, contentFade.mountedOpacity, 1, mutations, propsParserContext);
+    if (isLightNodeMapped(contentChild.node) && !hiddenTags.contains(tag)) {
+      applyContentOpacity(contentChild, contentAnimation.mountedOpacity, 1, mutations, propsParserContext);
     }
     return true;
   });
@@ -3058,13 +3060,13 @@ std::unordered_set<std::shared_ptr<LightNode>> LayoutAnimationsProxy::enteringTa
   std::unordered_set<std::shared_ptr<LightNode>> content;
   std::optional<std::unordered_set<Tag>> hiddenTags;
   for (const auto &run : activeSharedTransitionRuns()) {
-    if (!run.contentFade || run.carrier == run.target) {
+    if (!run.contentAnimation || run.carrier == run.target) {
       continue;
     }
     if (!hiddenTags) {
       hiddenTags = hiddenViewTags();
     }
-    std::ranges::copy(fadingChildren(run.target, *hiddenTags), std::inserter(content, content.end()));
+    std::ranges::copy(contentChildren(run.target, *hiddenTags), std::inserter(content, content.end()));
   }
   return content;
 }
@@ -3101,7 +3103,7 @@ void LayoutAnimationsProxy::startTargetContentEntering(
     const SharedTransitionRun &run,
     TransactionMeta &transaction,
     const PropsParserContext &propsParserContext) const {
-  for (const auto &child : fadingChildren(run.target, hiddenViewTags())) {
+  for (const auto &child : contentChildren(run.target, hiddenViewTags())) {
     if (const auto heldIt =
             std::ranges::find_if(heldEnterings_, [&child](const auto &held) { return held.node == child; });
         heldIt != heldEnterings_.end()) {
@@ -3121,7 +3123,7 @@ void LayoutAnimationsProxy::startTargetContentEntering(
         cloneViewWithOpacity(view, 0, propsParserContext),
         child->parent.lock()->current.tag,
         propsParserContext));
-    startEnteringAnimation(child, run.contentFade->options.entering, true);
+    startEnteringAnimation(child, run.contentAnimation->options.entering, true);
   }
   schedulePullOnNextFrame();
 }
@@ -3752,7 +3754,7 @@ void LayoutAnimationsProxy::followOffWindowTargets(
       run.followsTarget = run.configFollowsTarget;
       takeTargetScroll(run);
       updateLayoutAnimationTarget(
-          carrierTag, carrierAfter, frameProps, config, restartContentFade(run), moveClipTo(run, clip));
+          carrierTag, carrierAfter, frameProps, config, restartContentExit(run), moveClipTo(run, clip));
       continue;
     }
     if (run.followsTarget) {
@@ -3773,7 +3775,7 @@ void LayoutAnimationsProxy::followOffWindowTargets(
           carrierAfter,
           frameProps,
           config,
-          restartContentFade(run),
+          restartContentExit(run),
           moveClipTo(run, clip));
     }
   }
