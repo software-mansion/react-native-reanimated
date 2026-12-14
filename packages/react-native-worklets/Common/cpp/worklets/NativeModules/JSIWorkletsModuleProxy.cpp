@@ -94,6 +94,24 @@ inline void scheduleOnUI(
 #endif // NDEBUG
 }
 
+template <typename TCall>
+  requires std::is_invocable_r_v<std::shared_ptr<Serializable>, TCall>
+std::shared_ptr<Serializable>
+invokeWithErrorRedirect(jsi::Runtime &callerRuntime, const WorkletRuntime &workletRuntime, TCall &&call) {
+  if (&callerRuntime == &workletRuntime.getJSIRuntime()) {
+    return std::forward<TCall>(call)();
+  }
+  try {
+    return std::forward<TCall>(call)();
+  } catch (const jsi::JSError &error) {
+    jsi::Value callerErrorValue(callerRuntime, jsi::JSError(callerRuntime, error.getMessage()).value());
+    if (callerErrorValue.isObject()) {
+      callerErrorValue.asObject(callerRuntime).setProperty(callerRuntime, "stack", error.getStack());
+    }
+    throw jsi::JSError(callerRuntime, std::move(callerErrorValue));
+  }
+}
+
 #ifndef NDEBUG
 inline jsi::Value runOnUISync(
     const std::weak_ptr<WorkletRuntime> &weakUIWorkletRuntime,
@@ -103,8 +121,9 @@ inline jsi::Value runOnUISync(
   if (auto uiWorkletRuntime = weakUIWorkletRuntime.lock()) {
     auto serializableWorklet = extractSerializableOrThrow<SerializableWorklet>(
         rt, worklet, "[Worklets] Only worklets can be executed on UI runtime.");
-    auto serializedResult =
-        uiWorkletRuntime->runSyncWithStack<std::shared_ptr<Serializable>>(serializableWorklet, scheduleStack);
+    auto serializedResult = invokeWithErrorRedirect(rt, *uiWorkletRuntime, [&]() {
+      return uiWorkletRuntime->runSyncWithStack<std::shared_ptr<Serializable>>(serializableWorklet, scheduleStack);
+    });
     return serializedResult->toJSValue(rt);
   }
   return jsi::Value::undefined();
@@ -115,7 +134,8 @@ runOnUISync(const std::weak_ptr<WorkletRuntime> &weakUIWorkletRuntime, jsi::Runt
   if (auto uiWorkletRuntime = weakUIWorkletRuntime.lock()) {
     auto serializableWorklet = extractSerializableOrThrow<SerializableWorklet>(
         rt, worklet, "[Worklets] Only worklets can be executed on UI runtime.");
-    auto serializedResult = uiWorkletRuntime->runSyncSerialized(serializableWorklet);
+    auto serializedResult = invokeWithErrorRedirect(
+        rt, *uiWorkletRuntime, [&]() { return uiWorkletRuntime->runSyncSerialized(serializableWorklet); });
     return serializedResult->toJSValue(rt);
   }
   return jsi::Value::undefined();
@@ -131,7 +151,9 @@ jsi::Value runOnRuntimeSync(
   auto workletRuntime = workletRuntimeValue.getObject(rt).getHostObject<WorkletRuntime>(rt);
   auto worklet = extractSerializableOrThrow<SerializableWorklet>(
       rt, serializableWorkletValue, "[Worklets] Only worklets can be executed on a worklet runtime.");
-  auto serializedResult = workletRuntime->runSyncWithStack<std::shared_ptr<Serializable>>(worklet, scheduleStack);
+  auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
+    return workletRuntime->runSyncWithStack<std::shared_ptr<Serializable>>(worklet, scheduleStack);
+  });
   return serializedResult->toJSValue(rt);
 }
 #else
@@ -140,7 +162,8 @@ runOnRuntimeSync(jsi::Runtime &rt, const jsi::Value &workletRuntimeValue, const 
   auto workletRuntime = workletRuntimeValue.getObject(rt).getHostObject<WorkletRuntime>(rt);
   auto worklet = extractSerializableOrThrow<SerializableWorklet>(
       rt, serializableWorkletValue, "[Worklets] Only worklets can be executed on a worklet runtime.");
-  auto serializedResult = workletRuntime->runSyncSerialized(worklet);
+  auto serializedResult =
+      invokeWithErrorRedirect(rt, *workletRuntime, [&]() { return workletRuntime->runSyncSerialized(worklet); });
   return serializedResult->toJSValue(rt);
 }
 #endif // NDEBUG
@@ -534,11 +557,14 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         if (at<2>(args).isString()) {
           scheduleStack = at<2>(args).asString(rt).utf8(rt);
         }
-        auto serializedResult =
-            workletRuntime->runSyncWithStack<std::shared_ptr<Serializable>>(serializableWorklet, scheduleStack);
-#else
-        auto serializedResult = workletRuntime->runSyncSerialized(serializableWorklet);
 #endif // NDEBUG
+        auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
+#ifndef NDEBUG
+          return workletRuntime->runSyncWithStack<std::shared_ptr<Serializable>>(serializableWorklet, scheduleStack);
+#else
+          return workletRuntime->runSyncSerialized(serializableWorklet);
+#endif // NDEBUG
+        });
         return serializedResult->toJSValue(rt);
       });
 
