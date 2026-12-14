@@ -772,6 +772,69 @@ describe('babel plugin in bundleMode', () => {
       );
       expect(files[0].content).toMatchSnapshot();
     });
+
+    test('does not rebase calls to a locally bound require', () => {
+      const input = html`<script>
+        function baz() {
+          'worklet';
+          const require = (x) => x;
+          return require('./helper');
+        }
+      </script>`;
+
+      const fakeFilename = path.resolve(
+        __dirname,
+        '../../../not-a-workletizable-package/src/file.ts'
+      );
+      const { files } = runPlugin(input, {}, {}, fakeFilename);
+      expect(files).toHaveLength(1);
+      expect(files[0].content).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(files[0].content).not.toContain('not-a-workletizable-package');
+    });
+
+    test('rebases unbound require while skipping block-shadowed require', () => {
+      const input = html`<script>
+        function baz() {
+          'worklet';
+          let localResult;
+          {
+            const require = (x) => x;
+            localResult = require('./local');
+          }
+          return [localResult, require('./helper')];
+        }
+      </script>`;
+
+      const fakeFilename = path.resolve(
+        __dirname,
+        '../../../not-a-workletizable-package/src/file.ts'
+      );
+      const { files } = runPlugin(input, {}, {}, fakeFilename);
+      expect(files).toHaveLength(1);
+      expect(files[0].content).toMatch(/require\(['"]\.\/local['"]\)/);
+      expect(files[0].content).toMatch(
+        /require\(['"]\.\.\/\.\.\/not-a-workletizable-package\/src\/helper['"]\)/
+      );
+    });
+
+    test('does not rebase calls to an outer-scope require binding', () => {
+      const input = html`<script>
+        const require = (x) => x;
+        function baz() {
+          'worklet';
+          return require('./helper');
+        }
+      </script>`;
+
+      const fakeFilename = path.resolve(
+        __dirname,
+        '../../../not-a-workletizable-package/src/file.ts'
+      );
+      const { files } = runPlugin(input, {}, {}, fakeFilename);
+      expect(files).toHaveLength(1);
+      expect(files[0].content).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(files[0].content).not.toContain('not-a-workletizable-package');
+    });
   });
 
   describe('bundle mode flag toggle', () => {

@@ -1,8 +1,11 @@
 import { type NodePath, traverse } from '@babel/core';
 import { type Binding } from '@babel/traverse';
 import {
+  expressionStatement,
+  file,
   type FunctionExpression,
   type ImportDeclaration,
+  program,
   type StringLiteral,
   stringLiteral,
 } from '@babel/types';
@@ -12,10 +15,11 @@ import { generatedWorkletsDir, type WorkletsPluginPass } from './types';
 
 export function updateRelativeRequires(
   node: FunctionExpression,
-  state: WorkletsPluginPass
+  state: WorkletsPluginPass,
+  hasOuterRequireBinding = false
 ): void {
-  traverse(node, {
-    noScope: true,
+  const wrapper = file(program([expressionStatement(node)]));
+  traverse(wrapper, {
     CallExpression(nodePath) {
       const specifier = nodePath.get('arguments')[0];
       if (
@@ -25,7 +29,12 @@ export function updateRelativeRequires(
         return;
       }
       const callee = nodePath.get('callee');
-      if (callee.isImport() || callee.isIdentifier({ name: 'require' })) {
+      if (
+        callee.isImport() ||
+        (callee.isIdentifier({ name: 'require' }) &&
+          !hasOuterRequireBinding &&
+          !callee.scope.hasBinding('require'))
+      ) {
         specifier.replaceWith(
           createImportPathLiteral(specifier.node.value, state)
         );
