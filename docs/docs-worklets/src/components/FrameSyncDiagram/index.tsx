@@ -8,7 +8,6 @@ import type {
 } from '@site/src/components/LaneTimeline';
 
 import { FRAMES } from './frames';
-import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 
 const FRAME_MS = 1000 / 60;
 const SLOWDOWN = 16;
@@ -58,18 +57,13 @@ const LEGENDS: Record<Mode, { kind: BlockKind; label: string }[]> = {
 };
 
 export default function FrameSyncDiagram({ mode }: FrameSyncDiagramProps) {
-  const mainRuntimeName = useMainRuntimeName();
   return (
     <LaneTimeline
       name={`FrameSyncDiagram ${mode}`}
       label={LABELS[mode]}
       duration={durationOf(mode)}
       lanes={lanesFor(mode)}
-      legend={LEGENDS[mode].map((entry) =>
-        entry === RN
-          ? { ...RN, label: `${mainRuntimeName} Runtime rAF queue execution` }
-          : entry
-      )}
+      legend={LEGENDS[mode]}
       recording={{
         src: `/recordings/event-loop-${mode}.mp4`,
         label: `Recording: ${LABELS[mode].toLowerCase()}, slowed down ${SLOWDOWN} times`,

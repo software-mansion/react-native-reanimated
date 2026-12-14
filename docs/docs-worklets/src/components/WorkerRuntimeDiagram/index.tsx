@@ -2,7 +2,6 @@ import React from 'react';
 
 import LaneTimeline from '@site/src/components/LaneTimeline';
 import type { TimelineBlock } from '@site/src/components/LaneTimeline';
-import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 
 const DURATION = 9.467;
 const TAP = 0.45;
@@ -26,7 +25,6 @@ const handlers: TimelineBlock[] = TAPS.map((time) => ({
 }));
 
 export default function WorkerRuntimeDiagram() {
-  const mainRuntimeName = useMainRuntimeName();
   return (
     <LaneTimeline
       name="WorkerRuntimeDiagram"
@@ -53,7 +51,7 @@ export default function WorkerRuntimeDiagram() {
         },
       ]}
       legend={[
-        { kind: 'handler', label: `${mainRuntimeName} Runtime` },
+        { kind: 'handler', label: 'RN Runtime' },
         { kind: 'worker', label: 'Worker Runtime' },
       ]}
       recording={{
