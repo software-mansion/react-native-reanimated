@@ -35,6 +35,7 @@ describe(updateProps, () => {
   );
 
   test.each([
+    [{ backgroundImage: GRADIENT_CSS }, { backgroundImage: GRADIENT_CSS }],
     [{ backgroundImage: [GRADIENT] }, { backgroundImage: GRADIENT_CSS }],
     [{ [LEGACY_KEY]: [GRADIENT] }, { backgroundImage: GRADIENT_CSS }],
     [
@@ -53,8 +54,8 @@ describe(updateProps, () => {
       { backgroundImage: undefined, opacity: 0.5 },
       { backgroundImage: undefined, opacity: 0.5 },
     ],
-  ])('converts %p to %p', (updates, expected) => {
-    updateProps(viewDescriptors, { ...updates });
+  ])('converts frozen styles %p to %p', (updates, expected) => {
+    updateProps(viewDescriptors, Object.freeze(updates));
 
     expect(component.previousStyle).toStrictEqual(expected);
   });
