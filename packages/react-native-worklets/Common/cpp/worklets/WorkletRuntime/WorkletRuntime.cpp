@@ -151,10 +151,15 @@ void WorkletRuntime::init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWork
       eventLoop_,
       nativeLoggingHook);
 
-  if (bundleModeEnabled) {
-    bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
-  } else {
-    legacyModeInit(unpackerLoader);
+  try {
+    if (bundleModeEnabled) {
+      bundleModeInit(jsScheduler, script, sourceUrl, jsiWorkletsModuleProxy->getNetworking());
+    } else {
+      legacyModeInit(unpackerLoader);
+    }
+  } catch (jsi::JSError &e) {
+    throw std::runtime_error(
+        std::string("[Worklets] Failed to load the bundle on the ") + name_ + " Runtime. Reason: " + e.getMessage());
   }
 
   try {
