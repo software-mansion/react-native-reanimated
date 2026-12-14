@@ -77,6 +77,9 @@ describe('animation recording', () => {
     const progress = makeMutable(1);
     await render(<Box name="moving" progress={progress} />);
     const component = getTestComponent('moving');
+    await expectEventually(
+      async () => (await component.getMountedViewProps())?.opacity
+    ).toBe(1);
     await mockAnimationTimer();
     progress.value = withTiming(0, { duration: 1000, easing: Easing.linear });
     let previous = 1;
@@ -89,7 +92,7 @@ describe('animation recording', () => {
     expect(previous < 1).toBe(true);
   });
 
-  test('rejects a mounted value from a different view before matching', async () => {
+  test('checks for a mismatch only when the ShadowTree receives the prop', async () => {
     await render(
       <View>
         <Box name="first" progress={makeMutable(1)} />
@@ -97,8 +100,11 @@ describe('animation recording', () => {
       </View>
     );
     const first = getTestComponent('first');
-    const secondTag = getTestComponent('second').getTag();
-    first.getTag = () => secondTag;
+    const second = getTestComponent('second');
+    await expectEventually(
+      async () => (await second.getMountedViewProps())?.opacity
+    ).toBe(0.5);
+    first.getTag = () => second.getTag();
     if (commitsSynchronousProps()) {
       await expect(() => first.getSynchronousProp('opacity')).toThrow(
         'mounted view 0.5, ShadowTree 1'
