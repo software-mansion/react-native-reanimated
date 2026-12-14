@@ -2,7 +2,6 @@
 import type { DropShadowValue, FilterFunction } from 'react-native';
 
 import { kebabizeCamelCase, maybeAddSuffix } from '../../../utils';
-import type { ValueProcessor } from '../types';
 
 const FILTER_FUNCTION_NAME_REGEX = /[a-z][a-zA-Z-]*(?=\()/g;
 
@@ -42,9 +41,9 @@ function parseFilterValue(filterName: string, filterValue: unknown) {
   }
 }
 
-export const processFilterWeb: ValueProcessor<
-  ReadonlyArray<FilterFunction> | string
-> = (value) => {
+export const processFilterWeb = (
+  value: ReadonlyArray<FilterFunction> | string
+): string => {
   if (typeof value === 'string') {
     return value.replace(FILTER_FUNCTION_NAME_REGEX, (name) =>
       kebabizeCamelCase(name)

@@ -34,7 +34,9 @@ export const _updatePropsJS = (
   viewRef: (JSReanimatedComponent | ReanimatedHTMLElement) & {
     getAnimatableRef?: () => JSReanimatedComponent | ReanimatedHTMLElement;
   },
-  isAnimatedProps?: boolean
+  isAnimatedProps?: boolean,
+  boxShadow?: string,
+  filter?: string
 ): void => {
   if (viewRef) {
     const component = viewRef.getAnimatableRef
@@ -42,7 +44,7 @@ export const _updatePropsJS = (
       : viewRef;
     const [rawStyles] = Object.keys(updates).reduce(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (acc: [StyleProps, AnimatedStyle<any>], key) => {
+      (acc: [PropUpdates, AnimatedStyle<any>], key) => {
         const value = updates[key];
         const index = typeof value === 'function' ? 1 : 0;
         acc[index][key] = value;
@@ -50,6 +52,13 @@ export const _updatePropsJS = (
       },
       [{}, {}]
     );
+
+    if (boxShadow !== undefined) {
+      rawStyles.boxShadow = boxShadow;
+    }
+    if (filter !== undefined) {
+      rawStyles.filter = filter;
+    }
 
     // Check for a DOM node first: React Native Web 0.22 gives its DOM nodes
     // a setNativeProps function that does nothing.

@@ -1,13 +1,11 @@
 'use strict';
 import type { BoxShadowValue } from 'react-native';
 
-import type { ValueProcessor } from '../../../types';
 import { maybeAddSuffix, parseBoxShadowString } from '../../../utils';
 
-export const processBoxShadowWeb: ValueProcessor<
-  string | ReadonlyArray<BoxShadowValue>,
-  string
-> = (value) => {
+export const processBoxShadowWeb = (
+  value: string | ReadonlyArray<BoxShadowValue>
+): string => {
   const parsedShadow =
     typeof value === 'string' ? parseBoxShadowString(value) : value;
 

@@ -1,6 +1,7 @@
 'use strict';
 import type { WorkletFunction } from 'react-native-worklets';
 
+import { IS_WEB } from '../common';
 import type {
   AnimatedStyle,
   AnimationObject,
@@ -231,7 +232,7 @@ export function styleUpdater(
   if (hasAnimations) {
     const frame = (timestamp: Timestamp) => {
       // eslint-disable-next-line @typescript-eslint/no-shadow
-      const { animations, last, isAnimationCancelled } = state;
+      const { animations, isAnimationCancelled } = state;
       if (isAnimationCancelled) {
         state.isAnimationRunning = false;
         return;
@@ -249,13 +250,21 @@ export function styleUpdater(
           animationsActive
         );
         if (finished) {
-          /**
-           * If the animated prop is an array, we need to directly set each
-           * property (manually spread it). This prevents issues where the color
-           * prop might be incorrectly linked with its `toValue` and `current`
-           * states, causing abrupt transitions or 'jumps' in animation states.
-           */
-          if (Array.isArray(updates[propName])) {
+          const last = state.last;
+          if (
+            IS_WEB &&
+            (propName === 'boxShadow' || propName === 'filter') &&
+            Array.isArray(updates[propName])
+          ) {
+            state.last = { ...last, [propName]: updates[propName] };
+          } else if (Array.isArray(updates[propName])) {
+            /**
+             * If the animated prop is an array, we need to directly set each
+             * property (manually spread it). This prevents issues where the
+             * color prop might be incorrectly linked with its `toValue` and
+             * `current` states, causing abrupt transitions or 'jumps' in
+             * animation states.
+             */
             updates[propName].forEach((obj: StyleProps) => {
               for (const prop in obj) {
                 if (!last[propName] || typeof last[propName] !== 'object') {
