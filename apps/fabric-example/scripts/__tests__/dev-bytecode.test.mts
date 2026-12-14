@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { Readable } from 'node:stream';
+import { it } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const {
+  getBundleModeMetroConfig,
+} = require('react-native-worklets/bundleMode');
+const { Consumer } = require('metro-source-map');
+const url = '/index.bundle?platform=android&dev=true';
+
+it('keeps development bytecode opt-in', () => {
+  const config = getBundleModeMetroConfig({ serializer: {}, resolver: {} });
+  assert.equal(config.server.enhanceMiddleware, undefined);
+});
+
+it('preserves virtual module Fast Refresh when development bytecode is enabled', () => {
+  const config = getBundleModeMetroConfig(
+    { serializer: {}, resolver: {} },
+    { devBytecode: true }
+  );
+  const frame =
+    'http://localhost/App.inline-0123456789abcdef.tsx.bundle?virtual=true&modulesOnly=true';
+  assert.equal(config.resolver.unstable_allowVirtualModules, true);
+  assert.equal(typeof config.server.enhanceMiddleware, 'function');
+  assert.equal(config.server.rewriteRequestUrl(frame), 'worklets-hmr:' + frame);
+});
+
+it('keeps simultaneous bundles with identical code and different maps separate', async () => {
+  const request = createClient();
+  const [a, b] = await Promise.all([
+    request(url, 'AAGA'),
+    request(url, 'AAMA'),
+  ]);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.equal(a.data.subarray(0, 8).toString('hex'), 'c61fbc03c103191f');
+  assert.deepEqual(a.data, b.data);
+  assert.notEqual(a.location, b.location);
+  const repeat = await request(url, 'AAGA');
+  assert.equal(repeat.location, a.location);
+  assert.deepEqual(repeat.data, a.data);
+  const stack = [];
+  for (const { location } of [a, b]) {
+    assert.match(location, /hbcRevision=/);
+    const response = await request(location.replace('.bundle', '.map'));
+    const consumer = new Consumer(JSON.parse(response.data.toString()));
+    const mapping = [...consumer.generatedMappings()].find(
+      (m) => m.originalLine
+    );
+    stack.push({
+      file: location,
+      lineNumber: mapping.generatedLine,
+      column: mapping.generatedColumn,
+    });
+  }
+  const hot = {
+    file: 'http://localhost/probe.bundle?modulesOnly=true',
+    lineNumber: 1,
+    column: 8,
+  };
+  const result = await request('/symbolicate', '', [...stack, hot]);
+  assert.deepEqual(JSON.parse(result.data.toString()).stack, [
+    { file: 'probe.js', lineNumber: 4, column: 0 },
+    { file: 'probe.js', lineNumber: 7, column: 0 },
+    hot,
+  ]);
+  for (const mappings of ['AAAA', 'AACA', 'AAEA', 'AAIA']) {
+    assert.equal((await request(url, mappings)).status, 200);
+  }
+  const expired = stack[0];
+  assert.equal(
+    (await request(expired.file.replace('.bundle', '.map'))).status,
+    410
+  );
+  const stale = await request('/symbolicate', '', [expired]);
+  assert.deepEqual(JSON.parse(stale.data.toString()).stack, [expired]);
+});
+
+it('leaves revisioned Fast Refresh maps and frames to Metro', async () => {
+  const request = createClient();
+  const { location } = await request(url, 'AAAA');
+  const mapUrl = location.replace('index.bundle//&', 'probe.js.map?');
+  const hotFrames = [];
+  for (const flag of ['true', '1']) {
+    const response = await request(mapUrl + '&modulesOnly=' + flag);
+    assert.equal(response.data.toString(), 'source');
+    hotFrames.push({
+      file:
+        location.replace('index.bundle', 'probe.js.bundle') +
+        '&modulesOnly=' +
+        flag,
+      lineNumber: 1,
+      column: 8,
+    });
+  }
+  const result = await request('/symbolicate', '', hotFrames);
+  assert.deepEqual(JSON.parse(result.data.toString()).stack, hotFrames);
+});
+
+it('applies excludeSource to each map request without changing the snapshot', async () => {
+  const request = createClient();
+  for (const initial of [url, url + '&excludeSource=true']) {
+    const { location } = await request(initial, 'AAAA');
+    const mapUrl = new URL(location.replace('.bundle//&', '.map?'));
+    for (const flag of ['true', '1', 'false', '0']) {
+      mapUrl.searchParams.set('excludeSource', flag);
+      const response = await request(mapUrl.href);
+      const map = JSON.parse(response.data.toString());
+      if (flag === 'true' || flag === '1') {
+        assert.equal(map.sourcesContent, undefined);
+      } else {
+        assert.deepEqual(map.sourcesContent, ['globalThis.value = 42;']);
+      }
+    }
+  }
+});
+
+it('passes through web, production and partial bundles', async () => {
+  const request = createClient();
+  for (const path of [
+    url.replace('android', 'web'),
+    url.replace('true', 'false'),
+    url + '&modulesOnly=1',
+  ]) {
+    assert.equal((await request(path)).data.toString(), 'source');
+  }
+});
+
+function createClient() {
+  const config = getBundleModeMetroConfig(
+    { serializer: {}, resolver: {} },
+    { devBytecode: true }
+  );
+  const handle = config.server.enhanceMiddleware(
+    async (
+      req: Readable & { url: string; headers: { mappings: string } },
+      res: {
+        setHeader: (key: string, value: string) => void;
+        end: (data: string) => void;
+      }
+    ) => {
+      if (req.url === '/symbolicate') {
+        for await (const body of req) res.end(body.toString());
+        return;
+      }
+      res.setHeader('Content-Type', 'application/javascript');
+      if (!req.url.includes('inlineSourceMap=true')) return res.end('source');
+      const map = {
+        version: 3,
+        sources: ['probe.js'],
+        sourcesContent: ['globalThis.value = 42;'],
+        names: [],
+        mappings: req.headers.mappings,
+      };
+      res.end(
+        'globalThis.value = 42;\n//# sourceMappingURL=data:application/json;charset=utf-8;base64,' +
+          Buffer.from(JSON.stringify(map)).toString('base64')
+      );
+    }
+  );
+
+  return (path: string, mappings = '', stack?: unknown[]) =>
+    new Promise<{ status: number; location: string; data: Buffer }>(
+      (resolve, reject) => {
+        const headers = new Map<string, string>();
+        const req = Object.assign(
+          Readable.from(stack ? [Buffer.from(JSON.stringify({ stack }))] : []),
+          {
+            headers: { host: 'localhost', mappings },
+            method: stack ? 'POST' : 'GET',
+            url: path,
+          }
+        );
+        const res = {
+          statusCode: 200,
+          setHeader: headers.set.bind(headers),
+          getHeader: headers.get.bind(headers),
+          removeHeader: headers.delete.bind(headers),
+          end(data: Buffer | string) {
+            resolve({
+              status: res.statusCode,
+              location: headers.get('Content-Location') ?? '',
+              data: Buffer.from(data),
+            });
+          },
+        };
+        handle(req, res, reject);
+      }
+    );
+}

@@ -6,6 +6,8 @@ The file indexing patches in this directory are for older Worklets releases link
 
 ## What to patch
 
+For the [`devBytecode` option](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/setup#reduce-development-memory-usage), follow the Android loader instructions in the setup guide. Skip the `metro` and `metro-config` patch steps below. They apply only to older Worklets versions using `serializer.unstable_hermesCompilerPath`.
+
 - `metro` development-bytecode patch - optionally serves full development bundles as Hermes bytecode to reduce development memory usage. See the [Bundle Mode setup guide](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/setup#reduce-development-memory-usage).
 - `metro-config` - registers the optional development-bytecode setting. Apply its Metro 0.88.0 patch only when following the development-memory setup.
 - `metro-runtime` - enables Fast Refresh support in Bundle Mode.

@@ -132,36 +132,27 @@ _This step is optional and experimental._
 
 Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
 
-To work around this, you can send the development bundle as bytecode instead of source code. [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds this feature.
-
-Until the feature is released, you can patch Metro locally. Apply the prepared Metro 0.88.0 development-bytecode patches using the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). Then add the Hermes compiler bundled with React Native to the framework-specific Metro config from the previous section:
+With Hermes, you can enable `devBytecode` in the call to `getBundleModeMetroConfig` from [Configure Metro](#configure-metro). This compiles full Android and iOS development bundles on the Metro host. Fast Refresh updates still use JavaScript.
 
 ```javascript title="metro.config.js"
-const path = require('node:path');
-
-config.serializer ??= {};
-config.serializer.unstable_hermesCompilerPath = getHermesCompilerPath();
-
-function getHermesCompilerPath() {
-  const binary = {
-    darwin: 'osx-bin/hermesc',
-    linux: 'linux64-bin/hermesc',
-    win32: 'win64-bin/hermesc.exe',
-  }[process.platform];
-
-  return require.resolve(`hermes-compiler/hermesc/${binary}`, {
-    paths: [path.dirname(require.resolve('react-native/package.json'))],
-  });
-}
+config = getBundleModeMetroConfig(config, { devBytecode: true });
 ```
 
-Restart Metro with a cleared cache. Rebuild the native app after changing React Native so that its Hermes runtime matches the compiler.
+Keep your usual Bundle Mode patches. Remove any older development-bytecode patches for `metro` and `metro-config` and the `serializer.unstable_hermesCompilerPath` setting before enabling this option.
 
-This option is experimental and supports Android and iOS Hermes builds. The bundled Linux compiler requires an x86-64 host.
+The React Native 0.89.0 patch uses the bundle's `Content-Location` header for Android stack traces. Fast Refresh keeps the original request URL.
 
-React Native DevTools can connect to the app, but it **cannot display or source-debug the initial bytecode bundle. Breakpoints and stepping in that bundle are unavailable.**
+1. Apply the [React Native patch](https://github.com/software-mansion/react-native-reanimated/blob/main/.yarn/patches/react-native-npm-0.89.0-content-location.patch) to the `react-native` package using the [Yarn patch instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches#using-yarn-modern-yarn-2).
 
-Fast Refresh, console evaluation, and error symbolication still work.
+1. Run `yarn install`. On Android, [build React Native from source](https://reactnative.dev/contributing/how-to-build-from-source#android) and rebuild the app. A prebuilt Android library won't include your patch.
+
+iOS already uses this header for the main React Native Runtime. Additional Worklet Runtimes on iOS may use the original bundle URL, so their stack traces may lack the revision.
+
+Restart Metro with a cleared cache. Rebuild the app after changing React Native so that the Hermes Runtime matches the compiler. This option requires React Native's `hermes-compiler` package and Metro's inline source maps. The bundled Linux compiler requires an x86-64 host.
+
+Metro caches the four most recent distinct bytecode bundles and their source maps in memory. Reload the app if Metro restarts or your bundle's map expires. Compiling bytecode adds work to full reloads and disables download progress updates.
+
+React Native DevTools **cannot display or source-debug the initial bytecode bundle**. Disable `devBytecode` and reload to use breakpoints and stepping in that bundle.
 
 ## Final steps
 
