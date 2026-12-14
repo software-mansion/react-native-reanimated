@@ -78,14 +78,23 @@ void JSLogger::handleJSError(
   }
 
   const auto &message = error.getMessage();
-  std::string combined = message + labelStackFrames(error.getStack(), runtimeName);
+  const auto combined = joinStacks(message, error.getStack(), runtimeName, scheduleStack);
+  reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = combined, .name = name});
+}
+
+std::string JSLogger::joinStacks(
+    const std::string &message,
+    const std::string &rawStack,
+    const std::string &runtimeName,
+    const std::optional<std::string> &scheduleStack) {
+  std::string combined = message + labelStackFrames(rawStack, runtimeName);
   if (scheduleStack.has_value()) {
     auto pos = scheduleStack->find("\n    at");
     if (pos != std::string::npos) {
       combined += scheduleStack->substr(pos);
     }
   }
-  reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = combined, .name = name});
+  return combined;
 }
 #endif // NDEBUG
 
