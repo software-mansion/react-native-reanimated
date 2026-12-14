@@ -23,6 +23,7 @@
 
 ### 💡 Others
 
+- Run timer callbacks on Worker Runtimes through the same scheduling path as scheduled worklets. ([#11542](https://github.com/software-mansion/react-native-reanimated/pull/11542) by [@tjzel](https://github.com/tjzel))
 - Restricted UI queue draining to platform scheduler implementations. ([#11589](https://github.com/software-mansion/react-native-reanimated/pull/11589) by [@tjzel](https://github.com/tjzel))
 - Check in Debug builds that the runtime ids which JS passes to native Worklets methods are valid integers. ([#11170](https://github.com/software-mansion/react-native-reanimated/pull/11170) by [@tjzel](https://github.com/tjzel))
 - Replaced the test-only `getAliveRuntimeCount()` binding with `isRuntimeAlive(runtimeId)`, which checks if one Worklet Runtime is destroyed. ([#11163](https://github.com/software-mansion/react-native-reanimated/pull/11163) by [@tjzel](https://github.com/tjzel))
