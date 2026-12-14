@@ -243,6 +243,45 @@ export function runCommonTests() {
     });
   });
 
+  describe('doDependenciesDiffer outside development', () => {
+    const globalWithDev = globalThis as unknown as { __DEV__: boolean };
+    let originalDev: boolean;
+
+    beforeEach(() => {
+      originalDev = globalWithDev.__DEV__;
+      globalWithDev.__DEV__ = false;
+    });
+
+    afterEach(() => {
+      globalWithDev.__DEV__ = originalDev;
+    });
+
+    test('is true when a handler that is not a worklet changes', () => {
+      const w = worklet();
+      const { result, rerender } = renderUseHandler({
+        onScroll: w,
+        onPress: jest.fn(),
+      });
+
+      rerender({ handlers: { onScroll: w, onPress: jest.fn() } });
+
+      expect(result.current.doDependenciesDiffer).toBe(true);
+    });
+
+    test('is false when a handler that is not a worklet stays the same', () => {
+      const w = worklet();
+      const handler = jest.fn();
+      const { result, rerender } = renderUseHandler({
+        onScroll: w,
+        onPress: handler,
+      });
+
+      rerender({ handlers: { onScroll: w, onPress: handler } });
+
+      expect(result.current.doDependenciesDiffer).toBe(false);
+    });
+  });
+
   describe('edge cases', () => {
     test('handles empty handlers object', () => {
       const { result } = renderUseHandler({});
