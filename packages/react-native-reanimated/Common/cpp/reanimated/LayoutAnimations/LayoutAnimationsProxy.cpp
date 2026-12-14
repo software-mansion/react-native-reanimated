@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -65,6 +66,8 @@ std::string_view toString(const NativeStartRefusal refusal) {
       return "FrameDrivenState";
     case NativeStartRefusal::HiddenBySharedTransition:
       return "HiddenBySharedTransition";
+    case NativeStartRefusal::SharedElement:
+      return "SharedElement";
     case NativeStartRefusal::FadedBySharedTransition:
       return "FadedBySharedTransition";
     case NativeStartRefusal::BuilderThrew:
@@ -211,10 +214,13 @@ void deliverNativeBuildEnds(
     LayoutAnimationsManager &layoutAnimationsManager,
     jsi::Runtime &uiRuntime,
     const NativeLayoutBuildEnds &buildEnds) {
+  // One build can have its release before its result.
   for (const auto &buildEnd : buildEnds) {
     if (buildEnd.callbackResult) {
       layoutAnimationsManager.finishBuiltLayoutAnimation(uiRuntime, buildEnd.buildId, *buildEnd.callbackResult);
     }
+  }
+  for (const auto &buildEnd : buildEnds) {
     if (buildEnd.isReleased) {
       layoutAnimationsManager.releaseBuiltLayoutAnimation(uiRuntime, buildEnd.buildId);
     }
@@ -246,9 +252,9 @@ LayoutAnimationsProxy::LayoutAnimationsProxy(
       uiManager_(dependencies.uiManager),
       requestLayoutAnimationFlush_(dependencies.requestLayoutAnimationFlush),
       readSynchronousOpacity_(dependencies.readSynchronousOpacity),
+      jsInvoker_(dependencies.jsInvoker),
 #ifdef ANDROID
       preserveMountedTags_(dependencies.filterUnmountedTagsFunction),
-      jsInvoker_(dependencies.jsInvoker),
       readSynchronousProps_(dependencies.readSynchronousProps),
 #endif
 #ifdef __APPLE__
@@ -376,19 +382,12 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
   assertUpdatesRegistryUnlocked();
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   currentPull_ = {};
-  currentPull_.mountReport = mountReportOfPull();
+  if (nativeAnimationHost_ && worklets::isOnUIThread(uiScheduler_)) {
+    currentPull_.mount = nativeAnimationHost_->mountOfPull(surfaceId_);
+  }
   currentPull_.startTimeMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
-  react_native_assert(
-      std::ranges::all_of(
-          pendingPulls_,
-          [this](const PullRecord &pull) {
-            return pull.mountReport.has_value() && pull.mountReport == currentPull_.mountReport;
-          }) &&
-      "a pull came after a pull of another mount report that no report drained");
-#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   currentPull_.transactionNumber = transactionNumber;
-#endif
   const auto unmountedBeforePull = takeUnmountedViews();
   std::unordered_set<Tag> deletedTags;
   if (!unmountedBeforePull.empty()) {
@@ -513,8 +512,9 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
     }
   }
   for (const auto &[node, config] : transaction.exiting) {
-    startExitingAnimation(node, config);
+    startExitingAnimation(node, config, transaction);
   }
+  routeWaitingStarts(transaction);
   // After the starts: a start on a view that the transaction hides takes the live leaves of its native group.
   for (const auto tag : transaction.hiddenTags) {
     hideNativeOpacityAnimation(tag);
@@ -570,9 +570,8 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
   maybeStartCarrierRelease();
 #endif
   flushNativeBuildEnds();
-
-  if (!currentPull_.isEmpty()) {
-    pendingPulls_.push_back(std::exchange(currentPull_, {}));
+  if (mountReports_) {
+    mountReports_->file(std::exchange(currentPull_, {}));
   }
 
   return MountingTransaction{surfaceId, transactionNumber, std::move(filteredMutations), telemetry};
@@ -602,20 +601,6 @@ void LayoutAnimationsProxy::forgetViewsThatNeverMounted(
       layoutAnimationsManager_->clearLayoutAnimationConfig(tag);
     }
   }
-}
-
-std::optional<std::uint64_t> LayoutAnimationsProxy::mountReportOfPull() const {
-  return nativeAnimationHost_ && pullsOnMountThread() && worklets::isOnUIThread(uiScheduler_)
-      ? nativeAnimationHost_->mountReportOfPull(surfaceId_)
-      : std::nullopt;
-}
-
-bool PullRecord::isEmpty() const {
-#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
-  return operations.empty() && firstFrameUpdates.empty();
-#else
-  return operations.empty();
-#endif
 }
 
 bool LayoutAnimationsProxy::isLightNodeMapped(const std::shared_ptr<LightNode> &node) const {
@@ -1207,8 +1192,9 @@ void LayoutAnimationsProxy::resolveLightNodeProps(const std::shared_ptr<LightNod
 #endif // ANDROID
 }
 
-// Synchronous prop updates skip pullTransaction. Animation records, detached carriers and the views that a shared
-// transition follows take the values. The dynamic flag enables updates for other light nodes.
+// Synchronous prop updates skip pullTransaction. Animation records, detached carriers, the views that a shared
+// transition follows and the views with a start that waits for its route take the values. The dynamic flag enables
+// updates for other light nodes.
 void LayoutAnimationsProxy::applySynchronousProps(const UpdatesBatch &updatesBatch, const bool trackInLightTree) const {
   ReanimatedSystraceSection s("applySynchronousProps");
   const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
@@ -1226,6 +1212,9 @@ void LayoutAnimationsProxy::applySynchronousProps(const UpdatesBatch &updatesBat
     if (hasRecords) {
       applySynchronousPropsToLayoutAnimation(tag, props);
     }
+    if (mountReports_ && props.count("opacity") > 0) {
+      mountReports_->dropModels(tag, native_animation::AnimationTarget::Opacity);
+    }
 
     const auto nodeIt = lightNodes_.find(tag);
     if (nodeIt == lightNodes_.end()) {
@@ -1236,7 +1225,8 @@ void LayoutAnimationsProxy::applySynchronousProps(const UpdatesBatch &updatesBat
     if (isRoot(node)) {
       continue;
     }
-    if (!trackInLightTree && !node->isCarrier() && !isFollowedBySharedTransition(*node)) {
+    if (!trackInLightTree && !node->isCarrier() && !isFollowedBySharedTransition(*node) &&
+        !hasStartThatWaitsForRoute(tag)) {
       staleSynchronousProps_.record(tag, props);
       continue;
     }
@@ -1279,6 +1269,18 @@ void LayoutAnimationsProxy::startSurface(
         nativeAnimationHost_, [weakThis = weak_from_this()](NativeLayoutBuildEnds buildEnds) {
           if (const auto strongThis = std::static_pointer_cast<LayoutAnimationsProxy>(weakThis.lock())) {
             strongThis->endNativeBuilds(std::move(buildEnds));
+          }
+        });
+    const auto scheduleAfterCommit = [jsInvoker = jsInvoker_](std::function<void()> operation) {
+      jsInvoker->invokeAsync([operation = std::move(operation)](jsi::Runtime &) { operation(); });
+    };
+    mountReports_ = std::make_shared<PullMountReports>(
+        nativeAnimationHost_,
+        scheduleAfterCommit,
+        scheduleOnNextUIFrame_,
+        [weakThis = weak_from_this()](std::vector<PullRecord> pulls) {
+          if (const auto strongThis = std::static_pointer_cast<LayoutAnimationsProxy>(weakThis.lock())) {
+            strongThis->pullsDidMount(std::move(pulls));
           }
         });
   }
@@ -1736,7 +1738,7 @@ bool LayoutAnimationsProxy::admitsNativeStart(const std::shared_ptr<LightNode> &
   }
   const auto refusal = nativeStartRefusal(node, type);
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
-  if (refusal && worklets::isOnUIThread(uiScheduler_)) {
+  if (refusal) {
     traceStartRefused(node->current.tag, type, *refusal);
   }
 #endif
@@ -1765,10 +1767,19 @@ std::optional<NativeStartRefusal> LayoutAnimationsProxy::nativeStartRefusal(
   if (fadesWithCarrierContent(node)) {
     return NativeStartRefusal::FadedBySharedTransition;
   }
-  if (!currentPull_.mountReport) {
+  if (!currentPull_.mount) {
     return NativeStartRefusal::NoMountReport;
   }
+  if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
+    if (mountsAfterPull() && hasSharedElement(node)) {
+      return NativeStartRefusal::SharedElement;
+    }
+  }
   return std::nullopt;
+}
+
+bool LayoutAnimationsProxy::mountsAfterPull() const {
+  return currentPull_.mount && currentPull_.mount->arrival != native_animation::MountArrival::PlatformReports;
 }
 
 bool LayoutAnimationsProxy::admitsNativeEnteringStart(
@@ -1789,16 +1800,22 @@ bool LayoutAnimationsProxy::admitsNativeEnteringStart(
 bool LayoutAnimationsProxy::mountsInWindow(const std::shared_ptr<LightNode> &node, const TransactionMeta &transaction)
     const {
   ReanimatedSystraceSection s("LayoutAnimationsProxy::mountsInWindow");
-  auto ancestor = node->parent.lock();
-  while (ancestor && transaction.insertedTags.contains(ancestor->current.tag)) {
-    if (std::strcmp(ancestor->current.componentName, ViewComponentName) != 0 ||
-        removesClippedSubviews(ancestor->current)) {
+  for (auto ancestor = node->parent.lock(); ancestor; ancestor = ancestor->parent.lock()) {
+    const auto tag = ancestor->current.tag;
+    if (removesClippedSubviews(ancestor->current)) {
       return false;
     }
-    ancestor = ancestor->parent.lock();
+    const bool isOlder = !transaction.insertedTags.contains(tag);
+    if (isOlder && nativeAnimationHost_->isMountedInWindow(surfaceId_, tag)) {
+      return true;
+    }
+    // The batch of an earlier pull can wait in the mount queue, so an older ancestor can have no mounted view yet.
+    const bool isMounted = isOlder && !mountsAfterPull();
+    if (isMounted || std::strcmp(ancestor->current.componentName, ViewComponentName) != 0) {
+      return false;
+    }
   }
-  return ancestor && !removesClippedSubviews(ancestor->current) &&
-      nativeAnimationHost_->isMountedInWindow(surfaceId_, ancestor->current.tag);
+  return false;
 }
 
 bool LayoutAnimationsProxy::startNativePlayback(ManagedLayoutAnimationStart &start) const {
@@ -1989,7 +2006,10 @@ void LayoutAnimationsProxy::stopAfterMount(const std::vector<native_animation::A
 #ifdef ANDROID
 void LayoutAnimationsProxy::recordMountedOpacity(const ShadowViewMutation &mutation) const {
   const auto &view = mutation.newChildShadowView;
-  if (!nativeLayoutGroups_ || !currentPull_.mountReport || !isViewKind(view)) {
+  if (!nativeLayoutGroups_ || !isViewKind(view)) {
+    return;
+  }
+  if (!currentPull_.mount && nativeLayoutGroups_->members(view.tag).empty()) {
     return;
   }
   const auto opacity = getViewProps(view).opacity;
@@ -2001,23 +2021,44 @@ void LayoutAnimationsProxy::recordMountedOpacity(const ShadowViewMutation &mutat
 }
 #endif
 
+void LayoutAnimationsProxy::endNativeBuilds(NativeLayoutBuildEnds buildEnds) const {
+  {
+    const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
+    std::ranges::move(buildEnds, std::back_inserter(pendingNativeBuildEnds_));
+  }
+  flushNativeBuildEnds();
+}
+
 void LayoutAnimationsProxy::flushNativeBuildEnds() const {
+  auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (pendingNativeBuildEnds_.empty()) {
     return;
   }
-  endNativeBuilds(std::exchange(pendingNativeBuildEnds_, {}));
-}
-
-void LayoutAnimationsProxy::endNativeBuilds(NativeLayoutBuildEnds buildEnds) const {
-  react_native_assert(worklets::isOnUIThread(uiScheduler_) && "a native build end needs the UI runtime");
+  if (!worklets::isOnUIThread(uiScheduler_)) {
+    schedulePullOnNextFrame();
+    return;
+  }
+  auto buildEnds = std::exchange(pendingNativeBuildEnds_, {});
   const auto transferredCount = std::erase_if(
       buildEnds, [this](const NativeLayoutBuildEnd &buildEnd) { return transferToFrameDriver(buildEnd); });
   // The frame-driven start reads the builds of the joined tracks, so it runs before their release.
   if (transferredCount > 0) {
     flushLayoutAnimationOperations();
   }
+  keepBuildsOfQueuedStarts(buildEnds);
   completeNativeExits(buildEnds);
+  lock.unlock();
   deliverNativeBuildEnds(*layoutAnimationsManager_, uiRuntime_, buildEnds);
+}
+
+void LayoutAnimationsProxy::keepBuildsOfQueuedStarts(NativeLayoutBuildEnds &buildEnds) const {
+  const auto queuedBuilds = buildsOfQueuedStarts();
+  for (auto &buildEnd : buildEnds) {
+    if (buildEnd.isReleased && queuedBuilds.contains(buildEnd.buildId)) {
+      buildEnd.isReleased = false;
+      pendingNativeBuildEnds_.push_back(buildRelease(buildEnd.buildId));
+    }
+  }
 }
 
 bool LayoutAnimationsProxy::transferToFrameDriver(const NativeLayoutBuildEnd &buildEnd) const {
@@ -2025,7 +2066,6 @@ bool LayoutAnimationsProxy::transferToFrameDriver(const NativeLayoutBuildEnd &bu
     return false;
   }
   const auto &handover = *buildEnd.frameDriverHandover;
-  const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto nodeIt = lightNodes_.find(handover.tag);
   if (nodeIt == lightNodes_.end()) {
     return false;
@@ -2052,7 +2092,6 @@ bool LayoutAnimationsProxy::transferToFrameDriver(const NativeLayoutBuildEnd &bu
 
 void LayoutAnimationsProxy::completeNativeExits(const NativeLayoutBuildEnds &buildEnds) const {
   ReanimatedSystraceSection s("LayoutAnimationsProxy::completeNativeExits");
-  const auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   bool hasCompletedExit = false;
   for (const auto &buildEnd : buildEnds) {
     if (!buildEnd.exitedTag) {
@@ -2072,19 +2111,16 @@ void LayoutAnimationsProxy::completeNativeExits(const NativeLayoutBuildEnds &bui
 }
 
 void LayoutAnimationsProxy::surfaceDidMount(const std::optional<std::uint64_t> reportedMount) {
-  ReanimatedSystraceSection s("LayoutAnimationsProxy::surfaceDidMount");
-  auto lock = std::unique_lock<std::recursive_mutex>(mutex);
-  auto pulls = std::exchange(pendingPulls_, {});
-  react_native_assert(
-      (!reportedMount ||
-       std::ranges::all_of(
-           pulls, [reportedMount](const PullRecord &pull) { return pull.mountReport == reportedMount; })) &&
-      "a mount report took the record of a pull of another mount report");
+  if (mountReports_) {
+    mountReports_->platformDidMount(reportedMount);
+  }
+}
+
+void LayoutAnimationsProxy::pullsDidMount(std::vector<PullRecord> pulls) const {
+  ReanimatedSystraceSection s("LayoutAnimationsProxy::pullsDidMount");
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   const MountReportTrace reportTrace(nativeAnimationHost_->trace(), surfaceId_, pulls);
 #endif
-  lock.unlock();
-
   std::vector<native_animation::MountedOperation> mountOperations;
   for (auto &pull : pulls) {
     std::ranges::move(pull.operations, std::back_inserter(mountOperations));
@@ -2141,7 +2177,7 @@ ContainerSizes LayoutAnimationsProxy::containerSizes() const {
         {"lightNodes", lightNodes_.size()},
         {"completedExits", completedExits_.size()},
         {"pendingTransactions", pendingTransactions_.size()},
-        {"pendingPulls", pendingPulls_.size()},
+        {"pendingPulls", mountReports_ ? mountReports_->size() : 0},
         {"sharedElements", sharedElements_.size()},
         {"hiddenViewTags", hiddenViewTags().size()},
         {"nativeTracksWithoutFrameUpdate", nativeTracksWithoutFrameUpdate_.size()}};
@@ -2164,6 +2200,7 @@ void LayoutAnimationsProxy::shadowTreeWillCommit(const bool isSurfaceRemoval) {
 
 void LayoutAnimationsProxy::clearSurfaceState() const {
   ReanimatedSystraceSection s("LayoutAnimationsProxy::clearSurfaceState");
+  const auto queuedBuilds = buildsOfQueuedStarts();
   layoutAnimationOperations_.clear();
   pendingLayoutAnimations_.clear();
   updateMap_.clear();
@@ -2175,13 +2212,18 @@ void LayoutAnimationsProxy::clearSurfaceState() const {
   forgetViewsThatNeverMounted(takeUnmountedViews(), {});
   completedExits_.clear();
   currentPull_ = {};
-  pendingPulls_.clear();
+  if (mountReports_) {
+    mountReports_->clear();
+  }
   if (nativeLayoutGroups_) {
+    auto buildEnds = std::exchange(pendingNativeBuildEnds_, {});
+    std::ranges::move(nativeLayoutGroups_->clear(), std::back_inserter(buildEnds));
+    std::ranges::transform(queuedBuilds, std::back_inserter(buildEnds), cancelledBuild);
     scheduleOnUI(
         uiScheduler_,
         [layoutAnimationsManager = layoutAnimationsManager_,
          &uiRuntime = uiRuntime_,
-         buildEnds = nativeLayoutGroups_->clear()]() {
+         buildEnds = std::move(buildEnds)]() {
           deliverNativeBuildEnds(*layoutAnimationsManager, uiRuntime, buildEnds);
         });
   }
@@ -2553,7 +2595,11 @@ void LayoutAnimationsProxy::releaseFramesOfQueuedBatch(const std::vector<Tag> &t
 }
 #endif
 
-bool LayoutAnimationsProxy::defersLayoutAnimationStart(const Tag tag) const {
+bool LayoutAnimationsProxy::defersLayoutAnimationStart(const ManagedLayoutAnimationStart &start) const {
+  return start.waitsForRoute || holdsLayoutAnimationStart(start.tag);
+}
+
+bool LayoutAnimationsProxy::holdsLayoutAnimationStart(const Tag tag) const {
   const auto run = sharedTransitionRuns_.find(tag);
   if (run != sharedTransitionRuns_.end() && run->second.lifecycle == SharedTransitionLifecycle::ACTIVE &&
       run->second.holdsStart()) {
@@ -2567,6 +2613,106 @@ bool LayoutAnimationsProxy::defersLayoutAnimationStart(const Tag tag) const {
 }
 
 // MARK: Start Animation
+
+bool LayoutAnimationsProxy::startsWaitForRoute() const {
+  return nativeLayoutGroups_ && !worklets::isOnUIThread(uiScheduler_);
+}
+
+void LayoutAnimationsProxy::startOrWaitForRoute(
+    ManagedLayoutAnimationStart start,
+    const std::shared_ptr<LightNode> &node,
+    TransactionMeta &transaction) const {
+  start.waitsForRoute = startsWaitForRoute();
+  if (!start.waitsForRoute) {
+    if (startNatively(start, node, transaction)) {
+      return;
+    }
+    continueOnFrameDriver(start);
+  }
+  enqueueLayoutAnimation(std::move(start));
+}
+
+bool LayoutAnimationsProxy::startNatively(
+    ManagedLayoutAnimationStart &start,
+    const std::shared_ptr<LightNode> &node,
+    TransactionMeta &transaction) const {
+  if (start.isOverRequestRate) {
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
+    traceStartRefused(start.tag, start.type, NativeStartRefusal::RequestRate);
+#endif
+    return false;
+  }
+  const bool isAdmitted = start.type == LayoutAnimationType::ENTERING ? admitsNativeEnteringStart(node, transaction)
+                                                                      : admitsNativeStart(node, start.type);
+  if (!isAdmitted || !startNativePlayback(start)) {
+    return false;
+  }
+  if (start.type == LayoutAnimationType::LAYOUT) {
+    transaction.filteredMutations.push_back(
+        ShadowViewMutation::UpdateMutation(start.before, start.after, start.parentTag));
+  }
+  return true;
+}
+
+void LayoutAnimationsProxy::routeWaitingStarts(TransactionMeta &transaction) const {
+  if (!currentPull_.mount || !hasStartThatWaitsForRoute()) {
+    return;
+  }
+  ReanimatedSystraceSection s("LayoutAnimationsProxy::routeWaitingStarts");
+  auto operations = takeLayoutAnimationOperations();
+  std::unordered_map<Tag, size_t> startCounts;
+  for (const auto &operation : operations) {
+    if (const auto *start = std::get_if<ManagedLayoutAnimationStart>(&operation)) {
+      startCounts[start->tag]++;
+    }
+  }
+  std::deque<LayoutAnimationOperation> remaining;
+  for (auto &operation : operations) {
+    auto *start = std::get_if<ManagedLayoutAnimationStart>(&operation);
+    if (start && start->waitsForRoute && !holdsLayoutAnimationStart(start->tag)) {
+      start->waitsForRoute = false;
+      if (startCounts.at(start->tag) == 1 && startWaitingNatively(*start, transaction)) {
+        continue;
+      }
+      continueOnFrameDriver(*start);
+    }
+    remaining.push_back(std::move(operation));
+  }
+  requeueLayoutAnimationOperations(std::move(remaining));
+}
+
+bool LayoutAnimationsProxy::startWaitingNatively(ManagedLayoutAnimationStart &start, TransactionMeta &transaction)
+    const {
+  const auto nodeIt = lightNodes_.find(start.tag);
+  if (nodeIt == lightNodes_.end()) {
+    return false;
+  }
+  const auto &node = nodeIt->second;
+  resolveLightNodeProps(node);
+  start.after = node->current;
+  if (start.type != LayoutAnimationType::ENTERING) {
+    return startNatively(start, node, transaction);
+  }
+  const auto hiddenView = std::exchange(start.before, start.after);
+  if (!startNatively(start, node, transaction)) {
+    start.before = hiddenView;
+    return false;
+  }
+  transaction.filteredMutations.push_back(entranceUpdate(start, hiddenView));
+  return true;
+}
+
+ShadowViewMutation LayoutAnimationsProxy::entranceUpdate(
+    const ManagedLayoutAnimationStart &start,
+    const ShadowView &hiddenView) const {
+  react_native_assert(start.opacity && "An entering start has the opacity of its view");
+  const PropsParserContext propsParserContext{surfaceId_, *contextContainer_};
+  return createPropsUpdate(
+      hiddenView,
+      cloneViewWithOpacity(start.after, *start.opacity, propsParserContext),
+      start.parentTag,
+      propsParserContext);
+}
 
 void LayoutAnimationsProxy::startEnteringAnimation(
     const std::shared_ptr<LightNode> &node,
@@ -2585,8 +2731,9 @@ void LayoutAnimationsProxy::startEnteringAnimation(
       .parentTag = parent->current.tag,
       .opacity = getViewProps(insertedView).opacity,
       .config = config,
+      .waitsForRoute = startsWaitForRoute(),
   };
-  if (admitsNativeEnteringStart(node, transaction) && startNativePlayback(start)) {
+  if (!start.waitsForRoute && startNatively(start, node, transaction)) {
     return;
   }
   // The frame driver writes the initial values after the mount of the view.
@@ -2629,24 +2776,23 @@ void LayoutAnimationsProxy::startEnteringAnimationOfHiddenView(
 
 void LayoutAnimationsProxy::startExitingAnimation(
     const std::shared_ptr<LightNode> &node,
-    const std::shared_ptr<Serializable> &config) const {
+    const std::shared_ptr<Serializable> &config,
+    TransactionMeta &transaction) const {
   resolveLightNodeProps(node);
   const auto &oldChildShadowView = node->current;
   const auto &parent = node->parent.lock();
   react_native_assert(parent && "Parent node is nullptr");
-  ManagedLayoutAnimationStart start{
-      .tag = oldChildShadowView.tag,
-      .type = LayoutAnimationType::EXITING,
-      .before = oldChildShadowView,
-      .after = oldChildShadowView,
-      .parentTag = parent->current.tag,
-      .config = config,
-  };
-  if (admitsNativeStart(node, start.type) && startNativePlayback(start)) {
-    return;
-  }
-  continueOnFrameDriver(start);
-  enqueueLayoutAnimation(std::move(start));
+  startOrWaitForRoute(
+      ManagedLayoutAnimationStart{
+          .tag = oldChildShadowView.tag,
+          .type = LayoutAnimationType::EXITING,
+          .before = oldChildShadowView,
+          .after = oldChildShadowView,
+          .parentTag = parent->current.tag,
+          .config = config,
+      },
+      node,
+      transaction);
 }
 
 void LayoutAnimationsProxy::startLayoutAnimation(
@@ -2661,22 +2807,18 @@ void LayoutAnimationsProxy::startLayoutAnimation(
   const auto tag = node->current.tag;
   const auto &parent = node->parent.lock();
   react_native_assert(parent && "Parent node is nullptr");
-  ManagedLayoutAnimationStart start{
-      .tag = tag,
-      .type = LayoutAnimationType::LAYOUT,
-      .before = before,
-      .after = node->current,
-      .parentTag = parent->current.tag,
-      .config = config,
-  };
-  const bool isOverRequestRate = nativeLayoutGroups_ && recordLayoutRequest(tag) != LayoutRequestRates::Route::Native;
-  if (!isOverRequestRate && admitsNativeStart(node, start.type) && startNativePlayback(start)) {
-    transaction.filteredMutations.push_back(
-        ShadowViewMutation::UpdateMutation(start.before, start.after, start.parentTag));
-    return;
-  }
-  continueOnFrameDriver(start);
-  enqueueLayoutAnimation(std::move(start));
+  startOrWaitForRoute(
+      ManagedLayoutAnimationStart{
+          .tag = tag,
+          .type = LayoutAnimationType::LAYOUT,
+          .before = before,
+          .after = node->current,
+          .parentTag = parent->current.tag,
+          .config = config,
+          .isOverRequestRate = nativeLayoutGroups_ && recordLayoutRequest(tag) != LayoutRequestRates::Route::Native,
+      },
+      node,
+      transaction);
 }
 
 LayoutRequestRates::Route LayoutAnimationsProxy::recordLayoutRequest(const Tag tag) const {
@@ -2688,11 +2830,6 @@ LayoutRequestRates::Route LayoutAnimationsProxy::recordLayoutRequest(const Tag t
   if (route == LayoutRequestRates::Route::FrameDrivenFromNow) {
     ReanimatedSystraceSection rateReached("LayoutAnimationsProxy::layoutRequestRateReached", "tag", tag);
   }
-#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
-  if (worklets::isOnUIThread(uiScheduler_)) {
-    traceStartRefused(tag, LayoutAnimationType::LAYOUT, NativeStartRefusal::RequestRate);
-  }
-#endif
   return route;
 }
 

@@ -9,8 +9,6 @@ namespace reanimated {
 
 using namespace native_animation;
 
-namespace {
-
 NativeLayoutBuildEnd buildRelease(const uint64_t buildId) {
   return {
       .buildId = buildId,
@@ -19,6 +17,14 @@ NativeLayoutBuildEnd buildRelease(const uint64_t buildId) {
       .exitedTag = std::nullopt,
       .frameDriverHandover = std::nullopt};
 }
+
+NativeLayoutBuildEnd cancelledBuild(const uint64_t buildId) {
+  auto end = buildRelease(buildId);
+  end.callbackResult = false;
+  return end;
+}
+
+namespace {
 
 bool replacesTarget(const std::vector<AnimationTrack> &tracks, const TrackKey &member) {
   return std::ranges::any_of(

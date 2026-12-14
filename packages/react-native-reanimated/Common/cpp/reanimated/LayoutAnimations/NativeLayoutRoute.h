@@ -17,7 +17,7 @@ constexpr bool hasNativeLayoutRouteFlag() {
 
 /// Why layout keeps a start frame-driven before it has a build summary.
 enum class NativeStartRefusal : uint8_t {
-  /// The pull is not in the mount of its transaction.
+  /// The platform reports no mount for the pull.
   NoMountReport,
   /// The mount of the transaction does not put the entering view in a window.
   NotInWindow,
@@ -28,6 +28,9 @@ enum class NativeStartRefusal : uint8_t {
   /// The frame driver has an animation of the view.
   FrameDrivenState,
   HiddenBySharedTransition,
+  /// A pull on the JS thread can start a shared element transition of the view or of a view in it, and that pull
+  /// cannot read the live values of a native track.
+  SharedElement,
   /// The view is in the content fade of a shared element transition.
   FadedBySharedTransition,
   BuilderThrew,

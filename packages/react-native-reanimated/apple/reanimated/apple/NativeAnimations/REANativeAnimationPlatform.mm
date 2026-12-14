@@ -937,10 +937,10 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   }
 
   /// The pull, the mount, and the mount report of a transaction are one call of the mounting manager.
-  std::optional<std::uint64_t> mountReportOfPull(const SurfaceId /*surfaceId*/) override
+  std::optional<PullMount> mountOfPull(const SurfaceId /*surfaceId*/) override
   {
     RCTAssertMainQueue();
-    return ++pullCount_;
+    return PullMount{++pullCount_, MountArrival::PlatformReports};
   }
 
   MountedAnimationResolution resolve(const AnimationRequest &request) override

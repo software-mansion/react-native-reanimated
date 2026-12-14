@@ -7,6 +7,7 @@
 #include <reanimated/LayoutAnimations/LayoutRequestRates.h>
 #include <reanimated/LayoutAnimations/NativeLayoutGroups.h>
 #include <reanimated/LayoutAnimations/NativeLayoutRoute.h>
+#include <reanimated/LayoutAnimations/PullMountReports.h>
 #include <reanimated/LayoutAnimations/StaleSynchronousPropsTracker.h>
 #include <reanimated/NativeAnimations/NativeAnimationHost.h>
 #include <reanimated/Tools/ContainerSizes.h>
@@ -144,6 +145,8 @@ struct ManagedLayoutAnimationStart {
   bool isNativeHandover = false;
   /// The keys that the last frame update wrote and in which `before` is off the pixel of its final view.
   AnimatedLayoutKeys animatedKeys;
+  bool waitsForRoute = false;
+  bool isOverRequestRate = false;
 };
 
 struct ProgressLayoutAnimationStart {
@@ -183,10 +186,10 @@ struct LayoutAnimationsProxyDependencies {
   std::function<void(std::function<void()>)> scheduleOnNextUIFrame;
   std::function<std::optional<double>(Tag)> readSynchronousOpacity;
   std::shared_ptr<native_animation::NativeAnimationHost> nativeAnimationHost;
+  std::shared_ptr<facebook::react::CallInvoker> jsInvoker;
 #ifdef ANDROID
   PreserveMountedTagsFunction filterUnmountedTagsFunction;
   ReleaseViewTransitionsFunction releaseViewTransitions;
-  std::shared_ptr<facebook::react::CallInvoker> jsInvoker;
   SynchronousPropsReader readSynchronousProps;
 #endif
 #ifdef __APPLE__
@@ -498,22 +501,6 @@ struct TransactionMeta {
   std::unordered_map<Tag, IndexCursors> indexCursors;
 };
 
-/// The native operations that one pull decided, in its order.
-struct PullRecord {
-  /// `NativeAnimationPlatform::mountReportOfPull` at the start of the pull.
-  std::optional<std::uint64_t> mountReport;
-  /// The time of the start of the pull on a monotonic clock. Each layout request of the pull has this time.
-  double startTimeMs{0};
-  std::vector<native_animation::MountedOperation> operations;
-#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
-  MountingTransaction::Number transactionNumber{0};
-  /// The native tracks whose target a frame-driven update of the pull changes first.
-  std::vector<native_animation::TrackKey> firstFrameUpdates;
-#endif
-
-  bool isEmpty() const;
-};
-
 struct LayoutAnimationsProxy : public MountingOverrideDelegate,
                                public std::enable_shared_from_this<LayoutAnimationsProxy> {
  private:
@@ -533,9 +520,9 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   std::shared_ptr<facebook::react::UIManager> uiManager_;
   std::function<void(SurfaceId)> requestLayoutAnimationFlush_;
   const std::function<std::optional<double>(Tag)> readSynchronousOpacity_;
+  std::shared_ptr<facebook::react::CallInvoker> jsInvoker_;
 #ifdef ANDROID
   PreserveMountedTagsFunction preserveMountedTags_;
-  std::shared_ptr<facebook::react::CallInvoker> jsInvoker_;
   SynchronousPropsReader readSynchronousProps_;
 #endif
 #ifdef __APPLE__
@@ -637,9 +624,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   mutable LayoutRequestRates layoutRequestRates_;
   /// The record of the pull that runs now.
   mutable PullRecord currentPull_;
-  /// The records of the pulls whose mount report did not run yet, in pull order. A mount report takes all.
-  mutable std::vector<PullRecord> pendingPulls_;
-  /// The build ends that the pull gives to the UI runtime before it returns.
+  std::shared_ptr<PullMountReports> mountReports_;
   mutable NativeLayoutBuildEnds pendingNativeBuildEnds_;
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   /// The native tracks of each view that no frame-driven update changed after their start.
@@ -654,6 +639,21 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void surfaceDidUnmount();
   void flushLayoutAnimationOperations() const;
 
+  /// A pull on the JS thread cannot run a builder, so the next pull on the UI thread chooses the route of its starts.
+  bool startsWaitForRoute() const;
+  void routeWaitingStarts(TransactionMeta &transaction) const;
+  bool startWaitingNatively(ManagedLayoutAnimationStart &start, TransactionMeta &transaction) const;
+  /// False when the frame driver must play the start. UI thread only.
+  bool startNatively(
+      ManagedLayoutAnimationStart &start,
+      const std::shared_ptr<LightNode> &node,
+      TransactionMeta &transaction) const;
+  void startOrWaitForRoute(
+      ManagedLayoutAnimationStart start,
+      const std::shared_ptr<LightNode> &node,
+      TransactionMeta &transaction) const;
+  ShadowViewMutation entranceUpdate(const ManagedLayoutAnimationStart &start, const ShadowView &hiddenView) const;
+  void pullsDidMount(std::vector<PullRecord> pulls) const;
   void startEnteringAnimation(
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
@@ -667,7 +667,10 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
       bool isContentFadeIn = false) const;
-  void startExitingAnimation(const std::shared_ptr<LightNode> &node, const std::shared_ptr<Serializable> &config) const;
+  void startExitingAnimation(
+      const std::shared_ptr<LightNode> &node,
+      const std::shared_ptr<Serializable> &config,
+      TransactionMeta &transaction) const;
   void startLayoutAnimation(
       const std::shared_ptr<LightNode> &node,
       const std::shared_ptr<Serializable> &config,
@@ -683,21 +686,19 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   /// The first rule of `admitsNativeStart` that the view does not meet. The native route is on.
   std::optional<NativeStartRefusal> nativeStartRefusal(const std::shared_ptr<LightNode> &node, LayoutAnimationType type)
       const;
-  /// The mount report of the current pull. None when the pull is not on the UI thread in the mount of its
-  /// transaction. UI thread only when it has a value.
-  std::optional<std::uint64_t> mountReportOfPull() const;
 #ifdef ANDROID
   /// Puts the changed opacity of an Update mutation of a view in the pull record, so that each native opacity
-  /// track of the view (layout or CSS) has the model value of the mount. A pull with no mount report records
-  /// nothing.
+  /// track of the view (layout or CSS) has the model value of the mount. A pull with no platform mount records
+  /// only the opacity of a view with a native layout animation.
   void recordMountedOpacity(const ShadowViewMutation &mutation) const;
 #endif
+  bool mountsAfterPull() const;
   /// True when the entering start of a view that the transaction inserts can ask for native playback: the view
   /// admits a native start, and the mount of the transaction puts it in a window. UI thread only.
   bool admitsNativeEnteringStart(const std::shared_ptr<LightNode> &node, const TransactionMeta &transaction) const;
-  /// True when each ancestor of the view that the transaction inserts is a plain `View`, the view of the
-  /// nearest other ancestor is in a window, and none of these ancestors removes its clipped subviews. UI thread
-  /// only.
+  /// True when the nearest ancestor that the transaction does not insert is in a window, each ancestor below it is a
+  /// plain `View`, and none of these ancestors removes its clipped subviews. In the push model the search also
+  /// passes an older plain `View` with no window, because its mount can wait in the queue. UI thread only.
   bool mountsInWindow(const std::shared_ptr<LightNode> &node, const TransactionMeta &transaction) const;
   /// True when the native host plays the whole animation of `start`. The request then starts after the mount
   /// of this transaction, which must leave the view in the state `start.after`. Else the UI runtime holds the
@@ -718,11 +719,13 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void handNativeGroupToFrameDriver(Tag tag) const;
   /// The mount report of the pull stops the commands, after the mount of the state that the pull gives.
   void stopAfterMount(const std::vector<native_animation::AnimationHandle> &commands) const;
-  void flushNativeBuildEnds() const;
-  /// Gives the callbacks and the releases of `buildEnds` to the UI runtime. A view whose exiting animation
-  /// got its result leaves in the next pull. An end with a handover gets no result when the frame driver takes
-  /// its build. UI thread only.
+  /// UI thread only.
   void endNativeBuilds(NativeLayoutBuildEnds buildEnds) const;
+  /// Gives the callbacks and the releases of the pending ends to the UI runtime. A view whose exiting animation
+  /// got its result leaves in the next pull. An end with a handover gets no result when the frame driver takes
+  /// its build. A pull on the JS thread leaves the ends to the next pull on the UI thread.
+  void flushNativeBuildEnds() const;
+  void keepBuildsOfQueuedStarts(NativeLayoutBuildEnds &buildEnds) const;
   /// Enqueues the frame-driven start of the build of `buildEnd` when the end has a handover and layout still
   /// keeps the view. The build then plays on its own timeline from its origin and its callback stays open.
   /// False when the end applies.
@@ -884,7 +887,8 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void flushCarrierDeletesAfterQueuedFrames(ShadowViewMutationList &mutations) const;
 #endif
 
-  bool defersLayoutAnimationStart(Tag tag) const;
+  bool defersLayoutAnimationStart(const ManagedLayoutAnimationStart &start) const;
+  bool holdsLayoutAnimationStart(Tag tag) const;
 
   void hideTransitioningViews(
       BeforeOrAfter index,
@@ -1191,6 +1195,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       bool landed) const;
   bool hasUnqueuedCarrierFrame(Tag tag) const;
   std::optional<SharedTag> findSharedTag(const ShadowView &view) const;
+  bool hasSharedElement(const std::shared_ptr<LightNode> &node) const;
   void hideInSharedElement(
       const SharedTag &sharedTag,
       const std::shared_ptr<LightNode> &node,
@@ -1336,6 +1341,12 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void moveLayoutAnimationPath(Tag tag, LayoutAnimation &animation, react::Point offset) const;
   void enqueueLayoutAnimation(ManagedLayoutAnimationStart start) const;
   void enqueueLayoutAnimation(ProgressLayoutAnimationStart start) const;
+  /// UI thread only.
+  std::deque<LayoutAnimationOperation> takeLayoutAnimationOperations() const;
+  void requeueLayoutAnimationOperations(std::deque<LayoutAnimationOperation> operations) const;
+  bool hasStartThatWaitsForRoute() const;
+  bool hasStartThatWaitsForRoute(Tag tag) const;
+  std::unordered_set<uint64_t> buildsOfQueuedStarts() const;
   void flushLayoutAnimationOperations(std::unique_lock<std::recursive_mutex> &lock) const;
   /// The values that the builder of the layout animation gets for a view that shows `currentView`. The keys of
   /// `start.liveLeaves` and `start.animatedKeys` have animated values in `currentView`.
@@ -1421,7 +1432,6 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   std::vector<uint64_t> reconcileLayoutAnimationOperations(std::deque<LayoutAnimationOperation> &operations) const;
   std::deque<LayoutAnimationOperation> takeDeferredLayoutAnimationStarts(
       std::deque<LayoutAnimationOperation> &operations) const;
-  void requeueLayoutAnimationStarts(std::deque<LayoutAnimationOperation> starts) const;
   void flushLayoutAnimationOperationsLocked() const;
   std::optional<PreparedLayoutAnimationOperation> takeNextLayoutAnimationOperation(
       std::deque<LayoutAnimationOperation> &operations) const;

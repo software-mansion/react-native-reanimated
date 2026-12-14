@@ -102,8 +102,8 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   /// animation proxies, and the layout animations manager, all read in one operation of the host. Gives
   /// undefined when the build has no host.
   void nativeAnimationContainerSizes(jsi::Runtime &rt, jsi::Function callback);
-  /// The native animation routes of this build: `hasHost`, `cssTransitions`, `layoutRoute` (`off`,
-  /// `configured`, or `admitted`), `synchronousProps`, and `apiLevel` (null on Apple).
+  /// The native animation routes of this build: `hasHost`, `cssTransitions`, `layoutRoute`,
+  /// `pullsInMount`, `synchronousProps`, and `apiLevel` (null on Apple).
   jsi::Value nativeAnimationRoutes(jsi::Runtime &rt) const;
 #endif
   jsi::Value setDynamicFeatureFlag(jsi::Runtime &rt, const std::string &name, bool value);

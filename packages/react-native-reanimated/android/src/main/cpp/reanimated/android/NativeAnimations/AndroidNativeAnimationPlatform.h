@@ -63,8 +63,7 @@ class AndroidNativeAnimationPlatform final : public NativeAnimationPlatform,
   bool playsSizeChange(const facebook::react::ShadowView &before, const facebook::react::ShadowView &after) override;
   bool isSurfaceRunning(SurfaceId surfaceId) override;
   bool isInWindow(SurfaceId surfaceId, Tag tag) override;
-  /// The number of the dispatch that runs now: its `didMountItems` reports the pull.
-  std::optional<std::uint64_t> mountReportOfPull(SurfaceId surfaceId) override;
+  std::optional<PullMount> mountOfPull(SurfaceId surfaceId) override;
   MountedAnimationResolution resolve(const AnimationRequest &request) override;
   void modelDidChange(const TrackKey &track, double value) override;
   void stop(const TrackKey &track, TrackStopMode mode) override;
