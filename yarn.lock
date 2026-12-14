@@ -6010,7 +6010,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@jridgewell/remapping@npm:2.3.5, @jridgewell/remapping@npm:^2.3.5":
+"@jridgewell/remapping@npm:^2.3.5":
   version: 2.3.5
   resolution: "@jridgewell/remapping@npm:2.3.5"
   dependencies:
@@ -27503,7 +27503,6 @@ __metadata:
     "@babel/preset-typescript": "npm:^7.28.5"
     "@babel/traverse": "npm:^7.27.1"
     "@babel/types": "npm:^7.27.1"
-    "@jridgewell/remapping": "npm:^2.3.5"
     "@jridgewell/sourcemap-codec": "npm:^1.5.5"
     "@jridgewell/trace-mapping": "npm:^0.3.31"
     "@react-native-community/cli": "npm:20.2.0"
@@ -32168,7 +32167,6 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "worklets-oxc-plugin@workspace:packages/react-native-worklets/plugin-oxc"
   dependencies:
-    "@jridgewell/remapping": "npm:2.3.5"
     "@jridgewell/trace-mapping": "npm:0.3.31"
   languageName: unknown
   linkType: soft
