@@ -2,15 +2,13 @@
 import type { ComponentRef, ReactNode } from 'react';
 import { createElement, forwardRef } from 'react';
 import type { TextProps } from 'react-native';
-import { Platform, Text } from 'react-native';
+import { Text } from 'react-native';
 
-import { logger } from '../common';
 import type { SharedValueDisableContravariance } from '../commonTypes';
 import {
   type AnimatedComponentType,
   createAnimatedComponent,
 } from '../createAnimatedComponent';
-import { getStaticFeatureFlag } from '../featureFlags';
 import type { AnimatedProps } from '../helperTypes';
 import { isSharedValue } from '../isSharedValue';
 
@@ -52,16 +50,6 @@ const AnimatedTextWithRef = forwardRef<
     (child, index) => {
       if (!isSharedValue(child)) {
         return child;
-      }
-      if (
-        __DEV__ &&
-        getStaticFeatureFlag('USE_ANIMATION_BACKEND') &&
-        Platform.constants.reactNativeVersion.minor < 89
-      ) {
-        logger.warnOnce(
-          'Animated.Text updates shared value children with the `USE_ANIMATION_BACKEND` static feature flag only on React Native 0.89 or newer.',
-          0
-        );
       }
       return createElement(
         AnimatedTextBase,
