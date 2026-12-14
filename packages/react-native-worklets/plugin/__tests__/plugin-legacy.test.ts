@@ -454,14 +454,18 @@ describe('babel plugin', () => {
   });
 
   describe('for closure capturing', () => {
-    function runWorkletCode(input: string, args: unknown[] = []) {
+    function runWorkletCode(
+      input: string,
+      args: unknown[] = [],
+      closure: unknown[] = [5]
+    ) {
       const { code } = runPlugin(input, {}, { disableSourceMaps: true });
       assert(code);
       const workletCode = code.match(/code: ("(?:[^"\\]|\\.)*")/)?.[1];
       assert(workletCode);
       const fun = runInThisContext(JSON.parse(workletCode));
       const self: { __closure: unknown[]; _recur?: unknown } = {
-        __closure: [5],
+        __closure: closure,
       };
       self._recur = fun.bind(self);
       return fun.apply(self, args);
@@ -532,6 +536,24 @@ describe('babel plugin', () => {
           [1]
         )
       ).toBe(1);
+    });
+
+    test('lets parameter defaults instantiate reconstructed worklet classes', () => {
+      class Box {
+        value = 42;
+      }
+      expect(
+        runWorkletCode(
+          html`<script>
+            const w = (x = new Box()) => {
+              'worklet';
+              return x.value;
+            };
+          </script>`,
+          [],
+          [() => Box]
+        )
+      ).toBe(42);
     });
 
     test('captures worklets environment', () => {
