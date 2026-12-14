@@ -28,8 +28,8 @@ Replace `metro` and `metro-config` everywhere in your dependency tree, so that e
    ```bash
    mkdir -p vendor/worklets-metro
    for name in metro metro-config; do
-     curl -fL -o "vendor/worklets-metro/$name-0.88.2-worklets.2.tgz" \
-       "https://github.com/software-mansion/react-native-reanimated/raw/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro/$name-0.88.2-worklets.2.tgz"
+     curl -fL -o "vendor/worklets-metro/$name-0.88.2-worklets.3.tgz" \
+       "https://github.com/software-mansion/react-native-reanimated/raw/worklets-1.0-stable/packages/react-native-worklets/bundleMode/metro/$name-0.88.2-worklets.3.tgz"
    done
    ```
 
@@ -37,8 +37,8 @@ Replace `metro` and `metro-config` everywhere in your dependency tree, so that e
 
    | File                                 | SHA-256                                                            |
    | ------------------------------------ | ------------------------------------------------------------------ |
-   | `metro-0.88.2-worklets.2.tgz`        | `c9f48efde0469bd034d5a6cc2c8ff9e68c101022b18e41e4f4704a6bd4be5ec5` |
-   | `metro-config-0.88.2-worklets.2.tgz` | `4896da18f7365f9d380e28f9bdc447819750295079a7b8be719a5331b777da9d` |
+   | `metro-0.88.2-worklets.3.tgz`        | `5342216b22c7a938966f4d4bfef09af2163b00c4bdbd1ffb6fbcabaffd99f24c` |
+   | `metro-config-0.88.2-worklets.3.tgz` | `4896da18f7365f9d380e28f9bdc447819750295079a7b8be719a5331b777da9d` |
 
    Commit them. They are about 224 KB in total.
 
@@ -57,8 +57,8 @@ In `package.json`:
 ```json
 {
   "overrides": {
-    "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz",
-    "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz"
+    "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.3.tgz",
+    "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.3.tgz"
   }
 }
 ```
@@ -72,8 +72,8 @@ In `package.json`:
 ```json
 {
   "resolutions": {
-    "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz",
-    "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz"
+    "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.3.tgz",
+    "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.3.tgz"
   }
 }
 ```
@@ -86,8 +86,8 @@ In `pnpm-workspace.yaml` (pnpm 10 and newer):
 
 ```yaml
 overrides:
-  metro: file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz
-  metro-config: file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz
+  metro: file:./vendor/worklets-metro/metro-0.88.2-worklets.3.tgz
+  metro-config: file:./vendor/worklets-metro/metro-config-0.88.2-worklets.3.tgz
 ```
 
 With pnpm 9, put the same map in `package.json` under `pnpm.overrides`. Run `pnpm install`.
@@ -99,8 +99,8 @@ In `package.json`:
 ```json
 {
   "overrides": {
-    "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.2.tgz",
-    "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.2.tgz"
+    "metro": "file:./vendor/worklets-metro/metro-0.88.2-worklets.3.tgz",
+    "metro-config": "file:./vendor/worklets-metro/metro-config-0.88.2-worklets.3.tgz"
   }
 }
 ```

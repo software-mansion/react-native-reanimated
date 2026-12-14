@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as tar from 'tar';
 
 const METRO_VERSION = '0.88.2';
-const VENDOR_REVISION = 2;
+const VENDOR_REVISION = 3;
 const PUBLISHED_INTEGRITY: Record<string, string> = {
   metro:
     'sha512-50zgYtEdV4R9XSn5zbfM/BWrbtQLcpj6Bhp73duORlgJzHX3LDkNwQylFPV2XopZXzBOsT046vkcoPP9dJcEAA==',

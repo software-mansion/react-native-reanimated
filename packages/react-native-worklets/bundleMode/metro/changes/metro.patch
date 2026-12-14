@@ -1,5 +1,5 @@
 diff --git a/src/Server.js b/src/Server.js
-index 74ecedd..d19ac5d 100644
+index 74ecedd..2d6aa6a 100644
 --- a/src/Server.js
 +++ b/src/Server.js
 @@ -27,6 +27,9 @@ var _ResourceNotFoundError = _interopRequireDefault(
@@ -61,7 +61,7 @@ index 74ecedd..d19ac5d 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -969,13 +986,89 @@ class Server {
+@@ -969,13 +986,91 @@ class Server {
        );
        bundlePerfLogger.point("serializingBundle_end");
        const bundleCode = typeof bundle === "string" ? bundle : bundle.code;
@@ -88,7 +88,9 @@ index 74ecedd..d19ac5d 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            await (0, _sourceMapString.sourceMapStringNonBlocking)(modules, {
++            typeof bundle !== "string" && bundle.map != null
++              ? bundle.map
++              : await (0, _sourceMapString.sourceMapStringNonBlocking)(modules, {
 +              excludeSource: false,
 +              processModuleFilter: this._config.serializer.processModuleFilter,
 +              shouldAddToIgnoreList: (module) =>
@@ -152,7 +154,7 @@ index 74ecedd..d19ac5d 100644
        };
      },
      finish({ req, mres, serializerOptions, result, bundlePerfLogger }) {
-@@ -1026,6 +1119,13 @@ class Server {
+@@ -1026,6 +1121,13 @@ class Server {
      },
      delete: async ({ graphId, res }) => {
        await this._bundler.endGraph(graphId);
@@ -166,7 +168,7 @@ index 74ecedd..d19ac5d 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1063,6 +1163,33 @@ class Server {
+@@ -1063,6 +1165,33 @@ class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -200,7 +202,7 @@ index 74ecedd..d19ac5d 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1295,7 +1422,9 @@ class Server {
+@@ -1295,7 +1424,9 @@ class Server {
        };
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -211,7 +213,7 @@ index 74ecedd..d19ac5d 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1315,10 +1444,13 @@ class Server {
+@@ -1315,10 +1446,13 @@ class Server {
        });
        debug("Getting source maps for symbolication");
        const sourceMaps = await Promise.all(
@@ -229,7 +231,7 @@ index 74ecedd..d19ac5d 100644
          ),
        );
        debug("Performing fast symbolication");
-@@ -1348,6 +1480,28 @@ class Server {
+@@ -1348,6 +1482,28 @@ class Server {
        );
      }
    }
@@ -259,7 +261,7 @@ index 74ecedd..d19ac5d 100644
      const {
        entryFile,
 diff --git a/src/Server.js.flow b/src/Server.js.flow
-index 5b7d164..51eafb0 100644
+index 5b7d164..9e719c7 100644
 --- a/src/Server.js.flow
 +++ b/src/Server.js.flow
 @@ -31,6 +31,7 @@ import type {
@@ -370,7 +372,7 @@ index 5b7d164..51eafb0 100644
        resolverOptions,
        serializerOptions,
        transformOptions,
-@@ -1199,13 +1235,86 @@ export default class Server {
+@@ -1199,13 +1235,88 @@ export default class Server {
  
        const bundleCode = typeof bundle === 'string' ? bundle : bundle.code;
  
@@ -397,7 +399,9 @@ index 5b7d164..51eafb0 100644
 +            ...this._getSortedModules(revision.graph),
 +          ];
 +          const metroSourceMap = JSON.parse(
-+            await sourceMapStringNonBlocking(modules, {
++            typeof bundle !== 'string' && bundle.map != null
++              ? bundle.map
++              : await sourceMapStringNonBlocking(modules, {
 +              excludeSource: false,
 +              processModuleFilter: this._config.serializer.processModuleFilter,
 +              shouldAddToIgnoreList: (module: Module<>) =>
@@ -458,7 +462,7 @@ index 5b7d164..51eafb0 100644
        };
      },
      finish({req, mres, serializerOptions, result, bundlePerfLogger}) {
-@@ -1259,6 +1368,13 @@ export default class Server {
+@@ -1259,6 +1370,13 @@ export default class Server {
      },
      delete: async ({graphId, res}) => {
        await this._bundler.endGraph(graphId);
@@ -472,7 +476,7 @@ index 5b7d164..51eafb0 100644
        res.statusCode = 204;
        res.end();
      },
-@@ -1311,6 +1427,37 @@ export default class Server {
+@@ -1311,6 +1429,37 @@ export default class Server {
        serializerOptions,
        transformOptions,
      }) => {
@@ -510,7 +514,7 @@ index 5b7d164..51eafb0 100644
        let revision;
        const revPromise = this._bundler.getRevisionByGraphId(graphId);
        if (revPromise == null) {
-@@ -1574,7 +1721,9 @@ export default class Server {
+@@ -1574,7 +1723,9 @@ export default class Server {
  
        const stack = validatedBody.stack.map((frame, lineNumber) => {
          try {
@@ -521,7 +525,7 @@ index 5b7d164..51eafb0 100644
          } catch (e) {
            throw new Error(`Bad frame at line ${lineNumber}: ${e.message}`);
          }
-@@ -1600,10 +1749,13 @@ export default class Server {
+@@ -1600,10 +1751,13 @@ export default class Server {
  
        debug('Getting source maps for symbolication');
        const sourceMaps = await Promise.all(
@@ -539,7 +543,7 @@ index 5b7d164..51eafb0 100644
          ),
        );
  
-@@ -1632,6 +1784,29 @@ export default class Server {
+@@ -1632,6 +1786,29 @@ export default class Server {
      }
    }
  
