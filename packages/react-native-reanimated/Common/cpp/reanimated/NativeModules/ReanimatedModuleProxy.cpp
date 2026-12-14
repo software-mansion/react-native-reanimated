@@ -2,6 +2,7 @@
 #include <jsi/jsi.h>
 #include <react/renderer/components/text/ParagraphShadowNode.h>
 #include <react/renderer/components/text/TextProps.h>
+#include <react/renderer/components/text/TextShadowNode.h>
 #include <react/renderer/scheduler/Scheduler.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
 #include <react/renderer/uimanager/primitives.h>
@@ -120,8 +121,9 @@ std::shared_ptr<SynchronousWritesTracker> makeSynchronousWritesTracker() {
 }
 
 std::pair<UpdatesBatch, UpdatesBatch> partitionUpdates(UpdatesBatch &&updatesBatch, const bool allowPartialUpdates) {
-  const auto isSynchronous = [&](const std::string &keyStr, [[maybe_unused]] const folly::dynamic &value) {
-    if (!isSynchronousPropName(keyStr)) {
+  const auto isSynchronous = [](ComponentHandle handle, const std::string &keyStr, [[maybe_unused]] const auto &value) {
+    // The parent paragraph draws nested text from its committed attributes.
+    if (handle == TextShadowNode::Handle() || !isSynchronousPropName(keyStr)) {
       return false;
     }
 #ifdef ANDROID
@@ -145,12 +147,13 @@ std::pair<UpdatesBatch, UpdatesBatch> partitionUpdates(UpdatesBatch &&updatesBat
 
   if (allowPartialUpdates) {
     for (const auto &[shadowNodeFamily, props] : updatesBatch) {
+      const auto handle = shadowNodeFamily->getComponentHandle();
       folly::dynamic synchronousProps = folly::dynamic::object();
       folly::dynamic shadowTreeProps = folly::dynamic::object();
 
       for (const auto &[key, value] : props.items()) {
         const auto keyStr = key.asString();
-        if (isSynchronous(keyStr, value)) {
+        if (isSynchronous(handle, keyStr, value)) {
           synchronousProps[keyStr] = value;
         } else {
           shadowTreeProps[keyStr] = value;
@@ -171,8 +174,9 @@ std::pair<UpdatesBatch, UpdatesBatch> partitionUpdates(UpdatesBatch &&updatesBat
 
   std::unordered_set<const ShadowNodeFamily *> familiesRequiringCommit;
   for (const auto &[shadowNodeFamily, props] : updatesBatch) {
+    const auto handle = shadowNodeFamily->getComponentHandle();
     const bool hasOnlySynchronousProps = std::all_of(props.items().begin(), props.items().end(), [&](const auto &kv) {
-      return isSynchronous(kv.first.asString(), kv.second);
+      return isSynchronous(handle, kv.first.asString(), kv.second);
     });
     if (!hasOnlySynchronousProps) {
       familiesRequiringCommit.insert(shadowNodeFamily.get());
