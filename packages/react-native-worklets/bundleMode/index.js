@@ -38,22 +38,32 @@ function bundleModeCustomizeFrame(/** @type {any} */ frame) {
 }
 
 /** @deprecated Use `getBundleModeMetroConfig` instead. */
-const bundleModeMetroConfig = {
-  serializer: {
-    createModuleIdFactory: bundleModeCreateModuleIdFactory,
-    polyfillModuleNames: [prepareBundleModePolyfillPath],
-  },
-  symbolicator: {
-    customizeStack: async (/** @type {any[]} */ stack) =>
-      stack.map((frame) => ({ ...frame, ...bundleModeCustomizeFrame(frame) })),
-  },
-  resolver: {
-    unstable_allowVirtualModules: true,
-  },
-};
+const bundleModeMetroConfig = Object.assign(
+  createLegacyConfig,
+  createLegacyConfig()
+);
 
-if (bundleModeMetroConfig.resolver.unstable_allowVirtualModules) {
-  enableVirtualModuleSymbolication(bundleModeMetroConfig);
+function createLegacyConfig(base = {}) {
+  const config = {
+    serializer: {
+      createModuleIdFactory: bundleModeCreateModuleIdFactory,
+      polyfillModuleNames: [prepareBundleModePolyfillPath],
+    },
+    symbolicator: {
+      customizeStack: async (stack, extraData) => {
+        const mapped = stack.map((frame) => ({
+          ...frame,
+          ...(refreshFrame(frame) ?? bundleModeCustomizeFrame(frame)),
+        }));
+        return base.symbolicator?.customizeStack?.(mapped, extraData) ?? mapped;
+      },
+    },
+    resolver: {
+      unstable_allowVirtualModules: true,
+    },
+  };
+  const refreshFrame = enableVirtualModuleSymbolication(config, base);
+  return config;
 }
 
 // eslint-disable-next-line jsdoc/require-param, jsdoc/require-returns
@@ -65,28 +75,32 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
     prepareBundleModePolyfillPath,
   ];
 
+  const refreshFrame = enableVirtualModuleSymbolication(config);
   const currentCustomizeFrame = config.symbolicator?.customizeFrame;
   config.symbolicator = {
     ...config.symbolicator,
-    customizeFrame: async (/** @type {any} */ frame) => ({
-      ...(await currentCustomizeFrame?.(frame)),
-      ...bundleModeCustomizeFrame(frame),
-    }),
+    customizeFrame: async (frame) => {
+      const mapped = refreshFrame(frame);
+      const original = mapped ? { ...frame, ...mapped } : frame;
+      return {
+        ...mapped,
+        ...(await currentCustomizeFrame?.(original)),
+        ...bundleModeCustomizeFrame(original),
+      };
+    },
   };
 
   config.resolver ??= {};
   config.resolver.unstable_allowVirtualModules = true;
-  enableVirtualModuleSymbolication(config);
   return config;
 }
 
-
-function enableVirtualModuleSymbolication(config) {
+function enableVirtualModuleSymbolication(config, base = config) {
   const mapsByGraph = new WeakMap();
   const activeMaps = new Set();
   const root =
-    config.server?.unstable_serverRoot ?? config.projectRoot ?? process.cwd();
-  const hook = config.serializer.experimentalSerializerHook;
+    base.server?.unstable_serverRoot ?? base.projectRoot ?? process.cwd();
+  const hook = base.serializer?.experimentalSerializerHook;
   config.serializer.experimentalSerializerHook = (graph, delta) => {
     hook?.(graph, delta);
     let maps = mapsByGraph.get(graph);
@@ -99,14 +113,18 @@ function enableVirtualModuleSymbolication(config) {
       mapsByGraph.set(graph, maps);
       activeMaps.add(new WeakRef(maps));
     }
-    const platform = graph.transformOptions.platform ?? '';
+    const { platform, minify } = graph.transformOptions;
     const refreshKey = (file) => {
       const relative = path.relative(root, file.slice('virtual:'.length));
       const pathname = relative
         .split(path.sep)
         .map(encodeURIComponent)
         .join('/');
-      return platform + path.posix.resolve('/', pathname) + '.bundle';
+      return refreshMapKey(
+        platform,
+        minify,
+        path.posix.resolve('/', pathname) + '.bundle'
+      );
     };
     for (const file of delta.deleted) {
       if (file.startsWith('virtual:')) {
@@ -135,7 +153,7 @@ function enableVirtualModuleSymbolication(config) {
       }
     }
   };
-  const rewrite = config.server?.rewriteRequestUrl;
+  const rewrite = base.server?.rewriteRequestUrl;
   config.server = {
     ...config.server,
     rewriteRequestUrl(request) {
@@ -152,10 +170,9 @@ function enableVirtualModuleSymbolication(config) {
       return rewritten;
     },
   };
-  const customizeFrame = config.symbolicator.customizeFrame;
-  config.symbolicator.customizeFrame = async (frame) => {
+  return (frame) => {
     if (!frame.file?.startsWith(refreshPrefix)) {
-      return customizeFrame?.(frame);
+      return undefined;
     }
     const file = frame.file.slice(refreshPrefix.length);
     const url = URL.parse(file);
@@ -163,11 +180,18 @@ function enableVirtualModuleSymbolication(config) {
       url &&
       findRefreshMap(
         activeMaps,
-        (url.searchParams.get('platform') ?? '') + url.pathname
+        refreshMapKey(
+          url.searchParams.get('platform'),
+          ['true', '1'].includes(url.searchParams.get('minify')),
+          url.pathname
+        )
       );
-    const mapped = mapRefreshFrame(entry, frame) ?? { file };
-    return { ...mapped, ...(await customizeFrame?.({ ...frame, ...mapped })) };
+    return mapRefreshFrame(entry, frame) ?? { file };
   };
+}
+
+function refreshMapKey(platform, minify, pathname) {
+  return JSON.stringify([platform ?? '', Boolean(minify), pathname]);
 }
 
 function findRefreshMap(activeMaps, key) {
