@@ -4,39 +4,109 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use oxc_allocator::TakeIn;
 use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
-use oxc_ast::ast::{Expression, Statement};
+use oxc_ast::ast::{Expression, Statement, VariableDeclarationKind};
 use oxc_span::SPAN;
 
+use crate::ast::identifier_binding_pattern;
+use crate::factory_expression::build_member_assign;
 use crate::imports::create_import_path;
 
+pub const WORKLET_MODULE_DIRECTIVE: &str = "worklet-module";
+
+pub const INLINE_MODULE_SPECIFIER_PREFIX: &str = "metro:inline;base64,";
+const WORKLET_MODULE_ID_BINDING: &str = "__workletModuleId";
 const GENERATED_WORKLETS_DIR: &str = ".worklets";
 const SOURCE_MAP_COMMENT_PREFIX: &str = "//# workletSourceMap=";
 
-pub fn generate_worklet_file<'a>(
+pub struct InlineModule<'b> {
+    pub closure_variables: &'b [String],
+    pub react_name: &'b str,
+}
+
+pub fn generate_worklet_module<'a>(
     builder: AstBuilder<'a>,
     mut factory: Expression<'a>,
     imports: &[crate::types::ImportInfo],
     filename: &str,
-    source_text: &'a str,
-    worklets_package_dir: Option<&str>,
-    emit_source_map: bool,
+    state: &crate::types::State<'a>,
+    inline: Option<InlineModule<'_>>,
 ) -> String {
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
-    let mut body = builder.vec_with_capacity(imports.len() + 1);
+    let mut body = builder.vec_with_capacity(imports.len() + 3);
     for info in imports {
-        let is_rel = info.source.starts_with('.');
-        if matches!(info.shape, crate::types::ImportShape::Default) && is_rel {
-            continue;
+        let mut info = info.clone();
+        if inline.is_none() && info.source.starts_with('.') {
+            if matches!(info.shape, crate::types::ImportShape::Default) {
+                continue;
+            }
+            if let Some(rebased) = create_import_path(
+                filename,
+                &info.source,
+                state.opts.worklets_package_dir.as_deref(),
+            ) {
+                info.source = rebased;
+            }
         }
-        let mut rebased = info.clone();
-        if rebased.source.starts_with('.')
-            && let Some(p) = create_import_path(filename, &rebased.source, worklets_package_dir)
-        {
-            rebased.source = p;
-        }
-        body.push(build_import_declaration(builder, &rebased));
+        body.push(build_import_declaration(builder, &info));
     }
+    let mut directives = builder.vec();
+    if let Some(InlineModule {
+        closure_variables,
+        react_name,
+    }) = inline
+    {
+        let mut module_id_binding = WORKLET_MODULE_ID_BINDING.to_string();
+        while module_id_binding == react_name
+            || closure_variables.contains(&module_id_binding)
+            || imports.iter().any(|info| info.local == module_id_binding)
+        {
+            module_id_binding = format!("_{module_id_binding}");
+        }
+
+        let binding_atom = builder.ident(&module_id_binding);
+        let read_module_id = builder.variable_declarator(
+            SPAN,
+            VariableDeclarationKind::Const,
+            identifier_binding_pattern(builder, &module_id_binding),
+            NONE,
+            Some(Expression::from(builder.member_expression_static(
+                SPAN,
+                builder.expression_identifier(SPAN, "module"),
+                builder.identifier_name(SPAN, "id"),
+                false,
+            ))),
+            false,
+        );
+        body.push(Statement::VariableDeclaration(
+            builder.alloc_variable_declaration(
+                SPAN,
+                VariableDeclarationKind::Const,
+                builder.vec1(read_module_id),
+                false,
+            ),
+        ));
+        let record_module_id = build_member_assign(
+            builder,
+            react_name,
+            "__moduleId",
+            builder.expression_identifier(SPAN, binding_atom),
+        );
+
+        if let Expression::FunctionExpression(function) = &mut factory {
+            let statements = &mut function.body.as_mut().unwrap().statements;
+            let return_index = statements.len() - 1;
+            statements.insert(return_index, record_module_id);
+        }
+        let directive = builder.str(WORKLET_MODULE_DIRECTIVE);
+        directives.push(builder.directive(
+            SPAN,
+            builder.string_literal(SPAN, directive, None),
+            directive,
+        ));
+    }
+    let emit_source_map = !state.opts.disable_source_maps.unwrap_or(false)
+        && (inline.is_none() || !crate::version::is_release(state.opts.env_name.as_deref()));
     if let Expression::FunctionExpression(function) = &mut factory
         && function.params.items.is_empty()
     {
@@ -54,10 +124,10 @@ pub fn generate_worklet_file<'a>(
     let program = builder.program(
         SPAN,
         oxc_span::SourceType::mjs(),
-        source_text,
+        state.source_text,
         builder.vec(),
         None,
-        builder.vec(),
+        directives,
         body,
     );
     let printed = oxc_codegen::Codegen::new()
@@ -77,7 +147,7 @@ pub fn generate_worklet_file<'a>(
         code.push_str(&format!("\n{SOURCE_MAP_COMMENT_PREFIX}{encoded}\n"));
     }
 
-    if std::env::var("WORKLETS_WRITE_ORIGIN").is_ok() {
+    if inline.is_none() && std::env::var("WORKLETS_WRITE_ORIGIN").is_ok() {
         return format!("// __workletOrigin: {filename}\n{code}");
     }
     code

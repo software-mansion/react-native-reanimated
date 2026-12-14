@@ -143,6 +143,88 @@ describe('babel plugin in bundleMode', () => {
     nativelyEmittedFiles().length = 0;
   });
 
+  describe('Metro virtual modules', () => {
+    const caller = { name: 'metro', supportsInlineModules: true };
+
+    function decodeModule(code: string) {
+      const match = code.match(/metro:inline;base64,([A-Za-z0-9+/=]+)/);
+      assert(match);
+      return Buffer.from(match[1], 'base64').toString('utf8');
+    }
+
+    test.each([
+      "function f() { 'worklet'; return 1; }",
+      "const value = 2; function f() { 'worklet'; return value; }",
+    ])('records Metro’s ID without writing files for %s', (input) => {
+      const { code, files } = runPlugin(input, { caller });
+      expect(files).toHaveLength(0);
+      expect(code).not.toContain('.worklets/');
+      const content = decodeModule(code);
+      expect(content).toContain('worklet-module');
+      expect(content).toContain('module.id');
+      expect(content).toContain('.__moduleId');
+      expect(content).toContain('.__workletHash');
+      expect(runPlugin(content, { caller }).code).not.toContain('metro:inline');
+    });
+
+    test('keeps relative imports and requires relative to the original file', () => {
+      const { code } = runPlugin(
+        "import { x } from './a'; function f() { 'worklet'; return x + require('./b'); }",
+        { caller },
+        {},
+        'react-native-worklets/src/test.ts'
+      );
+      const content = decodeModule(code);
+      expect(content).toMatch(/from ['"]\.\/a['"]/);
+      expect(content).toMatch(/require\(['"]\.\/b['"]\)/);
+    });
+
+    test('keeps the module ID separate from captured variables', () => {
+      const { code } = runPlugin(
+        "function make(__workletModuleId) { return () => { 'worklet'; return __workletModuleId; }; }",
+        { caller }
+      );
+      expect(decodeModule(code)).toMatch(/__moduleId = ___workletModuleId/);
+    });
+
+    test('restores inline worklet positions in development only', () => {
+      const input =
+        "function f() {\n  'worklet';\n  throw new Error('test');\n}";
+      const options = { disableSourceMaps: false };
+      const { code } = runPlugin(
+        input,
+        { caller, envName: 'development' },
+        options
+      );
+      const content = decodeModule(code);
+      const output = transformWorkletFile(
+        { content, path: 'test.inline-0123456789abcdef.js' },
+        { caller, envName: 'development' }
+      );
+      expect(originalPositionOf(output, 'throw new Error')).toEqual({
+        source: expect.stringContaining(MOCK_LOCATION),
+        ...positionIn(input, 'throw new Error'),
+      });
+      const release = runPlugin(
+        input,
+        { caller, envName: 'production' },
+        options
+      );
+      expect(decodeModule(release.code)).not.toContain('workletSourceMap=');
+    });
+
+    test('uses file modules when Metro does not advertise support', () => {
+      const { files, code } = runPlugin("function f() { 'worklet'; }", {
+        caller: {
+          ...caller,
+          supportsInlineModules: false,
+        } as TransformOptions['caller'],
+      });
+      expect(files).toHaveLength(1);
+      expect(code).toContain(REQUIRE_PREFIX);
+    });
+  });
+
   describe('source replacement', () => {
     test.each(['arrow', 'method'])(
       'does not shadow forwarded imports with the closure-free %s worklet binding',

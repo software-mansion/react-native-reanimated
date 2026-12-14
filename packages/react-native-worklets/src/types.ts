@@ -71,6 +71,7 @@ interface WorkletInitData {
 interface WorkletProps {
   __closure?: WorkletClosure;
   __workletHash: number;
+  __moduleId?: number | string;
   /** Only in Legacy Eval Mode. */
   __initData?: WorkletInitData;
   /** `__stackDetails` is removed after parsing. */

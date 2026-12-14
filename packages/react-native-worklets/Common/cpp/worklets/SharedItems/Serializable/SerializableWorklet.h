@@ -37,6 +37,7 @@ facebook::jsi::Value makeSerializableWorklet(
     double workletHash,
     const std::shared_ptr<Serializable> &closure,
     const std::shared_ptr<Serializable> &initData,
+    const std::shared_ptr<Serializable> &moduleId,
     bool shouldRetainRemote);
 
 } // namespace worklets

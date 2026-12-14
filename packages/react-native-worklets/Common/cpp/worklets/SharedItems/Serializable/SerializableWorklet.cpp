@@ -37,15 +37,19 @@ jsi::Value makeSerializableWorklet(
     double workletHash,
     const std::shared_ptr<Serializable> &closure,
     const std::shared_ptr<Serializable> &initData,
+    const std::shared_ptr<Serializable> &moduleId,
     bool shouldRetainRemote) {
   std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> properties;
-  properties.reserve(3);
+  properties.reserve(4);
   properties.emplace_back("__workletHash", std::make_shared<SerializableScalar>(workletHash));
   if (closure) {
     properties.emplace_back("__closure", closure);
   }
   if (initData) {
     properties.emplace_back("__initData", initData);
+  }
+  if (moduleId) {
+    properties.emplace_back("__moduleId", moduleId);
   }
   std::shared_ptr<Serializable> serializable;
   if (shouldRetainRemote) {

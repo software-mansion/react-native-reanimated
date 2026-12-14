@@ -2,7 +2,11 @@ import { strict as assert } from 'assert';
 import path from 'path';
 
 import { warnAboutDangerousRelativePaths } from './imports';
-import { generatedWorkletsDir, type WorkletsPluginPass } from './types';
+import {
+  generatedWorkletsDir,
+  workletModuleDirective,
+  type WorkletsPluginPass,
+} from './types';
 
 const notCapturedIdentifiers = [
   // Based on https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects
@@ -147,7 +151,16 @@ const notCapturedIdentifiers = [
 ];
 
 export function initializeState(state: WorkletsPluginPass) {
-  state.skipFile = isGeneratedWorkletFile(state.file.opts.filename);
+  const caller = state.file.opts.caller as
+    | { supportsInlineModules?: boolean }
+    | undefined;
+  state.inlineModules =
+    !!state.opts.bundleMode && caller?.supportsInlineModules === true;
+  state.skipFile =
+    isGeneratedWorkletFile(state.file.opts.filename) ||
+    state.file.ast.program.directives.some(
+      (item) => item.value.value === workletModuleDirective
+    );
   if (state.skipFile) {
     return;
   }

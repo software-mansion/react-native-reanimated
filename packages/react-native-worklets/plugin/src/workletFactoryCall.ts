@@ -8,25 +8,20 @@ import {
 } from '@babel/types';
 
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { generatedWorkletsDir } from './types';
 import { makeWorkletFactory } from './workletFactory';
 
 export function makeWorkletFactoryCall(
   path: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass
 ): CallExpression | MemberExpression {
-  const { factory, factoryCallParamPack, workletHash } = makeWorkletFactory(
-    path,
-    state
-  );
+  const { factory, factoryCallParamPack, workletModuleSpecifier } =
+    makeWorkletFactory(path, state);
 
   let factoryCall: CallExpression;
-  if (state.opts.bundleMode) {
+  if (workletModuleSpecifier !== undefined) {
     const workletModule = memberExpression(
       callExpression(identifier('require'), [
-        stringLiteral(
-          `react-native-worklets/${generatedWorkletsDir}/${workletHash}.js`
-        ),
+        stringLiteral(workletModuleSpecifier),
       ]),
       identifier('default')
     );

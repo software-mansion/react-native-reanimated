@@ -42,9 +42,15 @@ function bundleModeResolveRequest(
 const workletSourceMapCommentRegex = /^\/\/# workletSourceMap=(\S+)$/m;
 const generatedWorkletsDir = path.resolve(__dirname, '..', '.worklets');
 
+const inlineModuleFrameRegex =
+  /^(?:virtual:)?(.+?)(?:\.inline-[0-9a-f]{16})+(\.[^./\\]+)$/;
+
 function bundleModeCustomizeFrame(/** @type {any} */ frame) {
   if (!frame.file) {
     return undefined;
+  }
+  if (inlineModuleFrameRegex.test(frame.file)) {
+    return { file: frame.file.replace(inlineModuleFrameRegex, '$1$2') };
   }
   const file = path.resolve(frame.file);
   // `frame.file` comes from the /symbolicate request, so without this check it could read an arbitrary file.
@@ -65,6 +71,15 @@ function bundleModeCustomizeFrame(/** @type {any} */ frame) {
   }
 }
 
+function metroSupportsVirtualModules() {
+  try {
+    require.resolve('metro/private/lib/resolveInlineModule');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** @deprecated Use `getBundleModeMetroConfig` instead. */
 const bundleModeMetroConfig = {
   serializer: {
@@ -76,6 +91,9 @@ const bundleModeMetroConfig = {
       stack.map((frame) => ({ ...frame, ...bundleModeCustomizeFrame(frame) })),
   },
   resolver: {
+    ...(metroSupportsVirtualModules()
+      ? { unstable_allowVirtualModules: true }
+      : {}),
     resolveRequest: (
       /** @type {any} */ context,
       /** @type {string} */ moduleName,
@@ -108,6 +126,9 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
     }),
   };
 
+  if (metroSupportsVirtualModules()) {
+    config.resolver.unstable_allowVirtualModules = true;
+  }
   const currentResolveRequest = config?.resolver?.resolveRequest;
   config.resolver.resolveRequest = (
     /** @type {any} */ context,

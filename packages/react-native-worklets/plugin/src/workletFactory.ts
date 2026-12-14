@@ -39,12 +39,12 @@ import { strict as assert } from 'assert';
 import { basename, dirname, relative, sep } from 'path';
 
 import { getClosure } from './closure';
-import { generateWorkletFile } from './generate';
+import { generateWorkletModule } from './generate';
 import { compileWorkletToHbc } from './hermesBytecode';
 import { updateRelativeRequires } from './imports';
 import { workletTransformSync } from './transform';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { workletClassFactorySuffix } from './types';
+import { moduleScopeReservedNames, workletClassFactorySuffix } from './types';
 import { isRelease } from './utils';
 import { buildWorkletString, shiftFirstLine } from './workletStringCode';
 
@@ -58,7 +58,7 @@ export function makeWorkletFactory(
 ): {
   factory: FunctionExpression;
   factoryCallParamPack: ArrayExpression;
-  workletHash: number;
+  workletModuleSpecifier: string | undefined;
 } {
   // Returns a new FunctionExpression which is a workletized version of provided
   // FunctionDeclaration, FunctionExpression, ArrowFunctionExpression or ObjectMethod.
@@ -144,6 +144,9 @@ export function makeWorkletFactory(
         )
       : []),
     ...outerReferenceNames(fun),
+    ...(state.inlineModules && closureVariables.length === 0
+      ? moduleScopeReservedNames
+      : []),
     ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
   ]);
   while (reservedNames.has(reactName)) {
@@ -431,14 +434,19 @@ export function makeWorkletFactory(
 
   const factoryCallParamPack = arrayExpression(factoryCallArgs);
 
+  let workletModuleSpecifier: string | undefined;
   if (state.opts.bundleMode) {
-    updateRelativeRequires(
-      factory,
-      state,
-      Boolean(fun.scope.parent?.getBinding('require'))
-    );
-
-    generateWorkletFile(
+    if (state.inlineModules) {
+      funExpression.loc = fun.node.loc;
+      factory.loc = fun.node.loc;
+    } else {
+      updateRelativeRequires(
+        factory,
+        state,
+        Boolean(fun.scope.parent?.getBinding('require'))
+      );
+    }
+    workletModuleSpecifier = generateWorkletModule(
       moduleBindingsToImport,
       relativeBindingsToImport,
       factory,
@@ -451,7 +459,7 @@ export function makeWorkletFactory(
   // to avoid further workletization inside the factory.
   factory.workletized = true;
 
-  return { factory, factoryCallParamPack, workletHash };
+  return { factory, factoryCallParamPack, workletModuleSpecifier };
 }
 
 function hasDirective(

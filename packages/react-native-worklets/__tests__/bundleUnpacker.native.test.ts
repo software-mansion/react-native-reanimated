@@ -5,17 +5,20 @@ import type { bundleValueUnpacker } from '../src/memory/bundleUnpacker';
 describe('bundleValueUnpacker', () => {
   test('returns a worklet that throws when its module cannot be loaded', () => {
     const worklet = () => 1;
-    const globals = globalThis as unknown as { __r?: (id: number) => unknown };
+    const globals = globalThis as unknown as {
+      __r?: (id: number | string) => unknown;
+    };
     const previousRequire = globals.__r;
-    globals.__r = (id: number) => {
-      if (id === 1) {
+    const nonErrorValues = new Map<number | string, unknown>([
+      [3, null],
+      [4, Object.create(null)],
+    ]);
+    globals.__r = (id: number | string) => {
+      if (id === 1 || id === 0 || id === 'name') {
         return { default: worklet };
       }
-      if (id === 3) {
-        throw null;
-      }
-      if (id === 4) {
-        throw Object.create(null);
+      if (nonErrorValues.has(id)) {
+        throw nonErrorValues.get(id);
       }
       if (id === 5) {
         const error = new Error();
@@ -35,18 +38,24 @@ describe('bundleValueUnpacker', () => {
             bundleValueUnpacker: typeof bundleValueUnpacker;
           };
         expect(unpack({ __workletHash: 1 } as never)).toBe(worklet);
-        const unresolved = unpack({ __workletHash: 2 } as never) as () => void;
-        expect(unresolved).toThrow('Unable to resolve worklet with hash 2');
-        const thrownNull = unpack({ __workletHash: 3 } as never) as () => void;
+        expect(unpack({ __moduleId: 0, __workletHash: 2 } as never)).toBe(
+          worklet
+        );
+        expect(unpack({ __moduleId: 'name', __workletHash: 2 } as never)).toBe(
+          worklet
+        );
+        const unresolved = unpack({ __moduleId: 2 } as never) as () => void;
+        expect(unresolved).toThrow('Unable to resolve worklet from module 2');
+        const thrownNull = unpack({ __moduleId: 3 } as never) as () => void;
         expect(thrownNull).toThrow('Original error: null');
         const thrownBareObject = unpack({
-          __workletHash: 4,
+          __moduleId: 4,
         } as never) as () => void;
         expect(thrownBareObject).toThrow(
           'Original error: a value that cannot be converted to a string'
         );
         const thrownBrokenError = unpack({
-          __workletHash: 5,
+          __moduleId: 5,
         } as never) as () => void;
         expect(thrownBrokenError).toThrow(
           'Original error: a value that cannot be converted to a string'

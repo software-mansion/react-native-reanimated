@@ -5,14 +5,25 @@ import type {
   ImportDeclaration,
   ImportSpecifier,
   JSXAttribute,
+  Statement,
 } from '@babel/types';
 import {
+  assignmentExpression,
   cloneNode,
+  directive,
+  directiveLiteral,
   exportDefaultDeclaration,
+  expressionStatement,
+  identifier,
   importDeclaration,
+  isArrayPattern,
+  isIdentifier,
   isReturnStatement,
+  memberExpression,
   program,
   stringLiteral,
+  variableDeclaration,
+  variableDeclarator,
 } from '@babel/types';
 import assert from 'assert';
 import { readFileSync, renameSync, rm, writeFileSync } from 'fs';
@@ -20,65 +31,99 @@ import { dirname, resolve } from 'path';
 
 import { createImportPathLiteral } from './imports';
 import type { WorkletsPluginPass } from './types';
-import { generatedWorkletsDir } from './types';
+import {
+  generatedWorkletsDir,
+  inlineModuleSpecifierPrefix,
+  workletModuleDirective,
+  workletModuleIdBinding,
+} from './types';
+import { isRelease } from './utils';
 import { appendWorkletSourceMap } from './workletFileSourceMap';
 
-export function generateWorkletFile(
+export function generateWorkletModule(
   moduleBindingsToImport: Set<Binding>,
   relativeBindingsToImport: Set<Binding>,
   factory: FunctionExpression,
   workletHash: number,
   state: WorkletsPluginPass
-) {
-  const libraryImports = Array.from(moduleBindingsToImport)
+): string {
+  const imports = [...moduleBindingsToImport, ...relativeBindingsToImport]
     .filter(
       (binding) =>
         (binding.path.isImportSpecifier() ||
-          binding.path.isImportDefaultSpecifier()) &&
+          (binding.path.isImportDefaultSpecifier() &&
+            (state.inlineModules || moduleBindingsToImport.has(binding)))) &&
         binding.path.parentPath.isImportDeclaration()
     )
-    .map((binding) =>
-      importDeclaration(
+    .map((binding) => {
+      const source = (binding.path.parentPath as NodePath<ImportDeclaration>)
+        .node.source.value;
+      return importDeclaration(
         [cloneNode(binding.path.node as ImportSpecifier, true)],
-        stringLiteral(
-          (binding.path.parentPath!.node as ImportDeclaration).source.value
-        )
-      )
-    );
-
-  const filesDirPath = resolve(
-    dirname(require.resolve('react-native-worklets/package.json')),
-    generatedWorkletsDir
-  );
-
-  const relativeImports = Array.from(relativeBindingsToImport)
-    .filter(
-      (binding) =>
-        binding.path.isImportSpecifier() &&
-        binding.path.parentPath.isImportDeclaration()
-    )
-    .map((binding) =>
-      importDeclaration(
-        [cloneNode(binding.path.node as ImportSpecifier, true)],
-        createImportPathLiteral(
-          (binding.path.parentPath! as NodePath<ImportDeclaration>).node.source
-            .value,
-          state
-        )
-      )
-    );
-
-  const imports = [...libraryImports, ...relativeImports];
+        !state.inlineModules && source.startsWith('.')
+          ? createImportPathLiteral(source, state)
+          : stringLiteral(source)
+      );
+    });
 
   const statements = [...factory.body.body];
   const returnedWorklet = statements.pop();
-  assert(isReturnStatement(returnedWorklet) && returnedWorklet.argument);
-  const newProg = program([
-    ...imports,
-    ...(factory.params.length === 0
-      ? [...statements, exportDefaultDeclaration(returnedWorklet.argument)]
-      : [exportDefaultDeclaration(factory)]),
-  ]);
+  assert(
+    isReturnStatement(returnedWorklet) && isIdentifier(returnedWorklet.argument)
+  );
+  const importsAndBindings: Statement[] = imports;
+  const directives = [];
+  if (state.inlineModules) {
+    const takenNames = new Set<string>([
+      returnedWorklet.argument.name,
+      ...[...moduleBindingsToImport, ...relativeBindingsToImport].map(
+        (binding) => binding.identifier.name
+      ),
+      ...factory.params.flatMap((param) =>
+        isArrayPattern(param)
+          ? param.elements.flatMap((element) =>
+              isIdentifier(element) ? [element.name] : []
+            )
+          : []
+      ),
+    ]);
+    let moduleIdBinding = workletModuleIdBinding;
+    while (takenNames.has(moduleIdBinding)) {
+      moduleIdBinding = `_${moduleIdBinding}`;
+    }
+    const readModuleId = variableDeclaration('const', [
+      variableDeclarator(
+        identifier(moduleIdBinding),
+        memberExpression(identifier('module'), identifier('id'))
+      ),
+    ]);
+    const recordModuleId = expressionStatement(
+      assignmentExpression(
+        '=',
+        memberExpression(
+          cloneNode(returnedWorklet.argument),
+          identifier('__moduleId')
+        ),
+        identifier(moduleIdBinding)
+      )
+    );
+    importsAndBindings.push(readModuleId);
+    directives.push(directive(directiveLiteral(workletModuleDirective)));
+    if (factory.params.length === 0) {
+      statements.push(recordModuleId);
+    } else {
+      factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
+    }
+  }
+  const newProg = program(
+    [
+      ...importsAndBindings,
+      ...(factory.params.length === 0
+        ? [...statements, exportDefaultDeclaration(returnedWorklet.argument)]
+        : [exportDefaultDeclaration(factory)]),
+    ],
+    directives
+  );
 
   const transformed = transformFromAstSync(newProg, undefined, {
     filename: state.file.opts.filename,
@@ -88,24 +133,36 @@ export function generateWorkletFile(
     babelrc: false,
     configFile: false,
     comments: false,
-    sourceMaps: !state.opts.disableSourceMaps,
+    sourceMaps:
+      !state.opts.disableSourceMaps &&
+      (!state.inlineModules || !isRelease(state)),
     sourceFileName: state.file.opts.filename ?? undefined,
   });
   const transformedProg = transformed?.code;
 
   assert(transformedProg, '[Worklets] `transformedProg` is undefined.');
 
-  const dedicatedFilePath = resolve(filesDirPath, `${workletHash}.js`);
-
   const withSourceMap = transformed?.map
     ? appendWorkletSourceMap(transformedProg, transformed.map)
     : transformedProg;
 
+  if (state.inlineModules) {
+    return (
+      inlineModuleSpecifierPrefix +
+      Buffer.from(withSourceMap).toString('base64')
+    );
+  }
+  const filesDirPath = resolve(
+    dirname(require.resolve('react-native-worklets/package.json')),
+    generatedWorkletsDir
+  );
+  const dedicatedFilePath = resolve(filesDirPath, `${workletHash}.js`);
   const output = process.env.WORKLETS_WRITE_ORIGIN
     ? `// __workletOrigin: ${state.file.opts.filename ?? 'unknown'}\n${withSourceMap}`
     : withSourceMap;
 
   writeFileAtomically(dedicatedFilePath, output);
+  return `react-native-worklets/${generatedWorkletsDir}/${workletHash}.js`;
 }
 
 function writeFileAtomically(filePath: string, content: string) {

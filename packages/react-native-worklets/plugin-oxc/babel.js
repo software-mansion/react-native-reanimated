@@ -34,7 +34,10 @@ function workletsPluginOxcBabelShim(babelApi) {
     pre(file) {
       const filename = file.opts.filename?.replace(/\\/g, '/');
       if (
-        filename?.includes(GENERATED_WORKLETS_DIR) &&
+        (filename?.includes(GENERATED_WORKLETS_DIR) ||
+          file.ast.program.directives.some(
+            (item) => item.value.value === 'worklet-module'
+          )) &&
         !oxc.isRelease(file.opts.envName)
       ) {
         restoreWorkletFileLocations(file);
@@ -181,13 +184,15 @@ function toOriginal(map, position, lineOffset) {
  * @returns {import('./index').TransformResult}
  */
 function transform(sourceText, filename, state) {
+  const inlineModules = state.file.opts.caller?.supportsInlineModules === true;
   warnAboutIgnoredOptions(state.opts);
   warnAboutDangerousRelativePaths(state.opts);
   try {
     return oxc.transform(sourceText, filename, {
       ...state.opts,
       envName: state.file.opts.envName,
-      workletsPackageDir: resolveWorkletsPkgDir(),
+      inlineModules,
+      workletsPackageDir: inlineModules ? undefined : resolveWorkletsPkgDir(),
       hashRoot: resolveHashRoot(state),
     });
   } catch (error) {

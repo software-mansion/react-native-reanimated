@@ -37,6 +37,6 @@ Some Worker Runtimes do not get the chunks that the RN Runtime loads after the r
 
 These runtimes evaluate all chunks that the RN Runtime loaded before they were created. If a worklet from a lazy chunk must run on such a runtime, load the chunk with `import()` first, and then create the runtime.
 
-A worklet that cannot be found on a runtime throws the error `[Worklets] Unable to resolve worklet with hash ...`.
+If a Runtime cannot find a worklet, it throws `[Worklets] Unable to resolve worklet from module ...`.
 
 Lazy chunks exist only when the app loads its bundle from a dev server. Release builds are not affected.
