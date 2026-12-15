@@ -365,7 +365,7 @@ void LayoutAnimationsProxy::transferConfigFromNativeID(const std::string &native
 }
 
 void LayoutAnimationsProxy::enqueueLayoutAnimation(ManagedLayoutAnimationStart start) const {
-  react_native_assert(start.config && "layout animation config is null");
+  react_native_assert(start.registration.config && "layout animation config is null");
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto tag = start.tag;
   const auto type = start.type;
@@ -515,7 +515,7 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
     const Tag parentTag,
     const std::optional<double> opacity,
     const LayoutAnimationType type,
-    const std::shared_ptr<Serializable> &config) const {
+    const RegisteredLayoutAnimation &registration) const {
   auto currentView = before;
   AnimatedLayoutKeys frameWrittenKeys;
   const auto activeAnimationIt = layoutAnimations_.find(tag);
@@ -551,7 +551,7 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
           .parentTag = parentTag,
           .opacity = opacity,
           .type = type,
-          .config = config,
+          .registration = registration,
           .frameWrittenKeys = frameWrittenKeys,
       });
   return currentView;
@@ -584,7 +584,7 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         managedStart->parentTag,
         managedStart->opacity,
         managedStart->type,
-        managedStart->config);
+        managedStart->registration);
     return PreparedLayoutAnimationStart{
         .start = std::move(*managedStart),
         .window = window_,
@@ -608,7 +608,7 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         progressStart->parentTag,
         std::nullopt,
         LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS,
-        progressStart->config);
+        {.config = progressStart->config});
     return std::monostate{};
   }
   const auto cancellation = std::get<LayoutAnimationCancellation>(operation);
@@ -671,7 +671,11 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
         ? layoutAnimationsManager_->startBuiltLayoutAnimation(
               uiRuntime_, start.tag, start.type, *start.buildId, start.liveLeaves, start.isNativeHandover)
         : layoutAnimationsManager_->startLayoutAnimation(
-              uiRuntime_, start.tag, start.type, layoutAnimationValues(start, start.before, window), start.config);
+              uiRuntime_,
+              start.tag,
+              start.type,
+              layoutAnimationValues(start, start.before, window),
+              start.registration.config);
     if (!started) {
       endLayoutAnimation(start.tag, start.type == LayoutAnimationType::EXITING);
       hasFailedStart = true;
@@ -925,7 +929,7 @@ void LayoutAnimationsProxy::updateLayoutAnimationTarget(
     const Tag tag,
     const ShadowView &finalView,
     const Props::Shared &frameProps,
-    const std::shared_ptr<Serializable> &config,
+    const RegisteredLayoutAnimation &animation,
     const std::optional<ContentOpacityRange> contentOpacity,
     const std::optional<AncestorClipRange> clip) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
@@ -938,8 +942,8 @@ void LayoutAnimationsProxy::updateLayoutAnimationTarget(
     if (auto *managedStart = std::get_if<ManagedLayoutAnimationStart>(&layoutAnimationOperations_[operationIndex])) {
       managedStart->after = finalView;
       managedStart->frameProps = frameProps;
-      if (config) {
-        managedStart->config = config;
+      if (animation.config) {
+        managedStart->registration = animation;
       }
       if (contentOpacity) {
         managedStart->contentOpacity = contentOpacity;
@@ -959,24 +963,24 @@ void LayoutAnimationsProxy::updateLayoutAnimationTarget(
   react_native_assert(false && "Layout animation not found");
 }
 
-std::shared_ptr<Serializable> LayoutAnimationsProxy::getRetargetLayoutAnimationConfig(const Tag tag) const {
+RegisteredLayoutAnimation LayoutAnimationsProxy::getRetargetLayoutAnimationConfig(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
     if (pendingIt->second.type != LayoutAnimationType::LAYOUT) {
-      return nullptr;
+      return {};
     }
     const auto operationIndex = pendingIt->second.operationIndex;
     react_native_assert(operationIndex < layoutAnimationOperations_.size());
     if (const auto *start = std::get_if<ManagedLayoutAnimationStart>(&layoutAnimationOperations_[operationIndex])) {
-      return start->config;
+      return start->registration;
     }
     react_native_assert(false && "Pending managed layout animation not found");
   }
   if (const auto animationIt = layoutAnimations_.find(tag);
       animationIt != layoutAnimations_.end() && animationIt->second.type == LayoutAnimationType::LAYOUT) {
-    return animationIt->second.config;
+    return animationIt->second.registration;
   }
-  return nullptr;
+  return {};
 }
 
 bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const ShadowView &finalView) const {

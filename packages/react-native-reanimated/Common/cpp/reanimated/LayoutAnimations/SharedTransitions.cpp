@@ -441,8 +441,10 @@ void LayoutAnimationsProxy::handleProgressTransition(
         warnIfSnapshotIsStale(before, transaction);
         warnIfSnapshotIsStale(after, transaction);
 
-        const auto config = layoutAnimationsManager_->getLayoutAnimationConfig(
-            before.tag, LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS);
+        const auto config =
+            layoutAnimationsManager_
+                ->getLayoutAnimationConfig(before.tag, LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS)
+                .config;
         const auto sharedTransitionConfig = layoutAnimationsManager_->getSharedTransitionConfig(before.tag);
         const bool endsAtStart = transition_->progress == 1;
         auto &run = startSharedTransitionRun(
@@ -531,8 +533,9 @@ void LayoutAnimationsProxy::applyProgressAnimations() {
     if (run.clip) {
       layoutAnimation.clipProgress = transition_->progress;
     }
-    react_native_assert(layoutAnimation.config && "Progress shared transition without a progress animation");
-    if (!layoutAnimation.config) {
+    react_native_assert(
+        layoutAnimation.registration.config && "Progress shared transition without a progress animation");
+    if (!layoutAnimation.registration.config) {
       continue;
     }
     auto values =
@@ -543,7 +546,7 @@ void LayoutAnimationsProxy::applyProgressAnimations() {
     values.setProperty(uiRuntime_, "windowWidth", window_.width);
     values.setProperty(uiRuntime_, "windowHeight", window_.height);
     const auto progressAnimation =
-        layoutAnimation.config->toJSValue(uiRuntime_).asObject(uiRuntime_).asFunction(uiRuntime_);
+        layoutAnimation.registration.config->toJSValue(uiRuntime_).asObject(uiRuntime_).asFunction(uiRuntime_);
     auto style = jsi::Value::undefined();
     LayoutAnimationsManager::runGuardedOnUIRuntime(uiRuntime_, "progressAnimation", [&](jsi::Runtime &rt) {
       style = progressAnimation.call(rt, values, transition_->progress);
@@ -2398,7 +2401,7 @@ void LayoutAnimationsProxy::handleSharedTransitionsStart(
             carrierTag,
             carrierAfter,
             carrierFrameProps(run, target, carrierViewOnScreen(run), propsParserContext),
-            run.config,
+            {.config = run.config},
             restartContentFade(run),
             moveClipTo(run, clipAfter));
       } else if (!targetChanged && !leavesMovingParent && followsWithoutRestart(run, carrierAfter)) {
@@ -3135,7 +3138,7 @@ void LayoutAnimationsProxy::startHeldEntering(
       cloneViewWithOpacity(node->current, 0, propsParserContext),
       parent ? parent->current.tag : surfaceId_,
       propsParserContext));
-  startEnteringAnimationOfHiddenView(node, held.config);
+  startEnteringAnimationOfHiddenView(node, held.animation);
 }
 
 void LayoutAnimationsProxy::fadeInTargetContent(
@@ -3163,7 +3166,7 @@ void LayoutAnimationsProxy::fadeInTargetContent(
         cloneViewWithOpacity(view, 0, propsParserContext),
         child->parent.lock()->current.tag,
         propsParserContext));
-    startEnteringAnimationOfHiddenView(child, run.contentFade->options.fadeIn, true);
+    startEnteringAnimationOfHiddenView(child, {.config = run.contentFade->options.fadeIn}, true);
   }
   schedulePullOnNextFrame();
 }
@@ -3804,7 +3807,7 @@ void LayoutAnimationsProxy::followOffWindowTargets(
       run.followsTarget = run.configFollowsTarget;
       takeTargetScroll(run);
       updateLayoutAnimationTarget(
-          carrierTag, carrierAfter, frameProps, config, restartContentFade(run), moveClipTo(run, clip));
+          carrierTag, carrierAfter, frameProps, {.config = config}, restartContentFade(run), moveClipTo(run, clip));
       continue;
     }
     if (run.followsTarget) {
@@ -3857,7 +3860,10 @@ void LayoutAnimationsProxy::followProgressTargets(const PropsParserContext &prop
       auto frameBase = finalView;
       frameBase.props = animationIt->second.framePropsBase();
       updateLayoutAnimationTarget(
-          carrierTag, carrierAfter, carrierFrameProps(run, after, frameBase, propsParserContext), run.config);
+          carrierTag,
+          carrierAfter,
+          carrierFrameProps(run, after, frameBase, propsParserContext),
+          {.config = run.config});
     }
   }
 }

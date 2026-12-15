@@ -104,6 +104,12 @@ struct LayoutAnimationConfig {
   std::optional<SharedTransitionContentFade> sharedTransitionContentFade;
   std::shared_ptr<Serializable> sharedTransitionCallback;
   bool sharedTransitionFollowsTarget = false;
+  bool frameDriven = false;
+};
+
+struct RegisteredLayoutAnimation {
+  std::shared_ptr<Serializable> config;
+  bool frameDriven = false;
 };
 
 // TODO: Refactor LayoutAnimationsManager around surface-owned configuration.
@@ -116,10 +122,10 @@ class LayoutAnimationsManager {
   std::unique_lock<std::recursive_mutex> lockAndFlushConfigUpdates();
   void setShouldAnimateExiting(const int tag, const bool value);
   bool shouldAnimateExiting(const int tag, const bool shouldAnimate);
-  std::shared_ptr<Serializable> getLayoutAnimationConfig(const int tag, const LayoutAnimationType type);
+  RegisteredLayoutAnimation getLayoutAnimationConfig(const int tag, const LayoutAnimationType type);
   bool hasLayoutAnimationConfigs(const LayoutAnimationType type);
   std::optional<SharedTransitionConfig> getSharedTransitionConfig(const int tag);
-  std::shared_ptr<Serializable> takeExitingAnimationConfigAndClearTag(int tag);
+  RegisteredLayoutAnimation takeExitingAnimationConfigAndClearTag(int tag);
   bool startLayoutAnimation(
       jsi::Runtime &rt,
       const int tag,
@@ -167,20 +173,20 @@ class LayoutAnimationsManager {
       jsi::Runtime &rt,
       const char *methodName,
       const std::function<void(jsi::Runtime &, const jsi::Function &)> &call);
-  std::unordered_map<int, std::shared_ptr<Serializable>> &getConfigsForType(const LayoutAnimationType type);
+  std::unordered_map<int, RegisteredLayoutAnimation> &getConfigsForType(const LayoutAnimationType type);
   static jsi::Object toJSValue(jsi::Runtime &rt, const NativeLayoutLimits &limits);
   static jsi::Object toJSValue(jsi::Runtime &rt, const NativeLayoutPlatformRules &platformRules);
   static jsi::Array toJSValue(jsi::Runtime &rt, const LiveLayoutLeaves &liveLeaves);
 
   std::shared_ptr<SharedTransitionManager> sharedTransitionManager_;
-  std::unordered_map<int, std::shared_ptr<Serializable>> enteringAnimationsForNativeID_;
+  std::unordered_map<int, RegisteredLayoutAnimation> enteringAnimationsForNativeID_;
   std::unordered_map<int, SharedTransitionConfig> sharedTransitionsForNativeID_;
   std::unordered_map<int, SharedTransitionConfig> sharedTransitions_;
-  std::unordered_map<int, std::shared_ptr<Serializable>> progressSharedTransitions_;
+  std::unordered_map<int, RegisteredLayoutAnimation> progressSharedTransitions_;
   std::unordered_map<int, std::shared_ptr<Serializable>> progressSharedTransitionsForNativeID_;
-  std::unordered_map<int, std::shared_ptr<Serializable>> enteringAnimations_;
-  std::unordered_map<int, std::shared_ptr<Serializable>> exitingAnimations_;
-  std::unordered_map<int, std::shared_ptr<Serializable>> layoutAnimations_;
+  std::unordered_map<int, RegisteredLayoutAnimation> enteringAnimations_;
+  std::unordered_map<int, RegisteredLayoutAnimation> exitingAnimations_;
+  std::unordered_map<int, RegisteredLayoutAnimation> layoutAnimations_;
   std::unordered_map<int, bool> shouldAnimateExitingForTag_;
   std::mutex pendingConfigUpdatesMutex_;
   std::vector<LayoutAnimationConfig> pendingConfigUpdates_;

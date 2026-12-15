@@ -109,6 +109,7 @@ const notCapturedIdentifiers = [
   'this',
   'global',
   'window',
+  'document',
   'globalThis',
   'self',
   'console',

@@ -95,7 +95,7 @@ struct LayoutAnimation {
   Tag parentTag;
   std::optional<double> opacity;
   LayoutAnimationType type;
-  std::shared_ptr<Serializable> config;
+  RegisteredLayoutAnimation registration;
   react::Point frameOffset;
   // The scroll of the target since this start. A frame is the value of the worklet plus this offset.
   react::Point pathOffset;
@@ -133,7 +133,7 @@ struct ManagedLayoutAnimationStart {
   Props::Shared frameProps;
   Tag parentTag;
   std::optional<double> opacity;
-  std::shared_ptr<Serializable> config;
+  RegisteredLayoutAnimation registration;
   std::optional<ContentOpacityRange> contentOpacity;
   std::optional<AncestorClipRange> clip;
   // A shared transition content fade-in gets the target opacity of the view.
@@ -230,7 +230,7 @@ struct SubtreeRemovalConfig {
 
 struct PendingNodeAnimation {
   std::shared_ptr<LightNode> node;
-  std::shared_ptr<Serializable> config;
+  RegisteredLayoutAnimation animation;
 };
 
 // The faded view that a pull mounted, and the values that it comes from. The next pull uses it as the old view.
@@ -248,7 +248,7 @@ struct FadedChild {
 
 struct PendingLayoutTransition {
   std::shared_ptr<LightNode> node;
-  std::shared_ptr<Serializable> config;
+  RegisteredLayoutAnimation animation;
   ShadowView before;
 };
 
@@ -640,10 +640,13 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void flushLayoutAnimationOperations() const;
 
   /// A pull on the JS thread cannot run a builder, so the next pull on the UI thread chooses the route of its starts.
-  bool startsWaitForRoute() const;
+  /// A frame-driven start waits only when its view plays natively, because the takeover build needs the UI runtime,
+  /// or when its view has a queued start, to keep the order of the starts.
+  bool startsWaitForRoute(const ManagedLayoutAnimationStart &start) const;
+  bool isFrameDrivenByConfig(const ManagedLayoutAnimationStart &start) const;
   void routeWaitingStarts(TransactionMeta &transaction) const;
   bool startWaitingNatively(ManagedLayoutAnimationStart &start, TransactionMeta &transaction) const;
-  /// False when the frame driver must play the start. UI thread only.
+  /// False when the frame driver must play the start. Off the UI thread it only refuses.
   bool startNatively(
       ManagedLayoutAnimationStart &start,
       const std::shared_ptr<LightNode> &node,
@@ -656,7 +659,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void pullsDidMount(std::vector<PullRecord> pulls) const;
   void startEnteringAnimation(
       const std::shared_ptr<LightNode> &node,
-      const std::shared_ptr<Serializable> &config,
+      const RegisteredLayoutAnimation &animation,
       TransactionMeta &transaction,
       const PropsParserContext &propsParserContext) const;
   ShadowView hideInsertedView(
@@ -665,15 +668,15 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       const PropsParserContext &propsParserContext) const;
   void startEnteringAnimationOfHiddenView(
       const std::shared_ptr<LightNode> &node,
-      const std::shared_ptr<Serializable> &config,
+      const RegisteredLayoutAnimation &animation,
       bool isContentFadeIn = false) const;
   void startExitingAnimation(
       const std::shared_ptr<LightNode> &node,
-      const std::shared_ptr<Serializable> &config,
+      const RegisteredLayoutAnimation &animation,
       TransactionMeta &transaction) const;
   void startLayoutAnimation(
       const std::shared_ptr<LightNode> &node,
-      const std::shared_ptr<Serializable> &config,
+      const RegisteredLayoutAnimation &animation,
       const ShadowView &before,
       TransactionMeta &transaction) const;
   /// True when a start of type `type` on the view can ask for native playback. A view with a frame-driven
@@ -732,7 +735,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   bool transferToFrameDriver(const NativeLayoutBuildEnd &buildEnd) const;
   void completeNativeExits(const NativeLayoutBuildEnds &buildEnds) const;
   /// The config of the layout animation that runs on the view, on the frame driver or natively.
-  std::shared_ptr<Serializable> runningLayoutAnimationConfig(Tag tag) const;
+  RegisteredLayoutAnimation runningLayoutAnimationConfig(Tag tag) const;
   void startSharedTransition(
       SharedTransitionRun &run,
       const ShadowView &before,
@@ -1363,10 +1366,10 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       Tag tag,
       const ShadowView &finalView,
       const Props::Shared &frameProps,
-      const std::shared_ptr<Serializable> &config = nullptr,
+      const RegisteredLayoutAnimation &animation = {},
       std::optional<ContentOpacityRange> contentOpacity = std::nullopt,
       std::optional<AncestorClipRange> clip = std::nullopt) const;
-  std::shared_ptr<Serializable> getRetargetLayoutAnimationConfig(Tag tag) const;
+  RegisteredLayoutAnimation getRetargetLayoutAnimationConfig(Tag tag) const;
   bool updateEnteringAnimationTarget(Tag tag, const ShadowView &finalView) const;
   std::optional<ShadowView> takeCompletedLayoutAnimationView(Tag tag) const;
   std::optional<ShadowView> layoutAnimationViewOnScreen(Tag tag) const;
@@ -1443,7 +1446,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       Tag parentTag,
       std::optional<double> opacity,
       LayoutAnimationType type,
-      const std::shared_ptr<Serializable> &config) const;
+      const RegisteredLayoutAnimation &registration) const;
 #ifdef ANDROID
   ShadowViewMutation changedPropsUpdate(LayoutAnimation &animation, const UpdateValues &frame, ShadowView newView)
       const;

@@ -76,6 +76,8 @@ std::string_view toString(const NativeStartRefusal refusal) {
       return "SizeBeyondOnePixel";
     case NativeStartRefusal::RequestRate:
       return "RequestRate";
+    case NativeStartRefusal::FrameDrivenByConfig:
+      return "FrameDrivenByConfig";
   }
 }
 
@@ -503,16 +505,16 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
   }
   configLock.unlock();
 
-  for (const auto &[node, config] : transaction.entering) {
-    startEnteringAnimation(node, config, transaction, propsParserContext);
+  for (const auto &[node, animation] : transaction.entering) {
+    startEnteringAnimation(node, animation, transaction, propsParserContext);
   }
-  for (const auto &[node, config, before] : transaction.layout) {
+  for (const auto &[node, animation, before] : transaction.layout) {
     if (isLightNodeMapped(node)) {
-      startLayoutAnimation(node, config, before, transaction);
+      startLayoutAnimation(node, animation, before, transaction);
     }
   }
-  for (const auto &[node, config] : transaction.exiting) {
-    startExitingAnimation(node, config, transaction);
+  for (const auto &[node, animation] : transaction.exiting) {
+    startExitingAnimation(node, animation, transaction);
   }
   routeWaitingStarts(transaction);
   // After the starts: a start on a view that the transaction hides takes the live leaves of its native group.
@@ -882,22 +884,22 @@ void LayoutAnimationsProxy::updateLightTree(
             (hasLayoutAnimationRecords() || (nativeLayoutGroups_ && nativeLayoutGroups_->hasGroups()) ||
              layoutAnimationsManager_->hasLayoutAnimationConfigs(LAYOUT));
         const bool hasNewProps = mutation.oldChildShadowView.props != mutation.newChildShadowView.props;
-        std::shared_ptr<Serializable> config;
+        RegisteredLayoutAnimation animation;
         auto shouldAnimate = false;
         if (mayAnimate) {
-          config = layoutAnimationsManager_->getLayoutAnimationConfig(tag, LAYOUT);
-          if (!config) {
-            config = runningLayoutAnimationConfig(tag);
+          animation = layoutAnimationsManager_->getLayoutAnimationConfig(tag, LAYOUT);
+          if (!animation.config) {
+            animation = runningLayoutAnimationConfig(tag);
           }
           const bool leavesNativeRoute =
               hasNewProps && nativeLayoutGroups_ && !nativeLayoutGroups_->canContinueOn(mutation.newChildShadowView);
-          if (leavesNativeRoute && !config) {
+          if (leavesNativeRoute && !animation.config) {
             handNativeGroupToFrameDriver(tag);
           }
           shouldAnimate = hasLayoutChanged(mutation) || leavesNativeRoute;
         }
         Props::Shared previousProps;
-        if ((config && shouldAnimate) || node->isCarrier()) {
+        if ((animation.config && shouldAnimate) || node->isCarrier()) {
           resolveLightNodeProps(node);
           previousProps = node->current.props;
         }
@@ -919,17 +921,17 @@ void LayoutAnimationsProxy::updateLightTree(
           filteredMutations.push_back(mutation);
           break;
         }
-        if ((!config || !shouldAnimate) && updateEnteringAnimationTarget(tag, node->current)) {
+        if ((!animation.config || !shouldAnimate) && updateEnteringAnimationTarget(tag, node->current)) {
           break;
         }
-        if (config && shouldAnimate) {
+        if (animation.config && shouldAnimate) {
           auto before = mutation.oldChildShadowView;
           if (previousProps) {
             before.props = previousProps;
           }
-          transaction.layout.push_back({node, config, std::move(before)});
-        } else if (config && (layoutAnimations_.contains(tag) || hasPendingLayoutAnimation(tag))) {
-          updateLayoutAnimationTarget(tag, node->current, nullptr, config);
+          transaction.layout.push_back({node, animation, std::move(before)});
+        } else if (animation.config && (layoutAnimations_.contains(tag) || hasPendingLayoutAnimation(tag))) {
+          updateLayoutAnimationTarget(tag, node->current, nullptr, animation);
         } else {
           if (const auto currentView = takeCompletedLayoutAnimationView(tag)) {
             filteredMutations.push_back(
@@ -1000,10 +1002,10 @@ void LayoutAnimationsProxy::updateLightTree(
         if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
           sharedTag = findSharedTag(mutation.newChildShadowView);
         }
-        const auto layoutConfig = layoutAnimationsManager_->getLayoutAnimationConfig(tag, LAYOUT);
-        const auto enteringConfig = isViewKind(mutation.newChildShadowView)
+        const auto layoutConfig = layoutAnimationsManager_->getLayoutAnimationConfig(tag, LAYOUT).config;
+        const auto entering = isViewKind(mutation.newChildShadowView)
             ? layoutAnimationsManager_->getLayoutAnimationConfig(tag, ENTERING)
-            : nullptr;
+            : RegisteredLayoutAnimation{};
         if (moved.contains(tag)) {
           const auto offset = reparentOffset(oldChains.at(tag), ancestorOrigins(parent, {}));
           for (auto &layout : transaction.layout) {
@@ -1031,8 +1033,8 @@ void LayoutAnimationsProxy::updateLightTree(
             }
             filteredMutations.push_back(ShadowViewMutation::InsertMutation(mutation.parentTag, view, hostIndex));
           }
-        } else if (enteringConfig) {
-          transaction.entering.push_back({node, enteringConfig});
+        } else if (entering.config) {
+          transaction.entering.push_back({node, entering});
           filteredMutations.push_back(
               ShadowViewMutation::InsertMutation(mutation.parentTag, mutation.newChildShadowView, hostIndex));
         } else {
@@ -1682,9 +1684,10 @@ bool LayoutAnimationsProxy::planSubtreeRemoval(
 
   shouldAnimate = !isScreenPop && layoutAnimationsManager_->shouldAnimateExiting(node->current.tag, shouldAnimate);
 
-  const auto exitConfig =
-      shouldAnimate ? layoutAnimationsManager_->takeExitingAnimationConfigAndClearTag(node->current.tag) : nullptr;
-  const bool hasExitAnimation = exitConfig != nullptr;
+  const auto exiting = shouldAnimate
+      ? layoutAnimationsManager_->takeExitingAnimationConfigAndClearTag(node->current.tag)
+      : RegisteredLayoutAnimation{};
+  const bool hasExitAnimation = exiting.config != nullptr;
   bool hasAnimatedChildren = false;
 
   shouldRemoveSubviewsWithoutAnimations = shouldRemoveSubviewsWithoutAnimations && !hasExitAnimation;
@@ -1711,7 +1714,7 @@ bool LayoutAnimationsProxy::planSubtreeRemoval(
 
   if (hasExitAnimation) {
     node->setExitingState(ANIMATING);
-    transaction.exiting.push_back({node, exitConfig});
+    transaction.exiting.push_back({node, exiting});
   } else {
     if (!shouldAnimate) {
       layoutAnimationsManager_->clearLayoutAnimationConfig(node->current.tag);
@@ -1724,11 +1727,11 @@ bool LayoutAnimationsProxy::planSubtreeRemoval(
   return wantAnimateExit;
 }
 
-std::shared_ptr<Serializable> LayoutAnimationsProxy::runningLayoutAnimationConfig(const Tag tag) const {
-  if (auto config = getRetargetLayoutAnimationConfig(tag)) {
-    return config;
+RegisteredLayoutAnimation LayoutAnimationsProxy::runningLayoutAnimationConfig(const Tag tag) const {
+  if (auto animation = getRetargetLayoutAnimationConfig(tag); animation.config) {
+    return animation;
   }
-  return nativeLayoutGroups_ ? nativeLayoutGroups_->retargetConfig(tag) : nullptr;
+  return {.config = nativeLayoutGroups_ ? nativeLayoutGroups_->retargetConfig(tag) : nullptr};
 }
 
 bool LayoutAnimationsProxy::admitsNativeStart(const std::shared_ptr<LightNode> &node, const LayoutAnimationType type)
@@ -1887,7 +1890,7 @@ bool LayoutAnimationsProxy::startNativePlayback(ManagedLayoutAnimationStart &sta
        .transactionNumber = currentPull_.transactionNumber,
        .layoutAnimationType = toString(start.type)});
 #endif
-  if (const auto oldGroupEnd = nativeLayoutGroups_->start(request, start.type, start.config)) {
+  if (const auto oldGroupEnd = nativeLayoutGroups_->start(request, start.type, start.registration.config)) {
     pendingNativeBuildEnds_.push_back(*oldGroupEnd);
   }
   currentPull_.operations.emplace_back(native_animation::MountedStart{std::move(request), nativeLayoutGroups_});
@@ -1920,7 +1923,7 @@ jsi::Value LayoutAnimationsProxy::buildLayoutAnimation(ManagedLayoutAnimationSta
       uiRuntime_,
       *start.buildId,
       layoutAnimationValues(start, capturedView, window_),
-      start.config,
+      start.registration.config,
       NativeLayoutLimits{},
       NativeLayoutPlatformRules{
           .movesOnlyPlanarTransforms = nativeAnimationHost_->movesOnlyPlanarTransforms(),
@@ -2082,7 +2085,7 @@ bool LayoutAnimationsProxy::transferToFrameDriver(const NativeLayoutBuildEnd &bu
       .before = node->current,
       .after = node->current,
       .parentTag = parent->current.tag,
-      .config = handover.config,
+      .registration = {.config = handover.config},
       .buildId = buildEnd.buildId,
       .liveLeaves = liveLayoutLeaves(handover.joinedTracks),
       .isNativeHandover = true,
@@ -2614,15 +2617,23 @@ bool LayoutAnimationsProxy::holdsLayoutAnimationStart(const Tag tag) const {
 
 // MARK: Start Animation
 
-bool LayoutAnimationsProxy::startsWaitForRoute() const {
-  return nativeLayoutGroups_ && !worklets::isOnUIThread(uiScheduler_);
+bool LayoutAnimationsProxy::startsWaitForRoute(const ManagedLayoutAnimationStart &start) const {
+  if (!nativeLayoutGroups_ || worklets::isOnUIThread(uiScheduler_)) {
+    return false;
+  }
+  return !isFrameDrivenByConfig(start) || !nativeLayoutGroups_->members(start.tag).empty() ||
+      hasPendingLayoutAnimation(start.tag);
+}
+
+bool LayoutAnimationsProxy::isFrameDrivenByConfig(const ManagedLayoutAnimationStart &start) const {
+  return nativeLayoutGroups_ && start.registration.frameDriven;
 }
 
 void LayoutAnimationsProxy::startOrWaitForRoute(
     ManagedLayoutAnimationStart start,
     const std::shared_ptr<LightNode> &node,
     TransactionMeta &transaction) const {
-  start.waitsForRoute = startsWaitForRoute();
+  start.waitsForRoute = startsWaitForRoute(start);
   if (!start.waitsForRoute) {
     if (startNatively(start, node, transaction)) {
       return;
@@ -2636,6 +2647,12 @@ bool LayoutAnimationsProxy::startNatively(
     ManagedLayoutAnimationStart &start,
     const std::shared_ptr<LightNode> &node,
     TransactionMeta &transaction) const {
+  if (isFrameDrivenByConfig(start)) {
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
+    traceStartRefused(start.tag, start.type, NativeStartRefusal::FrameDrivenByConfig);
+#endif
+    return false;
+  }
   if (start.isOverRequestRate) {
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
     traceStartRefused(start.tag, start.type, NativeStartRefusal::RequestRate);
@@ -2716,7 +2733,7 @@ ShadowViewMutation LayoutAnimationsProxy::entranceUpdate(
 
 void LayoutAnimationsProxy::startEnteringAnimation(
     const std::shared_ptr<LightNode> &node,
-    const std::shared_ptr<Serializable> &config,
+    const RegisteredLayoutAnimation &animation,
     TransactionMeta &transaction,
     const PropsParserContext &propsParserContext) const {
   resolveLightNodeProps(node);
@@ -2730,9 +2747,9 @@ void LayoutAnimationsProxy::startEnteringAnimation(
       .after = insertedView,
       .parentTag = parent->current.tag,
       .opacity = getViewProps(insertedView).opacity,
-      .config = config,
-      .waitsForRoute = startsWaitForRoute(),
+      .registration = animation,
   };
+  start.waitsForRoute = startsWaitForRoute(start);
   if (!start.waitsForRoute && startNatively(start, node, transaction)) {
     return;
   }
@@ -2754,7 +2771,7 @@ ShadowView LayoutAnimationsProxy::hideInsertedView(
 
 void LayoutAnimationsProxy::startEnteringAnimationOfHiddenView(
     const std::shared_ptr<LightNode> &node,
-    const std::shared_ptr<Serializable> &config,
+    const RegisteredLayoutAnimation &animation,
     const bool isContentFadeIn) const {
   resolveLightNodeProps(node);
   const auto &newChildShadowView = node->current;
@@ -2769,14 +2786,14 @@ void LayoutAnimationsProxy::startEnteringAnimationOfHiddenView(
       .after = newChildShadowView,
       .parentTag = parent->current.tag,
       .opacity = opacity,
-      .config = config,
+      .registration = animation,
       .isContentFadeIn = isContentFadeIn,
   });
 }
 
 void LayoutAnimationsProxy::startExitingAnimation(
     const std::shared_ptr<LightNode> &node,
-    const std::shared_ptr<Serializable> &config,
+    const RegisteredLayoutAnimation &animation,
     TransactionMeta &transaction) const {
   resolveLightNodeProps(node);
   const auto &oldChildShadowView = node->current;
@@ -2789,7 +2806,7 @@ void LayoutAnimationsProxy::startExitingAnimation(
           .before = oldChildShadowView,
           .after = oldChildShadowView,
           .parentTag = parent->current.tag,
-          .config = config,
+          .registration = animation,
       },
       node,
       transaction);
@@ -2797,7 +2814,7 @@ void LayoutAnimationsProxy::startExitingAnimation(
 
 void LayoutAnimationsProxy::startLayoutAnimation(
     const std::shared_ptr<LightNode> &node,
-    const std::shared_ptr<Serializable> &config,
+    const RegisteredLayoutAnimation &animation,
     const ShadowView &before,
     TransactionMeta &transaction) const {
   if (const auto staleTag = staleSynchronousProps_.find(node, LayoutAnimationType::LAYOUT)) {
@@ -2814,7 +2831,7 @@ void LayoutAnimationsProxy::startLayoutAnimation(
           .before = before,
           .after = node->current,
           .parentTag = parent->current.tag,
-          .config = config,
+          .registration = animation,
           .isOverRequestRate = nativeLayoutGroups_ && recordLayoutRequest(tag) != LayoutRequestRates::Route::Native,
       },
       node,
@@ -2851,7 +2868,7 @@ void LayoutAnimationsProxy::startSharedTransition(
       .after = after,
       .frameProps = frameProps,
       .parentTag = carrierParentTag(carrier),
-      .config = config,
+      .registration = {.config = config},
       .contentOpacity = contentOpacity,
       .clip = clip,
   });

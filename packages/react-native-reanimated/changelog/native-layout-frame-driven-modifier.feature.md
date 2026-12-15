@@ -1,0 +1,1 @@
+Add the `frameDriven()` layout animation modifier, which keeps an animation on the animation loop when a native layout animation flag is on; `LightSpeed*` and `EntryExitTransition` have it by default.

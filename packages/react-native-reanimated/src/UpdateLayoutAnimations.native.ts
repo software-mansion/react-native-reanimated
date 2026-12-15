@@ -1,18 +1,10 @@
 'use strict';
 import { createSerializable } from 'react-native-worklets';
 
-import type {
-  LayoutAnimationBatchItem,
-  LayoutAnimationFunction,
-  LayoutAnimationType,
-} from './commonTypes';
+import type { LayoutAnimationBatchItem } from './commonTypes';
 import { configureLayoutAnimationBatch } from './core';
-import type { ReanimatedKeyframe } from './layoutReanimation/animationBuilder/Keyframe';
 import { initializeLayoutAnimationsManager } from './layoutReanimation/animationsManager';
-import type {
-  ProgressSharedTransitionAnimation,
-  SharedTransitionContentFade,
-} from './layoutReanimation/SharedTransition';
+import type { UpdateLayoutAnimations } from './UpdateLayoutAnimationsCommon';
 
 function createUpdateManager() {
   const animations: LayoutAnimationBatchItem[] = [];
@@ -42,67 +34,33 @@ function createUpdateManager() {
   };
 }
 
-/**
- * Lets you update the current configuration of the layout animation or shared
- * element transition for a given component. Configurations are batched and
- * applied at the end of the current execution block, right before sending the
- * response back to native.
- *
- * @param viewTag - The tag of the component you'd like to configure.
- * @param type - The type of the animation you'd like to configure -
- *   {@link LayoutAnimationType}.
- * @param config - The animation configuration - {@link LayoutAnimationFunction}
- *   or {@link Keyframe}. Passing `undefined` will remove the animation.
- * @param isUnmounting - Determines whether the configuration should be included
- *   at the end of the batch, after all the non-deferred configurations (even
- *   those that were updated later). This is used to retain the correct ordering
- *   of shared elements. Defaults to `false`.
- * @param sharedTransitionTag - The shared tag that pairs the views.
- * @param sharedTransitionContentFade - The content fade settings of the run.
- * @param sharedTransitionCallback - The callback of the run.
- * @param sharedTransitionFollowsTarget - Whether the animation aims at the
- *   current geometry of the target in each frame.
- */
 const updateLayoutAnimationsManager = createUpdateManager();
 
-export const updateLayoutAnimations: (
-  viewTag: number,
-  type: LayoutAnimationType,
-  config?:
-    | ReanimatedKeyframe
-    | LayoutAnimationFunction
-    | ProgressSharedTransitionAnimation,
-  isUnmounting?: boolean,
-  sharedTransitionTag?: string,
-  sharedTransitionContentFade?: SharedTransitionContentFade,
-  sharedTransitionCallback?: (finished: boolean) => void,
-  sharedTransitionFollowsTarget?: boolean
-) => void = (
+export const updateLayoutAnimations: UpdateLayoutAnimations = (
   viewTag,
   type,
   config,
-  isUnmounting,
-  sharedTransitionTag,
-  sharedTransitionContentFade,
-  sharedTransitionCallback,
-  sharedTransitionFollowsTarget
-) =>
+  options
+) => {
+  const contentFade = options?.sharedTransitionContentFade;
   updateLayoutAnimationsManager.update(
     {
       viewTag,
       type,
       config: config ? createSerializable(config) : undefined,
-      sharedTransitionTag,
-      sharedTransitionCallback: sharedTransitionCallback
-        ? createSerializable(sharedTransitionCallback)
+      frameDriven: options?.frameDriven,
+      sharedTransitionTag: options?.sharedTransitionTag,
+      sharedTransitionCallback: options?.sharedTransitionCallback
+        ? createSerializable(options.sharedTransitionCallback)
         : undefined,
-      sharedTransitionContentFade: sharedTransitionContentFade
+      sharedTransitionContentFade: contentFade
         ? {
-            fadeIn: createSerializable(sharedTransitionContentFade.fadeIn),
-            fadeOutEnd: sharedTransitionContentFade.fadeOutEnd,
+            fadeIn: createSerializable(contentFade.fadeIn),
+            fadeOutEnd: contentFade.fadeOutEnd,
           }
         : undefined,
-      sharedTransitionFollowsTarget,
+      sharedTransitionFollowsTarget: options?.sharedTransitionFollowsTarget,
     },
-    isUnmounting
+    options?.isUnmounting
   );
+};

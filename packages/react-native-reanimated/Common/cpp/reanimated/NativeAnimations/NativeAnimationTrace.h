@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <mutex>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -92,7 +93,7 @@ std::string_view toString(TrackBuildFailure failure);
 std::string_view toString(UnsupportedTargetCause cause);
 
 /// Development record of lifecycle facts. Each layer records its own events at the point where the fact
-/// occurs. It keeps the newest events. UI thread only.
+/// occurs. It keeps the newest events. Any thread.
 class TraceRecorder {
  public:
   static double now();
@@ -103,6 +104,7 @@ class TraceRecorder {
  private:
   static constexpr size_t Capacity = 1024;
 
+  std::mutex mutex_;
   std::deque<TraceEvent> events_;
   uint64_t sequence_{0};
 };

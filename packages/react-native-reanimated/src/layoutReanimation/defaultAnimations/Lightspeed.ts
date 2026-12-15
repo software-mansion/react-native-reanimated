@@ -29,6 +29,7 @@ export class LightSpeedInRight
   implements IEntryExitAnimationBuilder
 {
   static presetName = 'LightSpeedInRight';
+  frameDrivenV = true;
 
   static createInstance<T extends typeof BaseAnimationBuilder>(
     this: T
@@ -118,6 +119,7 @@ export class LightSpeedInLeft
   implements IEntryExitAnimationBuilder
 {
   static presetName = 'LightSpeedInLeft';
+  frameDrivenV = true;
 
   static createInstance<T extends typeof BaseAnimationBuilder>(
     this: T
@@ -207,6 +209,7 @@ export class LightSpeedOutRight
   implements IEntryExitAnimationBuilder
 {
   static presetName = 'LightSpeedOutRight';
+  frameDrivenV = true;
 
   static createInstance<T extends typeof BaseAnimationBuilder>(
     this: T
@@ -268,6 +271,7 @@ export class LightSpeedOutLeft
   implements IEntryExitAnimationBuilder
 {
   static presetName = 'LightSpeedOutLeft';
+  frameDrivenV = true;
 
   static createInstance<T extends typeof BaseAnimationBuilder>(
     this: T

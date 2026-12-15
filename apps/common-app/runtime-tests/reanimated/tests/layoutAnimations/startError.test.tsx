@@ -9,6 +9,7 @@ import Animated, {
   FadeOut,
   LinearTransition,
 } from 'react-native-reanimated';
+import { isUIRuntime } from 'react-native-worklets';
 
 import {
   allowUncaughtFatalErrors,
@@ -30,6 +31,7 @@ import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const START_ERROR = 'layout animation start throws on purpose';
 const ON_START_ERROR = 'layout animation onStart throws on purpose';
+const CANCEL_ERROR = 'layout animation cancellation throws on purpose';
 const FADE_IN_FINISHED = 'startErrorFadeInFinished';
 
 const throwingOnStart: EntryExitAnimationFunction = () => {
@@ -54,6 +56,16 @@ const notifyingFadeIn = FadeIn.duration(100).withCallback((finished) => {
     notify(FADE_IN_FINISHED);
   }
 });
+
+class ThrowingFadeIn extends FadeIn {
+  build = () => () => {
+    'worklet';
+    if (isUIRuntime()) {
+      throw new Error(START_ERROR);
+    }
+    return { initialValues: {}, animations: {} };
+  };
+}
 
 function Box({
   exiting,
@@ -124,11 +136,55 @@ async function restoreLayoutAnimationStart() {
   });
 }
 
+describe('Layout animation errors', () => {
+  test('drops the JS state of an animation whose onStart throws', async () => {
+    await expect(async () => {
+      await render(<Box entering={throwingOnStart} />);
+    }).toThrow(ON_START_ERROR);
+    await waitForFrames(5);
+    expect(await readFrameTimestampOnUI()).toBe(undefined);
+    await render(null);
+
+    await render(<Box entering={notifyingFadeIn} />);
+    await waitForNotification(FADE_IN_FINISHED);
+    await render(null);
+  });
+
+  test('shows the end value when a frame-driven builder throws', async () => {
+    await expect(async () => {
+      await render(<Box entering={new ThrowingFadeIn().frameDriven()} />);
+    }).toThrow(START_ERROR);
+    const tag = getTestComponent('box').getTag();
+    await expectEventually(
+      async () => (await readMountedProps(tag))?.opacity
+    ).toBe(1);
+    await render(null);
+  });
+
+  test('removes the view when its entry callback throws on cancellation', async () => {
+    const entering = FadeIn.duration(10000)
+      .frameDriven()
+      .withCallback((finished) => {
+        'worklet';
+        if (!finished) {
+          throw new Error(CANCEL_ERROR);
+        }
+      });
+    await render(<Box entering={entering} />);
+    await waitForFrames(5);
+    const tag = getTestComponent('box').getTag();
+    expect(await isViewMountedNatively(tag)).toBe(true);
+    await expect(async () => {
+      await render(null);
+    }).toThrow(CANCEL_ERROR);
+    await expectEventually(() => isViewMountedNatively(tag)).toBe(false);
+  });
+});
+
 if (__DEV__) {
   describe('Layout animation start that throws', () => {
     beforeEach(() => {
       allowUncaughtFatalErrors(START_ERROR);
-      allowUncaughtFatalErrors(ON_START_ERROR);
     });
 
     test('is reported without terminating the app', async () => {
@@ -158,17 +214,6 @@ if (__DEV__) {
       const props = await readMountedProps(tag);
       expect(props?.width).toBe(WIDE_WIDTH);
       expect(props?.backgroundColor).toBe(WIDE_COLOR, ComparisonMode.COLOR);
-      await render(null);
-    });
-
-    test('drops the JS state of an animation whose onStart throws', async () => {
-      await render(<Box entering={throwingOnStart} />);
-      await waitForFrames(5);
-      expect(await readFrameTimestampOnUI()).toBe(undefined);
-      await render(null);
-
-      await render(<Box entering={notifyingFadeIn} />);
-      await waitForNotification(FADE_IN_FINISHED);
       await render(null);
     });
 
