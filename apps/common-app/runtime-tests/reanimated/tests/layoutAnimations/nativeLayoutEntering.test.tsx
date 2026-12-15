@@ -1,5 +1,5 @@
 /*
- * Method: a test that plays a case (`playCase`) has statements A and B of `native layout reference`: each
+ * Method: a test that plays a case (`playCase`) has statements A and B of `nativeLayoutReferencePlay.tsx`: each
  * sample of the native box is on the declared timeline of its key at its own sample time from the origin of
  * its command, and each frame of the frame driver is on a replay of the declared timeline. A test with its
  * own scene has statement A for its planned reads (`expectNativeOnTimeline`: a read with no check is a
@@ -22,7 +22,8 @@
  * frame driver. The shared transition test waits for its callback and has the lower bound only.
  */
 import React from 'react';
-import { Dimensions } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
+import { Dimensions, View } from 'react-native';
 import type {
   ComplexAnimationBuilder,
   EasingFunction,
@@ -41,8 +42,11 @@ import Animated, {
 import {
   describe,
   expect,
+  getTestComponent,
   render,
   test,
+  useTestRef,
+  wait,
 } from '../../../ReJest/RuntimeTestsApi';
 import type {
   ModelTarget,
@@ -57,23 +61,51 @@ import {
   expectReference,
   play,
 } from './nativeLayoutReferencePlay';
-import type { Leaf, TargetSample, Track } from './nativeLayoutTestKit';
+import type {
+  AnimationSource,
+  Band,
+  Leaf,
+  TargetSample,
+  Track,
+} from './nativeLayoutTestKit';
 import {
+  describeWithClock,
+  waitUntil,
+  twoFramesOf,
+  isNear,
+  VALUE_TOLERANCE,
+  sortedCallbacks,
+  BOX_REF,
+  BOX_SIZE,
   callbackOf,
   callbacks,
   callbackTimeOf,
   callbackTimes,
   centerOf,
+  FRAME_BOX_REF,
   FRAME_MS,
   hasNativeLayoutRoute,
   isHostEvent,
   middleOf,
+  narrowClockOffset,
+  namedBuilderCalls,
   REMOVES_TRACKS_OUT_OF_WINDOW,
+  resetCallbacks,
+  resetFrameRecords,
   frameDrivenOf,
+  frameRecordedOf,
   DEFAULT_EASING,
+  styles,
   summarize,
   summarizeEnd,
+  takeTrace,
   nativeCasesOf,
+  movingGeometryTest,
+  callbackFrameFaultOf,
+  declaredDurationOf,
+  firstFrameTimeAtOrAfter,
+  REFUSES_OPACITY_UNDER_FILTER,
+  sample,
 } from './nativeLayoutTestKit';
 
 type AnimatedViewProps = React.ComponentProps<typeof Animated.View>;
@@ -92,12 +124,12 @@ type EnteringCase = {
   easing?: Leaf['easing'];
 };
 
+const CLOCK_REF = 'NativeLayoutEnteringClock';
 const ENTER_DURATION = 2000;
 const BOX_LEFT = 20;
 const WINDOW_WIDTH = Dimensions.get('window').width;
 const CUSTOM_OPACITY = 0.2;
 const CUSTOM_OFFSET = -80;
-const VALUE_TOLERANCE = 0.01;
 
 const OPACITY: Track = {
   sampleTarget: 'Opacity',
@@ -272,7 +304,10 @@ const TIMELINE_CASES = { ...CASES, ...DEFAULT_EASING_CASES };
 
 const PLACE: Place = { left: BOX_LEFT, top: 0 };
 
-/** The case of `native layout reference` of an entering case with a timing. */
+/**
+ * The case of `nativeLayoutReferencePlay.tsx` of an entering case with a
+ * timing.
+ */
 function referenceOf(
   { create, declaredOf, easing: easingOfCase }: EnteringCase,
   timing: Timing & Pick<Leaf, 'easing'> = {}
@@ -298,17 +333,146 @@ function referenceOf(
   };
 }
 
-/** The computed start of the frame driver on a box, on the animation clock. */
-function frameStartOf(
-  residuals: ReturnType<typeof expectFrameRecords>,
-  box: string
-) {
-  for (const [{ record }, { startMs }] of residuals) {
-    if (record.box === box) {
-      return startMs;
-    }
+type BoxProps = BoxAnimations & {
+  refName: string;
+  left?: number;
+  style?: StyleProp<ViewStyle>;
+};
+
+function EnteringBox({
+  refName,
+  left = BOX_LEFT,
+  style,
+  ...animations
+}: BoxProps) {
+  const ref = useTestRef(refName);
+  return (
+    <Animated.View
+      ref={ref}
+      {...animations}
+      style={[styles.box, { marginLeft: left }, style]}
+    />
+  );
+}
+
+type PairProps = Pair & {
+  isMounted?: boolean;
+  left?: number;
+  style?: StyleProp<ViewStyle>;
+  /** Each box is in two views that React flattens. */
+  isInFlattenedViews?: boolean;
+};
+
+function Clock() {
+  const clockRef = useTestRef(CLOCK_REF);
+  return <View ref={clockRef} collapsable={false} />;
+}
+
+function PairCells({
+  native,
+  frame,
+  isMounted = false,
+  isInFlattenedViews = false,
+  ...box
+}: PairProps) {
+  const cellOf = (animations: BoxAnimations, refName: string) => {
+    const mountedBox = isMounted && (
+      <EnteringBox {...box} {...animations} refName={refName} />
+    );
+    return (
+      <View style={styles.pairCell}>
+        {isInFlattenedViews ? (
+          <View>
+            <View>{mountedBox}</View>
+          </View>
+        ) : (
+          mountedBox
+        )}
+      </View>
+    );
+  };
+  return (
+    <>
+      {cellOf(native, BOX_REF)}
+      {cellOf(frame, FRAME_BOX_REF)}
+    </>
+  );
+}
+
+function EnteringPair(pair: PairProps) {
+  return (
+    <View>
+      <Clock />
+      <PairCells {...pair} />
+    </View>
+  );
+}
+
+type Entered = {
+  nativeTag: number;
+  frameTag: number;
+  clock: Band;
+  startMs: number;
+};
+
+const recordedOf = (
+  box: string,
+  { entering, ...animations }: BoxAnimations
+) => ({
+  ...animations,
+  entering: frameRecordedOf(box, entering as AnimationSource),
+});
+
+/** Mounts the scene with no box, then the two boxes in one commit. */
+async function enter(
+  pair: PairProps,
+  Scene: React.ComponentType<PairProps> = EnteringPair
+): Promise<Entered> {
+  const recorded = {
+    ...pair,
+    native: recordedOf('native', pair.native),
+    frame: recordedOf('frame', pair.frame),
+  };
+  resetFrameRecords();
+  await render(<Scene {...recorded} />);
+  await wait(300);
+  const clock = await narrowClockOffset(getTestComponent(CLOCK_REF).getTag());
+  await takeTrace();
+  resetCallbacks();
+  namedBuilderCalls.length = 0;
+  const startMs = performance.now();
+  await render(<Scene {...recorded} isMounted />);
+  return {
+    nativeTag: getTestComponent(BOX_REF).getTag(),
+    frameTag: getTestComponent(FRAME_BOX_REF).getTag(),
+    clock,
+    startMs,
+  };
+}
+
+type FrameResiduals = ReturnType<typeof expectFrameRecords>;
+
+/**
+ * The computed end of the frame driver on a box, on the animation clock: the
+ * latest end of its leaves. The end of a leaf is the computed start of its last
+ * phase plus the declared duration of that phase.
+ */
+const frameEndOf = (residuals: FrameResiduals, box: string) =>
+  Math.max(
+    ...residualsOf(residuals, box).map(
+      ([{ timeline }, { startMs, startsLateMs }]) =>
+        startMs +
+        declaredDurationOf(timeline) +
+        startsLateMs[startsLateMs.length - 1]
+    )
+  );
+
+function residualsOf(residuals: FrameResiduals, box: string) {
+  const ofBox = [...residuals].filter(([{ record }]) => record.box === box);
+  if (ofBox.length === 0) {
+    throw new Error(`The frame driver has no record of the box ${box}.`);
   }
-  throw new Error(`The frame driver has no record of the box ${box}.`);
+  return ofBox;
 }
 
 const startOf = (tracks: Track[]) =>
@@ -328,21 +492,10 @@ const startAndEndOf = (tracks: Track[]) =>
     'Ended:Finished:None',
   ].join(' > ');
 
-// The default easing moves by no more than two times its mean speed.
-const rangeOf = ({ from, to, easing }: Track) =>
-  Math.abs(to - from) * (easing ? 2 : 1);
-
-/** The change of the value of a track in two display frames. */
-const twoFramesOf = (track: Track, durationMs = ENTER_DURATION) =>
-  VALUE_TOLERANCE + (2 * FRAME_MS * rangeOf(track)) / durationMs;
-
-const isNear = (value: number, expected: number, tolerance = VALUE_TOLERANCE) =>
-  Math.abs(value - expected) < tolerance;
-
 /**
  * Plays a case on the native box and on its frame-driven twin, with statements
- * A and B of `native layout reference`. At the end the native box shows its
- * model, and the twin has the model of the native box.
+ * A and B of `nativeLayoutReferencePlay.tsx`. At the end the native box shows
+ * its model, and the twin has the model of the native box.
  */
 async function playCase(caseName: string, referenceCase: ReferenceCase) {
   const played = await play(referenceCase);
@@ -376,7 +529,7 @@ function expectPlayedToEnd(played: Played, tracks: Track[], totalMs: number) {
 /**
  * The callback of the native box comes no more than one display frame before
  * the declared end, from the origin of its command. The callback of the twin
- * has that bound from the computed start of its frame record.
+ * runs in the first frame at or after the computed end of its frame record.
  */
 function expectNoEarlyCallback(played: Played, totalMs: number) {
   const { tracks, clockOffset } = played;
@@ -390,14 +543,11 @@ function expectNoEarlyCallback(played: Played, totalMs: number) {
       ? ''
       : `no early callback: the callback of the native box was emitted ${nativeMs.toFixed(3)} ms after the origin of its command, not after ${earliestMs.toFixed(3)} ms`
   ).toBe('');
-  const frameMs =
-    callbackTimeOf('frame').emittedMs -
-    frameStartOf(expectFrameRecords(played), 'frame');
-  expect(
-    frameMs > earliestMs
-      ? ''
-      : `no early callback: the callback of the twin was emitted ${frameMs.toFixed(3)} ms after the computed start of its frame record, not after ${earliestMs.toFixed(3)} ms`
-  ).toBe('');
+  const twinEndMs = frameEndOf(expectFrameRecords(played), 'frame');
+  console.log(
+    `CALLBACK-FRAME | twin | callback frame minus the first frame at the computed end ${(callbackTimeOf('frame').frameTimeMs - firstFrameTimeAtOrAfter(twinEndMs)).toFixed(3)} ms`
+  );
+  expect(callbackFrameFaultOf('frame', twinEndMs)).toBe('');
 }
 
 /** The React Native runtime got no callback before a time from the first commit. */
@@ -421,13 +571,13 @@ const withNoCallbackAt = (
   checkpoint: { atMs, run: () => expect(callbacks.length).toBe(0) },
 });
 
-describe('native layout entering', () => {
+describeWithClock('native layout entering', () => {
   if (!hasNativeLayoutRoute) {
     return;
   }
 
   for (const [caseName, enteringCase] of nativeCasesOf(TIMELINE_CASES)) {
-    const { pairOf, tracks } = enteringCase;
+    const { tracks } = enteringCase;
 
     test(`${caseName} agrees with the frame driver, ends at the model, and gives its callback true one time`, async () => {
       const played = await playCase(
@@ -454,7 +604,75 @@ describe('native layout entering', () => {
   }
 });
 
-describe('native layout entering and a clip of its view', () => {
+describe('native layout entering and a later change of the view', () => {
+  if (!hasNativeLayoutRoute) {
+    return;
+  }
+
+  const CHANGE_AT = 0.3 * ENTER_DURATION;
+
+  const unplayableStyles: {
+    styleName: string;
+    presetName: string;
+    style: ViewStyle;
+    tolerance: number;
+    testOf: typeof movingGeometryTest;
+  }[] = [
+    {
+      styleName: 'a transform origin',
+      presetName: 'ZoomIn',
+      style: { transformOrigin: 'top left' },
+      tolerance: (BOX_SIZE / 2) * twoFramesOf(SCALE, ENTER_DURATION),
+      testOf: movingGeometryTest,
+    },
+    {
+      styleName: 'an opacity filter',
+      presetName: 'FadeIn',
+      style: { filter: [{ opacity: 0.5 }] },
+      tolerance: twoFramesOf(OPACITY, ENTER_DURATION),
+      testOf: REFUSES_OPACITY_UNDER_FILTER ? test : test.skip,
+    },
+  ];
+  for (const {
+    styleName,
+    presetName,
+    style,
+    tolerance,
+    testOf,
+  } of unplayableStyles) {
+    testOf(
+      `${styleName} at 30 % of ${presetName} on a view with no layout animation gives the group to the frame driver: the native view shows what the frame-driven view shows, and each callback gets true one time`,
+      async () => {
+        const { pairOf, tracks } = CASES[presetName];
+        const target = tracks[0].sampleTarget;
+        const pair = pairOf();
+        const entered = await enter(pair);
+        await waitUntil(entered, CHANGE_AT);
+        expect((await sample(entered.nativeTag, target)).playbacks.length).toBe(
+          1
+        );
+        await render(<EnteringPair {...pair} isMounted style={style} />);
+        await waitUntil(entered, 0.5 * ENTER_DURATION);
+        const [native, frame] = await Promise.all([
+          sample(entered.nativeTag, target),
+          sample(entered.frameTag, target),
+        ]);
+        expect(native.playbacks.length).toBe(0);
+        native.presentation.forEach((value, index) => {
+          expect(isNear(value, frame.presentation[index], tolerance)).toBe(
+            true
+          );
+        });
+
+        await waitUntil(entered, ENTER_DURATION + 300);
+        expect(sortedCallbacks()).toBe('frame:true,native:true');
+        await render(null);
+      }
+    );
+  }
+});
+
+describeWithClock('native layout entering and a clip of its view', () => {
   if (!hasNativeLayoutRoute) {
     return;
   }
