@@ -385,19 +385,32 @@ export function shownFrameAt(readTimeMs: number): ClockFrame {
 /**
  * The times of the sample clock whose declared values a read of a presentation
  * value can show. Apple: the `APPLE_PRESENTATION_STAY_MS` before the read.
- * Android: from the animation clock of `shownFrameAt` the read to the read, as
- * a start writes the value of its own time before the first frame of its track.
- * The animator reads whole ms of that clock, and its start is a whole ms up to
- * one ms after the origin (measured: 1.67 ms).
+ * Android: from the animator time of `shownFrameAt` the read to the read, as a
+ * start writes the value of its own time before the first frame of its track.
  */
 export function shownBandAt(readTimeMs: number): Band {
   return {
     from: IS_APPLE
       ? readTimeMs - APPLE_PRESENTATION_STAY_MS
-      : shownFrameAt(readTimeMs).animationTimeMs - 2 * ANIMATION_CLOCK_STEP_MS,
+      : animatorTimeOf(shownFrameAt(readTimeMs)),
     to: readTimeMs,
   };
 }
+
+/**
+ * The first time that the animators of a frame can show. In the buffer stuffing
+ * recovery Android 17 gives them the frame time, one frame behind the animation
+ * clock. An animator reads whole ms, and its start is a whole ms up to one ms
+ * after the origin (measured: 1.67 ms).
+ */
+const animatorTimeOf = ({ frameTimeMs, animationTimeMs }: ClockFrame) =>
+  (ANIMATORS_GET_FRAME_TIME
+    ? Math.min(frameTimeMs, animationTimeMs)
+    : animationTimeMs) -
+  2 * ANIMATION_CLOCK_STEP_MS;
+
+const ANIMATORS_GET_FRAME_TIME =
+  !IS_APPLE && (NATIVE_ANIMATION_ROUTES.apiLevel ?? 0) >= 37;
 
 /**
  * The frame time of the frame callbacks of the frame that a read shows, on the
@@ -1115,9 +1128,17 @@ export function readResidualOf(
   if (!tracks.some(hasStartPass)) {
     return own;
   }
-  const { animationTimeMs } = shownFrameAt(readTimeMs);
+  const frame = shownFrameAt(readTimeMs);
   const startPassBands = [
-    possibleBandOf({ from: animationTimeMs, to: animationTimeMs }, tracks),
+    possibleBandOf(
+      {
+        from: ANIMATORS_GET_FRAME_TIME
+          ? animatorTimeOf(frame)
+          : frame.animationTimeMs,
+        to: frame.animationTimeMs,
+      },
+      tracks
+    ),
     ...tracks
       .filter(hasStartPass)
       .filter(({ startPassMs }) =>
