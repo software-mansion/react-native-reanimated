@@ -1565,7 +1565,7 @@ var require_generate = __commonJS({
     var types_2 = require_types();
     var utils_12 = require_utils();
     var workletFileSourceMap_12 = require_workletFileSourceMap();
-    function generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state, capturesModule) {
+    function generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state, reservedCaptures) {
       var _a;
       const imports = [...moduleBindingsToImport, ...relativeBindingsToImport].filter((binding) => (binding.path.isImportSpecifier() || binding.path.isImportDefaultSpecifier()) && binding.path.parentPath.isImportDeclaration()).map((binding) => {
         const source = binding.path.parentPath.node.source.value;
@@ -1575,7 +1575,7 @@ var require_generate = __commonJS({
       const returnedWorklet = statements.pop();
       (0, assert_1.default)((0, types_12.isReturnStatement)(returnedWorklet) && (0, types_12.isIdentifier)(returnedWorklet.argument));
       const reservedImports = imports.map((declaration) => declaration.specifiers[0].local.name).filter((name) => types_2.moduleScopeReservedNames.has(name));
-      if (reservedImports.length > 0 || capturesModule) {
+      if (reservedImports.length > 0 || reservedCaptures.length > 0) {
         (0, traverse_1.default)((0, types_12.file)((0, types_12.program)([...imports, (0, types_12.expressionStatement)(factory)])), {
           Program(path) {
             for (const name of reservedImports) {
@@ -1584,8 +1584,8 @@ var require_generate = __commonJS({
           },
           FunctionExpression(path) {
             if (path.node === factory) {
-              if (capturesModule) {
-                path.scope.rename("module", path.scope.generateUid("module"));
+              for (const { name } of reservedCaptures) {
+                path.scope.rename(name, path.scope.generateUid(name));
               }
               path.stop();
             }
@@ -2048,10 +2048,10 @@ var require_workletFactory = __commonJS({
         ...closureVariables.map((variable) => variable.name),
         ...state.opts.bundleMode ? [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name) : [],
         ...outerReferenceNames(fun),
-        ...state.opts.bundleMode && closureVariables.length === 0 ? types_2.moduleScopeReservedNames : [],
+        ...state.opts.bundleMode ? types_2.moduleScopeReservedNames : [],
         ...!(0, utils_12.isRelease)(state) && !state.opts.bundleMode ? ["_e", "global"] : []
       ]);
-      while (reservedNames.has(reactName) || state.opts.bundleMode && reactName === "module") {
+      while (reservedNames.has(reactName)) {
         reactName = `_${reactName}`;
       }
       if (reactName !== initialReactName && ((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id) && (0, types_12.isFunctionExpression)(funExpression) && !funExpression.id) {
@@ -2156,7 +2156,7 @@ var require_workletFactory = __commonJS({
       if (state.opts.bundleMode) {
         funExpression.loc = fun.node.loc;
         factory.loc = fun.node.loc;
-        workletModuleSpecifier = (0, generate_1.generateWorkletModule)(moduleBindingsToImport, relativeBindingsToImport, factory, state, closureVariables.some((variable) => variable.name === "module"));
+        workletModuleSpecifier = (0, generate_1.generateWorkletModule)(moduleBindingsToImport, relativeBindingsToImport, factory, state, closureVariables.filter(({ name }) => types_2.moduleScopeReservedNames.has(name)));
       }
       factory.workletized = true;
       return { factory, factoryCallParamPack, workletModuleSpecifier };
@@ -2305,8 +2305,22 @@ var require_workletFactoryCall = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.makeWorkletFactoryCall = makeWorkletFactoryCall;
     var types_12 = require("@babel/types");
+    var types_2 = require_types();
     var workletFactory_1 = require_workletFactory();
     function makeWorkletFactoryCall(path, state) {
+      if (state.opts.bundleMode) {
+        const program = path.scope.getProgramParent();
+        for (const name of types_2.moduleScopeReservedNames) {
+          if (program.hasOwnBinding(name)) {
+            program.rename(name, program.generateUid(name));
+          }
+        }
+        for (let scope = path.scope.parent; scope !== program; scope = scope.parent) {
+          if (scope.hasOwnBinding("require")) {
+            scope.rename("require", scope.generateUid("require"));
+          }
+        }
+      }
       const { factory, factoryCallParamPack, workletModuleSpecifier } = (0, workletFactory_1.makeWorkletFactory)(path, state);
       let factoryCall;
       if (workletModuleSpecifier !== void 0) {

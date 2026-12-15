@@ -29,6 +29,7 @@ pub struct State<'a> {
     pub opts: PluginOptions,
 
     pub worklet_number: u32,
+    pub has_require_binding: bool,
 
     pub forwardable_module_names: Vec<String>,
 
@@ -58,6 +59,7 @@ impl<'a> State<'a> {
         Self {
             opts,
             worklet_number: 1,
+            has_require_binding: false,
             forwardable_module_names,
             forwardable_relative_paths,
             source_text,

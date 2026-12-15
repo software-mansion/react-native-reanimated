@@ -1,7 +1,9 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
-use oxc_ast::ast::{Expression, Statement};
+use oxc_ast::ast::{Argument, CallExpression, Expression, Program, Statement};
+use oxc_ast_visit::{Visit, walk};
+use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::SPAN;
 
 use crate::factory_expression::build_member_assign;
@@ -19,7 +21,7 @@ pub fn generate_worklet_module<'a>(
     filename: &str,
     state: &crate::types::State<'a>,
     react_name: &str,
-    captures_module: bool,
+    captures: &[String],
 ) -> String {
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
@@ -59,7 +61,13 @@ pub fn generate_worklet_module<'a>(
         directives,
         body,
     );
-    let mut scoping = rename_reserved_imports(builder, &program, imports, captures_module);
+    let needs_rename = state.has_require_binding
+        || imports
+            .iter()
+            .map(|info| info.local.as_str())
+            .chain(captures.iter().map(String::as_str))
+            .any(|name| MODULE_SCOPE_RESERVED_NAMES.contains(&name));
+    let mut scoping = needs_rename.then(|| resolve_module_bindings(builder, &program));
     let record_module_id = build_member_assign(
         builder,
         react_name,
@@ -75,13 +83,8 @@ pub fn generate_worklet_module<'a>(
         program.body.last_mut()
         && let ExportDefaultDeclarationKind::FunctionExpression(factory) = &mut export.declaration
     {
-        if captures_module {
-            rename_binding(
-                builder,
-                scoping.as_mut().unwrap(),
-                factory.scope_id.get().unwrap(),
-                "module",
-            );
+        if let Some(scoping) = &mut scoping {
+            rename_reserved_bindings(builder, scoping, factory.scope_id.get().unwrap());
         }
         &mut factory.body.as_mut().unwrap().statements
     } else {
@@ -110,29 +113,55 @@ pub fn generate_worklet_module<'a>(
     code
 }
 
-fn rename_reserved_imports<'a>(
-    builder: AstBuilder<'a>,
-    program: &oxc_ast::ast::Program<'a>,
-    imports: &[crate::types::ImportInfo],
-    captures_module: bool,
-) -> Option<oxc_semantic::Scoping> {
-    let mut reserved = imports
-        .iter()
-        .map(|info| info.local.as_str())
-        .filter(|name| MODULE_SCOPE_RESERVED_NAMES.contains(name))
-        .peekable();
-    if !captures_module {
-        reserved.peek()?;
-    }
-    let mut scoping = oxc_semantic::SemanticBuilder::new()
+pub fn resolve_module_bindings<'a>(builder: AstBuilder<'a>, program: &Program<'a>) -> Scoping {
+    let mut scoping = SemanticBuilder::new()
         .build(program)
         .semantic
         .into_scoping();
-    for name in reserved {
-        let scope = scoping.root_scope_id();
-        rename_binding(builder, &mut scoping, scope, name);
+    if scoping.symbol_names().any(|name| name == "require") {
+        LoaderCalls {
+            builder,
+            scoping: &mut scoping,
+        }
+        .visit_program(program);
     }
-    Some(scoping)
+    let root = scoping.root_scope_id();
+    rename_reserved_bindings(builder, &mut scoping, root);
+    scoping
+}
+
+fn rename_reserved_bindings(
+    builder: AstBuilder<'_>,
+    scoping: &mut Scoping,
+    scope: oxc_syntax::scope::ScopeId,
+) {
+    for name in MODULE_SCOPE_RESERVED_NAMES {
+        rename_binding(builder, scoping, scope, name);
+    }
+}
+
+struct LoaderCalls<'a, 's> {
+    builder: AstBuilder<'a>,
+    scoping: &'s mut Scoping,
+}
+
+impl<'a> Visit<'a> for LoaderCalls<'a, '_> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if let Expression::Identifier(callee) = &call.callee
+            && callee.name == "require"
+            && let [Argument::StringLiteral(request)] = call.arguments.as_slice()
+            && request.span == SPAN
+            && request.value.starts_with(INLINE_MODULE_SPECIFIER_PREFIX)
+            && let Some(id) = callee.reference_id.take()
+        {
+            let mut scope = Some(self.scoping.get_reference(id).scope_id());
+            while let Some(current) = scope {
+                rename_binding(self.builder, self.scoping, current, "require");
+                scope = self.scoping.scope_parent_id(current);
+            }
+        }
+        walk::walk_call_expression(self, call);
+    }
 }
 
 fn rename_binding<'a>(
@@ -141,9 +170,12 @@ fn rename_binding<'a>(
     scope: oxc_syntax::scope::ScopeId,
     name: &str,
 ) {
-    let symbol = scoping
-        .get_binding(scope, builder.ident(name))
-        .expect("expected a reserved binding");
+    let Some(symbol) = scoping.get_binding(scope, builder.ident(name)) else {
+        return;
+    };
+    if scoping.symbol_name(symbol) != name {
+        return;
+    }
     let mut alias = format!("_{name}");
     while scoping.symbol_names().any(|existing| existing == alias)
         || scoping

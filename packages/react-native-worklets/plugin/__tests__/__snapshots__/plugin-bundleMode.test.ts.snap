@@ -18,6 +18,26 @@ export default (function testTs1Factory([offset]) {
 });"
 `;
 
+exports[`babel plugin in bundleMode Metro virtual modules loads nested virtual modules when an import is named require 1`] = `
+"import { value as _require } from "some-library";
+export default require("metro:inline;base64,<worklet>").default;"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules loads nested virtual modules when an import is named require 2`] = `
+""worklet-module";
+
+import { value as _require } from "some-library";
+const outer = function () {
+  "use no memo";
+
+  const inner = require("metro:inline;base64,<worklet>").default;
+  return inner() + _require;
+};
+outer.__pluginVersion = "x.y.z";
+outer.__workletHash = module.id;
+export default outer;"
+`;
+
 exports[`babel plugin in bundleMode Metro virtual modules preserves the shorthand key and shadowed parameter when renaming an import 1`] = `
 ""worklet-module";
 

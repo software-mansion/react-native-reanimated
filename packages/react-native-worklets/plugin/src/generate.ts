@@ -3,6 +3,7 @@ import type { Binding, NodePath } from '@babel/traverse';
 import traverse from '@babel/traverse';
 import type {
   FunctionExpression,
+  Identifier,
   ImportDeclaration,
   ImportSpecifier,
   JSXAttribute,
@@ -40,7 +41,7 @@ export function generateWorkletModule(
   relativeBindingsToImport: Set<Binding>,
   factory: FunctionExpression,
   state: WorkletsPluginPass,
-  capturesModule: boolean
+  reservedCaptures: Identifier[]
 ): string {
   const imports = [...moduleBindingsToImport, ...relativeBindingsToImport]
     .filter(
@@ -66,7 +67,7 @@ export function generateWorkletModule(
   const reservedImports = imports
     .map((declaration) => declaration.specifiers[0].local.name)
     .filter((name) => moduleScopeReservedNames.has(name));
-  if (reservedImports.length > 0 || capturesModule) {
+  if (reservedImports.length > 0 || reservedCaptures.length > 0) {
     traverse(file(program([...imports, expressionStatement(factory)])), {
       Program(path) {
         for (const name of reservedImports) {
@@ -75,8 +76,8 @@ export function generateWorkletModule(
       },
       FunctionExpression(path) {
         if (path.node === factory) {
-          if (capturesModule) {
-            path.scope.rename('module', path.scope.generateUid('module'));
+          for (const { name } of reservedCaptures) {
+            path.scope.rename(name, path.scope.generateUid(name));
           }
           path.stop();
         }

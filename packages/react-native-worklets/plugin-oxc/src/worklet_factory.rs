@@ -68,10 +68,8 @@ pub fn make_worklet_factory<'a>(
 
     let closure = get_closure(&input, scoping, state, filename);
 
-    let closure_free = closure.closure_variables.is_empty();
     while closure.closure_variables.contains(&names.react_name)
-        || names.react_name == "module"
-        || (closure_free && MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str()))
+        || MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str())
         || closure
             .imports
             .iter()
@@ -104,10 +102,7 @@ pub fn make_worklet_factory<'a>(
         filename,
         state,
         &names.react_name,
-        closure
-            .closure_variables
-            .iter()
-            .any(|name| name == "module"),
+        &closure.closure_variables,
     );
     let specifier = format!("{INLINE_MODULE_SPECIFIER_PREFIX}{}", STANDARD.encode(code));
 

@@ -143,15 +143,10 @@ export function makeWorkletFactory(
         )
       : []),
     ...outerReferenceNames(fun),
-    ...(state.opts.bundleMode && closureVariables.length === 0
-      ? moduleScopeReservedNames
-      : []),
+    ...(state.opts.bundleMode ? moduleScopeReservedNames : []),
     ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
   ]);
-  while (
-    reservedNames.has(reactName) ||
-    (state.opts.bundleMode && reactName === 'module')
-  ) {
+  while (reservedNames.has(reactName)) {
     reactName = `_${reactName}`;
   }
   if (
@@ -447,7 +442,7 @@ export function makeWorkletFactory(
       relativeBindingsToImport,
       factory,
       state,
-      closureVariables.some((variable) => variable.name === 'module')
+      closureVariables.filter(({ name }) => moduleScopeReservedNames.has(name))
     );
   }
 
