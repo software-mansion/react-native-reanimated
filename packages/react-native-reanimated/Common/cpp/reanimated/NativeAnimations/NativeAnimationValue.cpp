@@ -113,6 +113,10 @@ bool isSameMatrix(const facebook::react::Transform &lhs, const facebook::react::
   return true;
 }
 
+bool isSameFlatViewMatrix(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs) {
+  return std::ranges::all_of(FLAT_VIEW_MATRIX_CELLS, [&](const size_t cell) { return isSameCell(lhs, rhs, cell); });
+}
+
 bool isSameAffine2DMatrix(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs) {
   return std::ranges::all_of(AFFINE_2D_MATRIX_CELLS, [&](const size_t cell) { return isSameCell(lhs, rhs, cell); });
 }

@@ -26,7 +26,9 @@ import type { SharedPair, TraceEvent } from './nativeLayoutTestKit';
 import {
   SharedScreens,
   BOX_SIZE,
+  callbackOf,
   callbacks,
+  callbackTimeOf,
   centerOf,
   DURATION,
   END_LEFT,
@@ -38,13 +40,18 @@ import {
   LAYOUT_DURATION,
   layoutOf,
   LONG_MOVE,
+  middleOf,
+  narrowClockOffset,
+  nativeOriginOf,
   renderBox,
+  resetCallbacks,
   sample,
   Scene,
   START_LEFT,
   takeTrace,
   takeTraceOf,
   movingGeometryTest,
+  waitForCallbacks,
   NATIVE_ANIMATION_ROUTES,
 } from './nativeLayoutTestKit';
 
@@ -151,6 +158,67 @@ function SharedLayoutScreens({
   );
 }
 
+const REPLACED_MOVE_MS = 1000;
+const REPLACES_AFTER_MS = 100;
+const REPLACING_MOVE_MS = 100;
+
+async function replacedMoveCallbackDelayMs() {
+  const tag = await renderBox({ layout: replacedMove });
+  const clockOffset = await narrowClockOffset(tag);
+  await render(<Scene left={END_LEFT} layout={replacedMove} />);
+  await wait(REPLACES_AFTER_MS);
+  resetCallbacks();
+  await render(<Scene left={END_LEFT / 2} layout={replacingMoveOf()} />);
+  expect(
+    await waitForCallbacks(['replacing:true'], REPLACED_MOVE_MS + 1000)
+  ).toBe('');
+  const events = await takeTraceOf(tag);
+  const admitted = events.filter(({ event }) => event === 'Admitted');
+  expect(admitted.length).toBe(2);
+  await render(null);
+  return (
+    callbackTimeOf('replacing').emittedMs +
+    middleOf(clockOffset) -
+    middleOf(nativeOriginOf(events, admitted[0], clockOffset))
+  );
+}
+
+function replacedMove(values: LayoutAnimationsValues) {
+  'worklet';
+  return {
+    initialValues: {
+      originX: values.currentOriginX,
+      originY: values.currentOriginY,
+    },
+    animations: {
+      originX: withTiming(values.targetOriginX, {
+        duration: REPLACED_MOVE_MS,
+        easing: Easing.linear,
+      }),
+      originY: withTiming(values.targetOriginY, {
+        duration: REPLACED_MOVE_MS,
+      }),
+    },
+  };
+}
+
+function replacingMoveOf() {
+  const callback = callbackOf('replacing');
+  return (values: LayoutAnimationsValues) => {
+    'worklet';
+    return {
+      initialValues: { originX: values.currentOriginX },
+      animations: {
+        originX: withTiming(values.targetOriginX, {
+          duration: REPLACING_MOVE_MS,
+          easing: Easing.linear,
+        }),
+      },
+      callback,
+    };
+  };
+}
+
 const EXIT_BOX_REF = 'NativeLayoutContinuityExitBox';
 const ENDED_OPACITY = 0.5;
 const EXIT_DURATION = LAYOUT_DURATION;
@@ -160,6 +228,20 @@ function moveWithEndedOpacity(values: LayoutAnimationsValues) {
   'worklet';
   return {
     initialValues: { originX: values.currentOriginX, opacity: 1 },
+    animations: {
+      originX: withTiming(values.targetOriginX, {
+        duration: LAYOUT_DURATION,
+        easing: Easing.linear,
+      }),
+      opacity: withTiming(ENDED_OPACITY, { duration: DURATION / 4 }),
+    },
+  };
+}
+
+function moveWithStillOpacity(values: LayoutAnimationsValues) {
+  'worklet';
+  return {
+    initialValues: { originX: values.currentOriginX, opacity: ENDED_OPACITY },
     animations: {
       originX: withTiming(values.targetOriginX, {
         duration: LAYOUT_DURATION,
@@ -249,6 +331,39 @@ describe('native layout continuity', () => {
       }
     );
   }
+
+  iosTest(
+    'an exit starts from the opacity that a layout animation keeps',
+    async () => {
+      await render(<ExitBox left={START_LEFT} layout={moveWithStillOpacity} />);
+      const tag = getTestComponent(EXIT_BOX_REF).getTag();
+      await render(<ExitBox left={END_LEFT} layout={moveWithStillOpacity} />);
+      await wait(DURATION / 2);
+      await render(
+        <ExitBox
+          left={END_LEFT}
+          layout={moveWithStillOpacity}
+          isMounted={false}
+        />
+      );
+      await wait(2 * FRAME_MS);
+      expect((await sample(tag, 'Opacity')).presentation[0]).toBeWithinRange(
+        ENDED_OPACITY - 0.07,
+        ENDED_OPACITY + 0.02
+      );
+      await wait(EXIT_DURATION);
+      await render(null);
+    }
+  );
+
+  movingGeometryTest(
+    'a start that replaces only the x of a move calls back after the y of the move ends',
+    async () => {
+      expect(
+        (await replacedMoveCallbackDelayMs()) > REPLACED_MOVE_MS - FRAME_MS
+      ).toBe(true);
+    }
+  );
 
   // The order of a stop that a pull decides, from the trace only. `FrameUpdateMounted` is in the first events
   // of a mount report and `LayoutMountReported` is its last event, so a stop between them ran in the call that

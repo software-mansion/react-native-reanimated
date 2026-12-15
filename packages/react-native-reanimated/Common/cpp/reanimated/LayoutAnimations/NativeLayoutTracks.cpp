@@ -318,7 +318,7 @@ std::variant<AnimationTrack, NativeLayoutRefusal> makeTrack(
         ? std::variant<AnimationTrack, NativeLayoutRefusal>(TrackBuildFailure::UnsupportedTrackForm)
         : track;
   }
-  if (!endsAtMountedValue(track, after)) {
+  if (!endsAtMountedValue(track, after, host)) {
     return TrackBuildFailure::EndpointMismatch;
   }
   return track;
@@ -362,10 +362,10 @@ LeafValue leafValue(const AnimationTarget target, const ShadowView &view) {
   }
 }
 
-bool endsAtMountedValue(const AnimationTrack &track, const ShadowView &view) {
+bool endsAtMountedValue(const AnimationTrack &track, const ShadowView &view, const NativeAnimationHost &host) {
   const auto mounted = leafValue(track.target, view);
   if (const auto *body = std::get_if<TransformTimelines>(&track.body)) {
-    return isSameMatrix(matrixOf(endpointsOf(*body).end), std::get<facebook::react::Transform>(mounted));
+    return host.endsAtMountedTransform(matrixOf(endpointsOf(*body).end), std::get<facebook::react::Transform>(mounted));
   }
   const auto &end = std::get<ValueTimeline>(track.body).segments.back().endValue;
   const auto endKeyValue = std::get<double>(end) - modelOffset(track.target, view);
