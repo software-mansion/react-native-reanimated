@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
-import type { ComponentRef, ComponentType, ReactElement } from 'react';
+import type { ComponentRef, ComponentType } from 'react';
 import { useRef } from 'react';
-import type { ScrollView, ScrollViewProps } from 'react-native';
+import type { FlatListProps, ScrollView, ScrollViewProps } from 'react-native';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
 import { ScrollView as RNGHScrollView } from 'react-native-gesture-handler';
 import type { AnimatedRef } from 'react-native-reanimated';
@@ -153,9 +153,9 @@ function HorizontalScrollView() {
   );
 }
 
-function FlatListBase(props: {
-  renderScrollComponent?: (props: ScrollViewProps) => ReactElement;
-}) {
+function FlatListBase(
+  props: Pick<FlatListProps<number>, 'renderScrollComponent'>
+) {
   const ref = useAnimatedRef<Animated.FlatList<number>>();
   useRegisteredScrollOffset(ref);
   return (
