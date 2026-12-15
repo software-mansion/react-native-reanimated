@@ -105,6 +105,9 @@ class NativeAnimationPlatform {
       const AnimationTrack &track,
       const facebook::react::ShadowView &view) = 0;
   virtual bool movesOnlyPlanarTransforms() const = 0;
+  /// Apple compares all cells but `PERSPECTIVE_CELL`; Android compares all 16 cells.
+  virtual bool endsAtMountedTransform(const facebook::react::Transform &end, const facebook::react::Transform &mounted)
+      const = 0;
   /// The display refresh period in ms when the screen shows a new track some refreshes after its command, so a
   /// track that replaces a live track starts that many refreshes later and continues the replaced value until then.
   /// 0 when the track starts at its command.

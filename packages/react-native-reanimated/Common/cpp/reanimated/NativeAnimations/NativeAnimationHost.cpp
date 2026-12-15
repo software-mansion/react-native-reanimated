@@ -146,6 +146,12 @@ bool NativeAnimationHost::movesOnlyPlanarTransforms() const {
   return platform_->movesOnlyPlanarTransforms();
 }
 
+bool NativeAnimationHost::endsAtMountedTransform(
+    const facebook::react::Transform &end,
+    const facebook::react::Transform &mounted) const {
+  return platform_->endsAtMountedTransform(end, mounted);
+}
+
 double NativeAnimationHost::replacementLeadRefreshMs() const {
   return platform_->replacementLeadRefreshMs();
 }

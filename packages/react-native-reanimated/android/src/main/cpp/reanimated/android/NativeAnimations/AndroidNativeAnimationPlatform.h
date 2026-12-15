@@ -58,6 +58,8 @@ class AndroidNativeAnimationPlatform final : public NativeAnimationPlatform,
       const AnimationTrack &track,
       const facebook::react::ShadowView &view) override;
   bool movesOnlyPlanarTransforms() const override;
+  bool endsAtMountedTransform(const facebook::react::Transform &end, const facebook::react::Transform &mounted)
+      const override;
   double replacementLeadRefreshMs() const override;
   /// The executor writes no size, so a change of the frame size plays only within one pixel.
   bool playsSizeChange(const facebook::react::ShadowView &before, const facebook::react::ShadowView &after) override;

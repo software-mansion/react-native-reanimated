@@ -8,6 +8,7 @@ import Animated, {
   Easing,
   FadeIn,
   FadeOut,
+  FlipInXUp,
   Keyframe,
   LightSpeedInRight,
   LinearTransition,
@@ -579,6 +580,55 @@ describe('native layout route: platform transform rules', () => {
       await render(null);
     }
   );
+
+  test(`a FlipInXUp entering that ends with a perspective over the identity model ${PLAYS_3D_OPERATIONS ? 'starts natively' : 'stays frame-driven with UnsupportedTarget'}`, async () => {
+    await render(null);
+    await takeTrace();
+    callbacks.length = 0;
+    await render(
+      <EnteringScene
+        isMounted
+        entering={FlipInXUp.duration(DURATION).withCallback(
+          callbackOf('FlipInXUp')
+        )}
+      />
+    );
+    const tag = getTestComponent(BOX_REF).getTag();
+    expect(await waitForCallbacks(['FlipInXUp:true'])).toBe('');
+    expectStartRoute(
+      (await takeTraceOf(tag)).filter(isHostEvent),
+      buildRefusalUnless(PLAYS_3D_OPERATIONS)
+    );
+    await render(null);
+  });
+
+  if (!PLAYS_3D_OPERATIONS) {
+    return;
+  }
+  for (const [name, entering, mountedTransform] of [
+    ['rotateX(180deg)', rotateXEntering, [{ scaleY: -1 }]],
+    ['scaleY(-1)', scaleYEntering, [{ rotateX: '180deg' }]],
+  ] as const) {
+    test(`an entering ${name} over the other face of a hidden backface ${routeNameOf(ENDPOINT_REFUSAL)} and calls back with true`, async () => {
+      await render(null);
+      await takeTrace();
+      callbacks.length = 0;
+      await render(
+        <EnteringScene
+          isMounted
+          entering={entering}
+          style={{ backfaceVisibility: 'hidden', transform: mountedTransform }}
+        />
+      );
+      const tag = getTestComponent(BOX_REF).getTag();
+      expect(await waitForCallbacks([`${name}:true`])).toBe('');
+      expectStartRoute(
+        (await takeTraceOf(tag)).filter(isHostEvent),
+        ENDPOINT_REFUSAL
+      );
+      await render(null);
+    });
+  }
 });
 
 describe('native layout route: request rate and delayed jumps', () => {
@@ -717,8 +767,10 @@ const BUILD_REFUSAL = 'LayoutBuildFailed:UnsupportedTarget';
  */
 const SIZE_REFUSAL_BEFORE_BUILD = 'LayoutStartRefused:SizeBeyondOnePixel';
 const CONFIG_REFUSAL = 'LayoutStartRefused:FrameDrivenByConfig';
+const ENDPOINT_REFUSAL = 'LayoutBuildFailed:EndpointMismatch';
 type StartRefusal =
   | typeof BUILD_REFUSAL
+  | typeof ENDPOINT_REFUSAL
   | typeof SIZE_REFUSAL_BEFORE_BUILD
   | typeof CONFIG_REFUSAL;
 
@@ -763,7 +815,7 @@ async function samplesAtParts(tag: number, target: string, durationMs: number) {
 function EnteringScene({
   isMounted,
   ...box
-}: Pick<SizeBoxProps, 'entering' | 'exiting' | 'width'> & {
+}: Pick<SizeBoxProps, 'entering' | 'exiting' | 'width' | 'style'> & {
   isMounted: boolean;
 }) {
   return (
@@ -844,6 +896,32 @@ function immediateEntering(values: EntryAnimationsValues) {
     animations: {
       opacity: withTiming(1, { duration: 0 }),
       originX: withTiming(values.targetOriginX, { duration: 0 }),
+    },
+  };
+}
+
+const onRotateXEnd = callbackOf('rotateX(180deg)');
+
+function rotateXEntering() {
+  'worklet';
+  return {
+    callback: onRotateXEnd,
+    initialValues: { transform: [{ rotateX: '0deg' }] },
+    animations: {
+      transform: [{ rotateX: withTiming('180deg', { duration: DURATION }) }],
+    },
+  };
+}
+
+const onScaleYEnd = callbackOf('scaleY(-1)');
+
+function scaleYEntering() {
+  'worklet';
+  return {
+    callback: onScaleYEnd,
+    initialValues: { transform: [{ scaleY: 1 }] },
+    animations: {
+      transform: [{ scaleY: withTiming(-1, { duration: DURATION }) }],
     },
   };
 }

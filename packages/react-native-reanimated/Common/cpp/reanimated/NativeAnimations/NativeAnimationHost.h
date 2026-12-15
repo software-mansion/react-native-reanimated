@@ -61,6 +61,8 @@ class NativeAnimationHost final : public std::enable_shared_from_this<NativeAnim
       const facebook::react::ShadowView &view) const;
   /// The static answer of the platform (`NativeAnimationPlatform::playsSizeChange`). Any thread.
   bool movesOnlyPlanarTransforms() const;
+  /// The static answer of the platform (`NativeAnimationPlatform::endsAtMountedTransform`). Any thread.
+  bool endsAtMountedTransform(const facebook::react::Transform &end, const facebook::react::Transform &mounted) const;
   /// `NativeAnimationPlatform::replacementLeadRefreshMs`. UI thread only.
   double replacementLeadRefreshMs() const;
 
