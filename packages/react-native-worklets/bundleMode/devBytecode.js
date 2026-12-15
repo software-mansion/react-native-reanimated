@@ -6,6 +6,7 @@ const { tmpdir } = require('node:os');
 const { Readable } = require('node:stream');
 const { promisify } = require('node:util');
 const { createRequire } = require('node:module');
+const { gzip, gunzip } = require('node:zlib');
 
 const maxRememberedWarnings = 64;
 
@@ -63,13 +64,27 @@ module.exports = function enableDevBytecode(
         if (req.method !== 'GET') return handle(req, res, next);
         const query = url.searchParams;
         if (isModulesOnly(query)) return handle(req, res, next);
-        if (url.pathname.endsWith('.map') && query.has('hbcRevision')) {
-          const snapshot = cache.getForSourceMap(query.get('hbcRevision'));
+        if (
+          query.has('hbcRevision') &&
+          (url.pathname.endsWith('.map') || url.pathname.endsWith('.bundle'))
+        ) {
+          const snapshot = cache.getOrWarn(query.get('hbcRevision'));
+          res.setHeader('Cache-Control', 'no-store');
           if (!snapshot) {
             res.statusCode = 410;
-            return res.end('Bytecode source map expired. Reload the app.');
+            return res.end('Bytecode revision expired. Reload the app.');
           }
           res.setHeader('Access-Control-Allow-Origin', 'devtools://devtools');
+          if (url.pathname.endsWith('.bundle')) {
+            res.setHeader(
+              'Content-Type',
+              'application/javascript; charset=utf-8'
+            );
+            return gunzip(snapshot.compressedSource, (error, source) => {
+              if (error) return next(error);
+              res.end(source);
+            });
+          }
           res.setHeader('Content-Type', 'application/json');
           const excludeSource = ['1', 'true'].includes(
             query.get('excludeSource')
@@ -152,7 +167,7 @@ function createRevisionCache(limit, reporter) {
   return {
     set,
     get,
-    getForSourceMap(revision) {
+    getOrWarn(revision) {
       const snapshot = get(revision);
       if (!snapshot) warnMissingRevision(revision, warned, reporter);
       return snapshot;
@@ -195,7 +210,6 @@ function isNativeBundle(url, platforms) {
 }
 
 function interceptBundle(req, res, url, cache, pending, tools) {
-  url.searchParams.delete('hbcRevision');
   const query = new URLSearchParams(url.search);
   query.set('inlineSourceMap', 'true');
   query.set('excludeSource', 'false');
@@ -293,7 +307,7 @@ async function remapRequest(req, res, cache, codeFrameColumns) {
         isModulesOnly(url.searchParams)
       )
         continue;
-      const snapshot = cache.getForSourceMap(revision);
+      const snapshot = cache.getOrWarn(revision);
       const position = snapshot?.consumer.originalPositionFor({
         line: frame.lineNumber,
         column: frame.column,
@@ -391,20 +405,29 @@ async function compile(bundle, sourceURL, tools) {
   const input = path.join(dir, 'app.js');
   const output = path.join(dir, 'app.hbc');
   try {
-    await writeFile(
-      input,
-      bundle.slice(0, start) + '\n//# sourceURL=' + sourceURL + '\n'
+    const source = Buffer.from(
+      bundle.slice(0, start) +
+        '\n//# sourceMappingURL=' +
+        sourceMapURL(sourceURL) +
+        '\n//# sourceURL=' +
+        sourceURL +
+        '\n'
     );
-    await promisify(execFile)(compiler, [
-      '-emit-binary',
-      '-O0',
-      '-w',
-      '-g1',
-      '-out',
-      output,
-      input,
+    await writeFile(input, source);
+    const [compressedSource] = await Promise.all([
+      promisify(gzip)(source, { level: 1 }),
+      promisify(execFile)(compiler, [
+        '-emit-binary',
+        '-O0',
+        '-w',
+        '-g2',
+        '-out',
+        output,
+        input,
+      ]),
     ]);
     return {
+      compressedSource,
       bytecode: await readFile(output),
       map: metroMap,
       consumer: new tools.Consumer(metroMap),
@@ -413,6 +436,13 @@ async function compile(bundle, sourceURL, tools) {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+function sourceMapURL(scriptURL) {
+  const url = new URL(scriptURL);
+  url.pathname = url.pathname.replace(/\.bundle$/, '.map');
+  url.searchParams.delete('excludeSource');
+  return url.href;
 }
 
 function resolveDefaultHermesCompilerPath(fromApp) {

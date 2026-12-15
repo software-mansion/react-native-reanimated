@@ -15,6 +15,46 @@ it('keeps development bytecode opt-in', () => {
   assert.equal(config.server, undefined);
 });
 
+it('serves the compiler input and matching map to DevTools until eviction', async () => {
+  const request = createClient({ maxCachedBundleRevisions: 1 });
+  const first = await request(url + '&excludeSource=true', 'AAGA');
+  const file = embeddedURL(first.data);
+  const source = await request(file);
+  assert.equal(source.status, 200);
+  const mapUrl = file
+    .replace('.bundle', '.map')
+    .replace('&excludeSource=true', '');
+  assert.equal(
+    source.data.toString(),
+    [
+      'globalThis.value = 42;',
+      '',
+      '//# sourceMappingURL=' + mapUrl,
+      '//# sourceURL=' + file,
+      '',
+    ].join('\n')
+  );
+  const map = JSON.parse((await request(mapUrl)).data.toString());
+  assert.equal(map.mappings, 'AAGA');
+  assert.deepEqual(map.sourcesContent, ['globalThis.value = 42;']);
+  const second = await request(url, 'AAMA');
+  assert.notEqual(embeddedURL(second.data), file);
+  assert.equal((await request(file)).status, 410);
+  assert.equal((await request(mapUrl)).status, 410);
+  assert.deepEqual((await request(url, 'AAMA')).data, second.data);
+});
+
+it('leaves revisioned Fast Refresh source requests to Metro', async () => {
+  const request = createClient();
+  const file = embeddedURL((await request(url, 'AAAA')).data);
+  for (const flag of ['true', '1']) {
+    assert.equal(
+      (await request(file + '&modulesOnly=' + flag)).data.toString(),
+      'source'
+    );
+  }
+});
+
 it('uses the custom Hermes compiler path only when compiling a new revision', async () => {
   const projectRoot = path.resolve(import.meta.dirname, '../..');
   const roots: string[] = [];
