@@ -51,6 +51,36 @@ constexpr std::array OPERATION_NAMES{
     OperationName{"perspective", TransformOperationKind::Perspective},
 };
 
+/// The fields that each leaf and each segment of a build summary has.
+struct SummaryFields {
+  explicit SummaryFields(jsi::Runtime &rt)
+      : key(jsi::PropNameID::forAscii(rt, "key")),
+        initialValue(jsi::PropNameID::forAscii(rt, "initialValue")),
+        continuesLiveLeaf(jsi::PropNameID::forAscii(rt, "continuesLiveLeaf")),
+        track(jsi::PropNameID::forAscii(rt, "track")),
+        kind(jsi::PropNameID::forAscii(rt, "kind")),
+        delayMs(jsi::PropNameID::forAscii(rt, "delayMs")),
+        durationMs(jsi::PropNameID::forAscii(rt, "durationMs")),
+        segments(jsi::PropNameID::forAscii(rt, "segments")),
+        endOffset(jsi::PropNameID::forAscii(rt, "endOffset")),
+        endValue(jsi::PropNameID::forAscii(rt, "endValue")),
+        cubicBezier(jsi::PropNameID::forAscii(rt, "cubicBezier")),
+        spring(jsi::PropNameID::forAscii(rt, "spring")) {}
+
+  const jsi::PropNameID key;
+  const jsi::PropNameID initialValue;
+  const jsi::PropNameID continuesLiveLeaf;
+  const jsi::PropNameID track;
+  const jsi::PropNameID kind;
+  const jsi::PropNameID delayMs;
+  const jsi::PropNameID durationMs;
+  const jsi::PropNameID segments;
+  const jsi::PropNameID endOffset;
+  const jsi::PropNameID endValue;
+  const jsi::PropNameID cubicBezier;
+  const jsi::PropNameID spring;
+};
+
 bool isViewProp(const AnimationTarget target) {
   return target == AnimationTarget::Opacity || target == AnimationTarget::Transform;
 }
@@ -111,6 +141,11 @@ SpringTiming invalidSpring() {
   return {.decay = std::nan(""), .frequency = std::nan(""), .initialVelocity = std::nan("")};
 }
 
+/// Not a valid curve, so that the track validation refuses it.
+CubicBezierTiming invalidCubicBezier() {
+  return {std::nan(""), std::nan(""), std::nan(""), std::nan("")};
+}
+
 /// Fields of a wrong form are not numbers, so that the track validation refuses them.
 SpringTiming springOf(jsi::Runtime &rt, const jsi::Value &spring) {
   if (!spring.isObject()) {
@@ -123,29 +158,37 @@ SpringTiming springOf(jsi::Runtime &rt, const jsi::Value &spring) {
       .initialVelocity = numberOf(fields.getProperty(rt, "initialVelocity"))};
 }
 
+CubicBezierTiming cubicBezierOf(jsi::Runtime &rt, const jsi::Value &cubicBezier) {
+  if (!cubicBezier.isObject() || !cubicBezier.getObject(rt).isArray(rt)) {
+    return invalidCubicBezier();
+  }
+  const auto controlPoints = cubicBezier.getObject(rt).getArray(rt);
+  if (controlPoints.size(rt) != 4) {
+    return invalidCubicBezier();
+  }
+  const auto controlPoint = [&](const size_t index) {
+    return numberOf(controlPoints.getValueAtIndex(rt, index));
+  };
+  return {controlPoint(0), controlPoint(1), controlPoint(2), controlPoint(3)};
+}
+
 /// A segment with no control points and no spring is linear. Control points of a wrong form, and a segment with
 /// control points and a spring, are not numbers, so that the track validation refuses them.
-AnimationTiming segmentEasing(jsi::Runtime &rt, const jsi::Object &segment) {
-  const auto cubicBezier = segment.getProperty(rt, "cubicBezier");
-  const auto spring = segment.getProperty(rt, "spring");
+AnimationTiming segmentEasing(jsi::Runtime &rt, const jsi::Object &segment, const SummaryFields &fields) {
+  const auto cubicBezier = segment.getProperty(rt, fields.cubicBezier);
+  const auto spring = segment.getProperty(rt, fields.spring);
   if (!spring.isUndefined()) {
     return cubicBezier.isUndefined() ? springOf(rt, spring) : invalidSpring();
   }
   if (cubicBezier.isUndefined()) {
     return LinearTiming{};
   }
-  if (!cubicBezier.isObject() || numberOf(cubicBezier.getObject(rt).getProperty(rt, "length")) != 4) {
-    return CubicBezierTiming{std::nan(""), std::nan(""), std::nan(""), std::nan("")};
-  }
-  const auto controlPoints = cubicBezier.getObject(rt);
-  const auto controlPoint = [&](const char *index) {
-    return numberOf(controlPoints.getProperty(rt, index));
-  };
-  return CubicBezierTiming{controlPoint("0"), controlPoint("1"), controlPoint("2"), controlPoint("3")};
+  return cubicBezierOf(rt, cubicBezier);
 }
 
-std::optional<TransformOperationKind> operationKind(jsi::Runtime &rt, const jsi::Object &operation) {
-  const auto kind = operation.getProperty(rt, "kind").asString(rt).utf8(rt);
+std::optional<TransformOperationKind>
+operationKind(jsi::Runtime &rt, const jsi::Object &operation, const SummaryFields &fields) {
+  const auto kind = operation.getProperty(rt, fields.kind).asString(rt).utf8(rt);
   const auto name = std::ranges::find_if(
       OPERATION_NAMES, [&kind](const OperationName &operationName) { return kind == operationName.name; });
   return name == OPERATION_NAMES.end() ? std::nullopt : std::optional(name->kind);
@@ -153,7 +196,11 @@ std::optional<TransformOperationKind> operationKind(jsi::Runtime &rt, const jsi:
 
 /// True when the initial value of the build summary is a number, or for a `transform` leaf a list of operations
 /// that each have a native kind.
-bool hasNativeForm(jsi::Runtime &rt, const jsi::Value &initialValue, const AnimationTarget target) {
+bool hasNativeForm(
+    jsi::Runtime &rt,
+    const jsi::Value &initialValue,
+    const AnimationTarget target,
+    const SummaryFields &fields) {
   if (target != AnimationTarget::Transform) {
     return initialValue.isNumber();
   }
@@ -162,7 +209,7 @@ bool hasNativeForm(jsi::Runtime &rt, const jsi::Value &initialValue, const Anima
   }
   const auto operations = initialValue.getObject(rt).getArray(rt);
   for (size_t index = 0; index < operations.size(rt); ++index) {
-    if (!operationKind(rt, operations.getValueAtIndex(rt, index).asObject(rt))) {
+    if (!operationKind(rt, operations.getValueAtIndex(rt, index).asObject(rt), fields)) {
       return false;
     }
   }
@@ -172,36 +219,37 @@ bool hasNativeForm(jsi::Runtime &rt, const jsi::Value &initialValue, const Anima
 /// The segments of a timeline of numbers of the build summary. `valueOf` gives the native value of a number.
 template <typename Value, typename ValueOf>
 std::vector<TimelineSegment<Value>>
-makeSegments(jsi::Runtime &rt, const jsi::Object &timeline, const ValueOf &valueOf) {
-  const auto leafSegments = timeline.getProperty(rt, "segments").asObject(rt).asArray(rt);
+makeSegments(jsi::Runtime &rt, const jsi::Object &timeline, const SummaryFields &fields, const ValueOf &valueOf) {
+  const auto leafSegments = timeline.getProperty(rt, fields.segments).asObject(rt).asArray(rt);
   const auto count = leafSegments.size(rt);
   std::vector<TimelineSegment<Value>> segments;
   segments.reserve(count);
   for (size_t index = 0; index < count; ++index) {
     const auto leafSegment = leafSegments.getValueAtIndex(rt, index).asObject(rt);
     segments.push_back(
-        {.endOffset = numberOf(leafSegment.getProperty(rt, "endOffset")),
-         .endValue = valueOf(numberOf(leafSegment.getProperty(rt, "endValue"))),
-         .timingFromPrevious = segmentEasing(rt, leafSegment)});
+        {.endOffset = numberOf(leafSegment.getProperty(rt, fields.endOffset)),
+         .endValue = valueOf(numberOf(leafSegment.getProperty(rt, fields.endValue))),
+         .timingFromPrevious = segmentEasing(rt, leafSegment, fields)});
   }
   return segments;
 }
 
-std::variant<TrackBody, TrackBuildFailure> makeTransformBody(jsi::Runtime &rt, const jsi::Object &leafTrack) {
+std::variant<TrackBody, TrackBuildFailure>
+makeTransformBody(jsi::Runtime &rt, const jsi::Object &leafTrack, const SummaryFields &fields) {
   const auto leafOperations = leafTrack.getProperty(rt, "operations").asObject(rt).asArray(rt);
   const auto count = leafOperations.size(rt);
   TransformTimelines body;
   body.operations.reserve(count);
   for (size_t index = 0; index < count; ++index) {
     const auto leafOperation = leafOperations.getValueAtIndex(rt, index).asObject(rt);
-    const auto kind = operationKind(rt, leafOperation);
+    const auto kind = operationKind(rt, leafOperation, fields);
     if (!kind) {
       return TrackBuildFailure::UnsupportedValue;
     }
     body.operations.push_back(
         {.kind = *kind,
          .start = numberOf(leafOperation.getProperty(rt, "start")),
-         .segments = makeSegments<double>(rt, leafOperation, [](const double value) { return value; })});
+         .segments = makeSegments<double>(rt, leafOperation, fields, [](const double value) { return value; })});
   }
   return body;
 }
@@ -212,48 +260,50 @@ TrackBody makeValueBody(
     const jsi::Object &leafTrack,
     const jsi::Value &initialValue,
     const AnimationTarget target,
-    const ShadowView &after) {
+    const ShadowView &after,
+    const SummaryFields &fields) {
   const auto nativeValue = [offset = modelOffset(target, after)](const double value) {
     return AnimationValue{value + offset};
   };
   return ValueTimeline{
       .start = nativeValue(numberOf(initialValue)),
-      .segments = makeSegments<AnimationValue>(rt, leafTrack, nativeValue),
+      .segments = makeSegments<AnimationValue>(rt, leafTrack, fields, nativeValue),
   };
 }
 
 std::variant<AnimationTrack, NativeLayoutRefusal> makeTrack(
     jsi::Runtime &rt,
     const jsi::Object &leaf,
+    const SummaryFields &fields,
     const ShadowView &after,
     const NativeAnimationHost &host,
     const EndpointPolicy endpointPolicy) {
-  const auto leafTargetOrCause = leafTarget(leaf.getProperty(rt, "key").asString(rt).utf8(rt), after);
+  const auto leafTargetOrCause = leafTarget(leaf.getProperty(rt, fields.key).asString(rt).utf8(rt), after);
   if (const auto *cause = std::get_if<UnsupportedTargetCause>(&leafTargetOrCause)) {
     return *cause;
   }
   const auto target = std::get<AnimationTarget>(leafTargetOrCause);
-  const auto initialValue = leaf.getProperty(rt, "initialValue");
-  if (!hasNativeForm(rt, initialValue, target)) {
+  const auto initialValue = leaf.getProperty(rt, fields.initialValue);
+  if (!hasNativeForm(rt, initialValue, target, fields)) {
     return TrackBuildFailure::UnsupportedValue;
   }
-  const auto leafTrackValue = leaf.getProperty(rt, "track");
+  const auto leafTrackValue = leaf.getProperty(rt, fields.track);
   if (!leafTrackValue.isObject()) {
     return leaf.getProperty(rt, "hasPhaseOfNoDuration").isBool() ? TrackBuildFailure::UnsupportedTrackForm
                                                                  : TrackBuildFailure::UnsupportedTiming;
   }
   const auto leafTrack = leafTrackValue.asObject(rt);
-  auto body = leafTrack.getProperty(rt, "kind").asString(rt).utf8(rt) == "transform"
-      ? makeTransformBody(rt, leafTrack)
-      : std::variant<TrackBody, TrackBuildFailure>(makeValueBody(rt, leafTrack, initialValue, target, after));
+  auto body = leafTrack.getProperty(rt, fields.kind).asString(rt).utf8(rt) == "transform"
+      ? makeTransformBody(rt, leafTrack, fields)
+      : std::variant<TrackBody, TrackBuildFailure>(makeValueBody(rt, leafTrack, initialValue, target, after, fields));
   if (const auto *failure = std::get_if<TrackBuildFailure>(&body)) {
     return *failure;
   }
   AnimationTrack track{
       .target = target,
       .body = std::get<TrackBody>(std::move(body)),
-      .delayMs = numberOf(leafTrack.getProperty(rt, "delayMs")),
-      .durationMs = numberOf(leafTrack.getProperty(rt, "durationMs")),
+      .delayMs = numberOf(leafTrack.getProperty(rt, fields.delayMs)),
+      .durationMs = numberOf(leafTrack.getProperty(rt, fields.durationMs)),
       .endpointPolicy = endpointPolicy,
   };
   if (const auto failure = validateTrack(track)) {
@@ -372,16 +422,17 @@ std::variant<NativeLayoutTracks, NativeLayoutRefusal> makeNativeLayoutTracks(
   ReanimatedSystraceSection section("makeNativeLayoutTracks");
   const auto leaves = buildSummary.getProperty(rt, "leaves").asObject(rt).asArray(rt);
   const auto leafCount = leaves.size(rt);
+  const SummaryFields fields(rt);
 
   NativeLayoutTracks result{buildSummary.getProperty(rt, "originMs").asNumber(), {}};
   result.tracks.reserve(leafCount);
   for (size_t index = 0; index < leafCount; ++index) {
     const auto leaf = leaves.getValueAtIndex(rt, index).asObject(rt);
-    auto track = makeTrack(rt, leaf, after, host, endpointPolicy);
+    auto track = makeTrack(rt, leaf, fields, after, host, endpointPolicy);
     if (const auto *refusal = std::get_if<NativeLayoutRefusal>(&track)) {
       return *refusal;
     }
-    if (!leaf.getProperty(rt, "continuesLiveLeaf").asBool()) {
+    if (!leaf.getProperty(rt, fields.continuesLiveLeaf).asBool()) {
       result.tracks.push_back(std::get<AnimationTrack>(std::move(track)));
     }
   }
