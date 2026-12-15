@@ -31,6 +31,8 @@ import com.swmansion.common.GestureHandlerStateManager
 import com.swmansion.reanimated.css.CSSPlatformTransitionsManager
 import com.swmansion.reanimated.keyboard.KeyboardAnimationManager
 import com.swmansion.reanimated.keyboard.KeyboardWorkletWrapper
+import com.swmansion.reanimated.layoutAnimations.SubviewClippingGuard
+import com.swmansion.reanimated.layoutAnimations.setClippingExclusion
 import com.swmansion.reanimated.nativeProxy.AnimationFrameCallback
 import com.swmansion.reanimated.nativeProxy.EventHandler
 import com.swmansion.reanimated.nativeProxy.PseudoSelectorCallback
@@ -62,6 +64,7 @@ open class NativeProxy {
     private val keyboardAnimationManager: KeyboardAnimationManager
     private val pseudoSelectorManager: PseudoSelectorManager
     private val cssPlatformTransitionsManager: CSSPlatformTransitionsManager
+    private val subviewClippingGuard: SubviewClippingGuard?
     private var firstUptime: Long = SystemClock.uptimeMillis()
     private var slowAnimationsEnabled = false
     private val animationsDragFactor = 10
@@ -100,10 +103,15 @@ open class NativeProxy {
         object : UIManagerListener {
             override fun willDispatchViewUpdates(uiManager: UIManager) = Unit
 
-            override fun willMountItems(uiManager: UIManager) = ifNotInvalidated(Unit) { releasePendingViewTransitions() }
+            override fun willMountItems(uiManager: UIManager) =
+                ifNotInvalidated(Unit) {
+                    subviewClippingGuard?.beginMount()
+                    releasePendingViewTransitions()
+                }
 
             override fun didMountItems(uiManager: UIManager) =
                 ifNotInvalidated(Unit) {
+                    subviewClippingGuard?.finishMount()
                     if (tracksSynchronousWrites) {
                         rewriteSynchronousProps()
                     }
@@ -114,9 +122,13 @@ open class NativeProxy {
                     }
                 }
 
-            override fun didDispatchMountItems(uiManager: UIManager) = Unit
+            override fun didDispatchMountItems(uiManager: UIManager) {
+                subviewClippingGuard?.finishDispatch()
+            }
 
-            override fun didScheduleMountItems(uiManager: UIManager) = Unit
+            override fun didScheduleMountItems(uiManager: UIManager) {
+                subviewClippingGuard?.onBatchScheduled()
+            }
         }
 
     constructor(context: ReactApplicationContext, nodesManager: NodesManager) {
@@ -149,6 +161,7 @@ open class NativeProxy {
         pseudoSelectorManager = PseudoSelectorManager(mFabricUIManager, mContext)
         cssPlatformTransitionsManager =
             CSSPlatformTransitionsManager(mFabricUIManager, mContext, ::getAnimationTimestamp)
+        subviewClippingGuard = setClippingExclusion?.let { SubviewClippingGuard(context, mFabricUIManager, it) }
 
         val callInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
         mHybridData =
@@ -235,6 +248,7 @@ open class NativeProxy {
         mFabricUIManager.removeUIManagerEventListener(mountListener)
         pseudoSelectorManager.invalidate()
         cssPlatformTransitionsManager.invalidate()
+        subviewClippingGuard?.invalidate()
         mNativeStateLock.write {
             if (mHybridData.isValid) {
                 invalidateCpp()
@@ -417,6 +431,17 @@ open class NativeProxy {
         }
 
         return true
+    }
+
+    @DoNotStrip
+    fun supportsClippingExclusions(): Boolean = subviewClippingGuard != null
+
+    @DoNotStrip
+    fun updateClippingExclusions(
+        surfaceId: Int,
+        tags: IntArray?,
+    ) {
+        subviewClippingGuard?.updateClippingExclusions(surfaceId, tags)
     }
 
     // TODO(#9681): Temporary workaround. Since RN 0.86,

@@ -128,6 +128,7 @@ LayoutAnimationsProxy::LayoutAnimationsProxy(
 #endif
 #ifdef ANDROID
   releaseViewTransitions_ = dependencies.releaseViewTransitions;
+  updateClippingExclusions_ = dependencies.updateClippingExclusions;
 #endif
 }
 
@@ -388,9 +389,42 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
   eraseFinishedSharedTransitionRuns();
 #ifdef ANDROID
   maybeStartCarrierRelease();
+  publishClippingExclusions();
 #endif
   return MountingTransaction{surfaceId, transactionNumber, std::move(filteredMutations), telemetry};
 }
+
+#ifdef ANDROID
+void LayoutAnimationsProxy::publishClippingExclusions() const {
+  if (!updateClippingExclusions_) {
+    return;
+  }
+  std::vector<Tag> tags;
+  tags.reserve(layoutAnimations_.size() + pendingLayoutAnimations_.size() + completedAnimations_.size());
+  const auto collect = [&](const auto &animations) {
+    for (const auto &[tag, _] : animations) {
+      tags.push_back(tag);
+      const auto it = lightNodes_.find(tag);
+      if (it == lightNodes_.end() || !it->second->isExiting()) {
+        continue;
+      }
+      for (auto parent = it->second->parent.lock(); parent && parent->isExiting(); parent = parent->parent.lock()) {
+        tags.push_back(parent->current.tag);
+      }
+    }
+  };
+  collect(layoutAnimations_);
+  collect(pendingLayoutAnimations_);
+  collect(completedAnimations_);
+  std::ranges::sort(tags);
+  const auto duplicates = std::ranges::unique(tags);
+  tags.erase(duplicates.begin(), duplicates.end());
+  if (tags != publishedClippingExclusions_) {
+    publishedClippingExclusions_ = std::move(tags);
+    updateClippingExclusions_(surfaceId_, &publishedClippingExclusions_);
+  }
+}
+#endif
 
 bool LayoutAnimationsProxy::isLightNodeMapped(const std::shared_ptr<LightNode> &node) const {
   if (!node) {
@@ -1474,6 +1508,13 @@ void LayoutAnimationsProxy::shadowTreeWillCommit(const bool isSurfaceRemoval) {
 }
 
 void LayoutAnimationsProxy::clearSurfaceState() const {
+#ifdef ANDROID
+  if (updateClippingExclusions_) {
+    updateClippingExclusions_(surfaceId_, nullptr);
+    updateClippingExclusions_ = nullptr;
+    publishedClippingExclusions_.clear();
+  }
+#endif
   layoutAnimationOperations_.clear();
   pendingLayoutAnimations_.clear();
   updateMap_.clear();

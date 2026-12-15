@@ -163,6 +163,7 @@ struct LayoutAnimationsProxyDependencies {
   std::function<std::optional<double>(Tag)> readSynchronousOpacity;
 #ifdef ANDROID
   PreserveMountedTagsFunction filterUnmountedTagsFunction;
+  UpdateClippingExclusionsFunction updateClippingExclusions;
   ReleaseViewTransitionsFunction releaseViewTransitions;
   std::shared_ptr<facebook::react::CallInvoker> jsInvoker;
   SynchronousPropsReader readSynchronousProps;
@@ -533,6 +534,9 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   mutable bool surfaceToRemove_ = false;
 #ifdef ANDROID
   ReleaseViewTransitionsFunction releaseViewTransitions_;
+  mutable UpdateClippingExclusionsFunction updateClippingExclusions_;
+  mutable std::vector<Tag> publishedClippingExclusions_;
+  void publishClippingExclusions() const;
   void releaseViewTransitionsOfMovedCarriers(const ShadowViewMutationList &mutations) const;
   bool isInRemovedScreen(const std::shared_ptr<LightNode> &node, const ShadowViewMutationList &mutations) const;
   mutable bool cleanupPullScheduled_ = false;

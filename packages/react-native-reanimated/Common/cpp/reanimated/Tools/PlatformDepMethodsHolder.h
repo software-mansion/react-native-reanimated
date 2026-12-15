@@ -33,6 +33,7 @@ using MeasureFunction = std::function<jsi::Value(jsi::Runtime &rt, const jsi::Va
 using RequestRenderFunction = std::function<void(std::function<void(const double)>)>;
 #ifdef ANDROID
 using SynchronouslyUpdateUIPropsFunction = std::function<void(const std::vector<int> &, const std::vector<double> &)>;
+using UpdateClippingExclusionsFunction = std::function<void(SurfaceId, const std::vector<Tag> *)>;
 #elif __APPLE__
 using SynchronouslyUpdateUIPropsFunction = std::function<void(const int, const folly::dynamic &)>;
 #endif // ANDROID
@@ -99,6 +100,7 @@ struct PlatformDepMethodsHolder {
   RequestRenderFunction requestRender;
 #ifdef ANDROID
   PreserveMountedTagsFunction filterUnmountedTagsFunction;
+  UpdateClippingExclusionsFunction updateClippingExclusions;
   ReleaseViewTransitionsFunction releaseViewTransitionsFunction;
 #endif // ANDROID
 #ifdef __APPLE__

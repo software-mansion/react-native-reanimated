@@ -193,6 +193,12 @@ const SUITES: RuntimeTestSuite[] = [
     skipByDefault: true,
   },
   {
+    testSuiteName: 'subviewClipping',
+    importTest: () => require('./tests/layoutAnimations/subviewClipping.test'),
+    // This suite requires the Android build with -Preanimated.usePatchedReactAndroid=true.
+    skipByDefault: true,
+  },
+  {
     testSuiteName: 'layout animation updates',
     importTest: () => {
       require('./tests/layoutAnimations/layout/propUpdates.test');

@@ -218,6 +218,19 @@ std::optional<std::unique_ptr<int[]>> NativeProxy::preserveMountedTags(std::vect
   return region;
 }
 
+void NativeProxy::updateClippingExclusions(SurfaceId surfaceId, const std::vector<Tag> *tags) {
+  static const auto method = getJniMethod<void(jint, jni::alias_ref<jni::JArrayInt>)>("updateClippingExclusions");
+  if (tags == nullptr) {
+    method(javaPart_.get(), surfaceId, nullptr);
+    return;
+  }
+  auto jTags = jni::JArrayInt::newArray(tags->size());
+  if (!tags->empty()) {
+    jTags->setRegion(0, tags->size(), tags->data());
+  }
+  method(javaPart_.get(), surfaceId, jTags);
+}
+
 void NativeProxy::releaseViewTransitions(std::vector<int> &tags, bool isBatchQueued) {
   static const auto method = getJniMethod<void(jni::alias_ref<jni::JArrayInt>, jboolean)>("releaseViewTransitions");
   auto jArrayInt = jni::JArrayInt::newArray(tags.size());
@@ -425,6 +438,12 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
 
   auto preserveMountedTags = bindThis(&NativeProxy::preserveMountedTags);
 
+  static const auto supportsClippingExclusions = getJniMethod<jboolean()>("supportsClippingExclusions");
+  UpdateClippingExclusionsFunction updateClippingExclusions;
+  if (supportsClippingExclusions(javaPart_.get())) {
+    updateClippingExclusions = bindThis(&NativeProxy::updateClippingExclusions);
+  }
+
   auto releaseViewTransitionsFunction = bindThis(&NativeProxy::releaseViewTransitions);
 
   auto synchronouslyUpdateUIPropsFunction = bindThis(&NativeProxy::synchronouslyUpdateUIProps);
@@ -454,6 +473,7 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
   return {
       requestRender,
       preserveMountedTags,
+      updateClippingExclusions,
       releaseViewTransitionsFunction,
       synchronouslyUpdateUIPropsFunction,
       getAnimationTimestamp,

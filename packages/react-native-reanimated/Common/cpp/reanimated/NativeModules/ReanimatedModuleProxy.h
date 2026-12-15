@@ -268,8 +268,11 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   const std::shared_ptr<PseudoStylesRegistry> pseudoStylesRegistry_;
 
   const SynchronouslyUpdateUIPropsFunction synchronouslyUpdateUIPropsFunction_;
+#ifdef ANDROID
   const PreserveMountedTagsFunction filterUnmountedTagsFunction_;
+  const UpdateClippingExclusionsFunction updateClippingExclusions_;
   const ReleaseViewTransitionsFunction releaseViewTransitions_;
+#endif
   const std::shared_ptr<SynchronousWritesTracker> synchronousWritesTracker_;
 
 #ifdef ANDROID

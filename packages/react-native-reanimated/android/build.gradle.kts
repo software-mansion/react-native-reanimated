@@ -168,6 +168,11 @@ extensions.configure<LibraryExtension> {
 
     namespace = "com.swmansion.reanimated"
 
+    val usePatchedReactAndroid = providers.gradleProperty("reanimated.usePatchedReactAndroid").orNull.toBoolean()
+    sourceSets.getByName("main").java.srcDir(
+        if (usePatchedReactAndroid) "src/patchedReactAndroid" else "src/stockReactAndroid",
+    )
+
     val resolvedNdkPath = findRootStringProperty("ndkPath")
     if (resolvedNdkPath != null) {
         ndkPath = resolvedNdkPath
@@ -344,6 +349,7 @@ repositories {
 }
 
 dependencies {
+    "testImplementation"("junit:junit:4.13.2")
     "implementation"("com.facebook.yoga:proguard-annotations:1.19.0")
     "implementation"("androidx.transition:transition:1.6.0")
     "implementation"("androidx.core:core:1.15.0")

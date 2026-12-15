@@ -1,0 +1,90 @@
+diff --git a/ReactAndroid/api/ReactAndroid.api b/ReactAndroid/api/ReactAndroid.api
+index a5fa388742a761b6cf6b2c751660c0aad70b901e..f7b546a9805838e203bc7dd33c054544d7287a21 100644
+--- a/ReactAndroid/api/ReactAndroid.api
++++ b/ReactAndroid/api/ReactAndroid.api
+@@ -3753,6 +3753,8 @@ public final class com/facebook/react/uimanager/ReactClippingViewGroupHelper {
+ 	public static final field INSTANCE Lcom/facebook/react/uimanager/ReactClippingViewGroupHelper;
+ 	public static final field PROP_REMOVE_CLIPPED_SUBVIEWS Ljava/lang/String;
+ 	public static final fun calculateClippingRect (Landroid/view/View;Landroid/graphics/Rect;)V
++	public static final fun isExcludedFromClipping (Landroid/view/View;)Z
++	public static final fun setExcludedFromClipping (Landroid/view/View;Z)V
+ }
+ 
+ public abstract interface class com/facebook/react/uimanager/ReactCompoundView {
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/uimanager/BaseViewManager.java b/ReactAndroid/src/main/java/com/facebook/react/uimanager/BaseViewManager.java
+index bef69e2102f3086f13016cb49ba8afa4640a57c2..0b029c0e31a8610ba1452bad778dbfbf5b37a523 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/uimanager/BaseViewManager.java
++++ b/ReactAndroid/src/main/java/com/facebook/react/uimanager/BaseViewManager.java
+@@ -104,6 +104,7 @@ public abstract class BaseViewManager<T extends View, C extends LayoutShadowNode
+     view.setTag(R.id.accessibility_state_disabled, null);
+     view.setEnabled(true);
+     view.setTag(R.id.view_clipped, null);
++    view.setTag(R.id.excluded_from_clipping, null);
+ 
+     // This indirectly calls (and resets):
+     // setTranslationX
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/uimanager/ReactClippingViewGroupHelper.kt b/ReactAndroid/src/main/java/com/facebook/react/uimanager/ReactClippingViewGroupHelper.kt
+index ecc935ac5d1fddf0c2b1ec4bbbe8a84edb2b0c1a..dc23a25d7ab510091cd624663cf6d34767571549 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/uimanager/ReactClippingViewGroupHelper.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/uimanager/ReactClippingViewGroupHelper.kt
+@@ -9,6 +9,7 @@ package com.facebook.react.uimanager
+ 
+ import android.graphics.Rect
+ import android.view.View
++import com.facebook.react.R
+ import javax.annotation.concurrent.NotThreadSafe
+ 
+ /**
+@@ -22,6 +23,19 @@ public object ReactClippingViewGroupHelper {
+ 
+   private val helperRect: Rect = Rect()
+ 
++  /**
++   * Keep an attached child in the view group while its layout changes. Clear the flag when the
++   * animation ends. The parent then clips the child on the next pass.
++   */
++  @JvmStatic
++  public fun setExcludedFromClipping(view: View, excluded: Boolean) {
++    view.setTag(R.id.excluded_from_clipping, if (excluded) true else null)
++  }
++
++  @JvmStatic
++  public fun isExcludedFromClipping(view: View): Boolean =
++      view.getTag(R.id.excluded_from_clipping) == true
++
+   /**
+    * Can be used by view that support
+    * [com.facebook.react.uimanager.ReactClippingViewGroup.removeClippedSubviews] property to
+diff --git a/ReactAndroid/src/main/java/com/facebook/react/views/view/ReactViewGroup.kt b/ReactAndroid/src/main/java/com/facebook/react/views/view/ReactViewGroup.kt
+index cccf2b546b714aa60b308ad063e1b3eb22ceddd4..ef857cf3a6c21f1f9e726950432a2462936fb8be 100644
+--- a/ReactAndroid/src/main/java/com/facebook/react/views/view/ReactViewGroup.kt
++++ b/ReactAndroid/src/main/java/com/facebook/react/views/view/ReactViewGroup.kt
+@@ -59,6 +59,7 @@ import com.facebook.react.uimanager.ReactAxOrderHelper
+ import com.facebook.react.uimanager.ReactClippingProhibitedView
+ import com.facebook.react.uimanager.ReactClippingViewGroup
+ import com.facebook.react.uimanager.ReactClippingViewGroupHelper.calculateClippingRect
++import com.facebook.react.uimanager.ReactClippingViewGroupHelper.isExcludedFromClipping
+ import com.facebook.react.uimanager.ReactOverflowViewWithInset
+ import com.facebook.react.uimanager.ReactPointerEventsView
+ import com.facebook.react.uimanager.style.BorderRadiusProp
+@@ -601,7 +602,8 @@ public open class ReactViewGroup public constructor(context: Context?) :
+             !isViewClipped(child, idx) &&
+             !isAnimating &&
+             child !== focusedChild &&
+-            !shouldSkipView
++            !shouldSkipView &&
++            !isExcludedFromClipping(child)
+     ) {
+       setViewClipped(child, true)
+       // We can try saving on invalidate call here as the view that we remove is out of visible area
+diff --git a/ReactAndroid/src/main/res/views/uimanager/values/ids.xml b/ReactAndroid/src/main/res/views/uimanager/values/ids.xml
+index d03b719892c146166459a99cc465185f49250808..68208c35b861152a35f965207008250220ce3569 100644
+--- a/ReactAndroid/src/main/res/views/uimanager/values/ids.xml
++++ b/ReactAndroid/src/main/res/views/uimanager/values/ids.xml
+@@ -88,4 +88,6 @@
+ 
+   <!-- tag is used to store the safe area insets observer attached to the view -->
+   <item type="id" name="safe_area_insets_observer"/>
++
++  <item type="id" name="excluded_from_clipping"/>
+ </resources>

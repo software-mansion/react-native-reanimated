@@ -259,6 +259,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
       synchronouslyUpdateUIPropsFunction_(platformDepMethodsHolder.synchronouslyUpdateUIPropsFunction),
 #ifdef ANDROID
       filterUnmountedTagsFunction_(platformDepMethodsHolder.filterUnmountedTagsFunction),
+      updateClippingExclusions_(platformDepMethodsHolder.updateClippingExclusions),
       releaseViewTransitions_(platformDepMethodsHolder.releaseViewTransitionsFunction),
 #endif // ANDROID
       synchronousWritesTracker_(makeSynchronousWritesTracker()),
@@ -1452,6 +1453,7 @@ void ReanimatedModuleProxy::initializeLayoutAnimationsProxyRegistry() {
       },
 #ifdef ANDROID
       filterUnmountedTagsFunction_,
+      updateClippingExclusions_,
       releaseViewTransitions_,
       jsInvoker_,
       keepsSynchronousPropsInReinserts ? makeSynchronousPropsReader() : nullptr,
