@@ -985,10 +985,10 @@ CarrierClip LayoutAnimationsProxy::createCarrierClip(
   // iOS mounts a view only with a view event emitter.
   view.eventEmitter = source.eventEmitter;
   view.layoutMetrics.pointScaleFactor = source.layoutMetrics.pointScaleFactor;
-  // The clip takes the tag that ends in 3, and its content the tag that ends in 5.
-  view.tag = reserveTagBlocks(1) - 4;
+  const auto baseTag = reserveTagBlocks(1);
+  view.tag = baseTag - 4;
   auto content = view;
-  content.tag = view.tag + 2;
+  content.tag = baseTag - 2;
   content.layoutMetrics.frame.size = windowFrame().size;
   content.props =
       descriptor.cloneProps(propsParserContext, nullptr, RawProps(folly::dynamic::object("pointerEvents", "box-none")));
