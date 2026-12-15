@@ -1474,28 +1474,38 @@ function BusyScreens({ active }: { active: boolean }) {
   );
 }
 
-function readPresentedWidth(tag: number) {
-  return runOnUIBlocking(() => {
+// Records on the UI thread whether the view was presented between the source and the target width, until it
+// unmounts. On the pull model the flight can also end while the JS thread is still busy.
+async function recordMidFlight(tag: number) {
+  const seen = makeMutable(false);
+  await runOnUIBlocking(() => {
     'worklet';
-    return global._obtainMountedViewProps(tag, true)?.width;
+    const record = () => {
+      const width = global._obtainMountedViewProps(tag, true)?.width;
+      if (width === undefined) {
+        return;
+      }
+      if (width > SOURCE_WIDTH + 5 && width < TARGET_WIDTH - 5) {
+        seen.value = true;
+        return;
+      }
+      requestAnimationFrame(record);
+    };
+    requestAnimationFrame(record);
   });
+  return seen;
 }
 
 describe('Shared transition that starts while the JS thread is busy', () => {
-  test('moves the view after the JS thread is free again', async () => {
+  test('moves the view', async () => {
     await render(<BusyScreens active={false} />);
     await waitForFrames(3);
     const sourceTag = getTestComponent('busySource').getTag();
 
+    const midFlight = await recordMidFlight(sourceTag);
+
     await render(<BusyScreens active />);
-    await expectEventually(async () => {
-      const width = await readPresentedWidth(sourceTag);
-      return (
-        width !== undefined &&
-        width > SOURCE_WIDTH + 5 &&
-        width < TARGET_WIDTH - 5
-      );
-    }).toBe(true);
+    await expectEventually(() => midFlight.value).toBe(true);
     await render(null);
   });
 });

@@ -319,6 +319,14 @@ RCT_EXPORT_MODULE()
   reject(@"E_PLATFORM", @"Host pause tests require Android", nil);
 }
 
+- (void)waitForMount:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  // React Native mounts a commit in a block on the main queue, which runs before this one.
+  dispatch_async(dispatch_get_main_queue(), ^{
+    resolve(nil);
+  });
+}
+
 - (void)hasCurrentActivity:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   reject(@"E_PLATFORM", @"Activity checks require Android", nil);
