@@ -432,7 +432,11 @@ export function makeWorkletFactory(
   const factoryCallParamPack = arrayExpression(factoryCallArgs);
 
   if (state.opts.bundleMode) {
-    updateRelativeRequires(factory, state);
+    updateRelativeRequires(
+      factory,
+      state,
+      Boolean(fun.scope.parent?.getBinding('require'))
+    );
 
     generateWorkletFile(
       moduleBindingsToImport,

@@ -1,6 +1,5 @@
 'use strict';
 import { useEffect, useRef } from 'react';
-import type { WorkletFunction } from 'react-native-worklets';
 
 import type { UnknownRecord } from '../common';
 import { isWorkletFunction } from '../workletFunctions';
@@ -62,8 +61,9 @@ export function useHandler<Event extends object, Context extends UnknownRecord>(
       ensureWorkletHandlers(handlers, isWorkletFunction);
     }
     doDependenciesDiffer = !areWorkletHandlersEqual(
-      handlers as Record<string, WorkletFunction>,
-      state.prevHandlers as Record<string, WorkletFunction>
+      handlers,
+      state.prevHandlers,
+      isWorkletFunction
     );
   } else if (dependencies) {
     doDependenciesDiffer = !areDependenciesEqual(

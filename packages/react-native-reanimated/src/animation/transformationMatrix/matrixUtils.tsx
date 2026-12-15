@@ -18,7 +18,7 @@ interface TransformMatrixDecomposition {
   scaleMatrix: AffineMatrix;
   rotationMatrix: AffineMatrix;
   skewMatrix: AffineMatrix;
-  perspective?: FixedLengthArray<number, 4>;
+  perspective?: FixedLengthArray<number, 4> | undefined;
 }
 
 type Axis = 'x' | 'y' | 'z';

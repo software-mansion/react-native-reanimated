@@ -32,19 +32,24 @@ type ConicGradientValue = {
   >;
 };
 
-type GradientValue = BackgroundImageValue | ConicGradientValue;
+type ImageValue = BackgroundImageValue | ConicGradientValue;
+type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
 
 const DEFAULT_POSITION = { top: '50%', left: '50%' } as const;
 
 export const processBackgroundImageWeb: ValueProcessor<
-  string | readonly GradientValue[]
+  string | readonly ImageValue[]
 > = (value) => {
   if (typeof value === 'string') {
     return value;
   }
 
-  return value.map(processGradient).join(', ');
+  return value.filter(isGradient).map(processGradient).join(', ');
 };
+
+function isGradient(image: ImageValue): image is GradientValue {
+  return 'colorStops' in image;
+}
 
 function processGradient(gradient: GradientValue): string {
   switch (gradient.type) {

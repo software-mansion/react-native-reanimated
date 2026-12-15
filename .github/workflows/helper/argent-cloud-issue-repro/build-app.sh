@@ -64,35 +64,9 @@ stage_source() {
   (cd "$APP_ROOT" && find . -mindepth 1 -maxdepth 1 \
     ! -name node_modules ! -name ios ! -name android ! -name .git ! -name .expo \
     -exec cp -R {} "$source/" \;)
-  vendor_file_dependencies "$source"
   COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$STAGING/repro-source.tar.gz" -C "$STAGING" source
   rm -rf "$source"
   echo "Packaged the JavaScript source of $APP_ROOT for Metro"
-}
-
-vendor_file_dependencies() {
-  local source="$1"
-  local spec tarball name
-  while IFS= read -r spec; do
-    [ -n "$spec" ] || continue
-    tarball="${spec#file:}"
-    [[ "$tarball" = /* ]] || tarball="$APP_ROOT/$tarball"
-    [ -f "$tarball" ] || fail "the dependency $spec does not point at a file"
-    name=$(basename "$tarball")
-    mkdir -p "$source/vendor"
-    cp "$tarball" "$source/vendor/$name"
-    rewrite_spec "$source/package.json" "$spec" "file:vendor/$name"
-    if [ -f "$source/package-lock.json" ]; then
-      rewrite_spec "$source/package-lock.json" "$spec" "file:vendor/$name"
-    fi
-  done < <(jq -r '[.dependencies // {}, .devDependencies // {}] | add | to_entries[] | .value | select(startswith("file:") and endswith(".tgz"))' "$source/package.json")
-}
-
-rewrite_spec() {
-  local file="$1" from="$2" to="$3"
-  jq --arg from "$from" --arg to "$to" \
-    'walk(if type == "string" and . == $from then $to else . end)' "$file" > "$file.tmp"
-  mv "$file.tmp" "$file"
 }
 
 package() {

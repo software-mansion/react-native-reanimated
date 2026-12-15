@@ -33,7 +33,7 @@ on:
         required: false
         type: string
       app-artifact:
-        description: 'previous-run: the name of the app artifact, for example argent-cloud-app-issue-1234 or argent-cloud-app-pr-1234-head'
+        description: 'previous-run: the name of the app artifact, for example argent-cloud-app-issue-1234'
         required: false
         type: string
       comment-on:

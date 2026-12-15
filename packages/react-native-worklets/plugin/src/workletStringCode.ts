@@ -135,7 +135,7 @@ export function buildWorkletString(
   const transformed = workletTransformSync(code, {
     filename: state.file.opts.filename,
     extraPlugins: [
-      getClosurePlugin(closureVariables),
+      getClosurePlugin(closureVariables, parsedClasses.size),
       ...(state.opts.extraPlugins ?? []),
     ],
     extraPresets: state.opts.extraPresets,
@@ -298,7 +298,10 @@ function prependRecursiveDeclaration(path: NodePath<WorkletizableFunction>) {
 }
 
 /** Prepends necessary closure variables to the worklet function. */
-function getClosurePlugin(closureVariables: Array<Identifier>): PluginItem {
+function getClosurePlugin(
+  closureVariables: Array<Identifier>,
+  classDeclarationCount: number
+): PluginItem {
   const closureDeclaration = variableDeclaration('let', [
     variableDeclarator(
       arrayPattern(
@@ -320,7 +323,7 @@ function getClosurePlugin(closureVariables: Array<Identifier>): PluginItem {
           if (isBlockStatement(path.node.body)) {
             moveParametersAfterPrelude(
               path,
-              path.node.body.body.length - bodyLength
+              path.node.body.body.length - bodyLength + classDeclarationCount
             );
           }
         },

@@ -32,6 +32,12 @@ import {
   wait,
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
+import {
+  leakingRegistries,
+  NO_LEAKS,
+} from '../../../ReJest/utils/registriesLeakCheck';
+
+export { leakingRegistries, NO_LEAKS };
 
 // The `❄️ React freeze` example screen as a runtime test, frozen by a prop
 // (`propDriven.test.tsx`) or by pushing a native stack screen
@@ -154,7 +160,6 @@ export const ALIGNED = 'aligned';
 export const IN_RANGE = 'in range';
 export const ON_TIME = 'on time';
 const ALL_STARTED = 'all started';
-export const NO_LEAKS = 'no leaks';
 
 // A freeze runs no cleanup; only a second construction reveals a teardown.
 export const SUBTREE_CONSTRUCTED = 'freezeSubtreeConstructed';
@@ -226,13 +231,21 @@ export async function readMountedOpacity(
   name: string,
   timeoutMs = REATTACH_TIMEOUT_MS
 ) {
+  return (await readMountedViewProps(name, timeoutMs)).opacity;
+}
+
+/** Waits for a thawed view to be re-attached to a window. */
+async function readMountedViewProps(
+  name: string,
+  timeoutMs = REATTACH_TIMEOUT_MS
+) {
   const deadline = performance.now() + timeoutMs;
 
   do {
     const mounted = await getTestComponent(name).getMountedViewProps();
 
     if (mounted !== null) {
-      return mounted.opacity;
+      return mounted;
     }
     await waitForFrames(1);
   } while (performance.now() < deadline);
@@ -444,21 +457,6 @@ export function travelReport(before: Reading, after: Reading): string {
     .concat(` in ${elapsedMs.toFixed(0)}ms (±${percent(TIMING_TOLERANCE)})`);
 }
 
-export function leakingRegistries() {
-  if (typeof global._registriesLeakCheck !== 'function') {
-    return '`_registriesLeakCheck` is missing - it is only installed in a build with IS_REANIMATED_EXAMPLE_APP';
-  }
-
-  const leaking = global
-    ._registriesLeakCheck()
-    .split('\n')
-    .filter((line) => line.includes('❌'))
-    .map((line) => line.trim())
-    .join(', ');
-
-  return leaking === '' ? NO_LEAKS : leaking;
-}
-
 export async function expectAllBoxesToFinish(
   boxes: readonly Box[] = ALL_BOXES
 ) {
@@ -653,13 +651,17 @@ function Screen3() {
 
 const Stack = createNativeStackNavigator<StackParamList>();
 
-function NavigatorFixture() {
+function NavigatorFixture({ animated }: { animated: boolean }) {
   return (
     // Keeps working if the runtime-tests host ever grows its own container.
     <NavigationIndependentTree>
       <NavigationContainer>
+        {/* An animated pop keeps home detached until UIKit's transition ends. */}
         <Stack.Navigator
-          screenOptions={{ headerShown: false }}
+          screenOptions={{
+            headerShown: false,
+            animation: animated ? 'default' : 'none',
+          }}
           initialRouteName="home">
           <Stack.Screen name="home" component={HomeScreen} />
           <Stack.Screen name="screen1" component={Screen1} />
@@ -672,7 +674,7 @@ function NavigatorFixture() {
 }
 
 /** Pops every pushed screen, deepest first, and waits for home to be back. */
-export async function goHome() {
+export async function goHome(reattachTimeoutMs = REATTACH_TIMEOUT_MS) {
   for (const button of BACK_BUTTONS) {
     if (button in controls) {
       await press(button);
@@ -680,8 +682,9 @@ export async function goHome() {
     }
   }
 
-  // Effects stay registered while hidden, so only a read signals the thaw.
-  await readLeft(SWITCH_REF);
+  // A frozen subtree keeps its ShadowTree nodes, so only a mounted view
+  // signals the thaw.
+  await readMountedViewProps(SWITCH_REF, reattachTimeoutMs);
 
   // Here, not in the driver: deep-stack cases pop through `goHome`.
   await waitForFrames(THAW_SETTLE_FRAMES);
@@ -746,12 +749,34 @@ export const plainDriver: Driver = {
   },
 };
 
+// The first native stack of the process builds UIKit's navigation bar, which
+// blocks the main thread for up to seconds on the simulator.
+function EmptyStack() {
+  return (
+    <NavigationIndependentTree>
+      <NavigationContainer>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="home" component={View} />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </NavigationIndependentTree>
+  );
+}
+
+export async function mountNavigator({ animated }: { animated: boolean }) {
+  // Before the boxes, so their animations start after the stall.
+  await render(<EmptyStack />);
+  await waitForFrames(2);
+  // Unmounted on its own: swapping it for the fixture's stack in one commit
+  // left home detached on CI.
+  await clearRenderOutput();
+  await render(<NavigatorFixture animated={animated} />);
+  expect(await startedReport()).toBe(ALL_STARTED);
+}
+
 export const navigatorDriver: Driver = {
   name: 'under a native stack',
-  mount: async () => {
-    await render(<NavigatorFixture />);
-    expect(await startedReport()).toBe(ALL_STARTED);
-  },
+  mount: () => mountNavigator({ animated: false }),
   freeze: async () => {
     await press(HOME_TO_SCREEN_1);
     await waitForControl(SCREEN_1_TO_SCREEN_2, true);
