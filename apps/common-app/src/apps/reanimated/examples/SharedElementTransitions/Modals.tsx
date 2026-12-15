@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import photo from './assets/image.jpg';
 import { withSharedTransitionBoundary } from './withSharedTransitionBoundary';
@@ -123,7 +123,7 @@ function Screen2Content({
     },
     onDeactivate: (_) => {
       if (Math.abs(translation.x.value) + Math.abs(translation.y.value) > 150) {
-        scheduleOnRN(goNext);
+        scheduleOnMain(goNext);
       }
       translation.x.value = withSpring(0);
       translation.y.value = withSpring(0);

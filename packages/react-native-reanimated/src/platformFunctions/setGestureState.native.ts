@@ -10,7 +10,7 @@ export let setGestureState: SetGestureState;
 
 function setGestureStateNative(handlerTag: number, newState: number) {
   'worklet';
-  if (globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND === RuntimeKind.Main) {
     logger.warn('You can not use setGestureState in non-worklet function.');
     return;
   }

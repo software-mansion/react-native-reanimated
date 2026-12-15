@@ -1,5 +1,5 @@
 import {
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   runOnRuntimeSyncWithId,
   scheduleOnUI,
@@ -40,7 +40,7 @@ describe('runOnRuntimeSyncWithId', () => {
     reason = '';
   });
 
-  test('from RN Runtime to UI Runtime', () => {
+  test('from Main Runtime to UI Runtime', () => {
     const result = runOnRuntimeSyncWithId(UIRuntimeId, () => {
       'worklet';
       return 42;
@@ -49,7 +49,7 @@ describe('runOnRuntimeSyncWithId', () => {
     expect(result).toBe(42);
   });
 
-  test('from RN Runtime to Worker Runtime', () => {
+  test('from Main Runtime to Worker Runtime', () => {
     const result = runOnRuntimeSyncWithId(workletRuntime1.runtimeId, () => {
       'worklet';
       return 42;
@@ -58,7 +58,7 @@ describe('runOnRuntimeSyncWithId', () => {
     expect(result).toBe(42);
   });
 
-  test('from RN Runtime to non-existing Runtime', async () => {
+  test('from Main Runtime to non-existing Runtime', async () => {
     const fun = () =>
       runOnRuntimeSyncWithId(9999, () => {
         'worklet';
@@ -78,7 +78,7 @@ describe('runOnRuntimeSyncWithId', () => {
         'worklet';
         return 42;
       });
-      scheduleOnRN(callbackPass, result);
+      scheduleOnMain(callbackPass, result);
     });
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
@@ -91,7 +91,7 @@ describe('runOnRuntimeSyncWithId', () => {
         'worklet';
         return 42;
       });
-      scheduleOnRN(callbackPass, result);
+      scheduleOnMain(callbackPass, result);
     });
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
@@ -105,9 +105,9 @@ describe('runOnRuntimeSyncWithId', () => {
           'worklet';
           return 42;
         });
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       } catch (error) {
-        scheduleOnRN(
+        scheduleOnMain(
           callbackFail,
           error instanceof Error ? error.message : String(error)
         );
@@ -127,7 +127,7 @@ describe('runOnRuntimeSyncWithId', () => {
         'worklet';
         return 42;
       });
-      scheduleOnRN(callbackPass, result);
+      scheduleOnMain(callbackPass, result);
     });
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
@@ -139,7 +139,7 @@ describe('runOnRuntimeSyncWithId', () => {
         'worklet';
         return 42;
       });
-      scheduleOnRN(callbackPass, result);
+      scheduleOnMain(callbackPass, result);
     });
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
@@ -151,7 +151,7 @@ describe('runOnRuntimeSyncWithId', () => {
         'worklet';
         return 42;
       });
-      scheduleOnRN(callbackPass, result);
+      scheduleOnMain(callbackPass, result);
     });
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
@@ -164,9 +164,9 @@ describe('runOnRuntimeSyncWithId', () => {
           'worklet';
           return 42;
         });
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       } catch (error) {
-        scheduleOnRN(
+        scheduleOnMain(
           callbackFail,
           error instanceof Error ? error.message : String(error)
         );

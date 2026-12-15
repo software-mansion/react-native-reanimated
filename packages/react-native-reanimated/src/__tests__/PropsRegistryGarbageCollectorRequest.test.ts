@@ -5,7 +5,7 @@ import type * as CollectorModuleNamespace from '../PropsRegistryGarbageCollector
 type Updater = boolean | ((value: boolean) => boolean);
 
 const mockScheduledCallbacks: (() => void)[] = [];
-const mockScheduleOnRN = jest.fn((callback: () => void) => {
+const mockScheduleOnMain = jest.fn((callback: () => void) => {
   mockScheduledCallbacks.push(callback);
 });
 
@@ -19,7 +19,7 @@ jest.mock('react-native-worklets', () => ({
       getBlocking: () => value,
     };
   },
-  scheduleOnRN: (callback: () => void) => mockScheduleOnRN(callback),
+  scheduleOnMain: (callback: () => void) => mockScheduleOnMain(callback),
 }));
 
 jest.mock('../common', () => ({
@@ -48,7 +48,7 @@ type CollectorModule = typeof CollectorModuleNamespace;
 describe('settled props sync requests', () => {
   beforeEach(() => {
     jest.useFakeTimers();
-    mockScheduleOnRN.mockClear();
+    mockScheduleOnMain.mockClear();
     mockScheduledCallbacks.length = 0;
   });
 
@@ -60,26 +60,26 @@ describe('settled props sync requests', () => {
     const collector = loadCollector();
 
     for (let write = 0; write < WRITES; write++) {
-      writeAndRunOnRN(collector);
+      writeAndRunOnMain(collector);
     }
 
-    expect(mockScheduleOnRN).toHaveBeenCalledTimes(1);
+    expect(mockScheduleOnMain).toHaveBeenCalledTimes(1);
     expect(collector.PropsRegistryGarbageCollector.intervalId).toBeNull();
   });
 
   test('accepts a new request after a registered view was synced', () => {
     const collector = loadCollector();
     const { PropsRegistryGarbageCollector } = collector;
-    writeAndRunOnRN(collector);
+    writeAndRunOnMain(collector);
 
     PropsRegistryGarbageCollector.registerView(
       VIEW_TAG,
       {} as IAnimatedComponentInternal
     );
     jest.advanceTimersByTime(FLUSH_INTERVAL_MS);
-    writeAndRunOnRN(collector);
+    writeAndRunOnMain(collector);
 
-    expect(mockScheduleOnRN).toHaveBeenCalledTimes(2);
+    expect(mockScheduleOnMain).toHaveBeenCalledTimes(2);
     PropsRegistryGarbageCollector.unregisterView(VIEW_TAG);
   });
 });
@@ -94,7 +94,7 @@ function loadCollector(): CollectorModule {
   return collectorModule!;
 }
 
-function writeAndRunOnRN(collector: CollectorModule) {
+function writeAndRunOnMain(collector: CollectorModule) {
   collector.requestSettledPropsSync();
   runScheduledCallbacks();
 }

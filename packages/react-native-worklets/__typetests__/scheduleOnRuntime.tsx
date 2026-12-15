@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { createWorkletRuntime, scheduleOnRuntime } from '..';
 
-function scheduleOnRNTypeTests() {
+function scheduleOnMainTypeTests() {
   const workletRuntime = createWorkletRuntime({ name: 'test' });
   // Correct usage
   scheduleOnRuntime(

@@ -13,7 +13,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import {
   advanceAnimationTimer,
@@ -47,7 +47,7 @@ function createTransition(
   };
   return transition.withCallback((isFinished) => {
     'worklet';
-    scheduleOnRN(recordEnd, isFinished);
+    scheduleOnMain(recordEnd, isFinished);
   });
 }
 
@@ -391,7 +391,7 @@ function createRecordingTransition(recorded: RecordedValues[]) {
   const finish = () => notify('shared-transition-finished');
   return SharedTransition.custom((values) => {
     'worklet';
-    scheduleOnRN(record, {
+    scheduleOnMain(record, {
       currentWidth: values.currentWidth,
       targetWidth: values.targetWidth,
       targetOriginX: values.targetOriginX,
@@ -403,7 +403,7 @@ function createRecordingTransition(recorded: RecordedValues[]) {
     return { width: withTiming(values.targetWidth, { duration: 100 }) };
   }).withCallback(() => {
     'worklet';
-    scheduleOnRN(finish);
+    scheduleOnMain(finish);
   });
 }
 
@@ -412,7 +412,7 @@ function createProgressTransition(progresses: number[]) {
   const finish = () => notify('shared-transition-finished');
   return SharedTransition.progressAnimation((values, progress) => {
     'worklet';
-    scheduleOnRN(record, progress);
+    scheduleOnMain(record, progress);
     return {
       width:
         values.currentWidth +
@@ -423,7 +423,7 @@ function createProgressTransition(progresses: number[]) {
     .defaultTransitionType(SharedTransitionType.PROGRESS_ANIMATION)
     .withCallback(() => {
       'worklet';
-      scheduleOnRN(finish);
+      scheduleOnMain(finish);
     });
 }
 
@@ -486,7 +486,7 @@ describe('Shared element transition between boundaries', () => {
     const transition = createTransition(finished);
     const targetEntering = FadeIn.duration(10000).withCallback((isFinished) => {
       'worklet';
-      scheduleOnRN(recordEntering, isFinished);
+      scheduleOnMain(recordEntering, isFinished);
     });
     const props = { transition, targetEntering };
     await render(<Screens {...props} showTarget={false} />);
@@ -508,7 +508,7 @@ describe('Shared element transition between boundaries', () => {
     const transition = createTransition([]);
     const targetEntering = FadeIn.duration(300).withCallback((isFinished) => {
       'worklet';
-      scheduleOnRN(recordEntering, isFinished);
+      scheduleOnMain(recordEntering, isFinished);
     });
     const props = { transition, targetEntering };
     await render(<Screens {...props} showTarget={false} />);
@@ -1087,7 +1087,7 @@ describe('Shared element transition of views without the Reanimated native ID', 
       const transition = createTransition(finished);
       const entering = FadeIn.duration(100).withCallback((isFinished) => {
         'worklet';
-        scheduleOnRN(recordEntering, isFinished);
+        scheduleOnMain(recordEntering, isFinished);
       });
       const props = { nativeIDCase, transition, entering };
       await render(

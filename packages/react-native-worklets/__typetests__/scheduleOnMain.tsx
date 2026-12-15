@@ -1,28 +1,28 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { scheduleOnRN } from '..';
+import { scheduleOnMain } from '..';
 
-function scheduleOnRNTypeTests() {
+function scheduleOnMainTypeTests() {
   // Correct usage - correct usage
-  scheduleOnRN((num: number) => {
+  scheduleOnMain((num: number) => {
     console.log(num);
   }, 0);
 
   // Correct usage - correct usage
-  scheduleOnRN((obj: Record<string, unknown>) => console.log(obj), { a: [] });
+  scheduleOnMain((obj: Record<string, unknown>) => console.log(obj), { a: [] });
 
-  scheduleOnRN((num: number) => {
+  scheduleOnMain((num: number) => {
     console.log(num);
     // @ts-expect-error - wrong args type
   }, 'tets');
 
   // @ts-expect-error - wrong args type
-  scheduleOnRN((obj: Record<string, unknown>) => console.log(obj), []);
+  scheduleOnMain((obj: Record<string, unknown>) => console.log(obj), []);
 
   // @ts-expect-error - expected no args, but arg is provided
-  scheduleOnRN(() => {}, 0);
+  scheduleOnMain(() => {}, 0);
 
   // @ts-expect-error - expected args, but arg is not provided
-  scheduleOnRN((num: number) => {
+  scheduleOnMain((num: number) => {
     console.log(num);
   });
 }

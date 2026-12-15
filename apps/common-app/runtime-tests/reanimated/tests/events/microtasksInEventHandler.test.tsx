@@ -5,7 +5,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import {
   beforeEach,
@@ -106,16 +106,16 @@ function ScrollList() {
   modeValue = mode;
 
   const onScroll = useAnimatedScrollHandler(() => {
-    scheduleOnRN(onEvent);
+    scheduleOnMain(onEvent);
     if (mode.value === MODE_PROMISE) {
       Promise.resolve()
         .then(() => {
-          scheduleOnRN(onMicrotask);
+          scheduleOnMain(onMicrotask);
         })
         .catch(() => {});
     } else if (mode.value === MODE_QUEUE_MICROTASK) {
       queueMicrotask(() => {
-        scheduleOnRN(onMicrotask);
+        scheduleOnMain(onMicrotask);
       });
     }
   });

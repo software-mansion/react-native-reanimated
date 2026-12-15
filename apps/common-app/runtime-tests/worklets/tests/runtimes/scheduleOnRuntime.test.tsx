@@ -1,6 +1,6 @@
 import {
   scheduleOnRuntime,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from 'react-native-worklets';
 
@@ -29,10 +29,10 @@ describe('scheduleOnRuntime', () => {
     value = 0;
   });
 
-  test('schedules on RN Runtime to a Worker Runtime', async () => {
+  test('schedules on Main Runtime to a Worker Runtime', async () => {
     scheduleOnRuntime(workletRuntime1, () => {
       'worklet';
-      scheduleOnRN(callbackPass, 42);
+      scheduleOnMain(callbackPass, 42);
     });
 
     await waitForNotification(PASS_NOTIFICATION);
@@ -45,7 +45,7 @@ describe('scheduleOnRuntime', () => {
 
       scheduleOnRuntime(workletRuntime1, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
 
@@ -59,7 +59,7 @@ describe('scheduleOnRuntime', () => {
 
       scheduleOnRuntime(workletRuntime2, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
 

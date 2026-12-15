@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-floating-promises */
 import {
   runOnUIAsync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -39,7 +39,7 @@ describe('runOnUIAsync', () => {
     reason = '';
   });
 
-  test('schedules on RN Runtime to UI Runtime', async () => {
+  test('schedules on Main Runtime to UI Runtime', async () => {
     const result = await runOnUIAsync(() => {
       'worklet';
       return 42;
@@ -48,7 +48,7 @@ describe('runOnUIAsync', () => {
     expect(result).toBe(42);
   });
 
-  test('rejects when scheduling on RN Runtime to UI Runtime with error', async () => {
+  test('rejects when scheduling on Main Runtime to UI Runtime with error', async () => {
     try {
       await runOnUIAsync(() => {
         'worklet';
@@ -68,7 +68,7 @@ describe('runOnUIAsync', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
 
@@ -84,10 +84,10 @@ describe('runOnUIAsync', () => {
         throw new Error('test error');
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );
@@ -105,7 +105,7 @@ describe('runOnUIAsync', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
 
@@ -121,10 +121,10 @@ describe('runOnUIAsync', () => {
         throw new Error('test error');
       })
         .then((result) => {
-          scheduleOnRN(callbackPass, result);
+          scheduleOnMain(callbackPass, result);
         })
         .catch((error: unknown) => {
-          scheduleOnRN(
+          scheduleOnMain(
             callbackFail,
             error instanceof Error ? error.message : String(error)
           );

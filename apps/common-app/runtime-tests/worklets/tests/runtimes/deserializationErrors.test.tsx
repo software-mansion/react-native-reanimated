@@ -2,7 +2,7 @@ import {
   registerCustomSerializable,
   runOnRuntimeSync,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -40,7 +40,7 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
   const expectRuntimeAlive = async () => {
     scheduleOnRuntime(workletRuntime, () => {
       'worklet';
-      scheduleOnRN(onAlive);
+      scheduleOnMain(onAlive);
     });
     await waitForNotification(ALIVE_NOTIFICATION);
   };
@@ -127,7 +127,7 @@ describe('errors thrown while a scheduled worklet is deserialized', () => {
         });
         scheduleOnUI(() => {
           'worklet';
-          scheduleOnRN(onNextJob);
+          scheduleOnMain(onNextJob);
         });
       }).toThrow(UNPACKER_ERROR);
 

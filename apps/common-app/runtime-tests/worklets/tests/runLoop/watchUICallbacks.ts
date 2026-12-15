@@ -1,4 +1,4 @@
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import RuntimeTestObserver from '../../../ReJest/native/NativeRuntimeTestObserver';
 
@@ -34,8 +34,10 @@ export function watchUICallbacks(): UICallbacksWatch {
 
   scheduleOnUI(() => {
     'worklet';
-    requestAnimationFrame(() => scheduleOnRN(onFired, 'requestAnimationFrame'));
-    setTimeout(() => scheduleOnRN(onFired, 'setTimeout'), 50);
+    requestAnimationFrame(() =>
+      scheduleOnMain(onFired, 'requestAnimationFrame')
+    );
+    setTimeout(() => scheduleOnMain(onFired, 'setTimeout'), 50);
   });
 
   return {

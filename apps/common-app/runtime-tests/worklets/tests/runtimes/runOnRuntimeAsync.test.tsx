@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-floating-promises */
 import {
   runOnRuntimeAsync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -38,7 +38,7 @@ describe('runOnRuntimeAsync', () => {
     reason = '';
   });
 
-  test('schedules on RN Runtime to a Worker Runtime', async () => {
+  test('schedules on Main Runtime to a Worker Runtime', async () => {
     const result = await runOnRuntimeAsync(workletRuntime1, () => {
       'worklet';
       return 42;
@@ -47,7 +47,7 @@ describe('runOnRuntimeAsync', () => {
     expect(result).toBe(42);
   });
 
-  test('rejects when scheduling on RN Runtime to a Worker Runtime with error', async () => {
+  test('rejects when scheduling on Main Runtime to a Worker Runtime with error', async () => {
     try {
       await runOnRuntimeAsync(workletRuntime1, () => {
         'worklet';
@@ -67,7 +67,7 @@ describe('runOnRuntimeAsync', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
 
@@ -82,7 +82,7 @@ describe('runOnRuntimeAsync', () => {
         'worklet';
         throw new Error('test error');
       }).catch((error) => {
-        scheduleOnRN(
+        scheduleOnMain(
           callbackFail,
           error instanceof Error ? error.message : String(error)
         );
@@ -100,7 +100,7 @@ describe('runOnRuntimeAsync', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
 
@@ -115,7 +115,7 @@ describe('runOnRuntimeAsync', () => {
         'worklet';
         throw new Error('test error');
       }).catch((error) => {
-        scheduleOnRN(
+        scheduleOnMain(
           callbackFail,
           error instanceof Error ? error.message : String(error)
         );
@@ -133,7 +133,7 @@ describe('runOnRuntimeAsync', () => {
         'worklet';
         return 42;
       }).then((result) => {
-        scheduleOnRN(callbackPass, result);
+        scheduleOnMain(callbackPass, result);
       });
     });
 
@@ -148,7 +148,7 @@ describe('runOnRuntimeAsync', () => {
         'worklet';
         throw new Error('test error');
       }).catch((error) => {
-        scheduleOnRN(
+        scheduleOnMain(
           callbackFail,
           error instanceof Error ? error.message : String(error)
         );

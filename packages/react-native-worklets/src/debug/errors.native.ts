@@ -2,7 +2,7 @@
 
 /**
  * Remote error is an error coming from a Worklet Runtime that we bubble up to
- * the RN Runtime.
+ * the Main Runtime.
  */
 export function reportFatalRemoteError(
   { message, stack, name }: Error,

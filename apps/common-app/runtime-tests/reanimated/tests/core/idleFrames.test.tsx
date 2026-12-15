@@ -7,7 +7,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
-import { runOnUISync, scheduleOnRN } from 'react-native-worklets';
+import { runOnUISync, scheduleOnMain } from 'react-native-worklets';
 
 import {
   describe,
@@ -21,7 +21,7 @@ import {
 import { ComparisonMode } from '../../../ReJest/types';
 import {
   countNativeFrameRequests,
-  sleepOnRN,
+  sleepOnMain,
 } from '../../../ReJest/utils/nativeFrameRequests';
 
 const BOX_REF = 'IDLE_FRAMES_BOX';
@@ -68,7 +68,7 @@ async function scrollUntilAnEventArrives() {
   for (let attempt = 1; attempt <= SCROLL_ATTEMPTS; attempt++) {
     const countBefore = scrollEventCount;
     scrollViewRef?.current?.scrollTo({ y: attempt * 10, animated: false });
-    await sleepOnRN(SCROLL_ATTEMPT_MS);
+    await sleepOnMain(SCROLL_ATTEMPT_MS);
     if (scrollEventCount > countBefore) {
       return true;
     }
@@ -81,7 +81,7 @@ describe('native frame requests with animated components', () => {
 
   test('requests no frames for a static animated style', async () => {
     await render(<StaticBox />);
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     const count = await countNativeFrameRequests(WINDOW_MS);
 
@@ -95,7 +95,7 @@ describe('native frame requests with animated components', () => {
       INITIAL_WIDTH,
       ComparisonMode.PIXEL
     );
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
 
     widthValue!.value = UPDATED_WIDTH;
 
@@ -103,7 +103,7 @@ describe('native frame requests with animated components', () => {
       UPDATED_WIDTH,
       ComparisonMode.PIXEL
     );
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
     const count = await countNativeFrameRequests(WINDOW_MS);
     expect(count).toBe(0);
   });
@@ -117,7 +117,7 @@ describe('native frame requests with animated components', () => {
         INITIAL_WIDTH,
         ComparisonMode.PIXEL
       );
-      await sleepOnRN(SETTLE_MS);
+      await sleepOnMain(SETTLE_MS);
       const width = widthValue!;
 
       await expect(() => {
@@ -141,7 +141,7 @@ describe('native frame requests with animated components', () => {
         INITIAL_WIDTH,
         ComparisonMode.PIXEL
       );
-      await sleepOnRN(SETTLE_MS);
+      await sleepOnMain(SETTLE_MS);
       const count = await countNativeFrameRequests(WINDOW_MS);
       expect(count).toBe(0);
     }
@@ -150,11 +150,11 @@ describe('native frame requests with animated components', () => {
   test('requests no frames after an event when no mapper was ever started', async () => {
     scrollEventCount = 0;
     await render(<ScrollList />);
-    await sleepOnRN(SETTLE_MS);
+    await sleepOnMain(SETTLE_MS);
     hideMapperRun();
     try {
       const receivedEvent = await scrollUntilAnEventArrives();
-      await sleepOnRN(SETTLE_MS);
+      await sleepOnMain(SETTLE_MS);
 
       const count = await countNativeFrameRequests(WINDOW_MS);
 
@@ -191,7 +191,7 @@ function ScrollList() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   scrollViewRef = scrollRef;
   const onScroll = useAnimatedScrollHandler(() => {
-    scheduleOnRN(onScrollEvent);
+    scheduleOnMain(onScrollEvent);
   });
   return (
     <View style={styles.container}>

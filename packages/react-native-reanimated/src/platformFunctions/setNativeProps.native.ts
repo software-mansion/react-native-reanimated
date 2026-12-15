@@ -5,7 +5,7 @@ import { IS_JEST, logger, processColorsInProps } from '../common';
 import type { InstanceOrElement, StyleProps } from '../commonTypes';
 import type {
   AnimatedRef,
-  AnimatedRefOnRN,
+  AnimatedRefOnMain,
   AnimatedRefOnUI,
 } from '../hook/commonTypes';
 import { requestSettledPropsSync } from '../PropsRegistryGarbageCollector';
@@ -31,11 +31,11 @@ type SetNativeProps = <TRef extends InstanceOrElement>(
 export let setNativeProps: SetNativeProps;
 
 function setNativePropsNative(
-  animatedRef: AnimatedRefOnRN | AnimatedRefOnUI,
+  animatedRef: AnimatedRefOnMain | AnimatedRefOnUI,
   updates: StyleProps
 ) {
   'worklet';
-  if (globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND === RuntimeKind.Main) {
     logger.warn('setNativeProps() can only be used on the UI runtime.');
     return;
   }

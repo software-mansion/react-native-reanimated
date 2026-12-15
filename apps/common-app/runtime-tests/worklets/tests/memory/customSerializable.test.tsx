@@ -9,7 +9,7 @@ import {
   registerCustomSerializable,
   runOnRuntimeSync,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -85,7 +85,7 @@ describe('Test CustomSerializables', () => {
     expect(error).toBe(false);
   });
 
-  test('serializes custom object on RN Runtime', () => {
+  test('serializes custom object on Main Runtime', () => {
     // Arrange
     const testObject = GlobalConstructorCarrierFactory(Array);
     let serialized: object | null = null;
@@ -97,7 +97,7 @@ describe('Test CustomSerializables', () => {
     expect(serialized).not.toBe(null);
   });
 
-  test('serializes custom object on RN Runtime and deserializes on UI', () => {
+  test('serializes custom object on Main Runtime and deserializes on UI', () => {
     // Arrange
     const testObject = GlobalConstructorCarrierFactory(Array);
 
@@ -110,7 +110,7 @@ describe('Test CustomSerializables', () => {
     expect(pass).toBe(true);
   });
 
-  test('serializes custom object on the UI Runtime and deserializes on RN', () => {
+  test('serializes custom object on the UI Runtime and deserializes on the Main Runtime', () => {
     // Arrange
 
     const testObject = runOnUISync(() => {
@@ -125,7 +125,7 @@ describe('Test CustomSerializables', () => {
     expect(pass).toBe(true);
   });
 
-  test('passes object back and forth between RN and UI runtimes', () => {
+  test('passes object back and forth between the Main and UI Runtimes', () => {
     // Arrange
 
     const testObject = GlobalConstructorCarrierFactory(Array);
@@ -142,7 +142,7 @@ describe('Test CustomSerializables', () => {
     expect(pass).toBe(true);
   });
 
-  test('serializes custom object on RN Runtime and deserializes on custom Worklet Runtime', async () => {
+  test('serializes custom object on Main Runtime and deserializes on custom Worklet Runtime', async () => {
     // Arrange
     const testObject = GlobalConstructorCarrierFactory(Array);
     const pass = createSynchronizable(false);
@@ -198,7 +198,7 @@ describe('Test CustomSerializables', () => {
     ).toThrow('argument unpack failed');
   });
 
-  test('serializes custom object on custom Worklet Runtime and deserializes on RN', async () => {
+  test('serializes custom object on custom Worklet Runtime and deserializes on the Main Runtime', async () => {
     // Arrange
     let testObject: IGlobalConstructorCarrier | null = null;
     const notificationName = 'done';
@@ -209,7 +209,7 @@ describe('Test CustomSerializables', () => {
     scheduleOnRuntime(workletRuntime, () => {
       'worklet';
       const testObject = GlobalConstructorCarrierFactory(Array);
-      scheduleOnRN(setReturnValue, testObject);
+      scheduleOnMain(setReturnValue, testObject);
       notify(notificationName);
     });
 
@@ -282,7 +282,7 @@ describe('Test CustomSerializables', () => {
       'worklet';
       const testObject = GlobalConstructorCarrierFactory2(Array);
       const pass = testObject.constructor === Array;
-      scheduleOnRN(setUiPass, pass);
+      scheduleOnMain(setUiPass, pass);
       notify(uiNotificationName);
     });
 
@@ -290,7 +290,7 @@ describe('Test CustomSerializables', () => {
       'worklet';
       const testObject = GlobalConstructorCarrierFactory2(Array);
       const pass = testObject.constructor === Array;
-      scheduleOnRN(setPreRuntimePass, pass);
+      scheduleOnMain(setPreRuntimePass, pass);
       notify(preRuntimeNotificationName);
     });
 
@@ -298,7 +298,7 @@ describe('Test CustomSerializables', () => {
       'worklet';
       const testObject = GlobalConstructorCarrierFactory2(Array);
       const pass = testObject.constructor === Array;
-      scheduleOnRN(setPostRuntimePass, pass);
+      scheduleOnMain(setPostRuntimePass, pass);
       notify(postRuntimeNotificationName);
     });
 

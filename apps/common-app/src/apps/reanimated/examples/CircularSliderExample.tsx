@@ -9,7 +9,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -120,7 +120,7 @@ function CircularSlider(props: CircularSliderProps) {
     minDistance: 0,
     onFinalize: () => {
       if (onValueChange) {
-        scheduleOnRN(onValueChange, currentValue.value);
+        scheduleOnMain(onValueChange, currentValue.value);
       }
     },
     onUpdate: ({ x, y }) => {

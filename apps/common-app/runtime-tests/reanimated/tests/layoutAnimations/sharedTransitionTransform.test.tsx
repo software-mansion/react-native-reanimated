@@ -6,7 +6,7 @@ import Animated, {
   SharedTransitionBoundary,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import RuntimeTestObserver, {
   type TransformObservation,
@@ -156,7 +156,7 @@ function heldTransition() {
     .withCallback((finished) => {
       'worklet';
       if (finished) {
-        scheduleOnRN(onFinish);
+        scheduleOnMain(onFinish);
       }
     });
 }
@@ -299,7 +299,7 @@ function sourceCenterYTransition(centers: number[], notification: string) {
   const finish = () => notify(notification);
   return SharedTransition.custom((values) => {
     'worklet';
-    scheduleOnRN(
+    scheduleOnMain(
       record,
       values.currentOriginY +
         values.currentHeight / 2 +
@@ -308,7 +308,7 @@ function sourceCenterYTransition(centers: number[], notification: string) {
     return { width: withTiming(values.targetWidth, { duration: 100 }) };
   }).withCallback(() => {
     'worklet';
-    scheduleOnRN(finish);
+    scheduleOnMain(finish);
   });
 }
 
@@ -449,11 +449,11 @@ describe('Shared transition transform copying', () => {
     const finish = () => notify('zero-size-finished');
     const transition = SharedTransition.custom((values) => {
       'worklet';
-      scheduleOnRN(record, values.currentTransform.matrix[12]);
+      scheduleOnMain(record, values.currentTransform.matrix[12]);
       return { width: withTiming(values.targetWidth, { duration: 100 }) };
     }).withCallback(() => {
       'worklet';
-      scheduleOnRN(finish);
+      scheduleOnMain(finish);
     });
     await render(
       <ZeroSizeSourceScreens active={false} transition={transition} />

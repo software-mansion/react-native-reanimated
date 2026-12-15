@@ -9,7 +9,7 @@ import Animated, {
   setNativeProps,
   useAnimatedRef,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
@@ -38,7 +38,7 @@ export default function SetNativePropsExample() {
         text: '',
         backgroundColor: `hsl(${Math.random() * 360}, 100%, 50%)`,
       });
-      scheduleOnRN(send);
+      scheduleOnMain(send);
     },
   });
 

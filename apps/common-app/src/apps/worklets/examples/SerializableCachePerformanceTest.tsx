@@ -17,7 +17,7 @@ import { Button, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   createSerializable,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
   WorkletsModule,
 } from 'react-native-worklets';
@@ -80,8 +80,8 @@ function nextMacrotask(): Promise<void> {
 }
 
 /**
- * Collects garbage on the React Native runtime and on the UI runtime. Uses
- * `globalThis.gc` where the runtime has it. Without it, the RN runtime falls
+ * Collects garbage on the Main Runtime and on the UI runtime. Uses
+ * `globalThis.gc` where the runtime has it. Without it, the Main Runtime falls
  * back to allocation pressure until a sentinel `WeakRef` clears. Returns how it
  * collected, for the meta line.
  */
@@ -99,12 +99,12 @@ async function collectGarbage(): Promise<string> {
     return 'none';
   });
   let rn = 'none';
-  const rnGc = (globalThis as GlobalWithGc).gc;
-  if (typeof rnGc === 'function') {
-    rnGc();
-    // UI copies released by the UI collection can release RN objects too.
+  const mainGc = (globalThis as GlobalWithGc).gc;
+  if (typeof mainGc === 'function') {
+    mainGc();
+    // UI copies released by the UI collection can release Main Runtime objects too.
     await nextMacrotask();
-    rnGc();
+    mainGc();
     rn = 'gc';
   } else if (typeof WeakRef === 'function') {
     let sentinel: object | null = {};
@@ -138,7 +138,7 @@ function makeJsFunctionWorklet(i: number) {
   };
   return (x: number) => {
     'worklet';
-    scheduleOnRN(onDone, x);
+    scheduleOnMain(onDone, x);
   };
 }
 
@@ -306,7 +306,7 @@ async function runAll(
     `${TAG}_META ${JSON.stringify({
       cache: cacheKind(),
       dev: __DEV__,
-      rnGc: typeof (globalThis as GlobalWithGc).gc === 'function',
+      mainGc: typeof (globalThis as GlobalWithGc).gc === 'function',
       weakRef: typeof WeakRef === 'function',
       batch: BATCH,
       closures: CLOSURES,

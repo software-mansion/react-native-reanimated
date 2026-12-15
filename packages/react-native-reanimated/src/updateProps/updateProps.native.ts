@@ -1,6 +1,6 @@
 'use strict';
 
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import {
   processColorsInProps,
@@ -166,8 +166,8 @@ function createUpdatePropsManager() {
         requestSettledPropsSync();
       }
       if (jsOperations.length) {
-        // Fresh array each flush: scheduleOnRN caches serialized args by identity.
-        scheduleOnRN(updateJSProps, jsOperations);
+        // Fresh array each flush: scheduleOnMain caches serialized args by identity.
+        scheduleOnMain(updateJSProps, jsOperations);
         jsOperations = [];
       }
       flushPending = false;

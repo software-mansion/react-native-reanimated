@@ -4,7 +4,7 @@ import Animated, {
   FadingTransition,
   type LayoutAnimationsValues,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import {
   describe,
@@ -34,12 +34,12 @@ function createTransition(events: { starts: number; finished: boolean[] }) {
   const transition = FadingTransition.duration(800).build();
   return (values: LayoutAnimationsValues) => {
     'worklet';
-    scheduleOnRN(recordStart);
+    scheduleOnMain(recordStart);
     return {
       ...transition(values),
       callback: (finished?: boolean) => {
         'worklet';
-        scheduleOnRN(recordEnd, finished === true);
+        scheduleOnMain(recordEnd, finished === true);
       },
     };
   };

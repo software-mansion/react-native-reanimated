@@ -20,14 +20,14 @@ export async function countNativeFrameRequests(
   let count: number;
   try {
     trigger?.();
-    await sleepOnRN(durationMs);
+    await sleepOnMain(durationMs);
   } finally {
     count = stopCounting();
   }
   return count;
 }
 
-export function sleepOnRN(durationMs: number) {
+export function sleepOnMain(durationMs: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, durationMs));
 }
 

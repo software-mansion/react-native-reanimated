@@ -8,7 +8,7 @@ import {
   createSynchronizable,
   createWorkletRuntime,
   isWorkletRuntime,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -19,7 +19,7 @@ const targetValue = 200000;
 
 type VariantKey = 'dynamic' | 'fixed';
 
-type RuntimeKey = 'RN' | 'UI' | 'BG';
+type RuntimeKey = 'Main' | 'UI' | 'BG';
 
 type BenchmarkResult = { value: number; durationMS: number };
 
@@ -31,8 +31,8 @@ const emptyResult: BenchmarkResult = {
 };
 
 const emptyResults: Results = {
-  dynamic: { RN: emptyResult, UI: emptyResult, BG: emptyResult },
-  fixed: { RN: emptyResult, UI: emptyResult, BG: emptyResult },
+  dynamic: { Main: emptyResult, UI: emptyResult, BG: emptyResult },
+  fixed: { Main: emptyResult, UI: emptyResult, BG: emptyResult },
 };
 
 export default function SynchronizablePerformanceExample() {
@@ -81,23 +81,23 @@ export default function SynchronizablePerformanceExample() {
   ) {
     'worklet';
     if (!isWorkletRuntime()) {
-      setResult(variant, 'RN', value, durationMS);
+      setResult(variant, 'Main', value, durationMS);
       decrementRuntimes();
       return;
     }
 
     const runtimeKey =
       (globalThis as Record<string, unknown>)._LABEL === 'UI' ? 'UI' : 'BG';
-    scheduleOnRN(setResult, variant, runtimeKey, value, durationMS);
+    scheduleOnMain(setResult, variant, runtimeKey, value, durationMS);
 
-    scheduleOnRN(decrementRuntimes);
+    scheduleOnMain(decrementRuntimes);
   }
 
   function resetVariant(variant: VariantKey) {
     setRunningRuntimes(0);
     setResults((prev) => ({
       ...prev,
-      [variant]: { RN: emptyResult, UI: emptyResult, BG: emptyResult },
+      [variant]: { Main: emptyResult, UI: emptyResult, BG: emptyResult },
     }));
   }
 
@@ -190,10 +190,10 @@ export default function SynchronizablePerformanceExample() {
           <Text style={styles.columnHeader}>Variant:</Text>
           <Text>Initial value:</Text>
           <Text>Target value:</Text>
-          <Text>Value read when RN finished:</Text>
+          <Text>Value read when Main finished:</Text>
           <Text>Value read when UI finished:</Text>
           <Text>Value read when BG finished:</Text>
-          <Text>Duration on RN:</Text>
+          <Text>Duration on Main:</Text>
           <Text>Duration on UI:</Text>
           <Text>Duration on BG:</Text>
         </View>
@@ -204,10 +204,10 @@ export default function SynchronizablePerformanceExample() {
             </Text>
             <Text>{initialValue}</Text>
             <Text>{targetValue * 3}</Text>
-            <Text>{results[variant].RN.value}</Text>
+            <Text>{results[variant].Main.value}</Text>
             <Text>{results[variant].UI.value}</Text>
             <Text>{results[variant].BG.value}</Text>
-            <Text>{(results[variant].RN.durationMS / 1000).toFixed(2)}s</Text>
+            <Text>{(results[variant].Main.durationMS / 1000).toFixed(2)}s</Text>
             <Text>{(results[variant].UI.durationMS / 1000).toFixed(2)}s</Text>
             <Text>{(results[variant].BG.durationMS / 1000).toFixed(2)}s</Text>
           </View>

@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   isUIRuntime as ImportedComponent,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from 'react-native-worklets';
 
@@ -36,7 +36,7 @@ describe('Test JSX in worklets', () => {
     scheduleOnUI(() => {
       'worklet';
       const element = renderView() as React.ReactElement;
-      scheduleOnRN(callbackPass, typeof element.type === 'function');
+      scheduleOnMain(callbackPass, typeof element.type === 'function');
     });
 
     await waitForNotification(PASS_NOTIFICATION);

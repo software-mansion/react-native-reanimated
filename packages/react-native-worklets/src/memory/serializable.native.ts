@@ -547,9 +547,9 @@ export function registerCustomSerializable<
   TValue extends object,
   TPacked extends object,
 >(registrationData: RegistrationData<TValue, TPacked>) {
-  if (__DEV__ && getRuntimeKind() !== RuntimeKind.ReactNative) {
+  if (__DEV__ && getRuntimeKind() !== RuntimeKind.Main) {
     throw new Error(
-      '[Worklets] registerCustomSerializable can be used only on React Native runtime.'
+      '[Worklets] registerCustomSerializable can be used only on Main Runtime.'
     );
   }
 
@@ -954,7 +954,7 @@ function cloneCustom<TValue extends object, TPacked = unknown>(
  * should use shared values instead.
  */
 function freezeObjectInDev<TValue extends object>(value: TValue) {
-  if (!__DEV__ || globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
+  if (!__DEV__ || globalThis.__RUNTIME_KIND !== RuntimeKind.Main) {
     return;
   }
   Object.entries(value).forEach(([key, element]) => {

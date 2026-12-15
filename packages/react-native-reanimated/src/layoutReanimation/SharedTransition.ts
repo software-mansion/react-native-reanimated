@@ -408,7 +408,7 @@ function mapAnimations(
   mapAnimation: (animation: AnimationObject) => AnimationObject
 ): unknown {
   'worklet';
-  // An animation created on the React Native runtime arrives as its definition.
+  // An animation created on the Main Runtime arrives as its definition.
   if (typeof value === 'function') {
     return mapAnimation((value as () => AnimationObject)());
   }

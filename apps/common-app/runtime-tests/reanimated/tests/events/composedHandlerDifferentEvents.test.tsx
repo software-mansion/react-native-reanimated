@@ -237,7 +237,7 @@ describe('useComposedEventHandler with handlers for different events', () => {
       ],
       ComparisonMode.ARRAY
     );
-    // onLog is called through scheduleOnRN.
+    // onLog is called through scheduleOnMain.
     await waitForFrames(LOG_HOP_FRAMES);
     expect(capturedLogs.join('\n')).toBe('');
   });

@@ -32,7 +32,7 @@ export function assertEasingIsWorklet(
   easing: EasingFunction | EasingFunctionFactory
 ): void {
   'worklet';
-  if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND !== RuntimeKind.Main) {
     // If this is called on UI (for example from gesture handler with worklets), we don't get easing,
     // but its bound copy, which is not a worklet. We don't want to throw any error then.
     return;
@@ -55,7 +55,7 @@ export function defineAnimation<
 >(starting: AnimationToDecoration<T, U>, factory: () => T): T {
   'worklet';
   if (
-    globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative &&
+    globalThis.__RUNTIME_KIND === RuntimeKind.Main &&
     IN_STYLE_UPDATER.current
   ) {
     return starting as unknown as T;
@@ -67,7 +67,7 @@ export function defineAnimation<
     return animation;
   };
 
-  if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND !== RuntimeKind.Main) {
     return create();
   }
   create.__isAnimationDefinition = true;
@@ -94,7 +94,7 @@ export function cancelAnimation<TValue>(
 ): void {
   'worklet';
   // setting the current value cancels the animation if one is currently running
-  if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND !== RuntimeKind.Main) {
     sharedValue.value = sharedValue.value; // eslint-disable-line no-self-assign
   } else {
     scheduleOnUI(cancelAnimationOnUI, sharedValue);

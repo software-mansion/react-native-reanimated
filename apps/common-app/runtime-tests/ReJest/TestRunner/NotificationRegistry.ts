@@ -1,4 +1,4 @@
-import { RuntimeKind, scheduleOnRN } from 'react-native-worklets';
+import { RuntimeKind, scheduleOnMain } from 'react-native-worklets';
 
 import { waitFor } from '../utils/waitFor';
 
@@ -10,8 +10,8 @@ function notifyJS(name: string) {
 export class NotificationRegistry {
   public notify(name: string) {
     'worklet';
-    if (globalThis.__RUNTIME_KIND != RuntimeKind.ReactNative) {
-      scheduleOnRN(notifyJS, name);
+    if (globalThis.__RUNTIME_KIND != RuntimeKind.Main) {
+      scheduleOnMain(notifyJS, name);
     } else {
       notifyJS(name);
     }

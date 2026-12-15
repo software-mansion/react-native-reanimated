@@ -4,7 +4,7 @@ import { createSerializable } from '../memory/serializable';
 import { createSynchronizable } from '../memory/synchronizable';
 import type { SerializableRef, Synchronizable } from '../memory/types';
 import { isWorkletRuntime, RuntimeKind } from '../runtimeKind';
-import { scheduleOnRN } from '../threads';
+import { scheduleOnMain } from '../threads';
 import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
 
 export type LazyBundleRegistrar = (requestUrl: string) => void;
@@ -12,7 +12,7 @@ export type LazyBundleRegistrar = (requestUrl: string) => void;
 export type LazyBundle = [bundlePathAndQuery: string, body: string];
 
 /**
- * State shared by every runtime: the lazy chunks that the RN Runtime has
+ * State shared by every runtime: the lazy chunks that the Main Runtime has
  * loaded, and the Worker Runtimes that evaluate later chunks. A Worker Runtime
  * created on any runtime, also inside a worklet, reads and updates the same
  * state.
@@ -46,14 +46,14 @@ const chunkRootIds = new Set<number>();
 
 const propagationsByPath = new Map<string, Promise<void>>();
 
-let lazyBundleRegistryOnRN: LazyBundleRegistry | undefined;
+let lazyBundleRegistryOnMain: LazyBundleRegistry | undefined;
 
 let definedModuleIds: number[] | null = null;
 
 /**
  * Installs Metro's `__loadBundleAsync` on a Worklet Runtime, so `import()` of a
  * lazy chunk fetches the chunk with the runtime's own `fetch` and evaluates it
- * on that runtime. This mirrors what `loadBundleFromServer` does on the RN
+ * on that runtime. This mirrors what `loadBundleFromServer` does on the Main
  * Runtime.
  *
  * Use only in dev builds in Bundle Mode.
@@ -90,11 +90,11 @@ export function installLazyBundleLoader() {
 }
 
 /**
- * Wraps Metro's `__loadBundleAsync` on the RN Runtime, so a lazy chunk that the
- * RN Runtime loads is also evaluated on the UI Runtime and on every Worker
- * Runtime with a queue and locking before the `import()` promise resolves.
- * Worklets defined in the chunk can then be resolved on these runtimes. The
- * chunk is also kept for Worker Runtimes created later, see
+ * Wraps Metro's `__loadBundleAsync` on the Main Runtime, so a lazy chunk that
+ * the Main Runtime loads is also evaluated on the UI Runtime and on every
+ * Worker Runtime with a queue and locking before the `import()` promise
+ * resolves. Worklets defined in the chunk can then be resolved on these
+ * runtimes. The chunk is also kept for Worker Runtimes created later, see
  * {@link getLoadedLazyBundles}.
  *
  * Use only in dev builds in Bundle Mode.
@@ -116,7 +116,7 @@ export function installLazyBundlePropagation() {
 }
 
 /**
- * Returns the registry shared by all runtimes. The RN Runtime creates it; a
+ * Returns the registry shared by all runtimes. The Main Runtime creates it; a
  * Worklet Runtime gets it from the runtime that created it, see
  * {@link installLazyBundleRegistrar}.
  */
@@ -127,17 +127,17 @@ export function getLazyBundleRegistry(): LazyBundleRegistry | undefined {
   if (isWorkletRuntime()) {
     return globalThis.__workletsLazyBundleRegistry;
   }
-  lazyBundleRegistryOnRN ??= {
+  lazyBundleRegistryOnMain ??= {
     bundles: createSynchronizable<LazyBundle[]>([]),
     workerRuntimeIds: createSynchronizable<number[]>([]),
   };
-  return lazyBundleRegistryOnRN;
+  return lazyBundleRegistryOnMain;
 }
 
 /**
  * Adds a Worker Runtime to the runtimes that evaluate the lazy chunks loaded by
- * the RN Runtime, and returns the chunks that were loaded after
- * `evaluatedBundles` was read. The runtime must evaluate them itself: the RN
+ * the Main Runtime, and returns the chunks that were loaded after
+ * `evaluatedBundles` was read. The runtime must evaluate them itself: the Main
  * Runtime may have read the runtime ids before this registration.
  */
 export function registerWorkerRuntimeForLazyBundles(
@@ -161,7 +161,7 @@ export function registerWorkerRuntimeForLazyBundles(
 }
 
 /**
- * Returns the lazy chunks that the RN Runtime has loaded so far, so a new
+ * Returns the lazy chunks that the Main Runtime has loaded so far, so a new
  * Worker Runtime can evaluate them before its initializer runs.
  */
 export function getLoadedLazyBundles(): LazyBundle[] {
@@ -177,10 +177,10 @@ export function evaluateLazyBundles(lazyBundles: LazyBundle[]) {
 }
 
 /**
- * Creates, on the RN Runtime, the function that a Worklet Runtime calls through
- * `scheduleOnRN` after it has loaded a lazy chunk. The function registers the
- * chunk with the HMR client of the RN Runtime, so edits to the modules of that
- * chunk are propagated to all runtimes.
+ * Creates, on the Main Runtime, the function that a Worklet Runtime calls
+ * through `scheduleOnMain` after it has loaded a lazy chunk. The function
+ * registers the chunk with the HMR client of the Main Runtime, so edits to the
+ * modules of that chunk are propagated to all runtimes.
  */
 export function makeLazyBundleRegistrar(): LazyBundleRegistrar | undefined {
   if (!__DEV__) {
@@ -189,7 +189,7 @@ export function makeLazyBundleRegistrar(): LazyBundleRegistrar | undefined {
   if (isWorkletRuntime()) {
     return globalThis.__workletsLazyBundleRegistrar;
   }
-  return registerLazyBundleOnRN;
+  return registerLazyBundleOnMain;
 }
 
 /**
@@ -209,7 +209,7 @@ export function installLazyBundleRegistrar(
   }
 }
 
-function registerLazyBundleOnRN(requestUrl: string) {
+function registerLazyBundleOnMain(requestUrl: string) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const HMRClient = require('react-native/Libraries/Utilities/HMRClient') as {
     default: { registerBundle: (requestUrl: string) => void };
@@ -281,7 +281,7 @@ function propagateLazyBundles(
     }
     const propagation = Promise.all([
       loader(bundlePathAndQuery),
-      fetchLazyBundleOnRN(bundlePathAndQuery),
+      fetchLazyBundleOnMain(bundlePathAndQuery),
     ])
       .then(([, body]) => {
         getLazyBundleRegistry()?.bundles.setBlocking((bundles) => [
@@ -299,7 +299,7 @@ function propagateLazyBundles(
   };
 }
 
-async function fetchLazyBundleOnRN(bundlePathAndQuery: string) {
+async function fetchLazyBundleOnMain(bundlePathAndQuery: string) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const getDevServer =
     require('react-native/Libraries/Core/Devtools/getDevServer') as {
@@ -317,7 +317,7 @@ async function fetchLazyBundleOnRN(bundlePathAndQuery: string) {
     response.headers.get('Content-Type')?.includes('application/json')
   ) {
     throw new Error(
-      `[Worklets] Could not load the bundle "${requestUrl}" on the RN Runtime: ${getMetroErrorMessage(body, response.status)}`
+      `[Worklets] Could not load the bundle "${requestUrl}" on the Main Runtime: ${getMetroErrorMessage(body, response.status)}`
     );
   }
   return body;
@@ -418,7 +418,7 @@ function buildUrlForBundle(bundlePathAndQuery: string) {
 function registerLazyBundle(requestUrl: string) {
   const registrar = globalThis.__workletsLazyBundleRegistrar;
   if (registrar) {
-    scheduleOnRN(registrar, requestUrl);
+    scheduleOnMain(registrar, requestUrl);
   }
 }
 

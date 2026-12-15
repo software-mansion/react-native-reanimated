@@ -22,7 +22,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 const INSTRUCTIONS = Platform.select({
   ios: 'select Debug > Slow Animations in the iOS Simulator menu bar',
@@ -63,7 +63,7 @@ function useDetectSlowAnimations() {
     const slow = frameDelta / realDelta < 0.5;
     if (slow !== detected.value) {
       detected.value = slow;
-      scheduleOnRN(setSlowEnabled, slow);
+      scheduleOnMain(setSlowEnabled, slow);
     }
   });
 

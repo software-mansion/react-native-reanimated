@@ -1,5 +1,5 @@
 import {
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnRuntimeWithId,
   scheduleOnUI,
@@ -40,32 +40,32 @@ describe('scheduleOnRuntimeWithId', () => {
     reason = '';
   });
 
-  test('from RN Runtime to UI Runtime', async () => {
+  test('from Main Runtime to UI Runtime', async () => {
     value = 0;
     scheduleOnRuntimeWithId(UIRuntimeId, () => {
       'worklet';
-      scheduleOnRN(callbackPass, 42);
+      scheduleOnMain(callbackPass, 42);
     });
 
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
   });
 
-  test('from RN Runtime to Worker Runtime', async () => {
+  test('from Main Runtime to Worker Runtime', async () => {
     scheduleOnRuntimeWithId(workletRuntime1.runtimeId, () => {
       'worklet';
-      scheduleOnRN(callbackPass, 42);
+      scheduleOnMain(callbackPass, 42);
     });
 
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
   });
 
-  test('from RN Runtime to non-existing Runtime', async () => {
+  test('from Main Runtime to non-existing Runtime', async () => {
     const fun = () =>
       scheduleOnRuntimeWithId(9999, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
 
     await expect(fun).toThrow(
@@ -79,7 +79,7 @@ describe('scheduleOnRuntimeWithId', () => {
       'worklet';
       scheduleOnRuntimeWithId(UIRuntimeId, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -91,7 +91,7 @@ describe('scheduleOnRuntimeWithId', () => {
       'worklet';
       scheduleOnRuntimeWithId(workletRuntime1.runtimeId, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -104,10 +104,10 @@ describe('scheduleOnRuntimeWithId', () => {
       try {
         scheduleOnRuntimeWithId(9999, () => {
           'worklet';
-          scheduleOnRN(callbackPass, 42);
+          scheduleOnMain(callbackPass, 42);
         });
       } catch (error) {
-        scheduleOnRN(
+        scheduleOnMain(
           callbackFail,
           error instanceof Error ? error.message : String(error)
         );
@@ -125,7 +125,7 @@ describe('scheduleOnRuntimeWithId', () => {
       'worklet';
       scheduleOnRuntimeWithId(UIRuntimeId, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -136,7 +136,7 @@ describe('scheduleOnRuntimeWithId', () => {
       'worklet';
       scheduleOnRuntimeWithId(workletRuntime1.runtimeId, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -147,7 +147,7 @@ describe('scheduleOnRuntimeWithId', () => {
       'worklet';
       scheduleOnRuntimeWithId(workletRuntime2.runtimeId, () => {
         'worklet';
-        scheduleOnRN(callbackPass, 42);
+        scheduleOnMain(callbackPass, 42);
       });
     });
     await waitForNotification(PASS_NOTIFICATION);
@@ -159,10 +159,10 @@ describe('scheduleOnRuntimeWithId', () => {
       try {
         scheduleOnRuntimeWithId(9999, () => {
           'worklet';
-          scheduleOnRN(callbackPass, 42);
+          scheduleOnMain(callbackPass, 42);
         });
       } catch (error) {
-        scheduleOnRN(
+        scheduleOnMain(
           callbackFail,
           error instanceof Error ? error.message : String(error)
         );

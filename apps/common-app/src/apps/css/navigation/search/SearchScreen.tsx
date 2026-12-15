@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import { Stagger } from '@/apps/css/components';
 import { flex, spacing, style } from '@/theme';
@@ -128,9 +128,9 @@ export default function SearchScreen({ children }: SearchScreenProps) {
 
           searchBarShowProgress.value = progress;
           if (progress === 1) {
-            scheduleOnRN(changeIsExpanded, true);
+            scheduleOnMain(changeIsExpanded, true);
           } else if (progress === 0) {
-            scheduleOnRN(changeIsExpanded, false);
+            scheduleOnMain(changeIsExpanded, false);
           }
         }}>
         {(scrollProps) =>

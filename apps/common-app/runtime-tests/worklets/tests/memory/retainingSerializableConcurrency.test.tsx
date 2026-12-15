@@ -163,7 +163,7 @@ async function runRound(
     roundStart
   );
   await Promise.resolve();
-  const rnReport = unpackTogether(
+  const mainReport = unpackTogether(
     values,
     arrived,
     firstId,
@@ -171,12 +171,12 @@ async function runRound(
     roundStart
   );
 
-  return [rnReport, await uiReport, ...(await Promise.all(workerReports))];
+  return [mainReport, await uiReport, ...(await Promise.all(workerReports))];
 }
 
 function participantName(index: number) {
   if (index === 0) {
-    return 'RN';
+    return 'Main';
   }
   if (index === 1) {
     return 'UI';

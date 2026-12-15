@@ -24,7 +24,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import leavesBackground from './assets/nature/leaves.jpg';
 import { withSharedTransitionBoundary } from './withSharedTransitionBoundary';
@@ -392,7 +392,7 @@ function DetailsScreenContent({
       ) {
         if (!runOnlyOnce.value) {
           runOnlyOnce.value = true;
-          scheduleOnRN(goBack);
+          scheduleOnMain(goBack);
         }
       }
     },

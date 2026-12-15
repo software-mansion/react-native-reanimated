@@ -41,9 +41,9 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/runtimes/runtimeWithoutQueue.test');
       require('./tests/runtimes/abortWorkletRuntime.test');
       require('./tests/runtimes/getCurrentThreadId.test');
-      require('./tests/runtimes/scheduleOnRN.test');
+      require('./tests/runtimes/scheduleOnMain.test');
       require('./tests/runtimes/runOnUISync.test');
-      require('./tests/runtimes/runOnRNSync.test');
+      require('./tests/runtimes/runOnMainSync.test');
       require('./tests/runtimes/scheduleOnRuntime.test');
       require('./tests/runtimes/scheduleOnUI.test');
       require('./tests/runtimes/runOnRuntimeSync.test');

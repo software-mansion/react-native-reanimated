@@ -398,7 +398,6 @@
               "isReanimated3",
               "isWorkletFunction",
               "runOnJS",
-              "scheduleOnRN",
               "set",
               "useAnimatedKeyboard"
             ]

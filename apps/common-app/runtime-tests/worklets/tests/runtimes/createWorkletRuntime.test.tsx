@@ -1,7 +1,7 @@
 import {
   createWorkletRuntime,
   runOnRuntimeSync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
 } from 'react-native-worklets';
 
@@ -39,7 +39,7 @@ describe('createWorkletRuntime', () => {
     };
     const initializer = () => {
       'worklet';
-      scheduleOnRN(onJSCallback);
+      scheduleOnMain(onJSCallback);
     };
 
     // Act
@@ -104,7 +104,7 @@ describe('createWorkletRuntime', () => {
         'cancelAnimationFrame',
       ];
       const globals = globalThis as unknown as Record<string, unknown>;
-      scheduleOnRN(
+      scheduleOnMain(
         onChecked,
         methods.filter((method) => globals[method] !== undefined)
       );
@@ -134,7 +134,7 @@ describe('createWorkletRuntime', () => {
       while (elapsed < 500) {
         elapsed = performance.now() - start;
       }
-      scheduleOnRN(onInitializerDone, elapsed);
+      scheduleOnMain(onInitializerDone, elapsed);
     };
 
     // Act
@@ -146,7 +146,7 @@ describe('createWorkletRuntime', () => {
     await waitForNotification(LONG_INITIALIZER_NOTIFICATION);
     scheduleOnRuntime(runtime, () => {
       'worklet';
-      scheduleOnRN(onWorkletDone, 42);
+      scheduleOnMain(onWorkletDone, 42);
     });
     await waitForNotification(SCHEDULED_WORKLET_NOTIFICATION);
 

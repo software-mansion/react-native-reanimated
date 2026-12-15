@@ -7,7 +7,7 @@ import {
   runOnRuntimeSyncWithId,
   runOnUIAsync,
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnRuntimeWithId,
   scheduleOnUI,
@@ -199,13 +199,13 @@ describe('microtask draining', () => {
     let microtaskRan = false;
     queueMicrotask(() => {
       microtaskRan = true;
-      scheduleOnRN(onNestedMicrotask, token, getRootTaskId() === rootTaskId);
+      scheduleOnMain(onNestedMicrotask, token, getRootTaskId() === rootTaskId);
     });
     const nestedCallResult = runOnRuntimeSyncWithId(runtimeId, () => {
       'worklet';
       return NESTED_CALL_RESULT;
     });
-    scheduleOnRN(
+    scheduleOnMain(
       onNestedResult,
       token,
       microtaskRan,

@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Screen, ScreenContainer } from 'react-native-screens';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import RuntimeTestObserver from '../../../ReJest/native/NativeRuntimeTestObserver';
 import {
@@ -46,7 +46,7 @@ function recordingTransition(results: boolean[]) {
     .reduceMotion(ReduceMotion.Never)
     .withCallback((finished) => {
       'worklet';
-      scheduleOnRN(record, finished);
+      scheduleOnMain(record, finished);
     });
 }
 
@@ -67,7 +67,7 @@ function recordingSnapshotTransition(results: boolean[]) {
     .reduceMotion(ReduceMotion.Never)
     .withCallback((finished) => {
       'worklet';
-      scheduleOnRN(record, finished);
+      scheduleOnMain(record, finished);
     });
 }
 

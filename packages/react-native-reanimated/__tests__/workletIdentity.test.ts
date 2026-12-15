@@ -38,7 +38,7 @@ jest.mock('react-native-worklets', () => ({
   hasSerializableMapping: () => false,
   isWorkletFunction: () => true,
   runOnUISync: jest.fn(),
-  RuntimeKind: { ReactNative: 1 },
+  RuntimeKind: { Main: 1 },
   scheduleOnUI: jest.fn(),
   setSerializableMapping: jest.fn(),
   UIRuntimeId: 2,

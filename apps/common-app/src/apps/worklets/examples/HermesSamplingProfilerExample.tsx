@@ -11,18 +11,18 @@ const RN_RUNTIME_MEAN_HZ_FREQ = 100;
 const UI_RUNTIME_MEAN_HZ_FREQ = 1200;
 
 export default function HermesSamplingProfilerExample() {
-  const [isProfilingRN, setIsProfilingRN] = useState(false);
+  const [isProfilingMain, setIsProfilingMain] = useState(false);
   const [isProfilingUI, setIsProfilingUI] = useState(false);
 
-  const handleStartRNProfiling = () => {
-    if (isProfilingRN) return;
-    setIsProfilingRN(true);
+  const handleStartMainProfiling = () => {
+    if (isProfilingMain) return;
+    setIsProfilingMain(true);
     globalThis.__startProfiling(RN_RUNTIME_MEAN_HZ_FREQ);
   };
 
-  const handleStopRNProfiling = () => {
-    if (!isProfilingRN) return;
-    setIsProfilingRN(false);
+  const handleStopMainProfiling = () => {
+    if (!isProfilingMain) return;
+    setIsProfilingMain(false);
     const path = globalThis.__stopProfiling();
     console.log(path);
   };
@@ -69,14 +69,14 @@ export default function HermesSamplingProfilerExample() {
   return (
     <View style={styles.container}>
       <Button
-        title="Start RN runtime profiling"
-        onPress={handleStartRNProfiling}
-        disabled={isProfilingRN}
+        title="Start Main Runtime profiling"
+        onPress={handleStartMainProfiling}
+        disabled={isProfilingMain}
       />
       <Button
-        title="Stop RN runtime profiling"
-        onPress={handleStopRNProfiling}
-        disabled={!isProfilingRN}
+        title="Stop Main Runtime profiling"
+        onPress={handleStopMainProfiling}
+        disabled={!isProfilingMain}
       />
       <Button
         title="Start UI runtime profiling"

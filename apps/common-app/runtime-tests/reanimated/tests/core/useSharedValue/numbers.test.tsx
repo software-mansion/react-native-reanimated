@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 import { useSharedValue } from 'react-native-reanimated';
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import {
   describe,
@@ -43,7 +43,7 @@ describe('Test _mathematical operations_ on sharedValue', () => {
       sharedValue.value = (currentValue * factor) as T;
       scheduleOnUI(() => {
         'worklet';
-        scheduleOnRN(notifyMultiplicationDone);
+        scheduleOnMain(notifyMultiplicationDone);
       });
     });
     return <ProgressBar progress={progress} />;
@@ -61,7 +61,7 @@ describe('Test _mathematical operations_ on sharedValue', () => {
       sharedValue.set((currentValue * factor) as T);
       scheduleOnUI(() => {
         'worklet';
-        scheduleOnRN(notifyMultiplicationDone);
+        scheduleOnMain(notifyMultiplicationDone);
       });
     });
     return <ProgressBar progress={progress} />;
@@ -78,7 +78,7 @@ describe('Test _mathematical operations_ on sharedValue', () => {
       sharedValue.set((value) => (value * factor) as T);
       scheduleOnUI(() => {
         'worklet';
-        scheduleOnRN(notifyMultiplicationDone);
+        scheduleOnMain(notifyMultiplicationDone);
       });
     });
     return <ProgressBar progress={progress} />;

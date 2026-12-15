@@ -7,7 +7,7 @@ import {
   type ShareableGuestDecorator,
   type ShareableHostDecorator,
   scheduleOnUI,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   UIRuntimeId,
   isShareable,
@@ -122,7 +122,7 @@ describe('Shareable hosted on UI', () => {
   });
 
   test.each(initModes)(
-    'is recognized as shareable on RN Runtime (%s)',
+    'is recognized as shareable on Main Runtime (%s)',
     (initMode) => {
       const shareable = createShareable(
         UIRuntimeId,
@@ -181,14 +181,14 @@ describe('Shareable hosted on UI', () => {
     expect(value).toBe(42);
   });
 
-  test.each(initModes)('getSync as guest on RN Runtime (%s)', (initMode) => {
+  test.each(initModes)('getSync as guest on Main Runtime (%s)', (initMode) => {
     const shareable = createShareable(UIRuntimeId, 0, getInitOptions(initMode));
     const value = (shareable as ShareableGuest<number>).getSync();
     expect(value).toBe(0);
   });
 
   test.each(initModes)(
-    'getAsync as guest on RN Runtime (%s)',
+    'getAsync as guest on Main Runtime (%s)',
     async (initMode) => {
       const shareable = createShareable(
         UIRuntimeId,
@@ -200,7 +200,7 @@ describe('Shareable hosted on UI', () => {
     }
   );
 
-  test.each(initModes)('setSync as guest on RN Runtime (%s)', (initMode) => {
+  test.each(initModes)('setSync as guest on Main Runtime (%s)', (initMode) => {
     const shareable = createShareable(UIRuntimeId, 0, getInitOptions(initMode));
     (shareable as ShareableGuest<number>).setSync(42);
     const value = (shareable as ShareableGuest<number>).getSync();
@@ -208,7 +208,7 @@ describe('Shareable hosted on UI', () => {
   });
 
   test.each(initModes)(
-    'setAsync as guest on RN Runtime (%s)',
+    'setAsync as guest on Main Runtime (%s)',
     async (initMode) => {
       const shareable = createShareable(
         UIRuntimeId,
@@ -333,7 +333,7 @@ describe('Shareable hosted on UI', () => {
   });
 
   test.each(initModes)(
-    'guest decorator on RN Runtime adds property (%s)',
+    'guest decorator on Main Runtime adds property (%s)',
     (initMode) => {
       const shareable = createShareable(UIRuntimeId, 0, {
         ...getInitOptions(initMode),
@@ -345,7 +345,7 @@ describe('Shareable hosted on UI', () => {
   );
 
   test.each(initModes)(
-    'guest decorator on RN Runtime adds function (%s)',
+    'guest decorator on Main Runtime adds function (%s)',
     (initMode) => {
       const shareable = createShareable(UIRuntimeId, 0, {
         ...getInitOptions(initMode),
@@ -357,7 +357,7 @@ describe('Shareable hosted on UI', () => {
   );
 
   test.each(initModes)(
-    'guest decorator on RN Runtime overrides method (%s)',
+    'guest decorator on Main Runtime overrides method (%s)',
     (initMode) => {
       const shareable = createShareable(UIRuntimeId, 0, {
         ...getInitOptions(initMode),
@@ -440,7 +440,7 @@ describe('Shareable hosted on Worker Runtime', () => {
   );
 
   test.each(initModes)(
-    'is recognized as shareable on RN Runtime (%s)',
+    'is recognized as shareable on Main Runtime (%s)',
     (initMode) => {
       const shareable = createShareable(
         host.runtimeId,
@@ -526,7 +526,7 @@ describe('Shareable hosted on Worker Runtime', () => {
     expect(value).toBe(42);
   });
 
-  test.each(initModes)('getSync as guest on RN Runtime (%s)', (initMode) => {
+  test.each(initModes)('getSync as guest on Main Runtime (%s)', (initMode) => {
     const shareable = createShareable(
       host.runtimeId,
       0,
@@ -537,7 +537,7 @@ describe('Shareable hosted on Worker Runtime', () => {
   });
 
   test.each(initModes)(
-    'getAsync as guest on RN Runtime (%s)',
+    'getAsync as guest on Main Runtime (%s)',
     async (initMode) => {
       const shareable = createShareable(
         host.runtimeId,
@@ -549,7 +549,7 @@ describe('Shareable hosted on Worker Runtime', () => {
     }
   );
 
-  test.each(initModes)('setSync as guest on RN Runtime (%s)', (initMode) => {
+  test.each(initModes)('setSync as guest on Main Runtime (%s)', (initMode) => {
     const shareable = createShareable(
       host.runtimeId,
       0,
@@ -561,7 +561,7 @@ describe('Shareable hosted on Worker Runtime', () => {
   });
 
   test.each(initModes)(
-    'setAsync as guest on RN Runtime (%s)',
+    'setAsync as guest on Main Runtime (%s)',
     async (initMode) => {
       const shareable = createShareable(
         host.runtimeId,
@@ -598,7 +598,7 @@ describe('Shareable hosted on Worker Runtime', () => {
       scheduleOnUI(() => {
         'worklet';
         (shareable as ShareableGuest<number>).getAsync().then((value) => {
-          scheduleOnRN(callbackPass, value);
+          scheduleOnMain(callbackPass, value);
         });
       });
 
@@ -648,7 +648,7 @@ describe('Shareable hosted on Worker Runtime', () => {
       scheduleOnRuntime(otherGuest, () => {
         'worklet';
         (shareable as ShareableGuest<number>).getAsync().then((value) => {
-          scheduleOnRN(callbackPass, value);
+          scheduleOnMain(callbackPass, value);
         });
       });
       await waitForNotification(PASS_NOTIFICATION);
@@ -725,7 +725,7 @@ describe('Shareable hosted on Worker Runtime', () => {
   });
 
   test.each(initModes)(
-    'guest decorator on RN Runtime adds property (%s)',
+    'guest decorator on Main Runtime adds property (%s)',
     (initMode) => {
       const shareable = createShareable(host.runtimeId, 0, {
         ...getInitOptions(initMode),

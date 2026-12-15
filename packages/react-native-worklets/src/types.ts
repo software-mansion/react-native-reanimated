@@ -17,7 +17,7 @@ declare global {
    * recommended way for differentiating is to use the {@link getRuntimeKind}
    * function.
    *
-   * - Value _1_: React Native Runtime
+   * - Value _1_: Main Runtime
    * - Value _2_: UI Worklet Runtime
    * - Value _3_: Worker Worklet Runtime
    */
@@ -116,7 +116,7 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          *
          * Runtime without locking doesn't receive HMR updates
          * and new Custom Serializable registrations. In Bundle Mode, it also
-         * doesn't receive the lazy chunks that the RN Runtime loads after the
+         * doesn't receive the lazy chunks that the Main Runtime loads after the
          * runtime was created. All of these updates run code on the runtime
          * from another thread, which is not safe without the mutex.
          *
@@ -138,7 +138,7 @@ export type WorkletRuntimeConfig = WorkletRuntimeConfigBase &
          *
          * Runtime without locking doesn't receive HMR updates
          * and new Custom Serializable registrations. In Bundle Mode, it also
-         * doesn't receive the lazy chunks that the RN Runtime loads after the
+         * doesn't receive the lazy chunks that the Main Runtime loads after the
          * runtime was created. All of these updates run code on the runtime
          * from another thread, which is not safe without the mutex.
          *

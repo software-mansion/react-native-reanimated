@@ -19,7 +19,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnMain } from 'react-native-worklets';
 
 import { colors, flex, sizes, spacing } from '@/theme';
 import { IS_WEB } from '@/utils';
@@ -149,7 +149,7 @@ const TabView: TabViewComponent = ({ children }: TabViewProps) => {
 
       if (target !== current) {
         selectedTabIndex.value = target;
-        scheduleOnRN(setSelectedTabName, tabNames[target]);
+        scheduleOnMain(setSelectedTabName, tabNames[target]);
       }
       tabProgress.value = withTiming(target);
     },

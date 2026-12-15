@@ -1,4 +1,8 @@
-import { runOnUISync, scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import {
+  runOnUISync,
+  scheduleOnMain,
+  scheduleOnUI,
+} from 'react-native-worklets';
 
 import {
   describe,
@@ -19,7 +23,7 @@ describe('work queued on an idle UI Runtime', () => {
     scheduleOnUI(() => {
       'worklet';
       requestAnimationFrame(() => {
-        scheduleOnRN(onDone);
+        scheduleOnMain(onDone);
       });
     });
 
@@ -33,7 +37,7 @@ describe('work queued on an idle UI Runtime', () => {
     scheduleOnUI(() => {
       'worklet';
       globalThis.requestAnimationFrameFinalizer(() => {
-        scheduleOnRN(onDone);
+        scheduleOnMain(onDone);
       });
     });
 
@@ -47,7 +51,7 @@ describe('work queued on an idle UI Runtime', () => {
     scheduleOnUI(() => {
       'worklet';
       setTimeout(() => {
-        scheduleOnRN(onDone);
+        scheduleOnMain(onDone);
       }, 50);
     });
 
@@ -62,7 +66,7 @@ describe('work queued on an idle UI Runtime', () => {
       'worklet';
       globalThis.requestAnimationFrameFinalizer(() => {
         queueMicrotask(() => {
-          scheduleOnRN(onDone);
+          scheduleOnMain(onDone);
         });
       });
     });
@@ -70,21 +74,21 @@ describe('work queued on an idle UI Runtime', () => {
     await waitForNotification('microtask');
   });
 
-  test('runs a microtask queued by a synchronous call from the RN Runtime', async () => {
+  test('runs a microtask queued by a synchronous call from the Main Runtime', async () => {
     const onDone = () => notify('microtask');
     await wait(IDLE_MS);
 
     runOnUISync(() => {
       'worklet';
       queueMicrotask(() => {
-        scheduleOnRN(onDone);
+        scheduleOnMain(onDone);
       });
     });
 
     await waitForNotification('microtask');
   });
 
-  test('runs a promise reaction queued by a synchronous call from the RN Runtime', async () => {
+  test('runs a promise reaction queued by a synchronous call from the Main Runtime', async () => {
     const onDone = () => notify('promise');
     await wait(IDLE_MS);
 
@@ -92,7 +96,7 @@ describe('work queued on an idle UI Runtime', () => {
       'worklet';
       Promise.resolve()
         .then(() => {
-          scheduleOnRN(onDone);
+          scheduleOnMain(onDone);
         })
         .catch(() => {});
     });
@@ -108,7 +112,7 @@ describe('work queued on an idle UI Runtime', () => {
       'worklet';
       Promise.resolve()
         .then(() => {
-          scheduleOnRN(onDone);
+          scheduleOnMain(onDone);
         })
         .catch(() => {});
     });
@@ -133,7 +137,7 @@ describe('work queued on an idle UI Runtime', () => {
         if (recorded.length < FRAME_COUNT) {
           requestAnimationFrame(onFrame);
         } else {
-          scheduleOnRN(onDone, recorded);
+          scheduleOnMain(onDone, recorded);
         }
       };
       requestAnimationFrame(onFrame);

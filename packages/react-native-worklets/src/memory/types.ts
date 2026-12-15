@@ -74,7 +74,7 @@ export type SerializationData<TValue extends object, TPacked = unknown> = Omit<
   RegistrationData<TValue, TPacked>,
   'name'
 > & {
-  /** Only defined on the RN Runtime. */
+  /** Only defined on the Main Runtime. */
   name?: string;
 };
 

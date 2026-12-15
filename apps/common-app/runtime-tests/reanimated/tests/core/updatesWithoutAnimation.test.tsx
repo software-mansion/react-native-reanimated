@@ -6,7 +6,7 @@ import Animated, {
   useDerivedValue,
   useSharedValue,
 } from 'react-native-reanimated';
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import {
   describe,
@@ -53,7 +53,7 @@ async function renderIdleBoxes() {
 }
 
 describe('shared value updates without a running animation', () => {
-  test('applies a write from the RN Runtime to the animated style', async () => {
+  test('applies a write from the Main Runtime to the animated style', async () => {
     const box = await renderIdleBoxes();
 
     widthValue!.value = UPDATED_WIDTH;
@@ -130,7 +130,7 @@ describe('shared value updates without a running animation', () => {
         if (recorded.length < FRAME_COUNT) {
           requestAnimationFrame(onFrame);
         } else {
-          scheduleOnRN(onDone, recorded);
+          scheduleOnMain(onDone, recorded);
         }
       };
       requestAnimationFrame(onFrame);
@@ -166,7 +166,7 @@ function Boxes() {
     () => width.value,
     (current, previous) => {
       if (previous !== null && current !== previous) {
-        scheduleOnRN(onReaction, current);
+        scheduleOnMain(onReaction, current);
       }
     }
   );

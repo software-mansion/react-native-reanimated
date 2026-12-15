@@ -1,6 +1,6 @@
 import {
   runOnRuntimeSyncWithId,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from 'react-native-worklets';
 
@@ -64,7 +64,7 @@ describe('requestAnimationFrameFinalizer', () => {
       requestAnimationFrame(() => {
         const frameTimestamp = globalThis.__frameTimestamp;
         globalThis.requestAnimationFrameFinalizer(() => {
-          scheduleOnRN(
+          scheduleOnMain(
             callback,
             globalThis.__frameTimestamp === frameTimestamp
           );
@@ -88,7 +88,7 @@ describe('requestAnimationFrameFinalizer', () => {
       globalThis.requestAnimationFrameFinalizer(() => {
         const frameTimestamp = globalThis.__frameTimestamp;
         globalThis.requestAnimationFrameFinalizer(() => {
-          scheduleOnRN(
+          scheduleOnMain(
             callback,
             globalThis.__frameTimestamp !== frameTimestamp
           );

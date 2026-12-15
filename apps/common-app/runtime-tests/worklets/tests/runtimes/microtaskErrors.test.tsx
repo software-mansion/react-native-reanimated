@@ -1,6 +1,6 @@
 import {
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -42,7 +42,7 @@ describe('errors thrown by microtasks', () => {
       scheduleOnUI(() => {
         'worklet';
         queueMicrotask(() => {
-          scheduleOnRN(onAlive);
+          scheduleOnMain(onAlive);
         });
       });
       await waitForNotification(ALIVE_NOTIFICATION);
@@ -64,7 +64,7 @@ describe('errors thrown by microtasks', () => {
       scheduleOnUI(() => {
         'worklet';
         queueMicrotask(() => {
-          scheduleOnRN(onAlive);
+          scheduleOnMain(onAlive);
         });
       });
       await waitForNotification(ALIVE_NOTIFICATION);
@@ -86,7 +86,7 @@ describe('errors thrown by microtasks', () => {
       scheduleOnRuntime(workletRuntime, () => {
         'worklet';
         queueMicrotask(() => {
-          scheduleOnRN(onAlive);
+          scheduleOnMain(onAlive);
         });
       });
       await waitForNotification(ALIVE_NOTIFICATION);

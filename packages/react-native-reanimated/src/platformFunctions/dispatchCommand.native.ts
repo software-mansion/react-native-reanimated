@@ -3,7 +3,7 @@
 import { RuntimeKind } from 'react-native-worklets';
 
 import { IS_JEST, logger } from '../common';
-import type { AnimatedRefOnRN, AnimatedRefOnUI } from '../hook/commonTypes';
+import type { AnimatedRefOnMain, AnimatedRefOnUI } from '../hook/commonTypes';
 import type { DispatchCommand } from './types';
 
 /**
@@ -20,12 +20,12 @@ import type { DispatchCommand } from './types';
 export let dispatchCommand: DispatchCommand;
 
 function dispatchCommandNative(
-  animatedRef: AnimatedRefOnRN | AnimatedRefOnUI,
+  animatedRef: AnimatedRefOnMain | AnimatedRefOnUI,
   commandName: string,
   args: Array<unknown> = []
 ) {
   'worklet';
-  if (globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative) {
+  if (globalThis.__RUNTIME_KIND === RuntimeKind.Main) {
     return;
   }
 

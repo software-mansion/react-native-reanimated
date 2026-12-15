@@ -1,6 +1,6 @@
 import {
   runOnUISync,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnRuntime,
   scheduleOnUI,
 } from 'react-native-worklets';
@@ -30,7 +30,7 @@ describe('runOnUISync', () => {
     value = 0;
   });
 
-  test('schedules on RN Runtime to UI Runtime', () => {
+  test('schedules on Main Runtime to UI Runtime', () => {
     const result = runOnUISync(() => {
       'worklet';
       return 42;
@@ -48,7 +48,7 @@ describe('runOnUISync', () => {
         return 42;
       });
 
-      scheduleOnRN(callbackPass, result);
+      scheduleOnMain(callbackPass, result);
     });
 
     await waitForNotification(PASS_NOTIFICATION);
@@ -64,7 +64,7 @@ describe('runOnUISync', () => {
         return 42;
       });
 
-      scheduleOnRN(callbackPass, result);
+      scheduleOnMain(callbackPass, result);
     });
 
     await waitForNotification(PASS_NOTIFICATION);

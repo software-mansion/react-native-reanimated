@@ -1,4 +1,4 @@
-import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { scheduleOnMain, scheduleOnUI } from 'react-native-worklets';
 
 import { DEFAULT_TIMEOUT_MS, sleep, withTimeout } from './waitFor';
 
@@ -17,7 +17,7 @@ export function waitForFrames(
         if (remaining > 0) {
           requestAnimationFrame(onFrame);
         } else {
-          scheduleOnRN(resolve);
+          scheduleOnMain(resolve);
         }
       };
       requestAnimationFrame(onFrame);
