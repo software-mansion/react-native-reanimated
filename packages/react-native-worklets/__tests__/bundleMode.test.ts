@@ -100,7 +100,7 @@ describe('bundle mode Metro config', () => {
     const config = getBundleModeMetroConfig({
       projectRoot: '/repo/app',
       server: { rewriteRequestUrl: rewrite },
-      resolver: { unstable_allowVirtualModules: false },
+      resolver: { ['unstable_allowVirtualModules']: false },
       serializer: { experimentalSerializerHook: hook },
       symbolicator: { customizeFrame: () => ({ collapse: true }) },
     });
@@ -202,7 +202,7 @@ describe('bundle mode Metro config', () => {
   test('separates maps for minified and unminified refresh graphs', async () => {
     const config = getBundleModeMetroConfig({
       projectRoot: '/repo/app',
-      resolver: { unstable_allowVirtualModules: false },
+      resolver: { ['unstable_allowVirtualModules']: false },
       serializer: {},
     });
     const name = 'Foo.inline-0123456789abcdef.tsx';
