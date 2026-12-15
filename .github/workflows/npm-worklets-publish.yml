@@ -11,6 +11,8 @@ on:
       - '.github/workflows/npm-package-publish.yml'
       - '.github/actions/npm-package-publish/**'
   pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/npm-worklets-publish.yml'
       - '.github/workflows/npm-package-publish.yml'
@@ -58,9 +60,9 @@ jobs:
       matrix:
         include:
           - name: darwin
-            os: macos-26
+            os: namespace-profile-ios
           - name: linux-arm64
-            os: ubuntu-22.04-arm
+            os: namespace-profile-linux-arm64
           - name: win32
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
@@ -70,17 +72,20 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          cache: 'yarn'
           node-version-file: '.nvmrc'
-      - name: Install monorepo dependencies
-        run: yarn install --immutable
-      - name: Build OXC plugin (darwin)
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - name: Build Oxc plugin (darwin)
         if: matrix.name == 'darwin'
-        run: yarn workspace worklets-oxc-plugin build:all
-      - name: Build OXC plugin (linux-arm64)
+        working-directory: packages/react-native-worklets/plugin-oxc
+        run: node --experimental-strip-types scripts/build-all.mts
+      - name: Build Oxc plugin (linux-arm64)
         if: matrix.name == 'linux-arm64'
-        run: yarn workspace worklets-oxc-plugin build
-      - name: Build OXC plugin (win32)
+        working-directory: packages/react-native-worklets/plugin-oxc
+        run: cargo build --release && node --experimental-strip-types scripts/post-build.mts release
+      - name: Build Oxc plugin (win32)
         if: matrix.name == 'win32'
         working-directory: packages/react-native-worklets/plugin-oxc
         run: |
