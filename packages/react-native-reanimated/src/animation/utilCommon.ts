@@ -161,6 +161,8 @@ export function decorateAnimation<
   'worklet';
   const baseOnStart = (animation as Animation<AnimationObject>).onStart;
   const baseOnFrame = (animation as Animation<AnimationObject>).onFrame;
+  const baseSetStartTime = (animation as Animation<AnimationObject>)
+    .setStartTime;
 
   if ((animation as HigherOrderAnimation).isHigherOrder) {
     animation.onStart = (
@@ -393,6 +395,7 @@ export function decorateAnimation<
     for (const key in value) {
       animation[key] = Object.assign({}, animationCopy);
       animation[key].onStart = animation.onStart;
+      animation[key].setStartTime = animation.setStartTime;
 
       animation[key].current = value[key];
       animation[key].toValue = (animation.toValue as AnimatableValueObject)[
@@ -430,6 +433,7 @@ export function decorateAnimation<
     timestamp: Timestamp,
     previousAnimation: Animation<AnimationObject>
   ) => {
+    animation.__startTimestamp = timestamp;
     if (animation.reduceMotion === undefined) {
       animation.reduceMotion = getReduceMotionFromConfig();
     }
@@ -470,7 +474,46 @@ export function decorateAnimation<
       animation.onFrame = objectOnFrame;
       return;
     }
+    animation.onFrame = baseOnFrame;
     baseOnStart(animation, value, timestamp, previousAnimation);
+  };
+
+  if (!baseSetStartTime) {
+    // An animation that can't move its own start runs behind the clock instead.
+    animation.setStartTime = (
+      animation: Animation<AnimationObject>,
+      timestamp: Timestamp
+    ) => {
+      const lag = timestamp - animation.__startTimestamp!;
+      animation.__startTimestamp = timestamp;
+      const { onFrame } = animation;
+      animation.onFrame = (animation, now) => onFrame(animation, now - lag);
+    };
+    return;
+  }
+  animation.setStartTime = (
+    animation: Animation<AnimationObject>,
+    timestamp: Timestamp
+  ) => {
+    if (animation.reduceMotion) {
+      return;
+    }
+    const { onFrame } = animation;
+    if (onFrame === colorOnFrame) {
+      tab.forEach((i) => animation[i].setStartTime(animation[i], timestamp));
+    } else if (onFrame === transformationMatrixOnFrame) {
+      animation[0].setStartTime(animation[0], timestamp);
+    } else if (onFrame === arrayOnFrame) {
+      (animation.current as Array<number>).forEach((_, i) =>
+        animation[i].setStartTime(animation[i], timestamp)
+      );
+    } else if (onFrame === objectOnFrame) {
+      for (const key in animation.current as AnimatableValueObject) {
+        animation[key].setStartTime(animation[key], timestamp);
+      }
+    } else {
+      baseSetStartTime(animation, timestamp);
+    }
   };
 }
 

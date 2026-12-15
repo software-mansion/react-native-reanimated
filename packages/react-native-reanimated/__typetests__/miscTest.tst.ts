@@ -5,7 +5,9 @@ import { describe, expect, test } from 'tstyche';
 import type {
   CSSAnimationProperties,
   CSSTransitionProperties,
+  DelayAnimation,
   ScreenTransitionConfig,
+  StyleLayoutAnimation,
 } from '..';
 import {
   configureReanimatedLogger,
@@ -198,5 +200,29 @@ describe('Easing and Keyframe', () => {
       from: { opacity: 0 },
       to: { opacity: 1, easing },
     });
+  });
+});
+
+describe('DelayAnimation', () => {
+  test('accepts an animation with only its documented fields', () => {
+    expect({
+      startTime: 0,
+      started: false,
+      previousAnimation: null,
+      current: 0,
+      onStart: () => {},
+      onFrame: () => true,
+    }).type.toBeAssignableTo<DelayAnimation>();
+  });
+});
+
+describe('StyleLayoutAnimation', () => {
+  test('accepts an animation without setStartTime', () => {
+    expect({
+      current: {},
+      styleAnimations: {},
+      onStart: () => {},
+      onFrame: () => true,
+    }).type.toBeAssignableTo<StyleLayoutAnimation>();
   });
 });
