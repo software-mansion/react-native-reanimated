@@ -21,7 +21,7 @@ class SerializableError : public Serializable {
   const std::optional<std::string> stack_;
 };
 
-facebook::jsi::Value makeSerializableError(
+facebook::jsi::Value createSerializableError(
     facebook::jsi::Runtime &rt,
     const std::string &name,
     const std::string &message,

@@ -15,9 +15,9 @@ struct JSErrorData {
   std::string name;
 };
 
-class JSLogger {
+class MainLogger {
  public:
-  explicit JSLogger(const std::shared_ptr<JSScheduler> &jsScheduler) : jsScheduler_(jsScheduler) {}
+  explicit MainLogger(const std::shared_ptr<JSScheduler> &jsScheduler) : jsScheduler_(jsScheduler) {}
   void warnOnJS(const std::string &warning) const;
 
   static void
@@ -25,7 +25,7 @@ class JSLogger {
 
 #ifndef NDEBUG
   /**
-   * Forwards a `jsi::JSError` raised on a worklet runtime to the RN runtime so
+   * Forwards a `jsi::JSError` raised on a worklet runtime to the Main Runtime so
    * RN's LogBox can display it. The reported stack is rewritten to label each
    * frame with `runtimeName` and, when present, the `scheduleStack` is appended
    * so users can trace the error back to the JS call site that scheduled the
@@ -46,7 +46,7 @@ class JSLogger {
 #endif // NDEBUG
 
  private:
-  static void reportFatalErrorOnJS(jsi::Runtime &rnRuntime, const JSErrorData &jsErrorData, bool force = false);
+  static void reportFatalErrorOnJS(jsi::Runtime &mainRuntime, const JSErrorData &jsErrorData, bool force = false);
 
   const std::shared_ptr<JSScheduler> jsScheduler_;
 };

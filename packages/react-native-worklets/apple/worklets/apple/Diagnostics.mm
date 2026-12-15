@@ -33,12 +33,12 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics);
 
 } // namespace
 
-id installDiagnostics(jsi::Runtime &rnRuntime)
+id installDiagnostics(jsi::Runtime &mainRuntime)
 {
   auto diagnostics = [WorkletsAnimationFrameQueueDiagnostics new];
   setActiveDiagnostics(diagnostics);
   jsi_utils::installJsiFunction(
-      rnRuntime,
+      mainRuntime,
       "__startAnimationFrameQueueTestProbe",
       [diagnostics](
           jsi::Runtime &rt,
@@ -54,7 +54,7 @@ id installDiagnostics(jsi::Runtime &rnRuntime)
             publicationOutcome:extractNumericSynchronizable(rt, publicationOutcome)];
       });
   jsi_utils::installJsiFunction(
-      rnRuntime, "__stopAnimationFrameQueueTestProbe", [diagnostics]() { [diagnostics stop]; });
+      mainRuntime, "__stopAnimationFrameQueueTestProbe", [diagnostics]() { [diagnostics stop]; });
   return diagnostics;
 }
 

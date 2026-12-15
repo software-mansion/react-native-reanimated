@@ -18,7 +18,7 @@ class SerializableHostObject : public Serializable {
   const std::shared_ptr<facebook::jsi::HostObject> hostObject_;
 };
 
-facebook::jsi::Value makeSerializableHostObject(
+facebook::jsi::Value createSerializableHostObject(
     facebook::jsi::Runtime &rt,
     const std::shared_ptr<facebook::jsi::HostObject> &value);
 

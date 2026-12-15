@@ -3,7 +3,7 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/Networking/NetworkingInstaller.h>
 #include <worklets/Tools/FeatureFlags.h>
-#include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/MainLogger.h>
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/RuntimeHolder.h>
 #include <worklets/WorkletRuntime/ScriptLoader.h>
@@ -327,7 +327,7 @@ void WorkletRuntime::schedule(std::function<void(jsi::Runtime &)> job) const {
       try {
         job(rt);
       } catch (jsi::JSError &e) {
-        JSLogger::handleJSError(workletRuntime.jsScheduler_, rt, workletRuntime.name_, e, std::nullopt);
+        MainLogger::handleJSError(workletRuntime.jsScheduler_, rt, workletRuntime.name_, e, std::nullopt);
       }
 #else
       job(rt);

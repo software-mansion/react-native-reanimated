@@ -1,10 +1,10 @@
 import {
-  runOnRNSync,
+  runOnMainSync,
   runOnUISync,
   scheduleOnUI,
   scheduleOnRuntime,
   runOnRuntimeSync,
-  scheduleOnRN,
+  scheduleOnMain,
 } from 'react-native-worklets';
 
 import {
@@ -129,7 +129,7 @@ describe('Error traces from UI', () => {
 
     scheduleOnUI(function functionNameJob1() {
       'worklet';
-      scheduleOnRN(notifyJob1Ran);
+      scheduleOnMain(notifyJob1Ran);
     });
 
     scheduleOnUI(function functionNameJob2() {
@@ -139,7 +139,7 @@ describe('Error traces from UI', () => {
 
     scheduleOnUI(function functionNameJob3() {
       'worklet';
-      scheduleOnRN(notifyJob3Ran);
+      scheduleOnMain(notifyJob3Ran);
     });
 
     await waitForNotification('errorReported');
@@ -152,7 +152,7 @@ describe('Error traces from UI', () => {
   });
 });
 
-describe('Error traces from RN', () => {
+describe('Error traces from the Main Runtime', () => {
   let errorData: Error | null = null;
   let caughtStack = '';
 
@@ -171,7 +171,7 @@ describe('Error traces from RN', () => {
     globalThis.__reportFatalRemoteError = originalReportFatalRemoteError;
   });
 
-  function functionNameRN() {
+  function functionNameMain() {
     throw new Error();
   }
 
@@ -180,52 +180,52 @@ describe('Error traces from RN', () => {
     notify('stackCaught');
   };
 
-  test('scheduleOnRN from UI has good stack trace added', async () => {
+  test('scheduleOnMain from UI has good stack trace added', async () => {
     scheduleOnUI(function functionNameUICaller() {
       'worklet';
-      scheduleOnRN(functionNameRN);
+      scheduleOnMain(functionNameMain);
     });
 
     await waitForNotification('errorReported');
-    expect(errorData?.stack).toInclude('at [RN]: functionNameRN');
+    expect(errorData?.stack).toInclude('at [Main]: functionNameMain');
     expect(errorData?.stack).toInclude('functionNameUICaller');
   });
 
-  test('scheduleOnRN from a Worker Runtime has good stack trace added', async () => {
+  test('scheduleOnMain from a Worker Runtime has good stack trace added', async () => {
     scheduleOnRuntime(testRuntime, function functionNameWorkerCaller() {
       'worklet';
-      scheduleOnRN(functionNameRN);
+      scheduleOnMain(functionNameMain);
     });
 
     await waitForNotification('errorReported');
-    expect(errorData?.stack).toInclude('at [RN]: functionNameRN');
+    expect(errorData?.stack).toInclude('at [Main]: functionNameMain');
     expect(errorData?.stack).toInclude('functionNameWorkerCaller');
   });
 
-  test('runOnRNSync rethrows with the RN stack and the caller stack', async () => {
+  test('runOnMainSync rethrows with the Main Runtime stack and the caller stack', async () => {
     scheduleOnUI(function functionNameSyncCaller() {
       'worklet';
       try {
-        runOnRNSync(functionNameRN);
+        runOnMainSync(functionNameMain);
       } catch (error) {
-        scheduleOnRN(reportCaughtStack, (error as Error).stack ?? '');
+        scheduleOnMain(reportCaughtStack, (error as Error).stack ?? '');
       }
     });
 
     await waitForNotification('stackCaught');
-    expect(caughtStack).toInclude('at [RN]: functionNameRN');
+    expect(caughtStack).toInclude('at [Main]: functionNameMain');
     expect(caughtStack).toInclude('functionNameSyncCaller');
   });
 
-  test('uncaught runOnRNSync error keeps RN frames and labels UI frames', async () => {
+  test('uncaught runOnMainSync error keeps Main Runtime frames and labels UI frames', async () => {
     scheduleOnUI(function functionNameUncaughtCaller() {
       'worklet';
-      runOnRNSync(functionNameRN);
+      runOnMainSync(functionNameMain);
     });
 
     await waitForNotification('errorReported');
-    expect(errorData?.stack).toInclude('at [RN]: functionNameRN');
+    expect(errorData?.stack).toInclude('at [Main]: functionNameMain');
     expect(errorData?.stack).toInclude('at [UI]: functionNameUncaughtCaller');
-    expect(errorData?.stack).not.toInclude('[UI]: [RN]');
+    expect(errorData?.stack).not.toInclude('[UI]: [Main]');
   });
 });

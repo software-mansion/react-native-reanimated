@@ -1,6 +1,6 @@
 #import <worklets/NativeModules/WorkletsModuleProxyInitializer.h>
 #import <worklets/Tools/JSScheduler.h>
-#import <worklets/Tools/RNRuntimeStatus.h>
+#import <worklets/Tools/MainRuntimeStatus.h>
 #import <worklets/Tools/SingleInstanceChecker.h>
 #import <worklets/WorkletRuntime/BundleModeConfig.h>
 #import <worklets/WorkletRuntime/RuntimeBindings.h>
@@ -51,7 +51,7 @@ NSURL *getDownloadedBundleFileURL(RCTBundleManager *bundleManager)
 @implementation WorkletsModule {
   AnimationFrameQueue *animationFrameQueue_;
   std::shared_ptr<IOSUIScheduler> uiScheduler_;
-  std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
+  std::shared_ptr<MainRuntimeStatus> mainRuntimeStatus_;
   std::shared_ptr<WorkletsModuleProxyInitializer> initializer_;
   std::shared_ptr<WorkletsModuleProxy> workletsModuleProxy_;
 #ifdef IS_REANIMATED_EXAMPLE_APP
@@ -104,10 +104,10 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule)
 
   AssertJavaScriptQueue();
 
-  jsi::Runtime &rnRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
-  workletsModuleProxy_ = initializer_->finalize(rnRuntime, [self makeBundleModeConfigLoader]);
+  jsi::Runtime &mainRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
+  workletsModuleProxy_ = initializer_->finalize(mainRuntime, [self makeBundleModeConfigLoader]);
 #ifdef IS_REANIMATED_EXAMPLE_APP
-  diagnostics_ = installDiagnostics(rnRuntime);
+  diagnostics_ = installDiagnostics(mainRuntime);
 #endif
   return @YES;
 }
@@ -134,8 +134,8 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
   diagnostics_ = nil;
 #endif
 
-  if (rnRuntimeStatus_) {
-    rnRuntimeStatus_->setDead();
+  if (mainRuntimeStatus_) {
+    mainRuntimeStatus_->setDead();
   }
   if (initializer_) {
     initializer_->invalidate();
@@ -155,7 +155,7 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
 {
   animationFrameQueue_ = [AnimationFrameQueue new];
   uiScheduler_ = std::make_shared<IOSUIScheduler>();
-  rnRuntimeStatus_ = std::make_shared<RNRuntimeStatus>();
+  mainRuntimeStatus_ = std::make_shared<MainRuntimeStatus>();
 }
 
 - (void)createInitializer
@@ -163,11 +163,11 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
   react_native_assert(self.bridge != nullptr);
   react_native_assert(self.bridge.runtime != nullptr);
 
-  jsi::Runtime &rnRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
-  const auto jsScheduler =
-      std::make_shared<JSScheduler>(rnRuntime, callInvoker_.callInvoker, []() -> bool { return IsJavaScriptQueue(); });
+  jsi::Runtime &mainRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
+  const auto jsScheduler = std::make_shared<JSScheduler>(
+      mainRuntime, callInvoker_.callInvoker, []() -> bool { return IsJavaScriptQueue(); });
   initializer_ = std::make_shared<WorkletsModuleProxyInitializer>(
-      jsScheduler, uiScheduler_, [self getRuntimeBindings], rnRuntimeStatus_);
+      jsScheduler, uiScheduler_, [self getRuntimeBindings], mainRuntimeStatus_);
 }
 
 - (WorkletsModuleProxyInitializer::BundleModeConfigLoader)makeBundleModeConfigLoader

@@ -9,7 +9,7 @@
 namespace worklets {
 
 class RuntimeManager;
-class RNRuntimeStatus;
+class MainRuntimeStatus;
 
 class RuntimeIdentity {
  public:
@@ -21,16 +21,16 @@ class RuntimeIdentity {
     return RuntimeIdentity{runtimeManager, runtimeId};
   }
 
-  [[nodiscard]] static RuntimeIdentity forRNRuntime(const std::weak_ptr<RNRuntimeStatus> &rnRuntimeStatus) {
-    return RuntimeIdentity{rnRuntimeStatus, RuntimeData::rnRuntimeId};
+  [[nodiscard]] static RuntimeIdentity forMainRuntime(const std::weak_ptr<MainRuntimeStatus> &mainRuntimeStatus) {
+    return RuntimeIdentity{mainRuntimeStatus, RuntimeData::mainRuntimeId};
   }
 
   [[nodiscard]] RuntimeData::RuntimeId getRuntimeId() const noexcept {
     return runtimeId_;
   }
 
-  [[nodiscard]] bool isRNRuntime() const noexcept {
-    return runtimeId_ == RuntimeData::rnRuntimeId;
+  [[nodiscard]] bool isMainRuntime() const noexcept {
+    return runtimeId_ == RuntimeData::mainRuntimeId;
   }
 
   /**
@@ -46,17 +46,17 @@ class RuntimeIdentity {
   }
 
   [[nodiscard]] std::shared_ptr<RuntimeManager> lockRuntimeManager() const {
-    if (isRNRuntime()) {
+    if (isMainRuntime()) {
       return nullptr;
     }
     return std::static_pointer_cast<RuntimeManager>(owner_.lock());
   }
 
-  [[nodiscard]] std::shared_ptr<RNRuntimeStatus> lockRNRuntimeStatus() const {
-    if (!isRNRuntime()) {
+  [[nodiscard]] std::shared_ptr<MainRuntimeStatus> lockMainRuntimeStatus() const {
+    if (!isMainRuntime()) {
       return nullptr;
     }
-    return std::static_pointer_cast<RNRuntimeStatus>(owner_.lock());
+    return std::static_pointer_cast<MainRuntimeStatus>(owner_.lock());
   }
 
  private:
@@ -79,6 +79,8 @@ class IRuntimeIdentityProvider : public facebook::jsi::ICast {
 
 const RuntimeIdentity *findRuntimeIdentity(facebook::jsi::Runtime &rt);
 
-void setRNRuntimeIdentity(facebook::jsi::Runtime &rnRuntime, const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus);
+void setMainRuntimeIdentity(
+    facebook::jsi::Runtime &mainRuntime,
+    const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus);
 
 } // namespace worklets

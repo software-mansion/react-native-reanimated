@@ -7,7 +7,7 @@
 
 namespace worklets {
 
-class RNRuntimeStatus {
+class MainRuntimeStatus {
  public:
   void setDead() {
     std::lock_guard<std::shared_mutex> lock(mutex_);

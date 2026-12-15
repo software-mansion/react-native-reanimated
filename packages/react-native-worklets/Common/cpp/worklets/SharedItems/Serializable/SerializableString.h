@@ -17,6 +17,6 @@ class SerializableString : public Serializable {
   const std::string data_;
 };
 
-facebook::jsi::Value makeSerializableString(facebook::jsi::Runtime &rt, const facebook::jsi::String &string);
+facebook::jsi::Value createSerializableString(facebook::jsi::Runtime &rt, const facebook::jsi::String &string);
 
 } // namespace worklets

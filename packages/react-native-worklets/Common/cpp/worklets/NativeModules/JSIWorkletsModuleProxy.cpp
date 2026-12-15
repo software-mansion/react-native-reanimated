@@ -24,7 +24,7 @@
 #include <worklets/SharedItems/SynchronizableDynamic.h>
 #include <worklets/SharedItems/SynchronizableFixed.h>
 #include <worklets/Tools/FeatureFlags.h>
-#include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/MainLogger.h>
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
@@ -89,16 +89,16 @@ std::shared_ptr<Serializable> runSerializableWorkletSync(
 }
 
 template <typename TCall>
-void callOnRN(
+void callOnMain(
     [[maybe_unused]] const std::shared_ptr<JSScheduler> &jsScheduler,
-    [[maybe_unused]] jsi::Runtime &rnRuntime,
+    [[maybe_unused]] jsi::Runtime &mainRuntime,
     [[maybe_unused]] const std::optional<std::string> &scheduleStack,
     TCall &&call) {
 #ifndef NDEBUG
   try {
     call();
   } catch (jsi::JSError &error) {
-    JSLogger::handleJSError(jsScheduler, rnRuntime, RuntimeData::rnRuntimeName, error, scheduleStack);
+    MainLogger::handleJSError(jsScheduler, mainRuntime, RuntimeData::mainRuntimeName, error, scheduleStack);
   }
 #else
   call();
@@ -152,68 +152,68 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
   jsi_utils::MethodRegistrar methods(rt, obj);
 
   methods.addMethod("createSerializableBigInt", [](jsi::Runtime &rt, const jsi::BigInt &bigInt) {
-    return makeSerializableBigInt(rt, bigInt);
+    return createSerializableBigInt(rt, bigInt);
   });
 
   methods.addMethod(
-      "createSerializableBoolean", [](jsi::Runtime &rt, bool value) { return makeSerializableBoolean(rt, value); });
+      "createSerializableBoolean", [](jsi::Runtime &rt, bool value) { return createSerializableBoolean(rt, value); });
 
-  methods.addMethod("createSerializableNull", [](jsi::Runtime &rt) { return makeSerializableNull(rt); });
+  methods.addMethod("createSerializableNull", [](jsi::Runtime &rt) { return createSerializableNull(rt); });
 
   methods.addMethod(
-      "createSerializableNumber", [](jsi::Runtime &rt, double value) { return makeSerializableNumber(rt, value); });
+      "createSerializableNumber", [](jsi::Runtime &rt, double value) { return createSerializableNumber(rt, value); });
 
   methods.addMethod("createSerializableString", [](jsi::Runtime &rt, const jsi::String &value) {
-    return makeSerializableString(rt, value);
+    return createSerializableString(rt, value);
   });
 
-  methods.addMethod("createSerializableUndefined", [](jsi::Runtime &rt) { return makeSerializableUndefined(rt); });
+  methods.addMethod("createSerializableUndefined", [](jsi::Runtime &rt) { return createSerializableUndefined(rt); });
 
   methods.addMethod(
       "createSerializableHostObject", [](jsi::Runtime &rt, const std::shared_ptr<jsi::HostObject> &hostObject) {
-        return makeSerializableHostObject(rt, hostObject);
+        return createSerializableHostObject(rt, hostObject);
       });
 
   methods.addMethod(
       "createSerializableArray",
       [](jsi::Runtime &rt, const jsi::Array &array, const jsi_utils::DefaultArgument<bool, false> &shouldRetainRemote) {
-        return makeSerializableArray(rt, array, shouldRetainRemote.value());
+        return createSerializableArray(rt, array, shouldRetainRemote.value());
       });
 
   methods.addMethod("createSerializableArrayBuffer", [](jsi::Runtime &rt, const jsi::ArrayBuffer &buffer) {
-    return makeSerializableArrayBuffer(rt, buffer);
+    return createSerializableArrayBuffer(rt, buffer);
   });
 
   methods.addMethod(
       "createSerializableNonWorkletFunction",
       [jsScheduler = jsScheduler_,
-       hostIdentity = hostRuntimeId_ == RuntimeData::rnRuntimeId
-           ? RuntimeIdentity::forRNRuntime(rnRuntimeStatus_)
+       hostIdentity = hostRuntimeId_ == RuntimeData::mainRuntimeId
+           ? RuntimeIdentity::forMainRuntime(mainRuntimeStatus_)
            : RuntimeIdentity::forWorkletRuntime(runtimeManager_, hostRuntimeId_)](
           jsi::Runtime &rt,
           jsi::Function fun,
           const jsi_utils::DefaultArgument<std::string, jsi_utils::FixedString("")> &functionName) {
         const auto &name = functionName.value();
         if (fun.isHostFunction(rt)) {
-          return makeSerializableHostFunction(
+          return createSerializableHostFunction(
               rt, fun.getHostFunction(rt), name, fun.getProperty(rt, "length").getNumber());
         }
-        return makeSerializableRemoteFunction(
-            rt, name, std::move(fun), hostIdentity, hostIdentity.isRNRuntime() ? jsScheduler : nullptr);
+        return createSerializableRemoteFunction(
+            rt, name, std::move(fun), hostIdentity, hostIdentity.isMainRuntime() ? jsScheduler : nullptr);
       });
 
   methods.addMethod(
       "createSerializableObject",
       [](jsi::Runtime &rt, jsi::Object object, bool shouldRetainRemote, const jsi::Value &nativeStateSource) {
-        return makeSerializableObject(rt, std::move(object), shouldRetainRemote, nativeStateSource);
+        return createSerializableObject(rt, std::move(object), shouldRetainRemote, nativeStateSource);
       });
 
   methods.addMethod("createSerializableMap", [](jsi::Runtime &rt, const jsi::Array &keys, const jsi::Array &values) {
-    return makeSerializableMap(rt, keys, values);
+    return createSerializableMap(rt, keys, values);
   });
 
   methods.addMethod("createSerializableSet", [](jsi::Runtime &rt, const jsi::Array &values) {
-    return makeSerializableSet(rt, values);
+    return createSerializableSet(rt, values);
   });
 
   methods.addMethod(
@@ -222,12 +222,12 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          const std::string &name,
          const std::string &message,
          const jsi_utils::OptionalArgument<std::string> &stack) {
-        return makeSerializableError(rt, name, message, stack.toOptional(rt));
+        return createSerializableError(rt, name, message, stack.toOptional(rt));
       });
 
   methods.addMethod(
       "createSerializableRegExp", [](jsi::Runtime &rt, const std::string &pattern, const std::string &flags) {
-        return makeSerializableRegExp(rt, pattern, flags);
+        return createSerializableRegExp(rt, pattern, flags);
       });
 
   methods.addMethod(
@@ -237,7 +237,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          const jsi::ArrayBuffer &buffer,
          size_t byteOffset,
          size_t length) {
-        return makeSerializableArrayBuffer(rt, buffer, ArrayBufferMetadata{typeName, byteOffset, length});
+        return createSerializableArrayBufferView(rt, buffer, ArrayBufferMetadata{typeName, byteOffset, length});
       });
 
   methods.addMethod(
@@ -254,7 +254,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         } else if (moduleId.isString()) {
           moduleIdSerializable = std::make_shared<SerializableString>(moduleId.asString(rt).utf8(rt));
         }
-        return makeSerializableWorklet(
+        return createSerializableWorklet(
             rt, workletHash, closure.value(), initData.value(), moduleIdSerializable, shouldPersistRemote);
       });
 
@@ -280,7 +280,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
   methods.addMethod(
       "createCustomSerializable", [](jsi::Runtime &rt, const std::shared_ptr<Serializable> &data, int typeId) {
-        return makeCustomSerializable(rt, data, typeId);
+        return createCustomSerializable(rt, data, typeId);
       });
 
   methods.addMethod(
@@ -311,7 +311,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       });
 
   methods.addMethod(
-      "scheduleOnRN",
+      "scheduleOnMain",
       [jsScheduler = jsScheduler_](
           jsi::Runtime &rt,
           const jsi::Function &fun,
@@ -323,30 +323,31 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
         if (!fun.getProperty(rt, "__remoteFunction").isUndefined()) [[likely]] {
           const auto remoteFunction = extractSerializableOrThrow<SerializableRemoteFunction>(rt, fun);
-          jsScheduler->scheduleOnJS([jsScheduler, remoteFunction, serializableArgs, scheduleStack](
-                                        jsi::Runtime &rnRuntime) {
-            callOnRN(jsScheduler, rnRuntime, scheduleStack, [&]() {
-              const auto unpackedFun = remoteFunction->toJSValue(rnRuntime).getObject(rnRuntime).getFunction(rnRuntime);
-              if (serializableArgs == nullptr) {
-                // fast path for remote function w/o arguments
-                unpackedFun.call(rnRuntime);
-              } else {
-                const auto args = serializableArgs->getJSIValueArr(rnRuntime);
-                unpackedFun.call(rnRuntime, args.data(), args.size());
-              }
-            });
-          });
+          jsScheduler->scheduleOnJS(
+              [jsScheduler, remoteFunction, serializableArgs, scheduleStack](jsi::Runtime &mainRuntime) {
+                callOnMain(jsScheduler, mainRuntime, scheduleStack, [&]() {
+                  const auto unpackedFun =
+                      remoteFunction->toJSValue(mainRuntime).getObject(mainRuntime).getFunction(mainRuntime);
+                  if (serializableArgs == nullptr) {
+                    // fast path for remote function w/o arguments
+                    unpackedFun.call(mainRuntime);
+                  } else {
+                    const auto args = serializableArgs->getJSIValueArr(mainRuntime);
+                    unpackedFun.call(mainRuntime, args.data(), args.size());
+                  }
+                });
+              });
         } else if (fun.isHostFunction(rt)) {
           auto hostFun = fun.getHostFunction(rt);
           jsScheduler->scheduleOnJS(
-              [jsScheduler, hostFun = std::move(hostFun), serializableArgs, scheduleStack](jsi::Runtime &rnRuntime) {
-                callOnRN(jsScheduler, rnRuntime, scheduleStack, [&]() {
+              [jsScheduler, hostFun = std::move(hostFun), serializableArgs, scheduleStack](jsi::Runtime &mainRuntime) {
+                callOnMain(jsScheduler, mainRuntime, scheduleStack, [&]() {
                   if (serializableArgs == nullptr) {
                     // fast path for host function w/o arguments
-                    hostFun(rnRuntime, jsi::Value::undefined(), nullptr, 0);
+                    hostFun(mainRuntime, jsi::Value::undefined(), nullptr, 0);
                   } else {
-                    const auto args = serializableArgs->getJSIValueArr(rnRuntime);
-                    hostFun(rnRuntime, jsi::Value::undefined(), args.data(), args.size());
+                    const auto args = serializableArgs->getJSIValueArr(mainRuntime);
+                    hostFun(mainRuntime, jsi::Value::undefined(), args.data(), args.size());
                   }
                 });
               });
@@ -354,13 +355,13 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           const auto fnName = fun.getProperty(rt, "name").getString(rt).utf8(rt);
           const auto nameInError = fnName.empty() ? "" : " (" + fnName + ")";
           throw std::runtime_error(
-              "[Worklets] Locally defined function passed to scheduleOnRN" + nameInError +
-              ". Only functions defined on the RN Runtime or host functions can be scheduled on the RN Runtime. Define the function on the RN Runtime and pass it as a reference. See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting#locally-defined-function-passed-to-scheduleonrn for more details.");
+              "[Worklets] Locally defined function passed to scheduleOnMain" + nameInError +
+              ". Only functions defined on the Main Runtime or host functions can be scheduled on the Main Runtime. Define the function on the Main Runtime and pass it as a reference. See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting#locally-defined-function-passed-to-scheduleonrn for more details.");
         }
       });
 
   methods.addMethod(
-      "runOnRNSync",
+      "runOnMainSync",
       [jsScheduler = jsScheduler_](
           jsi::Runtime &rt,
           const jsi::Object &fun,
@@ -380,31 +381,34 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           serializableFun = extractSerializableOrThrow<SerializableWorklet>(
               rt,
               fun,
-              "[Worklets] Locally defined function passed to runOnRNSync. Only worklets, functions defined on the RN Runtime and host functions can be run on the RN Runtime.");
+              "[Worklets] Locally defined function passed to runOnMainSync. Only worklets, functions defined on the Main Runtime and host functions can be run on the Main Runtime.");
         }
 
         std::shared_ptr<Serializable> serializedResult;
         std::optional<std::string> errorMessage;
         std::string errorStack;
 
-        jsScheduler->runSyncOnJS([&](jsi::Runtime &rnRuntime) {
+        jsScheduler->runSyncOnJS([&](jsi::Runtime &mainRuntime) {
           try {
             const auto args =
-                serializableArgs == nullptr ? std::vector<jsi::Value>{} : serializableArgs->getJSIValueArr(rnRuntime);
+                serializableArgs == nullptr ? std::vector<jsi::Value>{} : serializableArgs->getJSIValueArr(mainRuntime);
             const auto result = hostFun.has_value()
-                ? (*hostFun)(rnRuntime, jsi::Value::undefined(), args.data(), args.size())
-                : serializableFun->toJSValue(rnRuntime).getObject(rnRuntime).getFunction(rnRuntime).call(
-                      rnRuntime, args.data(), args.size());
-            serializedResult = result.isUndefined()
-                ? nullptr
-                : extractSerializableOrThrow(
-                      rnRuntime,
-                      rnRuntime.global().getPropertyAsFunction(rnRuntime, "__serializer").call(rnRuntime, result));
+                ? (*hostFun)(mainRuntime, jsi::Value::undefined(), args.data(), args.size())
+                : serializableFun->toJSValue(mainRuntime)
+                      .getObject(mainRuntime)
+                      .getFunction(mainRuntime)
+                      .call(mainRuntime, args.data(), args.size());
+            serializedResult = result.isUndefined() ? nullptr
+                                                    : extractSerializableOrThrow(
+                                                          mainRuntime,
+                                                          mainRuntime.global()
+                                                              .getPropertyAsFunction(mainRuntime, "__serializer")
+                                                              .call(mainRuntime, result));
           } catch (const jsi::JSError &error) {
             errorMessage = error.getMessage();
 #ifndef NDEBUG
-            errorStack =
-                JSLogger::joinStacks(error.getMessage(), error.getStack(), RuntimeData::rnRuntimeName, scheduleStack);
+            errorStack = MainLogger::joinStacks(
+                error.getMessage(), error.getStack(), RuntimeData::mainRuntimeName, scheduleStack);
 #else
             errorStack = error.getStack();
 #endif // NDEBUG
@@ -628,7 +632,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
   methods.addMethod(
       "reportFatalErrorOnJS",
       [jsScheduler = jsScheduler_](const std::string &message, const std::string &stack, const std::string &name) {
-        JSLogger::reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = stack, .name = name});
+        MainLogger::reportFatalErrorOnJS(jsScheduler, JSErrorData{.message = message, .stack = stack, .name = name});
       });
 
   methods.addMethod(

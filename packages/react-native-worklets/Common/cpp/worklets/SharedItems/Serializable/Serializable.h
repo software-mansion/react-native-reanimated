@@ -2,7 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <worklets/Compat/StableApi.h>
-#include <worklets/Tools/RNRuntimeStatus.h>
+#include <worklets/Tools/MainRuntimeStatus.h>
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/RuntimeIdentity.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
@@ -30,13 +30,13 @@ inline void freeWithoutCallingDestructor(std::unique_ptr<facebook::jsi::Value> &
 
 template <std::invocable<bool> TFn>
 void runWhileOwnerLocked(const RuntimeIdentity &owner, TFn &&fn) {
-  if (owner.isRNRuntime()) {
-    const auto rnRuntimeStatus = owner.lockRNRuntimeStatus();
-    if (rnRuntimeStatus == nullptr) {
+  if (owner.isMainRuntime()) {
+    const auto mainRuntimeStatus = owner.lockMainRuntimeStatus();
+    if (mainRuntimeStatus == nullptr) {
       std::forward<TFn>(fn)(false);
       return;
     }
-    rnRuntimeStatus->runWhileLocked([&fn](bool isDead) { std::forward<TFn>(fn)(!isDead); });
+    mainRuntimeStatus->runWhileLocked([&fn](bool isDead) { std::forward<TFn>(fn)(!isDead); });
     return;
   }
 

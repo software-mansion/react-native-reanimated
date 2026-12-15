@@ -36,7 +36,7 @@ jsi::Value SerializableMap::toJSValue(jsi::Runtime &rt) {
   return map;
 }
 
-jsi::Value makeSerializableMap(jsi::Runtime &rt, const jsi::Array &keys, const jsi::Array &values) {
+jsi::Value createSerializableMap(jsi::Runtime &rt, const jsi::Array &keys, const jsi::Array &values) {
   auto serializable = std::make_shared<SerializableMap>(rt, keys, values);
   return SerializableJSRef::newNativeStateObject(rt, serializable);
 }

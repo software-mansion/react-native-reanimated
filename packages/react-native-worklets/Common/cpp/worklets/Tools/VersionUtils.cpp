@@ -23,14 +23,14 @@ bool matchVersion(const std::string &version1, const std::string &version2) {
 void checkJSVersion(
     jsi::Runtime &runtime,
     jsi::Value &jsVersionValue,
-    const std::shared_ptr<worklets::JSLogger> &jsLogger,
+    const std::shared_ptr<worklets::MainLogger> &mainLogger,
     const std::string &cppVersion,
     const std::string &libraryName,
     const std::string &docsBaseUrl) {
   const auto libraryPrefix = std::string("[" + libraryName + "] ");
 
   if (jsVersionValue.isUndefined()) {
-    jsLogger->warnOnJS(
+    mainLogger->warnOnJS(
         std::string(
             libraryPrefix +
             "C++ side failed to resolve JavaScript code "
@@ -45,7 +45,7 @@ void checkJSVersion(
   const auto jsVersion = jsVersionValue.asString(runtime).utf8(runtime);
 
   if (!matchVersion(cppVersion, jsVersion)) {
-    jsLogger->warnOnJS(
+    mainLogger->warnOnJS(
         std::string(
             libraryPrefix +
             "Mismatch between C++ code version and "

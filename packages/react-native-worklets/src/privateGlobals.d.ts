@@ -29,7 +29,7 @@ declare global {
   /**
    * The name of the current runtime, used in debugging.
    *
-   * - "RN" for the RN Runtime.
+   * - "Main" for the Main Runtime.
    * - "UI" for the UI Runtime.
    * - A custom name for Worker Runtimes.
    */
@@ -49,7 +49,7 @@ declare global {
   var __workletsLazyBundleRegistrar: LazyBundleRegistrar | undefined;
   /**
    * Only in dev builds in Bundle Mode on Worklet Runtimes. The lazy chunks that
-   * the RN Runtime has loaded and the Worker Runtimes that evaluate later
+   * the Main Runtime has loaded and the Worker Runtimes that evaluate later
    * chunks, shared by all runtimes. Received from the runtime that created this
    * one.
    */
@@ -75,7 +75,7 @@ declare global {
   var __nativeRequestAnimationFrame: (
     callback: (timestamp: number) => void
   ) => void;
-  /** Available only on RN Runtime */
+  /** Available only on Main Runtime */
   var __reportFatalRemoteError: typeof reportFatalRemoteError | undefined;
   var __valueUnpacker: ValueUnpacker;
   var __synchronizableUnpacker: SynchronizableUnpacker;
@@ -105,7 +105,7 @@ declare global {
     unknown
   >;
   /**
-   * Native logging hook installed by React Native on the RN Runtime and
+   * Native logging hook installed by React Native on the Main Runtime and
    * propagated to Worklet Runtimes in Bundle Mode. Level values match RN's
    * `LOG_LEVELS`: 0 = trace, 1 = info, 2 = warn, 3 = error.
    */

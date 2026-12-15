@@ -15,10 +15,10 @@ class JSScheduler {
 
  public:
   explicit JSScheduler(
-      jsi::Runtime &rnRuntime,
+      jsi::Runtime &mainRuntime,
       const std::shared_ptr<CallInvoker> &jsCallInvoker,
       std::function<bool()> &&isJavaScriptQueue)
-      : rnRuntime_(rnRuntime), jsCallInvoker_(jsCallInvoker), isJavaScriptQueue_(isJavaScriptQueue) {}
+      : mainRuntime_(mainRuntime), jsCallInvoker_(jsCallInvoker), isJavaScriptQueue_(isJavaScriptQueue) {}
 
   void scheduleOnJS(std::function<void(jsi::Runtime &rt)> job);
 
@@ -29,7 +29,7 @@ class JSScheduler {
   bool canInvokeSyncOnJS();
 
  protected:
-  jsi::Runtime &rnRuntime_;
+  jsi::Runtime &mainRuntime_;
   const std::shared_ptr<CallInvoker> jsCallInvoker_;
   const std::function<bool()> isJavaScriptQueue_;
 };

@@ -7,7 +7,7 @@ import type {
   SerializableRef,
   SynchronizableRef,
 } from '../memory/types';
-import { isRNRuntime } from '../runtimeKind';
+import { isMainRuntime } from '../runtimeKind';
 import { WorkletsTurboModule } from '../specs';
 import type { WorkletRuntime } from '../types';
 import type {
@@ -25,8 +25,8 @@ class NativeWorklets implements IWorkletsModule {
   constructor() {
     globalThis.__WORKLETS_VERSION_JS = jsVersion;
     globalThis._WORKLETS_VERSION_JS = jsVersion;
-    const onRNRuntime = isRNRuntime();
-    if (globalThis.__workletsModuleProxy === undefined && onRNRuntime) {
+    const onMainRuntime = isMainRuntime();
+    if (globalThis.__workletsModuleProxy === undefined && onMainRuntime) {
       WorkletsTurboModule?.installTurboModule();
       WorkletsTurboModule?.start();
     }
@@ -36,7 +36,7 @@ class NativeWorklets implements IWorkletsModule {
 See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting#native-part-of-worklets-doesnt-seem-to-be-initialized for more details.`
       );
     }
-    if (__DEV__ && onRNRuntime) {
+    if (__DEV__ && onMainRuntime) {
       checkCppVersion();
     }
     this.#workletsModuleProxy = globalThis.__workletsModuleProxy;
@@ -222,20 +222,20 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     );
   }
 
-  scheduleOnRN<TArgs extends unknown[]>(
+  scheduleOnMain<TArgs extends unknown[]>(
     fun: RemoteFunction | ((...args: TArgs) => unknown),
     args: SerializableRef<TArgs> | undefined,
     scheduleStack?: string
   ): void {
-    this.#workletsModuleProxy.scheduleOnRN(fun, args, scheduleStack);
+    this.#workletsModuleProxy.scheduleOnMain(fun, args, scheduleStack);
   }
 
-  runOnRNSync<TArgs extends unknown[], TReturn>(
+  runOnMainSync<TArgs extends unknown[], TReturn>(
     fun: RemoteFunction | SerializableRef | ((...args: TArgs) => unknown),
     args: SerializableRef<TArgs> | undefined,
     scheduleStack?: string
   ): TReturn {
-    return this.#workletsModuleProxy.runOnRNSync(fun, args, scheduleStack);
+    return this.#workletsModuleProxy.runOnMainSync(fun, args, scheduleStack);
   }
 
   scheduleOnUI<TValue>(

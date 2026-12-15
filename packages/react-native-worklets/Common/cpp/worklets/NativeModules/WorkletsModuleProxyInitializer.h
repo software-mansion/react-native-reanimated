@@ -3,7 +3,7 @@
 #include <jsi/jsi.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
 #include <worklets/Tools/JSScheduler.h>
-#include <worklets/Tools/RNRuntimeStatus.h>
+#include <worklets/Tools/MainRuntimeStatus.h>
 #include <worklets/Tools/UIScheduler.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
@@ -23,7 +23,7 @@ class WorkletsModuleProxyInitializer {
       const std::shared_ptr<JSScheduler> &jsScheduler,
       const std::shared_ptr<UIScheduler> &uiScheduler,
       const std::shared_ptr<RuntimeBindings> &runtimeBindings,
-      const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus);
+      const std::shared_ptr<MainRuntimeStatus> &mainRuntimeStatus);
 
   void prepareProxy();
 
@@ -32,7 +32,7 @@ class WorkletsModuleProxyInitializer {
   void prepareBundleModeAOT(const BundleModeConfigLoader &loadBundleModeConfig);
 
   std::shared_ptr<WorkletsModuleProxy> finalize(
-      jsi::Runtime &rnRuntime,
+      jsi::Runtime &mainRuntime,
       const BundleModeConfigLoader &loadBundleModeConfig);
 
   void invalidate();
@@ -46,7 +46,7 @@ class WorkletsModuleProxyInitializer {
   const std::shared_ptr<JSScheduler> jsScheduler_;
   const std::shared_ptr<UIScheduler> uiScheduler_;
   const std::shared_ptr<RuntimeBindings> runtimeBindings_;
-  const std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
+  const std::shared_ptr<MainRuntimeStatus> mainRuntimeStatus_;
 
   std::mutex mutex_;
   Stage stage_{Stage::Created};

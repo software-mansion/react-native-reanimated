@@ -5,7 +5,7 @@
 #include <jsi/jsi.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
 #include <worklets/NativeModules/WorkletsModuleProxyInitializer.h>
-#include <worklets/Tools/RNRuntimeStatus.h>
+#include <worklets/Tools/MainRuntimeStatus.h>
 #include <worklets/Tools/ScriptBuffer.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
@@ -41,7 +41,7 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
  private:
   explicit WorkletsModule(
       jni::alias_ref<jhybridobject> jThis,
-      jsi::Runtime *rnRuntime,
+      jsi::Runtime *mainRuntime,
       const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker,
       const std::shared_ptr<UIScheduler> &uiScheduler,
       jni::global_ref<JNetworking::javaobject> networking);
@@ -76,8 +76,8 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
 
   friend HybridBase;
   jni::global_ref<WorkletsModule::javaobject> javaPart_;
-  jsi::Runtime *rnRuntime_;
-  std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
+  jsi::Runtime *mainRuntime_;
+  std::shared_ptr<MainRuntimeStatus> mainRuntimeStatus_;
   std::shared_ptr<WorkletsModuleProxyInitializer> initializer_;
   std::shared_ptr<WorkletsModuleProxy> workletsModuleProxy_;
 };

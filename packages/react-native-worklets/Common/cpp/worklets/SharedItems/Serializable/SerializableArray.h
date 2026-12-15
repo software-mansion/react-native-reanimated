@@ -32,6 +32,6 @@ class SerializableArray : public Serializable {
 };
 
 facebook::jsi::Value
-makeSerializableArray(facebook::jsi::Runtime &rt, const facebook::jsi::Array &array, bool shouldRetainRemote);
+createSerializableArray(facebook::jsi::Runtime &rt, const facebook::jsi::Array &array, bool shouldRetainRemote);
 
 } // namespace worklets

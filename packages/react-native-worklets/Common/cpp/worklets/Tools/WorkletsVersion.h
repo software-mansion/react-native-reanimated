@@ -1,6 +1,6 @@
 #pragma once
 
-#include <worklets/Tools/JSLogger.h>
+#include <worklets/Tools/MainLogger.h>
 
 #include <jsi/jsi.h>
 
@@ -13,6 +13,6 @@ namespace worklets {
 
 std::string getWorkletsCppVersion();
 void injectWorkletsCppVersion(jsi::Runtime &);
-void checkJSVersion(jsi::Runtime &, const std::shared_ptr<worklets::JSLogger> &);
+void checkJSVersion(jsi::Runtime &, const std::shared_ptr<worklets::MainLogger> &);
 
 }; // namespace worklets

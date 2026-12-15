@@ -9,10 +9,12 @@ const NOOP_FACTORY = () => NOOP;
 const UI_RUNTIME_HOLDER = {};
 const UI_SCHEDULER_HOLDER = {};
 const ID = <TValue>(value: TValue) => value;
-const IMMEDIATE_CALLBACK_INVOCATION = <TCallback>(callback: () => TCallback) =>
-  callback();
+const IMMEDIATE_CALLBACK_INVOCATION = <Args extends unknown[], ReturnValue>(
+  callback: (...args: Args) => ReturnValue,
+  ...args: Args
+) => callback(...args);
 
-globalThis.__RUNTIME_KIND = RuntimeKind.ReactNative;
+globalThis.__RUNTIME_KIND = RuntimeKind.Main;
 globalThis.__log = console.log;
 globalThis.__getAnimationTimestamp = () => performance.now();
 // requestAnimationFrame react-native jest's setup is incorrect as it polyfills
@@ -90,13 +92,14 @@ const WorkletAPI = {
   createWorkletRuntime: NOOP_FACTORY,
   getCurrentThreadId: () => '0',
   getDynamicFeatureFlag: () => false,
-  getRuntimeKind: () => RuntimeKind.ReactNative,
+  getRuntimeKind: () => RuntimeKind.Main,
   getSerializableMapping: NOOP,
   getStaticFeatureFlag: () => false,
   getUIRuntimeHolder: () => UI_RUNTIME_HOLDER,
   getUISchedulerHolder: () => UI_SCHEDULER_HOLDER,
   hasSerializableMapping: () => false,
   isBundleModeEnabled: () => false,
+  isMainRuntime: () => true,
   isRNRuntime: () => true,
   isSerializableRef: ID,
   isShareable: (value: unknown) =>
@@ -110,6 +113,7 @@ const WorkletAPI = {
   isWorkletRuntime: () => false,
   registerCustomSerializable: NOOP,
   removeSerializableMapping: NOOP,
+  runOnMainSync: IMMEDIATE_CALLBACK_INVOCATION,
   runOnRNSync: IMMEDIATE_CALLBACK_INVOCATION,
   runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
     _workletRuntime: unknown,
@@ -152,7 +156,7 @@ const WorkletAPI = {
   },
   runOnUISync: IMMEDIATE_CALLBACK_INVOCATION,
   RuntimeKind: RuntimeKind,
-  scheduleOnRN<Args extends unknown[], ReturnValue>(
+  scheduleOnMain<Args extends unknown[], ReturnValue>(
     fun: (...args: Args) => ReturnValue,
     ...args: Args
   ): void {
@@ -161,6 +165,12 @@ const WorkletAPI = {
         ? () => (fun as (...args: Args) => ReturnValue)(...args)
         : (fun as () => ReturnValue)
     );
+  },
+  scheduleOnRN<Args extends unknown[], ReturnValue>(
+    fun: (...args: Args) => ReturnValue,
+    ...args: Args
+  ): void {
+    WorkletAPI.scheduleOnMain(fun, ...args);
   },
   scheduleOnRuntime: IMMEDIATE_CALLBACK_INVOCATION,
   scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(

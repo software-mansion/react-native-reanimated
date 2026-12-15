@@ -112,13 +112,13 @@ export interface WorkletsModuleProxy {
     decorateGuest: SerializableRef | undefined
   ): SerializableRef<TValue>;
 
-  scheduleOnRN<TArgs extends unknown[]>(
+  scheduleOnMain<TArgs extends unknown[]>(
     fun: RemoteFunction | ((...args: TArgs) => unknown),
     args: SerializableRef<TArgs> | undefined,
     scheduleStack?: string
   ): void;
 
-  runOnRNSync<TArgs extends unknown[], TReturn>(
+  runOnMainSync<TArgs extends unknown[], TReturn>(
     fun: RemoteFunction | SerializableRef | ((...args: TArgs) => unknown),
     args: SerializableRef<TArgs> | undefined,
     scheduleStack?: string

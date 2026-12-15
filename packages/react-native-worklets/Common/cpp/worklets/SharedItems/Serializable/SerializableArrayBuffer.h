@@ -35,9 +35,13 @@ class SerializableArrayBuffer : public Serializable {
   std::vector<uint8_t> data_;
 };
 
-facebook::jsi::Value makeSerializableArrayBuffer(
+facebook::jsi::Value createSerializableArrayBuffer(
+    facebook::jsi::Runtime &rt,
+    const facebook::jsi::ArrayBuffer &arrayBuffer);
+
+facebook::jsi::Value createSerializableArrayBufferView(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::ArrayBuffer &arrayBuffer,
-    std::optional<ArrayBufferMetadata> metadata = std::nullopt);
+    ArrayBufferMetadata metadata);
 
 } // namespace worklets

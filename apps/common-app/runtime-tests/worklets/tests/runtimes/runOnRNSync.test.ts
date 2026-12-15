@@ -227,7 +227,7 @@ describe('runOnRNSync', () => {
 
       await waitForNotification(FAIL_NOTIFICATION);
       expect(errorMessage).toInclude(
-        'Locally defined function passed to runOnRNSync'
+        'Locally defined function passed to runOnMainSync'
       );
     });
   });

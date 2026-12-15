@@ -64,6 +64,7 @@ export type {
 } from './memory/types';
 export {
   getRuntimeKind,
+  isMainRuntime,
   isRNRuntime,
   isUIRuntime,
   isWorkerRuntime,
@@ -85,9 +86,11 @@ export {
 } from './runtimes';
 export {
   getCurrentThreadId,
+  runOnMainSync,
   runOnRNSync,
   runOnUIAsync,
   runOnUISync,
+  scheduleOnMain,
   scheduleOnRN,
   scheduleOnUI,
 } from './threads';

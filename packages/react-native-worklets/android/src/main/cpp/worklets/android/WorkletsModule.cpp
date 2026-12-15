@@ -16,18 +16,18 @@ using namespace react;
 
 WorkletsModule::WorkletsModule(
     jni::alias_ref<jhybridobject> jThis, // NOLINT //(performance-unnecessary-value-param)
-    jsi::Runtime *rnRuntime,
+    jsi::Runtime *mainRuntime,
     const std::shared_ptr<facebook::react::CallInvoker> &jsCallInvoker,
     const std::shared_ptr<UIScheduler> &uiScheduler,
     jni::global_ref<JNetworking::javaobject> networking)
     : javaPart_(jni::make_global(jThis)),
-      rnRuntime_(rnRuntime),
-      rnRuntimeStatus_(std::make_shared<RNRuntimeStatus>()),
+      mainRuntime_(mainRuntime),
+      mainRuntimeStatus_(std::make_shared<MainRuntimeStatus>()),
       initializer_(std::make_shared<WorkletsModuleProxyInitializer>(
-          std::make_shared<JSScheduler>(*rnRuntime, jsCallInvoker, getIsOnJSQueueThread()),
+          std::make_shared<JSScheduler>(*mainRuntime, jsCallInvoker, getIsOnJSQueueThread()),
           uiScheduler,
           getRuntimeBindings(javaPart_, std::move(networking)),
-          rnRuntimeStatus_)) {}
+          mainRuntimeStatus_)) {}
 
 jni::local_ref<WorkletsModule::jhybriddata> WorkletsModule::initHybrid(
     jni::alias_ref<jhybridobject> jThis, // NOLINT //(performance-unnecessary-value-param)
@@ -37,9 +37,9 @@ jni::local_ref<WorkletsModule::jhybriddata> WorkletsModule::initHybrid(
     jni::alias_ref<JNetworking::javaobject> networking // NOLINT //(performance-unnecessary-value-param)
 ) {
   auto jsCallInvoker = jsCallInvokerHolder->cthis()->getCallInvoker();
-  auto rnRuntime = reinterpret_cast<jsi::Runtime *>(jsContext); // NOLINT //(performance-no-int-to-ptr)
+  auto mainRuntime = reinterpret_cast<jsi::Runtime *>(jsContext); // NOLINT //(performance-no-int-to-ptr)
   auto uiScheduler = androidUIScheduler->cthis()->getUIScheduler();
-  return makeCxxInstance(jThis, rnRuntime, jsCallInvoker, uiScheduler, jni::make_global(networking));
+  return makeCxxInstance(jThis, mainRuntime, jsCallInvoker, uiScheduler, jni::make_global(networking));
 }
 
 void WorkletsModule::prepareProxyCpp() {
@@ -55,7 +55,7 @@ void WorkletsModule::prepareBundleModeAOTCpp() {
 }
 
 void WorkletsModule::installTurboModuleCpp() {
-  workletsModuleProxy_ = initializer_->finalize(*rnRuntime_, [this] { return loadBundleModeConfig(); });
+  workletsModuleProxy_ = initializer_->finalize(*mainRuntime_, [this] { return loadBundleModeConfig(); });
 }
 
 std::shared_ptr<RuntimeBindings> WorkletsModule::getRuntimeBindings(
@@ -92,7 +92,7 @@ std::function<bool()> WorkletsModule::getIsOnJSQueueThread() {
 }
 
 void WorkletsModule::invalidateCpp() {
-  rnRuntimeStatus_->setDead();
+  mainRuntimeStatus_->setDead();
   initializer_->invalidate();
   initializer_.reset();
   javaPart_.reset();

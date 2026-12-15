@@ -26,7 +26,7 @@ jsi::Value SerializableError::toJSValue(jsi::Runtime &rt) {
   return error;
 }
 
-jsi::Value makeSerializableError(
+jsi::Value createSerializableError(
     jsi::Runtime &rt,
     const std::string &name,
     const std::string &message,

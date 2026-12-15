@@ -12,7 +12,8 @@ namespace RuntimeData {
  * worklets.
  */
 enum class RuntimeKind : std::uint8_t {
-  ReactNative = 1,
+  Main = 1,
+  ReactNative [[deprecated("Use RuntimeKind::Main instead.")]] = Main,
   UI = 2,
   Worker = 3,
 };
@@ -24,12 +25,12 @@ using RuntimeId = uint64_t;
 /**
  * Unused, but kept for possible future use.
  */
-constexpr RuntimeId rnRuntimeId{static_cast<RuntimeId>(RuntimeKind::ReactNative)};
+constexpr RuntimeId mainRuntimeId{static_cast<RuntimeId>(RuntimeKind::Main)};
 constexpr RuntimeId uiRuntimeId{static_cast<RuntimeId>(RuntimeKind::UI)};
 
 constexpr facebook::jsi::UUID weakRuntimeUUID{0x770c6f2e, 0x1e4d, 0x436a, 0xa2b1, 0x9f322c8d5f5e};
 
-constexpr const char *rnRuntimeName = "RN";
+constexpr const char *mainRuntimeName = "Main";
 constexpr const char *uiRuntimeName = "UI";
 constexpr const char *runtimeNameBindingName = "__RUNTIME_NAME";
 

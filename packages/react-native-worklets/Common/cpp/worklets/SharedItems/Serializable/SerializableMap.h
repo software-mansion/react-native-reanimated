@@ -20,6 +20,6 @@ class SerializableMap : public Serializable {
 };
 
 facebook::jsi::Value
-makeSerializableMap(facebook::jsi::Runtime &rt, const facebook::jsi::Array &keys, const facebook::jsi::Array &values);
+createSerializableMap(facebook::jsi::Runtime &rt, const facebook::jsi::Array &keys, const facebook::jsi::Array &values);
 
 } // namespace worklets
