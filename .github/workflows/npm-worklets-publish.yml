@@ -62,7 +62,7 @@ jobs:
           - name: darwin
             os: namespace-profile-ios
           - name: linux-arm64
-            os: ubuntu-22.04-arm
+            os: namespace-profile-linux-arm64
           - name: win32
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
