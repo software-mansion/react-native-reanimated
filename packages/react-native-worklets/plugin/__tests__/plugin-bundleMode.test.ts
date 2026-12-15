@@ -126,7 +126,7 @@ describe('babel plugin in bundleMode', () => {
         expect(code).not.toContain('.worklets/');
         const content = modules[0];
         expect(content).toContain('worklet-module');
-        expect(content).toContain('module.id');
+        expect(content).toMatch(/\.__workletHash\s*=\s*module\.id/);
         expect(content).not.toContain('.__moduleId');
         expect(content.match(/\.__workletHash\s*=/g)).toHaveLength(1);
         const exported = executeModule(content);
@@ -148,14 +148,14 @@ describe('babel plugin in bundleMode', () => {
       expect(content).toMatch(/require\(['"]\.\/b['"]\)/);
     });
 
-    test('keeps the module ID separate from captured variables', () => {
-      const { modules } = runPlugin(
-        "function make(__workletModuleId) { return () => { 'worklet'; return __workletModuleId; }; }"
-      );
-      expect(modules[0]).toMatch(/__workletHash = ___workletModuleId/);
-    });
+    function executeModule(
+      source: string,
+      dependency: object = { helper: () => 42 }
+    ) {
+      return loadModule(source, dependency).default;
+    }
 
-    function executeModule(source: string) {
+    function loadModule(source: string, dependency: object = {}) {
       const output = transformSync(source, {
         configFile: false,
         babelrc: false,
@@ -163,13 +163,18 @@ describe('babel plugin in bundleMode', () => {
       });
       assert(output?.code);
       const exports = {} as { default: (...args: unknown[]) => unknown };
-      runInNewContext(output.code, {
-        module: { id: 17 },
-        exports,
-        __workletModuleId: 42,
-        require: () => ({ helper: () => 42 }),
-      });
-      return exports.default;
+      const load = (request: string): object => {
+        if (!request.startsWith('metro:inline;base64,')) {
+          return dependency;
+        }
+        const [nested] = decodeWorkletModules(request);
+        return loadModule(nested, dependency);
+      };
+      runInNewContext(
+        `(function(global, require, module, exports) { ${output.code} })`,
+        {}
+      )({}, load, { id: 17 }, exports);
+      return exports;
     }
 
     test.each(['module', 'exports', 'global', 'require'])(
@@ -199,15 +204,198 @@ describe('babel plugin in bundleMode', () => {
       }
     );
 
-    test('keeps the module ID separate from free references', () => {
+    test.each(['module', 'exports', 'global', 'require'])(
+      'keeps the import named %s live without renaming local bindings',
+      (name) => {
+        const { modules } = runPlugin(
+          `import { value as ${name} } from 'some-library';
+          function read(_${name}) {
+            'worklet';
+            const shadow = (${name}) => ${name};
+            return [{ ${name} }.${name}, shadow(3), _${name}];
+          }`,
+          {},
+          { importForwarding: { moduleNames: ['some-library'] } }
+        );
+        const dependency = { value: 1 };
+        const read = executeModule(modules[0], dependency);
+        expect(read(4)).toEqual([1, 3, 4]);
+        dependency.value = 2;
+        expect(read(4)).toEqual([2, 3, 4]);
+        expect(read).toHaveProperty('__workletHash', 17);
+      }
+    );
+
+    test('preserves the shorthand key and shadowed parameter when renaming an import', () => {
       const { modules } = runPlugin(
-        "function f() { 'worklet'; return __workletModuleId; }",
+        `import { value as global } from 'some-library';
+        function read() {
+          'worklet';
+          const shadow = (global) => global;
+          return { global, local: shadow(3) };
+        }`,
         {},
-        { strictGlobal: true }
+        { importForwarding: { moduleNames: ['some-library'] } }
       );
-      const worklet = executeModule(modules[0]);
-      expect(worklet()).toBe(42);
-      expect(worklet).toHaveProperty('__workletHash', 17);
+      expect(modules[0]).toMatchSnapshot();
+    });
+
+    test('keeps default and named imports live in a worklet with captures', () => {
+      const { modules } = runPlugin(
+        `import module, { value as exports } from './values';
+        function make(offset) {
+          return () => { 'worklet'; return module + exports + offset; };
+        }`,
+        {},
+        {},
+        'react-native-worklets/src/test.ts'
+      );
+      expect(modules[0]).toMatchSnapshot();
+      const dependency = { __esModule: true, default: 1, value: 2 };
+      const read = executeModule(modules[0], dependency)([3]) as () => number;
+      expect(read()).toBe(6);
+      dependency.default = 4;
+      dependency.value = 5;
+      expect(read()).toBe(12);
+      expect(read).toHaveProperty('__workletHash', 17);
+    });
+
+    test.each(['module', 'exports', 'global', 'require'])(
+      'keeps Metro bindings separate from a captured %s',
+      (name) => {
+        const { code, modules } = runPlugin(
+          `export default function make(${name}) {
+            return () => {
+              'worklet';
+              function inner() { 'worklet'; return 1; }
+              return { ${name}, nested: inner() };
+            };
+          }`
+        );
+        const make = executeModule(code);
+        const read = make(42) as () => unknown;
+        expect(read()).toEqual({ [name]: 42, nested: 1 });
+        expect(read).toHaveProperty('__workletHash', 17);
+        expect(modules[0]).not.toContain(`Factory([${name}])`);
+      }
+    );
+
+    test('loads nested virtual modules when an import is named require', () => {
+      const { code, modules } = runPlugin(
+        `import { value as require } from 'some-library';
+        export default function outer() {
+          'worklet';
+          function inner() { 'worklet'; return 1; }
+          return inner() + require;
+        }`,
+        {},
+        { importForwarding: { moduleNames: ['some-library'] } }
+      );
+      expect(code).toMatchSnapshot();
+      expect(modules[0]).toMatchSnapshot();
+      const dependency = { value: 1 };
+      const outer = executeModule(code, dependency);
+      expect(outer()).toBe(2);
+      dependency.value = 2;
+      expect(outer()).toBe(3);
+    });
+
+    test('keeps calls to a local require inside a virtual module', () => {
+      const { code } = runPlugin(
+        `export default function outer() {
+          'worklet';
+          const require = x => x + 2;
+          const read = () => { 'worklet'; return 4; };
+          return require(read());
+        }`
+      );
+      expect(executeModule(code)()).toBe(6);
+    });
+
+    test('keeps the public name of a recursive worklet named require', () => {
+      const { code } = runPlugin(
+        `export function require(n) { 'worklet'; return n ? require(n - 1) : 7; }`
+      );
+      const loaded = loadModule(code);
+      expect(loaded).toHaveProperty('require');
+      expect(Reflect.get(loaded, 'require')(2)).toBe(7);
+    });
+
+    test('preserves local require calls and avoids existing aliases across scopes', () => {
+      const { code } = runPlugin(
+        `const require = 4;
+        export default function make(_require) {
+          const outer = require;
+          function middle(require) {
+            return () => {
+              'worklet';
+              const inner = () => { 'worklet'; return 1; };
+              return require(outer) + _require + inner();
+            };
+          }
+          return middle(x => x * 2);
+        }`
+      );
+      const read = executeModule(code)(3) as () => number;
+      expect(read()).toBe(12);
+    });
+
+    test.each(['module', 'exports', 'global', 'require'])(
+      'keeps the public name of an exported %s binding',
+      (name) => {
+        const { code } = runPlugin(
+          `export const ${name} = 7, other = 3;
+          export default function read() { 'worklet'; return ${name} + other; }`
+        );
+        const loaded = loadModule(code);
+        expect(loaded.default()).toBe(10);
+        expect(loaded).toMatchObject({ [name]: 7, other: 3 });
+      }
+    );
+
+    test('separates a captured module.id from the Metro module.id', () => {
+      const { modules } = runPlugin(
+        "function make(module) { return () => { 'worklet'; return module.id; }; }"
+      );
+      expect(modules[0]).toMatchSnapshot();
+      const read = executeModule(modules[0])([{ id: 99 }]) as () => number;
+      expect(read()).toBe(99);
+      expect(read).toHaveProperty('__workletHash', 17);
+    });
+
+    test('preserves local bindings and keys when renaming a captured module', () => {
+      const { modules } = runPlugin(
+        `function make(module) {
+          return (_module) => {
+            'worklet';
+            const shadow = (module) => module;
+            return { module, local: shadow(3), argument: _module };
+          };
+        }`
+      );
+      const captured = { id: 99 };
+      const read = executeModule(modules[0])([captured]) as (
+        argument: number
+      ) => unknown;
+      expect(read(4)).toEqual({ module: captured, local: 3, argument: 4 });
+      expect(read).toHaveProperty('__closure', [captured]);
+      expect(read).toHaveProperty('__workletHash', 17);
+    });
+
+    test('reads the Metro ID for a recursive worklet named module with captures', () => {
+      const { modules } = runPlugin(
+        `function make(value) {
+          function module(n) {
+            'worklet';
+            return n ? module(n - 1) : value;
+          }
+          return module;
+        }`
+      );
+      expect(modules[0]).toMatchSnapshot();
+      const recurse = executeModule(modules[0])([7]) as (n: number) => number;
+      expect(recurse(2)).toBe(7);
+      expect(recurse).toHaveProperty('__workletHash', 17);
     });
 
     test('restores inline worklet positions in development only', () => {

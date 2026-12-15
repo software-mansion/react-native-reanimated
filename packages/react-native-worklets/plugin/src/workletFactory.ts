@@ -143,9 +143,7 @@ export function makeWorkletFactory(
         )
       : []),
     ...outerReferenceNames(fun),
-    ...(state.opts.bundleMode && closureVariables.length === 0
-      ? moduleScopeReservedNames
-      : []),
+    ...(state.opts.bundleMode ? moduleScopeReservedNames : []),
     ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
   ]);
   while (reservedNames.has(reactName)) {
@@ -444,7 +442,7 @@ export function makeWorkletFactory(
       relativeBindingsToImport,
       factory,
       state,
-      reservedNames
+      closureVariables.filter(({ name }) => moduleScopeReservedNames.has(name))
     );
   }
 

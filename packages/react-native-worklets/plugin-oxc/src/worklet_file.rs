@@ -1,24 +1,18 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
-use oxc_ast::ast::{Expression, Statement, VariableDeclarationKind};
+use oxc_ast::ast::{Argument, CallExpression, Expression, Program, Statement};
+use oxc_ast_visit::{Visit, walk};
+use oxc_semantic::{Scoping, SemanticBuilder};
 use oxc_span::SPAN;
 
-use crate::ast::{const_decl, identifier_binding_pattern};
 use crate::factory_expression::build_member_assign;
 use crate::types::MODULE_SCOPE_RESERVED_NAMES;
 
 pub const WORKLET_MODULE_DIRECTIVE: &str = "worklet-module";
 
 pub const INLINE_MODULE_SPECIFIER_PREFIX: &str = "metro:inline;base64,";
-const WORKLET_MODULE_ID_BINDING: &str = "__workletModuleId";
 const SOURCE_MAP_COMMENT_PREFIX: &str = "//# workletSourceMap=";
-
-pub struct InlineModule<'b> {
-    pub scoping: &'b oxc_semantic::Scoping,
-    pub closure_variables: &'b [String],
-    pub react_name: &'b str,
-}
 
 pub fn generate_worklet_module<'a>(
     builder: AstBuilder<'a>,
@@ -26,66 +20,16 @@ pub fn generate_worklet_module<'a>(
     imports: &[crate::types::ImportInfo],
     filename: &str,
     state: &crate::types::State<'a>,
-    inline: InlineModule<'_>,
+    react_name: &str,
+    captures: &[String],
 ) -> String {
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
     let mut body = builder.vec_with_capacity(imports.len() + 3);
-    let mut aliases = builder.vec();
     for info in imports {
-        let mut info = info.clone();
-        if MODULE_SCOPE_RESERVED_NAMES.contains(&info.local.as_str()) {
-            let alias = inline.fresh_name(&info.local, imports);
-            aliases.push(const_decl(
-                builder,
-                identifier_binding_pattern(builder, &info.local),
-                builder.expression_identifier(SPAN, builder.ident(&alias)),
-            ));
-            info.local = alias;
-        }
-        body.push(build_import_declaration(builder, &info));
+        body.push(build_import_declaration(builder, info));
     }
     let mut directives = builder.vec();
-    let wrap_factory = !aliases.is_empty();
-    let react_name = inline.react_name;
-    let module_id_binding = inline.fresh_name(WORKLET_MODULE_ID_BINDING, imports);
-    let binding_atom = builder.ident(&module_id_binding);
-    let read_module_id = builder.variable_declarator(
-        SPAN,
-        VariableDeclarationKind::Const,
-        identifier_binding_pattern(builder, &module_id_binding),
-        NONE,
-        Some(Expression::from(builder.member_expression_static(
-            SPAN,
-            builder.expression_identifier(SPAN, "module"),
-            builder.identifier_name(SPAN, "id"),
-            false,
-        ))),
-        false,
-    );
-    body.push(Statement::VariableDeclaration(
-        builder.alloc_variable_declaration(
-            SPAN,
-            VariableDeclarationKind::Const,
-            builder.vec1(read_module_id),
-            false,
-        ),
-    ));
-    let record_module_id = build_member_assign(
-        builder,
-        react_name,
-        "__workletHash",
-        builder.expression_identifier(SPAN, binding_atom),
-    );
-
-    if let Expression::FunctionExpression(function) = &mut factory {
-        let statements = &mut function.body.as_mut().unwrap().statements;
-        for alias in aliases {
-            statements.insert(0, alias);
-        }
-        let return_index = statements.len() - 1;
-        statements.insert(return_index, record_module_id);
-    }
     let directive = builder.str(WORKLET_MODULE_DIRECTIVE);
     directives.push(builder.directive(
         SPAN,
@@ -97,22 +41,18 @@ pub fn generate_worklet_module<'a>(
     if let Expression::FunctionExpression(function) = &mut factory
         && function.params.items.is_empty()
     {
-        if wrap_factory {
-            factory = builder.expression_call(SPAN, factory, NONE, builder.vec(), false);
-        } else {
-            let statements = &mut function.body.as_mut().unwrap().statements;
-            let Some(Statement::ReturnStatement(mut returned)) = statements.pop() else {
-                unreachable!("a worklet factory must return its worklet");
-            };
-            body.extend(statements.take_in(builder));
-            factory = returned.argument.take().unwrap();
-        }
+        let statements = &mut function.body.as_mut().unwrap().statements;
+        let Some(Statement::ReturnStatement(mut returned)) = statements.pop() else {
+            unreachable!("a worklet factory must return its worklet");
+        };
+        body.extend(statements.take_in(builder));
+        factory = returned.argument.take().unwrap();
     }
     let export =
         builder.alloc_export_default_declaration(SPAN, ExportDefaultDeclarationKind::from(factory));
     body.push(Statement::ExportDefaultDeclaration(export));
 
-    let program = builder.program(
+    let mut program = builder.program(
         SPAN,
         oxc_span::SourceType::mjs(),
         state.source_text,
@@ -121,7 +61,39 @@ pub fn generate_worklet_module<'a>(
         directives,
         body,
     );
+    let needs_rename = state.has_require_binding
+        || imports
+            .iter()
+            .map(|info| info.local.as_str())
+            .chain(captures.iter().map(String::as_str))
+            .any(|name| MODULE_SCOPE_RESERVED_NAMES.contains(&name));
+    let mut scoping = needs_rename.then(|| resolve_module_bindings(builder, &program));
+    let record_module_id = build_member_assign(
+        builder,
+        react_name,
+        "__workletHash",
+        Expression::from(builder.member_expression_static(
+            SPAN,
+            builder.expression_identifier(SPAN, "module"),
+            builder.identifier_name(SPAN, "id"),
+            false,
+        )),
+    );
+    let statements = if let Some(Statement::ExportDefaultDeclaration(export)) =
+        program.body.last_mut()
+        && let ExportDefaultDeclarationKind::FunctionExpression(factory) = &mut export.declaration
+    {
+        if let Some(scoping) = &mut scoping {
+            rename_reserved_bindings(builder, scoping, factory.scope_id.get().unwrap());
+        }
+        &mut factory.body.as_mut().unwrap().statements
+    } else {
+        &mut program.body
+    };
+    let last = statements.len() - 1;
+    statements.insert(last, record_module_id);
     let printed = oxc_codegen::Codegen::new()
+        .with_scoping(scoping)
         .with_options(oxc_codegen::CodegenOptions {
             source_map_path: emit_source_map.then(|| std::path::PathBuf::from(filename)),
             ..oxc_codegen::CodegenOptions::default()
@@ -141,21 +113,78 @@ pub fn generate_worklet_module<'a>(
     code
 }
 
-impl InlineModule<'_> {
-    fn fresh_name(&self, base: &str, imports: &[crate::types::ImportInfo]) -> String {
-        let mut name = base.to_owned();
-        while name == self.react_name
-            || self.closure_variables.contains(&name)
-            || imports.iter().any(|info| info.local == name)
-            || self
-                .scoping
-                .root_unresolved_references()
-                .contains_key(name.as_str())
-        {
-            name.insert(0, '_');
+pub fn resolve_module_bindings<'a>(builder: AstBuilder<'a>, program: &Program<'a>) -> Scoping {
+    let mut scoping = SemanticBuilder::new()
+        .build(program)
+        .semantic
+        .into_scoping();
+    if scoping.symbol_names().any(|name| name == "require") {
+        LoaderCalls {
+            builder,
+            scoping: &mut scoping,
         }
-        name
+        .visit_program(program);
     }
+    let root = scoping.root_scope_id();
+    rename_reserved_bindings(builder, &mut scoping, root);
+    scoping
+}
+
+fn rename_reserved_bindings(
+    builder: AstBuilder<'_>,
+    scoping: &mut Scoping,
+    scope: oxc_syntax::scope::ScopeId,
+) {
+    for name in MODULE_SCOPE_RESERVED_NAMES {
+        rename_binding(builder, scoping, scope, name);
+    }
+}
+
+struct LoaderCalls<'a, 's> {
+    builder: AstBuilder<'a>,
+    scoping: &'s mut Scoping,
+}
+
+impl<'a> Visit<'a> for LoaderCalls<'a, '_> {
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if let Expression::Identifier(callee) = &call.callee
+            && callee.name == "require"
+            && let [Argument::StringLiteral(request)] = call.arguments.as_slice()
+            && request.span == SPAN
+            && request.value.starts_with(INLINE_MODULE_SPECIFIER_PREFIX)
+            && let Some(id) = callee.reference_id.take()
+        {
+            let mut scope = Some(self.scoping.get_reference(id).scope_id());
+            while let Some(current) = scope {
+                rename_binding(self.builder, self.scoping, current, "require");
+                scope = self.scoping.scope_parent_id(current);
+            }
+        }
+        walk::walk_call_expression(self, call);
+    }
+}
+
+fn rename_binding<'a>(
+    builder: AstBuilder<'a>,
+    scoping: &mut oxc_semantic::Scoping,
+    scope: oxc_syntax::scope::ScopeId,
+    name: &str,
+) {
+    let Some(symbol) = scoping.get_binding(scope, builder.ident(name)) else {
+        return;
+    };
+    if scoping.symbol_name(symbol) != name {
+        return;
+    }
+    let mut alias = format!("_{name}");
+    while scoping.symbol_names().any(|existing| existing == alias)
+        || scoping
+            .root_unresolved_references()
+            .contains_key(alias.as_str())
+    {
+        alias.insert(0, '_');
+    }
+    scoping.set_symbol_name(symbol, builder.ident(&alias));
 }
 
 fn build_import_declaration<'a>(

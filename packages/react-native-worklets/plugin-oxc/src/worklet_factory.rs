@@ -15,7 +15,7 @@ use crate::factory_expression::{
 };
 use crate::naming::make_worklet_name;
 use crate::types::{MODULE_SCOPE_RESERVED_NAMES, State};
-use crate::worklet_file::{INLINE_MODULE_SPECIFIER_PREFIX, InlineModule, generate_worklet_module};
+use crate::worklet_file::{INLINE_MODULE_SPECIFIER_PREFIX, generate_worklet_module};
 
 pub struct WorkletInput<'a, 'b> {
     pub params: &'b FormalParameters<'a>,
@@ -68,9 +68,8 @@ pub fn make_worklet_factory<'a>(
 
     let closure = get_closure(&input, scoping, state, filename);
 
-    let closure_free = closure.closure_variables.is_empty();
     while closure.closure_variables.contains(&names.react_name)
-        || (closure_free && MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str()))
+        || MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str())
         || closure
             .imports
             .iter()
@@ -102,11 +101,8 @@ pub fn make_worklet_factory<'a>(
         &closure.imports,
         filename,
         state,
-        InlineModule {
-            scoping,
-            closure_variables: &closure.closure_variables,
-            react_name: &names.react_name,
-        },
+        &names.react_name,
+        &closure.closure_variables,
     );
     let specifier = format!("{INLINE_MODULE_SPECIFIER_PREFIX}{}", STANDARD.encode(code));
 

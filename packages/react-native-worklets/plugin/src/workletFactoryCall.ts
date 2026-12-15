@@ -8,12 +8,31 @@ import {
 } from '@babel/types';
 
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
+import { moduleScopeReservedNames } from './types';
 import { makeWorkletFactory } from './workletFactory';
 
 export function makeWorkletFactoryCall(
   path: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass
 ): CallExpression | MemberExpression {
+  if (state.opts.bundleMode) {
+    const program = path.scope.getProgramParent();
+    for (const name of moduleScopeReservedNames) {
+      if (program.hasOwnBinding(name)) {
+        program.rename(name, program.generateUid(name));
+      }
+    }
+    for (
+      let scope = path.scope.parent;
+      scope !== program;
+      scope = scope.parent
+    ) {
+      if (scope.hasOwnBinding('require')) {
+        scope.rename('require', scope.generateUid('require'));
+      }
+    }
+  }
+
   const { factory, factoryCallParamPack, workletModuleSpecifier } =
     makeWorkletFactory(path, state);
 
