@@ -1935,6 +1935,15 @@ describe('babel plugin core', () => {
       ).toBe(expected);
     });
 
+    test('matches a chain with many calls', () => {
+      const input = `Builder.make()${'.next()'.repeat(100)}.on(() => {});`;
+      expect(
+        moduleCount(input, [
+          { chains: [{ roots: ['Builder.make'], callbacks: ['on'] }] },
+        ])
+      ).toBe(1);
+    });
+
     test('does not mistake names of Object.prototype for config entries', () => {
       expect(moduleCount('toString(() => {}); a.constructor(() => {});')).toBe(
         0
@@ -1944,6 +1953,15 @@ describe('babel plugin core', () => {
     test.each([
       [{}, '`autoworkletization` should be an array'],
       [[null], '`autoworkletization[0]` should be an object'],
+      [new Array(1), '`autoworkletization[0]` should be an object'],
+      [
+        [{ chains: new Array(1) }],
+        '`autoworkletization[0].chains[0]` should be an object',
+      ],
+      [
+        [{ chains: [{ roots: new Array(1), callbacks: [] }] }],
+        '`autoworkletization[0].chains[0].roots` should be an array of strings',
+      ],
       [[{ hooks: {} }], "has the key 'hooks'"],
       [
         [{ functions: { foo: 'function' } }],

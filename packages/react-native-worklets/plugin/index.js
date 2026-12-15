@@ -383,7 +383,7 @@ var require_autoworkletizationConfig = __commonJS({
     function validateAutoworkletization(configs) {
       const option = "autoworkletization";
       check(Array.isArray(configs), option, "an array of config objects");
-      configs.forEach((config, configIndex) => {
+      for (const [configIndex, config] of configs.entries()) {
         const configPath = `${option}[${configIndex}]`;
         checkObject(config, configPath, ["functions", "chains"]);
         const { functions = {}, chains = [] } = config;
@@ -397,14 +397,14 @@ var require_autoworkletizationConfig = __commonJS({
           }
         }
         check(Array.isArray(chains), `${configPath}.chains`, "an array");
-        chains.forEach((chain, chainIndex) => {
+        for (const [chainIndex, chain] of chains.entries()) {
           const chainPath = `${configPath}.chains[${chainIndex}]`;
           checkObject(chain, chainPath, ["roots", "callbacks"]);
           for (const key of ["roots", "callbacks"]) {
             check(isStringArray(chain[key]), `${chainPath}.${key}`, "an array of strings");
           }
-        });
-      });
+        }
+      }
     }
     function isWorkletArgument(argument) {
       if (isObject(argument)) {
@@ -423,7 +423,7 @@ var require_autoworkletizationConfig = __commonJS({
       }
     }
     function isStringArray(value) {
-      return Array.isArray(value) && value.every((item) => typeof item === "string");
+      return Array.isArray(value) && Array.from(value).every((item) => typeof item === "string");
     }
     function isObject(value) {
       return typeof value === "object" && value !== null && !Array.isArray(value);

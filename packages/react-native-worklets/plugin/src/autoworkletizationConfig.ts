@@ -63,7 +63,7 @@ const workletsConfig: AutoworkletizationConfig = {
 function validateAutoworkletization(configs: unknown): void {
   const option = 'autoworkletization';
   check(Array.isArray(configs), option, 'an array of config objects');
-  (configs as unknown[]).forEach((config, configIndex) => {
+  for (const [configIndex, config] of (configs as unknown[]).entries()) {
     const configPath = `${option}[${configIndex}]`;
     checkObject(config, configPath, ['functions', 'chains']);
     const { functions = {}, chains = [] } = config;
@@ -87,7 +87,7 @@ function validateAutoworkletization(configs: unknown): void {
     }
 
     check(Array.isArray(chains), `${configPath}.chains`, 'an array');
-    (chains as unknown[]).forEach((chain, chainIndex) => {
+    for (const [chainIndex, chain] of (chains as unknown[]).entries()) {
       const chainPath = `${configPath}.chains[${chainIndex}]`;
       checkObject(chain, chainPath, ['roots', 'callbacks']);
       for (const key of ['roots', 'callbacks']) {
@@ -97,8 +97,8 @@ function validateAutoworkletization(configs: unknown): void {
           'an array of strings'
         );
       }
-    });
-  });
+    }
+  }
 }
 
 function isWorkletArgument(argument: unknown): boolean {
@@ -141,7 +141,8 @@ function check(condition: boolean, path: string, expected: string): void {
 
 function isStringArray(value: unknown): boolean {
   return (
-    Array.isArray(value) && value.every((item) => typeof item === 'string')
+    Array.isArray(value) &&
+    Array.from(value).every((item) => typeof item === 'string')
   );
 }
 

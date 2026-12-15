@@ -151,10 +151,14 @@ write_babel_config() {
   if uses_worklets_package; then
     plugin="react-native-worklets/plugin"
   fi
+  local plugin_entry="'$plugin'"
+  if [ -f "$APP_DIR/node_modules/react-native-reanimated/autoworkletization/index.js" ]; then
+    plugin_entry="['$plugin', { autoworkletization: [require('react-native-reanimated/autoworkletization')] }]"
+  fi
   cat > "$APP_DIR/babel.config.js" <<BABEL
 module.exports = {
   presets: ['$preset'],
-  plugins: ['$plugin'],
+  plugins: [$plugin_entry],
 };
 BABEL
 }

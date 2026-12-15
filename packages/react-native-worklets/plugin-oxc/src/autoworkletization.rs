@@ -26,8 +26,6 @@ const FUNCTION: Kinds = Kinds {
     object: false,
 };
 
-const MAX_CHAIN_DEPTH: u32 = 64;
-
 pub fn add_directives_to_known_callbacks<'a>(
     program: &mut Program<'a>,
     config: &Autoworkletization,
@@ -258,26 +256,29 @@ fn is_chain_callback(callee: &Expression<'_>, chains: &[Chain]) -> bool {
     let Some((object, method)) = member_property(callee) else {
         return false;
     };
-    chains.iter().any(|chain| {
-        chain.callbacks.contains(method) && starts_with_root(object, &chain.roots, MAX_CHAIN_DEPTH)
-    })
+    chains
+        .iter()
+        .any(|chain| chain.callbacks.contains(method) && starts_with_root(object, &chain.roots))
 }
 
-fn starts_with_root(expr: &Expression<'_>, roots: &HashSet<String>, depth: u32) -> bool {
-    if depth == 0 {
-        return false;
+fn starts_with_root(expr: &Expression<'_>, roots: &HashSet<String>) -> bool {
+    let mut current = expr;
+    loop {
+        let target = match current {
+            Expression::CallExpression(call) => &call.callee,
+            Expression::NewExpression(new_expr) => &new_expr.callee,
+            other => other,
+        };
+        if dotted_name(target).is_some_and(|name| roots.contains(&name)) {
+            return true;
+        }
+        let Some(member) =
+            call_expression(current).and_then(|call| call.callee.as_member_expression())
+        else {
+            return false;
+        };
+        current = member.object();
     }
-    let target = match expr {
-        Expression::CallExpression(call) => &call.callee,
-        Expression::NewExpression(new_expr) => &new_expr.callee,
-        other => other,
-    };
-    if dotted_name(target).is_some_and(|name| roots.contains(&name)) {
-        return true;
-    }
-    call_expression(expr)
-        .and_then(|call| call.callee.as_member_expression())
-        .is_some_and(|member| starts_with_root(member.object(), roots, depth - 1))
 }
 
 fn dotted_name(expr: &Expression<'_>) -> Option<String> {

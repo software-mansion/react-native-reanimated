@@ -147,7 +147,7 @@ function validateAutoworkletization(configs) {
   }
   const option = 'autoworkletization';
   check(Array.isArray(configs), option, 'an array of config objects');
-  configs.forEach((config, configIndex) => {
+  for (const [configIndex, config] of configs.entries()) {
     const configPath = `${option}[${configIndex}]`;
     checkObject(config, configPath, ['functions', 'chains']);
     const { functions = {}, chains = [] } = config;
@@ -171,7 +171,7 @@ function validateAutoworkletization(configs) {
     }
 
     check(Array.isArray(chains), `${configPath}.chains`, 'an array');
-    chains.forEach((chain, chainIndex) => {
+    for (const [chainIndex, chain] of chains.entries()) {
       const chainPath = `${configPath}.chains[${chainIndex}]`;
       checkObject(chain, chainPath, ['roots', 'callbacks']);
       for (const key of ['roots', 'callbacks']) {
@@ -181,8 +181,8 @@ function validateAutoworkletization(configs) {
           'an array of strings'
         );
       }
-    });
-  });
+    }
+  }
   validatedConfigs.add(configs);
 }
 
@@ -241,7 +241,7 @@ function check(condition, path, expected) {
  */
 function isStringArray(value) {
   return (
-    Array.isArray(value) && value.every((item) => typeof item === 'string')
+    Array.isArray(value) && Array.from(value).every((item) => typeof item === 'string')
   );
 }
 
