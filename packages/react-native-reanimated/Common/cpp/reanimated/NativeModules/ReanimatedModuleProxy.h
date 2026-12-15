@@ -93,6 +93,10 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
       jsi::Function callback);
 
   jsi::Value getStaticFeatureFlag(jsi::Runtime &rt, const std::string &name);
+#ifndef NDEBUG
+  /// Gives the callback the native animation trace events recorded since the last call.
+  void takeNativeAnimationTrace(jsi::Runtime &rt, jsi::Function callback);
+#endif
   jsi::Value setDynamicFeatureFlag(jsi::Runtime &rt, const std::string &name, bool value);
 
   jsi::Value configureLayoutAnimationBatch(jsi::Runtime &rt, const jsi::Array &layoutAnimationsBatch);
@@ -267,6 +271,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   const std::shared_ptr<CSSTransitionsRegistry> cssTransitionsRegistry_;
   const std::shared_ptr<PseudoStylesRegistry> pseudoStylesRegistry_;
 
+  const std::shared_ptr<native_animation::NativeAnimationHost> nativeAnimationHost_;
   const SynchronouslyUpdateUIPropsFunction synchronouslyUpdateUIPropsFunction_;
   const PreserveMountedTagsFunction filterUnmountedTagsFunction_;
   const ReleaseViewTransitionsFunction releaseViewTransitions_;
