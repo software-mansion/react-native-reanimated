@@ -23,9 +23,12 @@ void appendHandles(std::vector<AnimationHandle> &handles, const std::vector<Trac
 NativeLayoutGroups::NativeLayoutGroups(std::shared_ptr<NativeAnimationHost> host, BuildEndListener onBuildsEnded)
     : host_(std::move(host)), onBuildsEnded_(std::move(onBuildsEnded)) {}
 
-std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(const AnimationRequest &request) {
+std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(
+    const AnimationRequest &request,
+    std::shared_ptr<worklets::Serializable> config) {
   const std::lock_guard<std::mutex> lock(mutex_);
-  Group group{.buildId = request.handle.generation, .members = {}, .replacedAtAdmission = {}};
+  Group group{
+      .buildId = request.handle.generation, .config = std::move(config), .members = {}, .replacedAtAdmission = {}};
   std::optional<NativeLayoutBuildEnd> oldGroupEnd;
 
   if (const auto oldGroupIt = groups_.find(request.handle.tag); oldGroupIt != groups_.end()) {
@@ -38,7 +41,11 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(const AnimationReq
       });
     };
     for (const auto &member : oldGroup.members) {
-      (isReplaced(member) ? group.replacedAtAdmission : group.members).push_back(member);
+      if (isReplaced(member.key)) {
+        group.replacedAtAdmission.push_back(member.key);
+      } else {
+        group.members.push_back(member);
+      }
     }
     for (const auto &member : oldGroup.endedMembers) {
       (isReplaced(member) ? removedEndedMembers_ : group.endedMembers).push_back(member);
@@ -46,7 +53,7 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(const AnimationReq
   }
 
   for (const auto &track : request.tracks) {
-    group.members.push_back({request.handle, track.target});
+    group.members.push_back({{request.handle, track.target}, track});
   }
   liveTrackCounts_.insert_or_assign(group.buildId, request.tracks.size());
   groups_.insert_or_assign(request.handle.tag, std::move(group));
@@ -56,13 +63,32 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(const AnimationReq
 std::vector<TrackKey> NativeLayoutGroups::members(const Tag tag) {
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto groupIt = groups_.find(tag);
-  return groupIt == groups_.end() ? std::vector<TrackKey>{} : groupIt->second.members;
+  return groupIt == groups_.end() ? std::vector<TrackKey>{} : keysOf(groupIt->second.members);
 }
 
 std::vector<TrackKey> NativeLayoutGroups::endedMembers(const Tag tag) {
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto groupIt = groups_.find(tag);
   return groupIt == groups_.end() ? std::vector<TrackKey>{} : groupIt->second.endedMembers;
+}
+
+bool NativeLayoutGroups::canContinueOn(const facebook::react::ShadowView &view) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto groupIt = groups_.find(view.tag);
+  return groupIt == groups_.end() || std::ranges::all_of(groupIt->second.members, [&](const Member &member) {
+           return host_->canRealize(member.track, view);
+         });
+}
+
+std::shared_ptr<worklets::Serializable> NativeLayoutGroups::config(const Tag tag) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto groupIt = groups_.find(tag);
+  return groupIt == groups_.end() ? nullptr : groupIt->second.config;
+}
+
+bool NativeLayoutGroups::hasGroups() {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return !groups_.empty();
 }
 
 std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::cancel(const Tag tag) {
@@ -104,8 +130,8 @@ void NativeLayoutGroups::onTrackEnded(const TrackKey &track, const bool finished
     const std::lock_guard<std::mutex> lock(mutex_);
     const auto buildId = track.handle.generation;
     const auto groupIt = groups_.find(track.handle.tag);
-    const bool isMember =
-        groupIt != groups_.end() && std::ranges::find(groupIt->second.members, track) != groupIt->second.members.end();
+    const bool isMember = groupIt != groups_.end() &&
+        std::ranges::find(groupIt->second.members, track, &Member::key) != groupIt->second.members.end();
     const bool becomesEndedMember = finished && isMember && groupIt->second.members.size() > 1;
     if (!becomesEndedMember && releaseTrack(buildId) && !waitsForCallback(track.handle)) {
       ends.push_back({buildId, std::nullopt, true});
@@ -113,7 +139,7 @@ void NativeLayoutGroups::onTrackEnded(const TrackKey &track, const bool finished
     if (isMember && !finished) {
       ends.push_back(fail(groupIt));
     } else if (becomesEndedMember) {
-      std::erase(groupIt->second.members, track);
+      std::erase_if(groupIt->second.members, [&track](const Member &member) { return member.key == track; });
       groupIt->second.endedMembers.push_back(track);
     } else if (isMember) {
       releaseEndedMembers(groupIt->second.endedMembers, ends);
@@ -144,7 +170,8 @@ void NativeLayoutGroups::onAnimationEnded(const AnimationHandle &handle, const A
     }
     const auto groupIt = groups_.find(handle.tag);
     const auto needsCommand = [&handle](const Group &group) {
-      return std::ranges::any_of(group.members, [&handle](const TrackKey &member) { return member.handle == handle; });
+      return std::ranges::any_of(
+          group.members, [&handle](const Member &member) { return member.key.handle == handle; });
     };
     if (!waitsForCallback(handle)) {
       ends.push_back({handle.generation, std::nullopt, true});
@@ -181,6 +208,15 @@ void NativeLayoutGroups::releaseEndedMembers(const std::vector<TrackKey> &endedM
   }
 }
 
+std::vector<TrackKey> NativeLayoutGroups::keysOf(const std::vector<Member> &members) {
+  std::vector<TrackKey> keys;
+  keys.reserve(members.size());
+  for (const auto &member : members) {
+    keys.push_back(member.key);
+  }
+  return keys;
+}
+
 NativeLayoutBuildEnd NativeLayoutGroups::groupEnd(const uint64_t buildId, const bool callbackResult) const {
   return {buildId, callbackResult, !liveTrackCounts_.contains(buildId)};
 }
@@ -191,7 +227,7 @@ NativeLayoutBuildEnd NativeLayoutGroups::fail(const GroupMap::iterator groupIt) 
   std::ranges::copy(group.endedMembers, std::back_inserter(removedEndedMembers_));
 
   std::vector<AnimationHandle> handles;
-  appendHandles(handles, group.members);
+  appendHandles(handles, keysOf(group.members));
   appendHandles(handles, group.replacedAtAdmission);
   for (const auto &handle : handles) {
     host_->cancel(handle, TrackStopMode::SettleToModel);
