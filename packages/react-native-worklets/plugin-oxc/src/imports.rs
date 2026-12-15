@@ -1,21 +1,118 @@
-use crate::ast::identifier_name;
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use oxc_ast::AstBuilder;
 
-use oxc_ast::ast::{Argument, FunctionBody};
-use oxc_ast_visit::{VisitMut, walk_mut::walk_function_body};
-use oxc_span::SPAN;
+use oxc_ast::ast::{
+    Argument, ArrowFunctionExpression, Expression, FormalParameters, Function, FunctionBody,
+    IdentifierReference,
+};
+use oxc_ast_visit::{
+    Visit, VisitMut,
+    walk::{self},
+    walk_mut::walk_function_body,
+};
+use oxc_semantic::Scoping;
+use oxc_span::{SPAN, Span};
+use oxc_syntax::scope::ScopeId;
+
+pub fn collect_bound_require_spans<'a>(
+    params: &FormalParameters<'a>,
+    body: &FunctionBody<'a>,
+    function_scope_id: ScopeId,
+    scoping: &Scoping,
+) -> HashSet<Span> {
+    let mut collector = BoundRequireCollector {
+        scoping,
+        param_scopes: Vec::new(),
+        spans: HashSet::new(),
+    };
+    collector.param_scopes.push((function_scope_id, body.span));
+    collector.visit_formal_parameters(params);
+    collector.param_scopes.pop();
+    collector.visit_function_body(body);
+    collector.spans
+}
+
+struct BoundRequireCollector<'s> {
+    scoping: &'s Scoping,
+    param_scopes: Vec<(ScopeId, Span)>,
+    spans: HashSet<Span>,
+}
+
+impl<'a> BoundRequireCollector<'_> {
+    fn is_require_bound(&self, ident: &IdentifierReference<'a>) -> bool {
+        let mut current = ident
+            .reference_id
+            .get()
+            .and_then(|id| self.scoping.get_reference(id).symbol_id());
+        while let Some(symbol_id) = current {
+            let decl_span = self.scoping.symbol_span(symbol_id);
+            let symbol_scope = self.scoping.symbol_scope_id(symbol_id);
+            if let Some((fn_scope_id, _)) =
+                self.param_scopes.iter().find(|(fn_scope_id, body_span)| {
+                    *fn_scope_id == symbol_scope && body_span.contains_inclusive(decl_span)
+                })
+            {
+                current = self
+                    .scoping
+                    .scope_parent_id(*fn_scope_id)
+                    .and_then(|parent| self.scoping.find_binding(parent, "require".into()));
+            } else {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+impl<'a> Visit<'a> for BoundRequireCollector<'_> {
+    fn visit_function(&mut self, func: &Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
+        if let Some(body) = &func.body
+            && let Some(scope_id) = func.scope_id.get()
+        {
+            if let Some(id) = &func.id {
+                self.visit_binding_identifier(id);
+            }
+            self.param_scopes.push((scope_id, body.span));
+            self.visit_formal_parameters(&func.params);
+            self.param_scopes.pop();
+            self.visit_function_body(body);
+        } else {
+            walk::walk_function(self, func, flags);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        if let Some(scope_id) = arrow.scope_id.get() {
+            self.param_scopes.push((scope_id, arrow.body.span));
+            self.visit_formal_parameters(&arrow.params);
+            self.param_scopes.pop();
+            self.visit_function_body(&arrow.body);
+        } else {
+            walk::walk_arrow_function_expression(self, arrow);
+        }
+    }
+
+    fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
+        if ident.name == "require" && self.is_require_bound(ident) {
+            self.spans.insert(ident.span);
+        }
+        walk::walk_identifier_reference(self, ident);
+    }
+}
 
 pub fn update_relative_requires<'a>(
     body: &mut FunctionBody<'a>,
     filename: &str,
     worklets_package_dir: Option<&str>,
+    bound_require_spans: &HashSet<Span>,
     builder: AstBuilder<'a>,
 ) {
     let mut visitor = RelativeRequireRewriter {
         filename,
         worklets_package_dir,
+        bound_require_spans,
         builder,
     };
     walk_function_body(&mut visitor, body);
@@ -24,6 +121,7 @@ pub fn update_relative_requires<'a>(
 struct RelativeRequireRewriter<'a, 'b> {
     filename: &'b str,
     worklets_package_dir: Option<&'b str>,
+    bound_require_spans: &'b HashSet<Span>,
     builder: AstBuilder<'a>,
 }
 
@@ -31,7 +129,10 @@ impl<'a, 'b> VisitMut<'a> for RelativeRequireRewriter<'a, 'b> {
     fn visit_call_expression(&mut self, call: &mut oxc_ast::ast::CallExpression<'a>) {
         oxc_ast_visit::walk_mut::walk_call_expression(self, call);
 
-        if identifier_name(&call.callee) != Some("require") {
+        let Expression::Identifier(ident) = &call.callee else {
+            return;
+        };
+        if ident.name != "require" || self.bound_require_spans.contains(&ident.span) {
             return;
         }
         let Some(Argument::StringLiteral(arg)) = call.arguments.first_mut() else {
