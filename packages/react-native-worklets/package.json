@@ -86,7 +86,7 @@
     "@jridgewell/sourcemap-codec": "^1.5.5",
     "@jridgewell/trace-mapping": "^0.3.31",
     "convert-source-map": "^2.0.0",
-    "semver": "^7.7.4",
+    "semver": "^7.8.6",
     "whatwg-fetch": "^3.6.20"
   },
   "devDependencies": {
