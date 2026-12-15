@@ -155,8 +155,6 @@ To enable this option, add a second argument to the existing `getBundleModeMetro
   </TabItem>
 </Tabs>
 
-Keep your usual Bundle Mode patches. Remove any older development-bytecode patches for `metro` and `metro-config` and the `serializer.unstable_hermesCompilerPath` setting before enabling this option.
-
 The middleware embeds a revision in the bytecode so Metro can match stack traces from each Runtime to the source map for the bundle it loaded. This works with prebuilt React Native on Android and iOS. You don't need to patch React Native.
 
 Restart Metro with a cleared cache. Rebuild the app after changing React Native so that the Hermes Runtime matches the compiler. This option requires React Native's `hermes-compiler` package and Metro's inline source maps. The bundled Linux compiler requires an x86-64 host.
