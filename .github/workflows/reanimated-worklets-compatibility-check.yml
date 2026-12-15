@@ -10,6 +10,8 @@ on:
       - '.github/workflows/helper/npm-versions.ts'
       - '.github/actions/create-rnc-cli-app/**'
   pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/reanimated-worklets-compatibility-check.yml'
       - '.github/workflows/helper/read-reanimated-worklets-compatibility.ts'
