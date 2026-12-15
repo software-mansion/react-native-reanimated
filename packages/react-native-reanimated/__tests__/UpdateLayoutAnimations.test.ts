@@ -27,6 +27,7 @@ describe('updateLayoutAnimations', () => {
         LayoutAnimationType.SHARED_ELEMENT_TRANSITION,
         undefined,
         undefined,
+        undefined,
         7 as unknown as string
       )
     ).toThrow(error);
@@ -34,6 +35,14 @@ describe('updateLayoutAnimations', () => {
 
     expect(configure).toHaveBeenLastCalledWith([
       expect.objectContaining({ viewTag: 2 }),
+    ]);
+  });
+
+  test('puts frameDriven in the batch item', () => {
+    updateLayoutAnimations(3, LayoutAnimationType.ENTERING, undefined, true);
+
+    expect(configure).toHaveBeenLastCalledWith([
+      expect.objectContaining({ viewTag: 3, frameDriven: true }),
     ]);
   });
 });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { PixelRatio, View } from 'react-native';
 import type {
   EntryAnimationsValues,
@@ -6,6 +6,10 @@ import type {
 } from 'react-native-reanimated';
 import Animated, {
   Easing,
+  FadeIn,
+  FadeOut,
+  Keyframe,
+  LightSpeedInRight,
   LinearTransition,
   withDelay,
   withTiming,
@@ -29,15 +33,18 @@ import type { SizeBoxProps } from './nativeLayoutTestKit';
 import {
   BOX_REF,
   BOX_SIZE,
+  callbackOf,
+  callbacks,
   DURATION,
   END_LEFT,
   entryExitOf,
   FRAME_MS,
   hasNativeLayoutRoute,
+  hasView,
   isHostEvent,
   isNear,
-  isNoView,
   layoutOf,
+  leaves,
   mountScene,
   NATIVE_ANIMATION_TEST_HOOKS,
   ONE_PIXEL,
@@ -57,6 +64,7 @@ import {
   takeTraceOf,
   testHookOf,
   movingGeometryTest,
+  waitForCallbacks,
 } from './nativeLayoutTestKit';
 
 describe('native layout route: the test hooks', () => {
@@ -240,7 +248,7 @@ describe('native layout route', () => {
       await wait(PIXEL_DURATION / 2);
       const middle = await sample(tag, 'Width');
       await wait(PIXEL_DURATION);
-      expectSizeRoute((await takeTraceOf(tag)).filter(isHostEvent), refusal);
+      expectStartRoute((await takeTraceOf(tag)).filter(isHostEvent), refusal);
       if (isNative && !PLAYS_SIZE_CHANGE) {
         expect(isNear(middle.presentation[0], endWidth)).toBe(true);
       }
@@ -271,7 +279,7 @@ describe('native layout route', () => {
     );
     await render(<SizeScene layout={layout} width={endWidth} />);
     await wait(PIXEL_DURATION * 1.5);
-    expectSizeRoute(
+    expectStartRoute(
       (await takeTraceOf(tag)).filter(isHostEvent),
       buildRefusalUnless(PLAYS_SIZE_CHANGE)
     );
@@ -296,7 +304,7 @@ describe('native layout route', () => {
     await render(<EnteringScene isMounted width={width} entering={entering} />);
     const tag = getTestComponent(BOX_REF).getTag();
     await wait(PIXEL_DURATION * 1.5);
-    expectSizeRoute(
+    expectStartRoute(
       (await takeTraceOf(tag)).filter(isHostEvent),
       BUILD_REFUSAL
     );
@@ -320,11 +328,99 @@ describe('native layout route', () => {
       <EnteringScene isMounted={false} width={width} exiting={exiting} />
     );
     await wait(2 * PIXEL_DURATION + 300);
-    expectSizeRoute(
+    expectStartRoute(
       (await takeTraceOf(tag)).filter(isHostEvent),
       buildRefusalUnless(PLAYS_SIZE_CHANGE)
     );
     expect(await hasView(tag)).toBe(false);
+    await render(null);
+  });
+
+  for (const [name, entering, refusal] of [
+    ['FadeIn', FadeIn.duration(DURATION), undefined],
+    [
+      'FadeIn.frameDriven()',
+      FadeIn.duration(DURATION).frameDriven(),
+      CONFIG_REFUSAL,
+    ],
+    ['LightSpeedInRight', LightSpeedInRight.duration(DURATION), CONFIG_REFUSAL],
+  ] as const) {
+    test(`an entering ${name} ${routeNameOf(refusal)} and calls back with true`, async () => {
+      await render(null);
+      await takeTrace();
+      callbacks.length = 0;
+      await render(
+        <EnteringScene
+          isMounted
+          entering={entering.withCallback(callbackOf(name))}
+        />
+      );
+      const tag = getTestComponent(BOX_REF).getTag();
+      expect(await waitForCallbacks([`${name}:true`])).toBe('');
+      expectStartRoute((await takeTraceOf(tag)).filter(isHostEvent), refusal);
+      await render(null);
+    });
+  }
+
+  test('a frame-driven exit of a view in a native entering calls back with true', async () => {
+    const entering = FadeIn.duration(DURATION);
+    const exiting = FadeOut.duration(DURATION)
+      .frameDriven()
+      .withCallback(callbackOf('exiting'));
+    await render(null);
+    await takeTrace();
+    callbacks.length = 0;
+    await render(
+      <EnteringScene isMounted entering={entering} exiting={exiting} />
+    );
+    const tag = getTestComponent(BOX_REF).getTag();
+    await wait(DURATION / 2);
+    await render(
+      <EnteringScene isMounted={false} entering={entering} exiting={exiting} />
+    );
+    expect(await waitForCallbacks(['exiting:true'])).toBe('');
+    const trace = await takeTraceOf(tag);
+    expect(
+      trace.some(
+        ({ event, target }) =>
+          event === 'LayoutLeafCaptured' && target === 'Opacity'
+      )
+    ).toBe(true);
+    const events = trace.filter(isHostEvent);
+    expect(events.filter(({ event }) => event === 'Admitted').length).toBe(1);
+    expect(events.filter(isStartRefusal).map(refusalOf).join(' > ')).toBe(
+      CONFIG_REFUSAL
+    );
+    expect(await leaves(tag)).toBe(true);
+    await render(null);
+  });
+
+  test('a frame-driven exit in the JS task of a layout change of its view calls back with true', async () => {
+    await render(null);
+    callbacks.length = 0;
+    await render(<MoveThenRemoveScene />);
+    const tag = getTestComponent(BOX_REF).getTag();
+    moveThenRemove.move();
+    expect(await waitForCallbacks(['marked exit:true'])).toBe('');
+    expect(await leaves(tag)).toBe(true);
+    await render(null);
+  });
+
+  test('a Keyframe that gets frameDriven() after a view has it as exiting keeps that exit native', async () => {
+    const keyframe = new Keyframe({
+      0: { opacity: 1 },
+      100: { opacity: 0.2 },
+    }).duration(DURATION);
+    await render(null);
+    await render(<PairScene first={keyframe} />);
+    const tag = getTestComponent(FIRST_REF).getTag();
+    await render(
+      <PairScene first={keyframe} second={keyframe.frameDriven()} />
+    );
+    await takeTrace();
+    await render(<PairScene second={keyframe} />);
+    await wait(DURATION + 300);
+    expectStartRoute((await takeTraceOf(tag)).filter(isHostEvent), undefined);
     await render(null);
   });
 });
@@ -493,7 +589,11 @@ const BUILD_REFUSAL = 'LayoutBuildFailed:UnsupportedTarget';
  * before the build.
  */
 const SIZE_REFUSAL_BEFORE_BUILD = 'LayoutStartRefused:SizeBeyondOnePixel';
-type SizeRefusal = typeof BUILD_REFUSAL | typeof SIZE_REFUSAL_BEFORE_BUILD;
+const CONFIG_REFUSAL = 'LayoutStartRefused:FrameDrivenByConfig';
+type StartRefusal =
+  | typeof BUILD_REFUSAL
+  | typeof SIZE_REFUSAL_BEFORE_BUILD
+  | typeof CONFIG_REFUSAL;
 
 const buildRefusalUnless = (isNative: boolean) =>
   isNative ? undefined : BUILD_REFUSAL;
@@ -504,16 +604,16 @@ const isStartRefusal = ({ event }: TraceEvent) =>
 const refusalOf = ({ event, buildFailure, startRefusal }: TraceEvent) =>
   `${event}:${startRefusal ?? buildFailure}`;
 
-function routeNameOf(refusal: SizeRefusal | undefined) {
+function routeNameOf(refusal: StartRefusal | undefined) {
   if (refusal === undefined) {
     return 'starts natively';
   }
-  return `stays frame-driven with ${refusal === BUILD_REFUSAL ? 'UnsupportedTarget' : 'SizeBeyondOnePixel'}`;
+  return `stays frame-driven with ${refusal.split(':')[1]}`;
 }
 
-function expectSizeRoute(
+function expectStartRoute(
   events: TraceEvent[],
-  refusal: SizeRefusal | undefined
+  refusal: StartRefusal | undefined
 ) {
   const admitted = events.filter(({ event }) => event === 'Admitted');
   expect(admitted.length).toBe(refusal === undefined ? 1 : 0);
@@ -533,17 +633,6 @@ async function samplesAtParts(tag: number, target: string, durationMs: number) {
   return samples;
 }
 
-const hasView = (tag: number) =>
-  sample(tag, 'Opacity').then(
-    () => true,
-    (error: unknown) => {
-      if (isNoView(error)) {
-        return false;
-      }
-      throw error;
-    }
-  );
-
 function EnteringScene({
   isMounted,
   ...box
@@ -552,6 +641,52 @@ function EnteringScene({
 }) {
   return (
     <View style={styles.container}>{isMounted && <SizeBox {...box} />}</View>
+  );
+}
+
+const moveThenRemove = { move: () => {} };
+const MOVE_LAYOUT = LinearTransition.duration(DURATION);
+const MARKED_EXIT = FadeOut.duration(DURATION)
+  .frameDriven()
+  .withCallback(callbackOf('marked exit'));
+
+/** The JS task that commits a move of the view also commits its removal. */
+function MoveThenRemoveScene() {
+  const [isMoved, setIsMoved] = useState(false);
+  const [isMounted, setIsMounted] = useState(true);
+  moveThenRemove.move = () => setIsMoved(true);
+  useLayoutEffect(() => {
+    if (isMoved) {
+      setIsMounted(false);
+    }
+  }, [isMoved]);
+  return (
+    <View style={styles.container}>
+      {isMounted && (
+        <SizeBox
+          left={isMoved ? END_LEFT : START_LEFT}
+          layout={MOVE_LAYOUT}
+          exiting={MARKED_EXIT}
+        />
+      )}
+    </View>
+  );
+}
+
+const FIRST_REF = 'first';
+
+function PairScene({
+  first,
+  second,
+}: {
+  first?: SizeBoxProps['exiting'];
+  second?: SizeBoxProps['exiting'];
+}) {
+  return (
+    <View style={styles.container}>
+      {first && <SizeBox refName={FIRST_REF} exiting={first} />}
+      {second && <SizeBox refName="second" exiting={second} />}
+    </View>
   );
 }
 

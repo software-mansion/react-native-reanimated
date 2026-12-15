@@ -34,6 +34,7 @@ class InnerKeyframe implements IEntryExitAnimationBuilder {
   durationV?: number;
   delayV?: number;
   reduceMotionV: ReduceMotion = ReduceMotion.System;
+  frameDrivenV = false;
   callbackV?: (finished: boolean) => void;
   definitions: MaybeInvalidKeyframeProps;
   parsedAnimation?: EntryExitAnimationFunction;
@@ -157,9 +158,8 @@ class InnerKeyframe implements IEntryExitAnimationBuilder {
             '[Reanimated] Keyframe should be in between range 0 - 100.'
           );
         }
-        const keyframe: KeyframeProps = this.definitions[keyPoint];
-        const easing = keyframe.easing;
-        delete keyframe.easing;
+        const { easing, ...keyframe }: KeyframeProps =
+          this.definitions[keyPoint];
         const addKeyPointWith = (key: string, value: string | number) =>
           addKeyPoint({
             key,
@@ -208,6 +208,14 @@ class InnerKeyframe implements IEntryExitAnimationBuilder {
 
   reduceMotion(reduceMotionV: ReduceMotion): this {
     this.reduceMotionV = reduceMotionV;
+    return this;
+  }
+
+  frameDriven(): this {
+    if (!this.frameDrivenV) {
+      this.frameDrivenV = true;
+      delete this.parsedAnimation;
+    }
     return this;
   }
 
@@ -315,6 +323,7 @@ export declare class ReanimatedKeyframe {
   duration(durationMs: number): ReanimatedKeyframe;
   delay(delayMs: number): ReanimatedKeyframe;
   reduceMotion(reduceMotionV: ReduceMotion): ReanimatedKeyframe;
+  frameDriven(): ReanimatedKeyframe;
   withCallback(callback: (finished: boolean) => void): ReanimatedKeyframe;
 }
 

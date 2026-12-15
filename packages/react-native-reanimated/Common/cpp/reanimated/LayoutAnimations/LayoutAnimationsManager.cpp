@@ -26,9 +26,14 @@ std::unique_lock<std::recursive_mutex> LayoutAnimationsManager::lockAndFlushConf
   if (configUpdates.empty()) {
     return lock;
   }
+  std::erase_if(frameDrivenConfigs_, [](const auto &config) { return config.expired(); });
   auto sharedTransitionLock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
   for (const auto &layoutAnimationConfig : configUpdates) {
-    const auto &[tag, type, config, sharedTag, contentFade, callback, followsTarget] = layoutAnimationConfig;
+    const auto &[tag, type, config, sharedTag, contentFade, callback, followsTarget, frameDriven] =
+        layoutAnimationConfig;
+    if (frameDriven && config) {
+      frameDrivenConfigs_.insert(config);
+    }
 
     if (type == LayoutAnimationType::ENTERING) {
       enteringAnimationsForNativeID_[tag] = config;
@@ -90,6 +95,11 @@ std::shared_ptr<Serializable> LayoutAnimationsManager::getLayoutAnimationConfig(
   const auto &configs = getConfigsForType(type);
   const auto configIt = configs.find(tag);
   return configIt == configs.end() ? nullptr : configIt->second;
+}
+
+bool LayoutAnimationsManager::isFrameDriven(const std::shared_ptr<Serializable> &config) {
+  auto lock = std::unique_lock<std::recursive_mutex>(animationsMutex_);
+  return frameDrivenConfigs_.contains(config);
 }
 
 bool LayoutAnimationsManager::hasLayoutAnimationConfigs(const LayoutAnimationType type) {

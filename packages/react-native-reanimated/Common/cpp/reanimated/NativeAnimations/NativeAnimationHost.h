@@ -77,7 +77,6 @@ class NativeAnimationHost final : public std::enable_shared_from_this<NativeAnim
 
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   void takeTrace(std::function<void(std::vector<TraceEvent>)> receiver);
-  /// UI thread only.
   TraceRecorder &trace();
   void sampleTarget(Tag tag, AnimationTarget target, std::function<void(std::optional<TargetSample>)> receiver);
   /// Gives `receiver` the sizes of the containers of the host and of the platform, on the UI thread, after the

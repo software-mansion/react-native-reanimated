@@ -639,10 +639,13 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void flushLayoutAnimationOperations() const;
 
   /// A pull on the JS thread cannot run a builder, so the next pull on the UI thread chooses the route of its starts.
-  bool startsWaitForRoute() const;
+  /// A frame-driven start waits only when its view plays natively, because the takeover build needs the UI runtime,
+  /// or when its view has a queued start, to keep the order of the starts.
+  bool startsWaitForRoute(const ManagedLayoutAnimationStart &start) const;
+  bool isFrameDrivenByConfig(const ManagedLayoutAnimationStart &start) const;
   void routeWaitingStarts(TransactionMeta &transaction) const;
   bool startWaitingNatively(ManagedLayoutAnimationStart &start, TransactionMeta &transaction) const;
-  /// False when the frame driver must play the start. UI thread only.
+  /// False when the frame driver must play the start. Off the UI thread it only refuses.
   bool startNatively(
       ManagedLayoutAnimationStart &start,
       const std::shared_ptr<LightNode> &node,

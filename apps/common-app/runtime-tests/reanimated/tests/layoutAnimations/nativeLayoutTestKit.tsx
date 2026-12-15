@@ -59,6 +59,7 @@ import {
   playbackIdsOf,
   routeOf,
   sample as sampleOf,
+  samplesView,
   takeTrace,
   testHookOf,
 } from '../nativeAnimationObservation';
@@ -90,6 +91,7 @@ export {
   playbackIdOf,
   playbackIdsOf,
   routeOf,
+  samplesView as hasView,
   takeTrace,
   testHookOf,
 };
@@ -101,6 +103,17 @@ export const sample = (tag: number, target: string) =>
 /** The reads of edge antialiasing and of the Core Animation member structure. */
 export const appleSample = (tag: number, target: string) =>
   sampleOf<AppleTargetSample>(tag, target);
+
+export async function leaves(tag: number, timeoutMs = 1000) {
+  const untilMs = performance.now() + timeoutMs;
+  while (await samplesView(tag)) {
+    if (performance.now() > untilMs) {
+      return false;
+    }
+    await wait(FRAME_MS);
+  }
+  return true;
+}
 
 const IS_APPLE = Platform.OS === 'ios';
 

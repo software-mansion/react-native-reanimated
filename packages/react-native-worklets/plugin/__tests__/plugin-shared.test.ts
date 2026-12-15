@@ -735,6 +735,22 @@ describe.each([
         expected: 1,
       },
       {
+        name: 'withCallback of FadeIn after frameDriven',
+        input: html`<script>
+          FadeIn.frameDriven().withCallback((finished) => {});
+        </script>`,
+        expected: 1,
+      },
+      {
+        name: 'withCallback of a Keyframe after frameDriven',
+        input: html`<script>
+          new Keyframe({ 100: { opacity: 1 } })
+            .frameDriven()
+            .withCallback((finished) => {});
+        </script>`,
+        expected: 1,
+      },
+      {
         name: 'static progress animation',
         input: html`<script>
           SharedTransition.progressAnimation((values, progress) => ({

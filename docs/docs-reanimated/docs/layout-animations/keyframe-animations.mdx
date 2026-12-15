@@ -59,6 +59,7 @@ function App() {
     duration(durationMs: number): Keyframe;
     delay(delayMs: number): Keyframe;
     reduceMotion(reduceMotionV: ReduceMotion): Keyframe;
+    frameDriven(): Keyframe;
     withCallback(callback: (finished: boolean) => void): Keyframe;
   }
   ```
@@ -95,6 +96,7 @@ keyframe
 - `.duration(durationMs: number)` is the length of the animation (in milliseconds). Defaults to `500`.
 - `.delay(durationMs: number)` is the delay before the animation starts (in milliseconds). Defaults to `0`.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
+- <Badges version="4.9.0"> `.frameDriven()` keeps the animation on Reanimated's animation loop when a [native layout animation flag](../guides/feature-flags.md#ios_layout_animations_core_animation) is on.</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Remarks

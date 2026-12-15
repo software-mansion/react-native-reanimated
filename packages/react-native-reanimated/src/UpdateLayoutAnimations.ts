@@ -20,6 +20,7 @@ import type {
  *   {@link LayoutAnimationType}.
  * @param config - The animation configuration - {@link LayoutAnimationFunction}
  *   or {@link Keyframe}. Passing `undefined` will remove the animation.
+ * @param frameDriven - Whether the animation stays on the frame driver.
  * @param isUnmounting - Determines whether the configuration should be included
  *   at the end of the batch, after all the non-deferred configurations (even
  *   those that were updated later). This is used to retain the correct ordering
@@ -32,6 +33,7 @@ export const updateLayoutAnimations: (
     | ReanimatedKeyframe
     | LayoutAnimationFunction
     | ProgressSharedTransitionAnimation,
+  frameDriven?: boolean,
   isUnmounting?: boolean,
   sharedTransitionTag?: string,
   sharedTransitionContentFade?: SharedTransitionContentFade,

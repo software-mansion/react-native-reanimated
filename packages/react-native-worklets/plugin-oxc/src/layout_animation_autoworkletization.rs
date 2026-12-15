@@ -28,6 +28,7 @@ const LAYOUT_ANIMATIONS: &[&str] = &[
     "CurvedTransition",
     "EntryExitTransition",
     "SharedTransition",
+    "Keyframe",
 ];
 
 #[rustfmt::skip]
@@ -40,6 +41,7 @@ const LAYOUT_ANIMATION_CHAIN_METHODS: &[&str] = &[
     "getDelay",
     "getDelayFunction",
     "reduceMotion",
+    "frameDriven",
     "withCallback",
     "easing",
     "rotate",

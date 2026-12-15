@@ -18,6 +18,7 @@ export class EntryExitTransition
   implements ILayoutAnimationBuilder
 {
   static presetName = 'EntryExitTransition';
+  frameDrivenV = true;
 
   enteringV: BaseAnimationBuilder | typeof BaseAnimationBuilder = FadeIn;
 
