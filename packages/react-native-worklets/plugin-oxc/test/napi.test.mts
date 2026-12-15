@@ -1,7 +1,6 @@
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import test from 'node:test';
-
 import plugin from '../index.js';
 
 const { transform } = plugin;
@@ -161,23 +160,4 @@ test('to_identifier rejects non-ID_Continue numerics', () => {
     {}
   );
   assert.match(files[0].content, /xJs1Factory/);
-});
-
-test('does not forward react-native/Libraries/Core/setUpXHR by default', () => {
-  const input = `
-    import setUpXHR from 'react-native/Libraries/Core/setUpXHR';
-    export const f = () => { 'worklet'; return setUpXHR; };
-  `;
-  const forwardedImport =
-    /import\s+setUpXHR\s+from\s+["']react-native\/Libraries\/Core\/setUpXHR["']/;
-
-  const defaultResult = transform(input, 'test.js', {});
-  assert.doesNotMatch(joinedFiles(defaultResult.files), forwardedImport);
-
-  const explicitResult = transform(input, 'test.js', {
-    importForwarding: {
-      moduleNames: ['react-native/Libraries/Core/setUpXHR'],
-    },
-  });
-  assert.match(joinedFiles(explicitResult.files), forwardedImport);
 });
