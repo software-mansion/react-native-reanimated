@@ -31,9 +31,6 @@ void injectWorkletsCppVersion(jsi::Runtime &mainRuntime) {
 void checkJSVersion(jsi::Runtime &mainRuntime, const std::shared_ptr<worklets::MainLogger> &mainLogger) {
   auto cppVersion = getWorkletsCppVersion();
   auto jsVersionValue = mainRuntime.global().getProperty(mainRuntime, "__WORKLETS_VERSION_JS");
-  if (jsVersionValue.isUndefined()) {
-    jsVersionValue = mainRuntime.global().getProperty(mainRuntime, "_WORKLETS_VERSION_JS");
-  }
   worklets::checkJSVersion(
       mainRuntime,
       jsVersionValue,
