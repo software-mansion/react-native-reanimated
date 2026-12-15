@@ -1,5 +1,43 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`babel plugin in bundleMode Metro virtual modules keeps default and named imports live in a worklet with captures 1`] = `
+""worklet-module";
+
+import _module from "./values";
+import { value as _exports } from "./values";
+const __workletModuleId = module.id;
+export default (function testTs1Factory([offset]) {
+  const testTs1 = function () {
+    "use no memo";
+
+    return _module + _exports + offset;
+  };
+  testTs1.__closure = [offset];
+  testTs1.__pluginVersion = "x.y.z";
+  testTs1.__workletHash = __workletModuleId;
+  return testTs1;
+});"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules preserves the shorthand key and shadowed parameter when renaming an import 1`] = `
+""worklet-module";
+
+import { value as _global } from "some-library";
+const __workletModuleId = module.id;
+const read = function () {
+  "use no memo";
+
+  const shadow = global => global;
+  return {
+    global: _global,
+    local: shadow(3)
+  };
+};
+read.__pluginVersion = "x.y.z";
+read.__workletHash = __workletModuleId;
+export default read;"
+`;
+
 exports[`babel plugin in bundleMode bundle mode flag toggle does not flip the flag in unrelated files 1`] = `"globalThis._WORKLETS_BUNDLE_MODE_ENABLED = false;"`;
 
 exports[`babel plugin in bundleMode nested worklets extracts each nested worklet into its own module 1`] = `"const foo = require("metro:inline;base64,<worklet>").default;"`;

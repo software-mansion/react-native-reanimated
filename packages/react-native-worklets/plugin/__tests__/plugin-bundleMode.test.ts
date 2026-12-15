@@ -224,6 +224,20 @@ describe('babel plugin in bundleMode', () => {
       }
     );
 
+    test('preserves the shorthand key and shadowed parameter when renaming an import', () => {
+      const { modules } = runPlugin(
+        `import { value as global } from 'some-library';
+        function read() {
+          'worklet';
+          const shadow = (global) => global;
+          return { global, local: shadow(3) };
+        }`,
+        {},
+        { importForwarding: { moduleNames: ['some-library'] } }
+      );
+      expect(modules[0]).toMatchSnapshot();
+    });
+
     test('keeps default and named imports live in a worklet with captures', () => {
       const { modules } = runPlugin(
         `import module, { value as exports } from './values';
@@ -234,6 +248,7 @@ describe('babel plugin in bundleMode', () => {
         {},
         'react-native-worklets/src/test.ts'
       );
+      expect(modules[0]).toMatchSnapshot();
       const dependency = { __esModule: true, default: 1, value: 2 };
       const read = executeModule(modules[0], dependency)([3]) as () => number;
       expect(read()).toBe(6);
