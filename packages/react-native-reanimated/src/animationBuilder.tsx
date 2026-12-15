@@ -113,6 +113,20 @@ export function maybeBuild(
   }
 }
 
+export function layoutAnimationOf(
+  config:
+    | ILayoutAnimationBuilder
+    | LayoutAnimationFunction
+    | ReanimatedKeyframe
+    | { createInstance: () => ILayoutAnimationBuilder }
+) {
+  const builder = 'createInstance' in config ? config.createInstance() : config;
+  return {
+    animation: maybeBuild(builder),
+    frameDriven: 'frameDrivenV' in builder && builder.frameDrivenV === true,
+  };
+}
+
 function isAnimationBuilder(
   value: ILayoutAnimationBuilder | LayoutAnimationFunction | ReanimatedKeyframe
 ): value is ILayoutAnimationBuilder {

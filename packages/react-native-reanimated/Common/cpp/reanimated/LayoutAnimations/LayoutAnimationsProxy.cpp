@@ -76,6 +76,8 @@ std::string_view toString(const NativeStartRefusal refusal) {
       return "SizeBeyondOnePixel";
     case NativeStartRefusal::RequestRate:
       return "RequestRate";
+    case NativeStartRefusal::FrameDrivenByConfig:
+      return "FrameDrivenByConfig";
   }
 }
 
@@ -2607,15 +2609,23 @@ bool LayoutAnimationsProxy::holdsLayoutAnimationStart(const Tag tag) const {
 
 // MARK: Start Animation
 
-bool LayoutAnimationsProxy::startsWaitForRoute() const {
-  return nativeLayoutGroups_ && !worklets::isOnUIThread(uiScheduler_);
+bool LayoutAnimationsProxy::startsWaitForRoute(const ManagedLayoutAnimationStart &start) const {
+  if (!nativeLayoutGroups_ || worklets::isOnUIThread(uiScheduler_)) {
+    return false;
+  }
+  return !isFrameDrivenByConfig(start) || !nativeLayoutGroups_->members(start.tag).empty() ||
+      hasPendingLayoutAnimation(start.tag);
+}
+
+bool LayoutAnimationsProxy::isFrameDrivenByConfig(const ManagedLayoutAnimationStart &start) const {
+  return nativeLayoutGroups_ && layoutAnimationsManager_->isFrameDriven(start.config);
 }
 
 void LayoutAnimationsProxy::startOrWaitForRoute(
     ManagedLayoutAnimationStart start,
     const std::shared_ptr<LightNode> &node,
     TransactionMeta &transaction) const {
-  start.waitsForRoute = startsWaitForRoute();
+  start.waitsForRoute = startsWaitForRoute(start);
   if (!start.waitsForRoute) {
     if (startNatively(start, node, transaction)) {
       return;
@@ -2629,6 +2639,12 @@ bool LayoutAnimationsProxy::startNatively(
     ManagedLayoutAnimationStart &start,
     const std::shared_ptr<LightNode> &node,
     TransactionMeta &transaction) const {
+  if (isFrameDrivenByConfig(start)) {
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
+    traceStartRefused(start.tag, start.type, NativeStartRefusal::FrameDrivenByConfig);
+#endif
+    return false;
+  }
   if (start.isOverRequestRate) {
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
     traceStartRefused(start.tag, start.type, NativeStartRefusal::RequestRate);
@@ -2724,8 +2740,8 @@ void LayoutAnimationsProxy::startEnteringAnimation(
       .parentTag = parent->current.tag,
       .opacity = getViewProps(insertedView).opacity,
       .config = config,
-      .waitsForRoute = startsWaitForRoute(),
   };
+  start.waitsForRoute = startsWaitForRoute(start);
   if (!start.waitsForRoute && startNatively(start, node, transaction)) {
     return;
   }

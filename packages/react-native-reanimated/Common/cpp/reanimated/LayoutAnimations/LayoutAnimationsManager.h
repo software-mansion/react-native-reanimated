@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -109,6 +110,7 @@ struct LayoutAnimationConfig {
   std::optional<SharedTransitionContentFade> sharedTransitionContentFade;
   std::shared_ptr<Serializable> sharedTransitionCallback;
   bool sharedTransitionFollowsTarget = false;
+  bool frameDriven = false;
 };
 
 // TODO: Refactor LayoutAnimationsManager around surface-owned configuration.
@@ -122,6 +124,7 @@ class LayoutAnimationsManager {
   void setShouldAnimateExiting(const int tag, const bool value);
   bool shouldAnimateExiting(const int tag, const bool shouldAnimate);
   std::shared_ptr<Serializable> getLayoutAnimationConfig(const int tag, const LayoutAnimationType type);
+  bool isFrameDriven(const std::shared_ptr<Serializable> &config);
   bool hasLayoutAnimationConfigs(const LayoutAnimationType type);
   std::optional<SharedTransitionConfig> getSharedTransitionConfig(const int tag);
   std::shared_ptr<Serializable> takeExitingAnimationConfigAndClearTag(int tag);
@@ -186,12 +189,13 @@ class LayoutAnimationsManager {
   std::unordered_map<int, std::shared_ptr<Serializable>> exitingAnimations_;
   std::unordered_map<int, std::shared_ptr<Serializable>> layoutAnimations_;
   std::unordered_map<int, bool> shouldAnimateExitingForTag_;
+  std::set<std::weak_ptr<Serializable>, std::owner_less<>> frameDrivenConfigs_;
   std::mutex pendingConfigUpdatesMutex_;
   std::vector<LayoutAnimationConfig> pendingConfigUpdates_;
   mutable std::recursive_mutex animationsMutex_; // Protects `enteringAnimationsForNativeID_`,
   // `sharedTransitionsForNativeID_`, `sharedTransitions_`, `progressSharedTransitions_`,
   // `progressSharedTransitionsForNativeID_`, `enteringAnimations_`, `exitingAnimations_`,
-  // `layoutAnimations_` and `shouldAnimateExitingForTag_`.
+  // `layoutAnimations_`, `shouldAnimateExitingForTag_` and `frameDrivenConfigs_`.
 };
 
 } // namespace reanimated

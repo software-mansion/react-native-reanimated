@@ -105,6 +105,7 @@ const LayoutAnimations = new Set([
   ...EntryExitAnimations,
   ...LayoutTransitions,
   'SharedTransition',
+  'Keyframe',
 ]);
 
 const BaseAnimationsChainableMethods = new Set([
@@ -116,6 +117,7 @@ const BaseAnimationsChainableMethods = new Set([
   'getDelay',
   'getDelayFunction',
   'reduceMotion',
+  'frameDriven',
   'withCallback',
 ]);
 

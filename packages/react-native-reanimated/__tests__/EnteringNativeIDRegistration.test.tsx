@@ -26,7 +26,12 @@ describe('Entering animation registration', () => {
   test('registers by the Reanimated native ID', () => {
     const component = construct({});
     expect(enteringRegistrations()).toEqual([
-      [component.reanimatedID, LayoutAnimationType.ENTERING, expect.anything()],
+      [
+        component.reanimatedID,
+        LayoutAnimationType.ENTERING,
+        expect.anything(),
+        false,
+      ],
     ]);
   });
 

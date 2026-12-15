@@ -38,6 +38,7 @@ enum class NativeStartRefusal : uint8_t {
   SizeBeyondOnePixel,
   /// The view has too many layout requests in the last second (`LayoutRequestRates`).
   RequestRate,
+  FrameDrivenByConfig,
 };
 
 } // namespace reanimated
