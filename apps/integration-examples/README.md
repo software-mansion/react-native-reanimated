@@ -29,3 +29,14 @@ yarn android # or: yarn ios
 ```
 
 After you change [`Counter.nitro.ts`](packages/with-nitro/src/specs/Counter.nitro.ts), run `yarn workspace with-nitro nitrogen` and commit the generated code.
+
+## End-to-end tests
+
+Each [Argent](https://www.npmjs.com/package/@swmansion/argent) test in [`.argent/e2e`](.argent/e2e) opens one screen and blocks the JS thread. The shared value must increase twice while the React state stays the same. CI uses Argent 0.38.0. It runs the tests on Android for pull requests that affect the app, Worklets or Reanimated. It runs them on Android and iOS each night.
+
+Install the app on your test device. Use Argent 0.38.0 and set `DEVICE_ID` to the ID of that device. The script reads `ARGENT_DEVICE_ID` from Argent.
+
+```sh
+cd apps/integration-examples
+argent e2e run .argent/e2e --platform android --device "$DEVICE_ID"
+```
