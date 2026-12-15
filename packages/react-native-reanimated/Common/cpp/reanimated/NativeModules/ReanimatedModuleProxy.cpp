@@ -590,6 +590,9 @@ jsi::Object traceEventToJSI(jsi::Runtime &rt, const native_animation::TraceEvent
     object.setProperty(rt, "outcome", toJSIString(event.result->outcome));
     object.setProperty(rt, "reason", toJSIString(event.result->reason));
   }
+  if (event.buildFailure) {
+    object.setProperty(rt, "buildFailure", toJSIString(*event.buildFailure));
+  }
   if (event.transactionNumber) {
     object.setProperty(rt, "transactionNumber", static_cast<double>(*event.transactionNumber));
   }
@@ -617,28 +620,6 @@ void ReanimatedModuleProxy::takeNativeAnimationTrace(jsi::Runtime &, jsi::Functi
   } else {
     deliver({});
   }
-}
-
-void ReanimatedModuleProxy::armNativeLayoutStart(
-    const Tag tag,
-    const double durationMs,
-    const double delayMs,
-    const bool animatesOpacity,
-    const int count) {
-  scheduleOnUI(uiScheduler_, [weakThis = weak_from_this(), tag, durationMs, delayMs, animatesOpacity, count] {
-    if (const auto strongThis = weakThis.lock()) {
-      strongThis->layoutAnimationsProxyRegistry_->armNativeLayoutStart(
-          tag, {durationMs, delayMs, animatesOpacity, count});
-    }
-  });
-}
-
-void ReanimatedModuleProxy::cancelNativeLayoutCommand(const Tag tag) {
-  scheduleOnUI(uiScheduler_, [weakThis = weak_from_this(), tag] {
-    if (const auto strongThis = weakThis.lock()) {
-      strongThis->layoutAnimationsProxyRegistry_->cancelNativeLayoutCommand(tag);
-    }
-  });
 }
 
 void ReanimatedModuleProxy::sampleNativeAnimationTarget(
@@ -1588,7 +1569,6 @@ void ReanimatedModuleProxy::initializeLayoutAnimationsProxyRegistry() {
         return opacity && opacity->isNumber() ? std::optional(opacity->asDouble()) : std::nullopt;
       },
       nativeAnimationHost_,
-      getAnimationTimestamp_,
 #ifdef ANDROID
       filterUnmountedTagsFunction_,
       releaseViewTransitions_,
@@ -1837,20 +1817,6 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       "takeNativeAnimationTrace", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, jsi::Function callback) {
         self.takeNativeAnimationTrace(rt, std::move(callback));
       });
-
-  methods.addMethod(
-      "armNativeLayoutStart",
-      [](jsi::Runtime &,
-         ReanimatedModuleProxy &self,
-         Tag tag,
-         double durationMs,
-         double delayMs,
-         bool animatesOpacity,
-         int count) { self.armNativeLayoutStart(tag, durationMs, delayMs, animatesOpacity, count); });
-
-  methods.addMethod("cancelNativeLayoutCommand", [](jsi::Runtime &, ReanimatedModuleProxy &self, Tag tag) {
-    self.cancelNativeLayoutCommand(tag);
-  });
 
   methods.addMethod(
       "sampleNativeAnimationTarget",
