@@ -168,10 +168,16 @@ test('does not forward react-native/Libraries/Core/setUpXHR by default', () => {
     import setUpXHR from 'react-native/Libraries/Core/setUpXHR';
     export const f = () => { 'worklet'; return setUpXHR; };
   `;
-  const { files } = transform(input, 'test.js', {});
-  const output = joinedFiles(files);
-  assert.doesNotMatch(
-    output,
-    /require\(["']react-native\/Libraries\/Core\/setUpXHR["']\)/
-  );
+  const forwardedImport =
+    /import\s+setUpXHR\s+from\s+["']react-native\/Libraries\/Core\/setUpXHR["']/;
+
+  const defaultResult = transform(input, 'test.js', {});
+  assert.doesNotMatch(joinedFiles(defaultResult.files), forwardedImport);
+
+  const explicitResult = transform(input, 'test.js', {
+    importForwarding: {
+      moduleNames: ['react-native/Libraries/Core/setUpXHR'],
+    },
+  });
+  assert.match(joinedFiles(explicitResult.files), forwardedImport);
 });
