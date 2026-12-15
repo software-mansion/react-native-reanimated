@@ -9,7 +9,16 @@ const { createRequire } = require('node:module');
 
 const maxRememberedWarnings = 64;
 
-module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
+module.exports = function enableDevBytecode(
+  config,
+  { maxCachedBundleRevisions = 4, getHermesCompilerPath }
+) {
+  if (
+    getHermesCompilerPath !== undefined &&
+    typeof getHermesCompilerPath !== 'function'
+  ) {
+    throw new TypeError('[Worklets] getHermesCompilerPath must be a function.');
+  }
   if (
     !Number.isSafeInteger(maxCachedBundleRevisions) ||
     maxCachedBundleRevisions < 1
@@ -27,7 +36,7 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
         server?._config?.projectRoot ?? config.projectRoot ?? __dirname;
       let tools;
       try {
-        tools = getProjectTools(projectRoot);
+        tools = getProjectTools(projectRoot, getHermesCompilerPath);
       } catch (cause) {
         throw new Error(
           `[Worklets] Cannot load Metro’s symbolication tools from ${projectRoot}. Check the project’s Metro installation or disable devBytecode.`,
@@ -87,7 +96,7 @@ module.exports = function enableDevBytecode(config, maxCachedBundleRevisions) {
   };
 };
 
-function getProjectTools(projectRoot) {
+function getProjectTools(projectRoot, getHermesCompilerPath) {
   const fromApp = createRequire(path.resolve(projectRoot, 'package.json'));
   let metro;
   try {
@@ -114,7 +123,12 @@ function getProjectTools(projectRoot) {
       throw new Error(`[Worklets] Metro does not provide ${name}.`);
     }
   }
-  return { fromApp, ...tools };
+  return {
+    ...tools,
+    getCompilerPath: getHermesCompilerPath
+      ? () => getHermesCompilerPath(projectRoot)
+      : () => resolveDefaultHermesCompilerPath(fromApp),
+  };
 }
 
 function createRevisionCache(limit, reporter) {
@@ -367,20 +381,12 @@ async function compile(bundle, sourceURL, tools) {
     throw new Error('[Worklets] Metro did not provide an inline map');
   const data = bundle.slice(start + marker.length).split('\n', 1)[0];
   const metroMap = JSON.parse(Buffer.from(data, 'base64').toString());
-  const binary = {
-    darwin: 'osx-bin/hermesc',
-    linux: 'linux64-bin/hermesc',
-    win32: 'win64-bin/hermesc.exe',
-  }[process.platform];
-  if (!binary) {
+  const compiler = tools.getCompilerPath();
+  if (typeof compiler !== 'string' || !path.isAbsolute(compiler)) {
     throw new Error(
-      `[Worklets] Unsupported Hermes compiler platform: ${process.platform}`
+      '[Worklets] getHermesCompilerPath must return an absolute path to hermesc.'
     );
   }
-  const fromReactNative = createRequire(
-    tools.fromApp.resolve('react-native/package.json')
-  );
-  const compiler = fromReactNative.resolve('hermes-compiler/hermesc/' + binary);
   const dir = await mkdtemp(path.join(tmpdir(), 'worklets-hbc-'));
   const input = path.join(dir, 'app.js');
   const output = path.join(dir, 'app.hbc');
@@ -407,4 +413,21 @@ async function compile(bundle, sourceURL, tools) {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+function resolveDefaultHermesCompilerPath(fromApp) {
+  const binary = {
+    darwin: 'osx-bin/hermesc',
+    linux: 'linux64-bin/hermesc',
+    win32: 'win64-bin/hermesc.exe',
+  }[process.platform];
+  if (!binary) {
+    throw new Error(
+      `[Worklets] Unsupported Hermes compiler platform: ${process.platform}`
+    );
+  }
+  const fromReactNative = createRequire(
+    fromApp.resolve('react-native/package.json')
+  );
+  return fromReactNative.resolve('hermes-compiler/hermesc/' + binary);
 }

@@ -132,9 +132,9 @@ _This step is optional and experimental._
 
 Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
 
-With Hermes, you can compile full Android and iOS development bundles on the Metro host. Fast Refresh updates still use JavaScript.
+To alleviate this issue, you can opt-in to sending the development bundle as bytecode instead of source code. Fast Refresh updates still uses plain JavaScript.
 
-To enable this option, add a second argument to the existing `getBundleModeMetroConfig` call from [Configure Metro](#configure-metro). Call the helper only once.
+To enable this option, pass a config to the existing `getBundleModeMetroConfig` call from [Configure Metro](#configure-metro).
 
 <Tabs groupId="framework">
   <TabItem value="expo" label="Expo">
@@ -155,15 +155,25 @@ To enable this option, add a second argument to the existing `getBundleModeMetro
   </TabItem>
 </Tabs>
 
-The middleware embeds a revision in the bytecode so Metro can match stack traces from each Runtime to the source map for the bundle it loaded. This works with prebuilt React Native on Android and iOS. You don't need to patch React Native.
+By default, Worklets finds `hermesc` in the `hermes-compiler` package installed with your app's React Native version. The bundled Linux compiler requires an x86-64 host.
 
-Restart Metro with a cleared cache. Rebuild the app after changing React Native so that the Hermes Runtime matches the compiler. This option requires React Native's `hermes-compiler` package and Metro's inline source maps. The bundled Linux compiler requires an x86-64 host.
+If your repository keeps the compiler elsewhere, add `getHermesCompilerPath` to the same options object. The callback receives Metro's project root and must return the absolute path to the compiler executable on the machine running Metro. This example uses a `hermesc` binary in the project's `tools` directory.
+
+```javascript
+const options = {
+  devBytecode: true,
+  getHermesCompilerPath: (projectRoot) =>
+    require('node:path').join(projectRoot, 'tools', 'hermesc'),
+};
+```
+
+Use a compiler that matches the Hermes Runtime in your app. Restart Metro with a cleared cache after changing the compiler and rebuild the app after changing React Native. Development bytecode requires Metro's inline source maps.
 
 By default, Metro caches bytecode and source maps for up to four bundle revisions across all clients. When the cache is full, a new revision replaces the least recently used one. Serving a bundle, reading its source map, or looking up a stack frame makes that revision the most recently used.
 
 If several apps share one Metro server, you can increase `maxCachedBundleRevisions` to keep more revisions available for symbolication. Use a positive safe integer. Each additional cached revision uses more memory on your development machine.
 
-For example, to keep six revisions, replace the second argument above with `{ devBytecode: true, maxCachedBundleRevisions: 6 }`.
+For example, to keep six revisions, add `maxCachedBundleRevisions: 6` to the same options object.
 
 Apps keep running after Metro evicts their revisions. If a source map request or stack trace needs a missing revision, Metro prints a warning in the terminal. Reload the affected app to restore symbolication for subsequent errors.
 

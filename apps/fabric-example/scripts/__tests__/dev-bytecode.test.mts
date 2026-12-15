@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { it } from 'node:test';
 
@@ -12,6 +13,49 @@ const url = '/index.bundle?platform=android&dev=true';
 it('keeps development bytecode opt-in', () => {
   const config = getBundleModeMetroConfig({ serializer: {}, resolver: {} });
   assert.equal(config.server, undefined);
+});
+
+it('uses the custom Hermes compiler path only when compiling a new revision', async () => {
+  const projectRoot = path.resolve(import.meta.dirname, '../..');
+  const roots: string[] = [];
+  const request = createClient({
+    projectRoot,
+    getHermesCompilerPath(root) {
+      roots.push(root);
+      const binaries: Record<string, string> = {
+        darwin: 'osx-bin/hermesc',
+        linux: 'linux64-bin/hermesc',
+        win32: 'win64-bin/hermesc.exe',
+      };
+      return require.resolve(
+        'hermes-compiler/hermesc/' + binaries[process.platform]
+      );
+    },
+  });
+  await request(url + '&modulesOnly=true');
+  assert.deepEqual(roots, []);
+  const first = await request(url, 'AAAA');
+  assert.equal(first.status, 200);
+  embeddedURL(first.data);
+  assert.deepEqual((await request(url, 'AAAA')).data, first.data);
+  assert.deepEqual(roots, [projectRoot]);
+});
+
+it('reports an invalid compiler override without falling back to React Native', async () => {
+  for (const compiler of [
+    'hermesc',
+    path.resolve('missing compiler', 'hermesc'),
+  ]) {
+    const request = createClient({ getHermesCompilerPath: () => compiler });
+    const { status, data } = await request(url, 'AAAA');
+    assert.equal(status, 500);
+    const { message } = JSON.parse(data.toString());
+    if (path.isAbsolute(compiler)) {
+      assert.ok(message.includes(compiler));
+    } else {
+      assert.match(message, /getHermesCompilerPath.*absolute/);
+    }
+  }
 });
 
 it('keeps simultaneous bundles with identical code and different maps separate', async () => {
@@ -373,6 +417,8 @@ type Report = { type: string; level: string; data: string };
 
 function createClient({
   indexed = false,
+  projectRoot,
+  getHermesCompilerPath,
   maxCachedBundleRevisions,
   warnings = [],
   rawBody,
@@ -381,6 +427,8 @@ function createClient({
   customizeStack,
 }: {
   indexed?: boolean;
+  projectRoot?: string;
+  getHermesCompilerPath?: (projectRoot: string) => string;
   maxCachedBundleRevisions?: number;
   warnings?: Report[];
   rawBody?: 'string' | 'buffer' | 'promised buffer';
@@ -395,9 +443,10 @@ function createClient({
       serializer: {},
       resolver: {},
       symbolicator: { customizeStack },
+      projectRoot,
       reporter: { update: (event: Report) => warnings.push(event) },
     },
-    { devBytecode: true, maxCachedBundleRevisions }
+    { devBytecode: true, maxCachedBundleRevisions, getHermesCompilerPath }
   );
   const handle = config.server.enhanceMiddleware(
     async (
