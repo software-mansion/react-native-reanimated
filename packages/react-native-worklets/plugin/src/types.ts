@@ -15,6 +15,7 @@ import {
   isObjectMethod,
 } from '@babel/types';
 
+import type { Autoworkletization } from './autoworkletizationConfig';
 import type { PluginOptions } from './options';
 
 export type WorkletModulesMode = 'inline' | 'in-place';
@@ -29,6 +30,7 @@ export interface WorkletsPluginPass {
   skipFile: boolean;
   importForwarding: InitializedImportForwarding;
   workletModules: WorkletModulesMode;
+  autoworkletization: Autoworkletization;
 }
 
 export type WorkletizableFunction =

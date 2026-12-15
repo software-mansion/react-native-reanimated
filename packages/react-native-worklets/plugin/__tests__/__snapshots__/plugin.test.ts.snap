@@ -271,18 +271,6 @@ foo.__moduleId = __workletModuleId;
 export default foo;"
 `;
 
-exports[`babel plugin for Layout Animations doesn't workletize callback functions on unknown chained methods before 1`] = `
-"FadeIn.AmogusIn().withCallback(() => {
-  console.log('FadeIn with AmogusIn before');
-});"
-`;
-
-exports[`babel plugin for Layout Animations doesn't workletize callback functions on unknown chained methods before with new keyword 1`] = `
-"new FadeIn().AmogusIn().withCallback(() => {
-  console.log('FadeIn with AmogusIn before');
-});"
-`;
-
 exports[`babel plugin for Layout Animations doesn't workletize callback functions on unknown objects 1`] = `
 "AmogusIn.withCallback(() => {
   console.log('AmogusIn');
@@ -432,6 +420,42 @@ const null1 = function () {
   "use no memo";
 
   console.log("FadeIn with build");
+};
+null1.__workletHash = 1;
+null1.__pluginVersion = "x.y.z";
+null1.__moduleId = __workletModuleId;
+export default null1;"
+`;
+
+exports[`babel plugin for Layout Animations workletizes callback functions on unknown chained methods before 1`] = `
+"FadeIn.AmogusIn().withCallback(require("inline-module-1").default);
+
+/* inline module 1 */
+"worklet-module";
+
+const __workletModuleId = module.id;
+const null1 = function () {
+  "use no memo";
+
+  console.log("FadeIn with AmogusIn before");
+};
+null1.__workletHash = 1;
+null1.__pluginVersion = "x.y.z";
+null1.__moduleId = __workletModuleId;
+export default null1;"
+`;
+
+exports[`babel plugin for Layout Animations workletizes callback functions on unknown chained methods before with new keyword 1`] = `
+"new FadeIn().AmogusIn().withCallback(require("inline-module-1").default);
+
+/* inline module 1 */
+"worklet-module";
+
+const __workletModuleId = module.id;
+const null1 = function () {
+  "use no memo";
+
+  console.log("FadeIn with AmogusIn before");
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";

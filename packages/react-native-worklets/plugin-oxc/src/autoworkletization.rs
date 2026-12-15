@@ -10,12 +10,9 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::SymbolId;
 
-use crate::ast::{identifier_name, member_property, object_expression};
+use crate::ast::{call_expression, identifier_name, member_property, object_expression};
+use crate::autoworkletization_config::{Argument, Autoworkletization, Chain};
 use crate::directives::add_worklet_directives_to_function_body;
-use crate::gesture_handler_autoworkletization::{
-    GESTURE_HANDLER_OBJECT_HOOKS, is_gesture_object_event_callback_method,
-};
-use crate::layout_animation_autoworkletization::is_layout_animation_callback_method;
 use crate::referenced_worklets::{Definitions, Property, Shape};
 
 #[derive(Clone, Copy)]
@@ -29,47 +26,11 @@ const FUNCTION: Kinds = Kinds {
     object: false,
 };
 
-const BOTH: Kinds = Kinds {
-    function: true,
-    object: true,
-};
-
-#[rustfmt::skip]
-pub const FUNCTION_HOOKS: &[(&str, &[usize])] = &[
-    ("useFrameCallback", &[0]),
-    ("useAnimatedStyle", &[0]),
-    ("useAnimatedProps", &[0]),
-    ("createAnimatedPropAdapter", &[0]),
-    ("useDerivedValue", &[0]),
-    ("useAnimatedScrollHandler", &[0]),
-    ("useAnimatedReaction", &[0, 1]),
-    ("withTiming", &[2, 3]),
-    ("withSpring", &[2, 3]),
-    ("withDecay", &[1]),
-    ("withRepeat", &[3]),
-    ("scheduleOnUI", &[0]),
-    ("runOnUISync", &[0]),
-    ("runOnUIAsync", &[0]),
-    ("runOnRuntimeSync", &[1]),
-    ("runOnRuntimeAsync", &[1]),
-    ("scheduleOnRuntime", &[1]),
-    ("runOnRuntimeSyncWithId", &[1]),
-    ("runOnRuntimeAsyncWithId", &[1]),
-    ("scheduleOnRuntimeWithId", &[1]),
-    ("createWorkletRuntime", &[1]),
-];
-
-#[rustfmt::skip]
-const CONFIG_PROPERTY_HOOKS: &[(&str, usize, Option<&[&str]>)] = &[
-    ("createWorkletRuntime", 0, Some(&["initializer"])),
-    ("createShareable", 2, Some(&["hostDecorator", "guestDecorator"])),
-    ("registerCustomSerializable", 0, Some(&["determine", "pack", "unpack"])),
-    ("withTiming", 1, Some(&["easing"])),
-    ("useHandler", 0, None),
-];
+const MAX_CHAIN_DEPTH: u32 = 64;
 
 pub fn add_directives_to_known_callbacks<'a>(
     program: &mut Program<'a>,
+    config: &Autoworkletization,
     scoping: &Scoping,
     builder: AstBuilder<'a>,
 ) -> Option<String> {
@@ -83,6 +44,7 @@ pub fn add_directives_to_known_callbacks<'a>(
     definitions.visit_program(program);
 
     let mut callbacks = Callbacks {
+        config,
         definitions: &definitions,
         sites: HashSet::new(),
         optional_calls: HashSet::new(),
@@ -97,21 +59,6 @@ pub fn add_directives_to_known_callbacks<'a>(
     .visit_program(program);
 
     callbacks.error
-}
-
-fn hook(name: &str) -> Option<(Kinds, &'static [usize])> {
-    let function = FUNCTION_HOOKS.iter().find(|(hook, _)| *hook == name);
-    let object = name == "useAnimatedScrollHandler" || GESTURE_HANDLER_OBJECT_HOOKS.contains(&name);
-    match (function, object) {
-        (None, false) => None,
-        (function, object) => Some((
-            Kinds {
-                function: function.is_some(),
-                object,
-            },
-            function.map_or(&[0][..], |(_, indices)| indices),
-        )),
-    }
 }
 
 fn effective_callee<'e, 'a>(callee: &'e Expression<'a>) -> &'e Expression<'a> {
@@ -135,6 +82,7 @@ fn callee_name<'a>(callee: &Expression<'a>) -> Option<&'a str> {
 }
 
 struct Callbacks<'d, 's> {
+    config: &'d Autoworkletization,
     definitions: &'d Definitions<'s>,
     sites: HashSet<Span>,
     optional_calls: HashSet<Span>,
@@ -184,7 +132,7 @@ impl<'d, 's> Callbacks<'d, 's> {
         &mut self,
         call: &CallExpression<'_>,
         index: usize,
-        keys: Option<&[&str]>,
+        keys: Option<&[String]>,
     ) {
         let Some(config) = call
             .arguments
@@ -204,7 +152,7 @@ impl<'d, 's> Callbacks<'d, 's> {
             let Some(key) = property.key.static_name() else {
                 continue;
             };
-            if keys.is_some_and(|keys| !keys.contains(&key.as_ref())) {
+            if keys.is_some_and(|keys| !keys.iter().any(|name| *name == key)) {
                 continue;
             }
             if property.method {
@@ -279,29 +227,68 @@ impl<'a, 'd, 's> Visit<'a> for Callbacks<'d, 's> {
                 .and_then(|expr| self.definitions.describe(expr))
         };
 
-        if let Some((kinds, indices)) = callee_name(callee).and_then(hook) {
-            for shape in indices.iter().filter_map(|&index| arguments(index)) {
-                self.collect(&shape, kinds, true);
+        let config = self.config;
+        let rules = callee_name(callee)
+            .and_then(|name| config.functions.get(name))
+            .map_or(&[][..], Vec::as_slice);
+        for (index, argument) in rules {
+            match argument {
+                Argument::Value { function, object } => {
+                    if let Some(shape) = arguments(*index) {
+                        let kinds = Kinds {
+                            function: *function,
+                            object: *object,
+                        };
+                        self.collect(&shape, kinds, true);
+                    }
+                }
+                Argument::Keys(keys) => self.collect_config_properties(call, *index, Some(keys)),
+                Argument::AllKeys => self.collect_config_properties(call, *index, None),
             }
         }
-        if let Some(&(_, index, keys)) = callee_name(callee).and_then(|name| {
-            CONFIG_PROPERTY_HOOKS
-                .iter()
-                .find(|(hook, _, _)| *hook == name)
-        }) {
-            self.collect_config_properties(call, index, keys);
-        }
-        if is_gesture_object_event_callback_method(callee) {
+        if is_chain_callback(callee, &config.chains) {
             for shape in (0..call.arguments.len()).filter_map(arguments) {
-                self.collect(&shape, BOTH, true);
-            }
-        }
-        if is_layout_animation_callback_method(&call.callee) {
-            for shape in (0..call.arguments.len()).filter_map(arguments) {
-                self.collect(&shape, FUNCTION, false);
+                self.collect(&shape, FUNCTION, true);
             }
         }
     }
+}
+
+fn is_chain_callback(callee: &Expression<'_>, chains: &[Chain]) -> bool {
+    let Some((object, method)) = member_property(callee) else {
+        return false;
+    };
+    chains.iter().any(|chain| {
+        chain.callbacks.contains(method) && starts_with_root(object, &chain.roots, MAX_CHAIN_DEPTH)
+    })
+}
+
+fn starts_with_root(expr: &Expression<'_>, roots: &HashSet<String>, depth: u32) -> bool {
+    if depth == 0 {
+        return false;
+    }
+    let target = match expr {
+        Expression::CallExpression(call) => &call.callee,
+        Expression::NewExpression(new_expr) => &new_expr.callee,
+        other => other,
+    };
+    if dotted_name(target).is_some_and(|name| roots.contains(&name)) {
+        return true;
+    }
+    call_expression(expr)
+        .and_then(|call| call.callee.as_member_expression())
+        .is_some_and(|member| starts_with_root(member.object(), roots, depth - 1))
+}
+
+fn dotted_name(expr: &Expression<'_>) -> Option<String> {
+    if let Some(name) = identifier_name(expr) {
+        return Some(name.to_string());
+    }
+    let Expression::StaticMemberExpression(member) = expr else {
+        return None;
+    };
+    let object = dotted_name(&member.object)?;
+    Some(format!("{object}.{}", member.property.name))
 }
 
 fn mark_optional_calls(expr: &Expression<'_>, out: &mut HashSet<Span>) -> bool {

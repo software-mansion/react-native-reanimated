@@ -1,5 +1,19 @@
 export interface PluginOptions {
   /**
+   * Functions from libraries and from your own code whose callbacks the
+   * plugin turns into worklets without the `'worklet'` directive.
+   *
+   * Libraries expose their config object, for example
+   * `require('react-native-reanimated/autoworkletization')`. The configs add
+   * up. The Worklets' own functions, such as `scheduleOnUI`, are always
+   * included.
+   *
+   * {@link https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options/#autoworkletization}
+   *
+   * - Defaults to an empty array `[]`.
+   */
+  autoworkletization?: AutoworkletizationConfig[];
+  /**
    * Configures [import
    * forwarding](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/importForwarding/)
    * for the Bundle Mode.
@@ -61,3 +75,40 @@ export interface PluginOptions {
     relativePaths?: string[];
   };
 }
+export interface AutoworkletizationConfig {
+  /**
+   * Maps a function name to the indices of the arguments that become
+   * worklets. The function is matched by its name, not by the module it comes
+   * from.
+   */
+  functions?: Record<string, Record<number, WorkletArgument>>;
+  /**
+   * Callbacks passed to methods in a call chain, for example
+   * `Gesture.Tap().onEnd(callback)`.
+   */
+  chains?: AutoworkletizationChain[];
+}
+export interface AutoworkletizationChain {
+  /**
+   * What the chain starts with. `'FadeIn'` matches `FadeIn` and `new
+   * FadeIn()`, `'Gesture.Tap'` matches `Gesture.Tap()`.
+   */
+  roots: string[];
+  /** Names of the methods whose function arguments become worklets. */
+  callbacks: string[];
+}
+/**
+ * - `'function'` - the argument is a function that becomes a worklet.
+ * - `'object'` - all functions in the object become worklets.
+ * - `'functionOrObject'` - either of the above.
+ * - `{ keys }` - the functions under these keys become worklets. The object has
+ *   to be written inline in the call. `'all'` stands for every key and, unlike
+ *   `'object'`, allows spreads, which it skips.
+ */
+export type WorkletArgument =
+  | 'function'
+  | 'object'
+  | 'functionOrObject'
+  | {
+      keys: string[] | 'all';
+    };

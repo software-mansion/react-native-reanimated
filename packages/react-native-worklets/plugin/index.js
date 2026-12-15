@@ -223,356 +223,42 @@ var require_findWorklet = __commonJS({
   }
 });
 
-// lib/gestureHandlerAutoworkletization.js
-var require_gestureHandlerAutoworkletization = __commonJS({
-  "lib/gestureHandlerAutoworkletization.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.gestureHandlerObjectHooks = exports2.gestureHandlerBuilderMethods = void 0;
-    exports2.isGestureHandlerEventCallback = isGestureHandlerEventCallback;
-    exports2.isGestureObjectEventCallbackMethod = isGestureObjectEventCallbackMethod;
-    var types_12 = require("@babel/types");
-    var gestureHandlerGestureObjects = /* @__PURE__ */ new Set([
-      "Tap",
-      "Pan",
-      "Pinch",
-      "Rotation",
-      "Fling",
-      "LongPress",
-      "ForceTouch",
-      "Native",
-      "Manual",
-      "Race",
-      "Simultaneous",
-      "Exclusive",
-      "Hover"
-    ]);
-    exports2.gestureHandlerBuilderMethods = /* @__PURE__ */ new Set([
-      "onBegin",
-      "onStart",
-      "onEnd",
-      "onFinalize",
-      "onUpdate",
-      "onChange",
-      "onTouchesDown",
-      "onTouchesMove",
-      "onTouchesUp",
-      "onTouchesCancelled"
-    ]);
-    exports2.gestureHandlerObjectHooks = /* @__PURE__ */ new Set([
-      "useTapGesture",
-      "usePanGesture",
-      "usePinchGesture",
-      "useRotationGesture",
-      "useFlingGesture",
-      "useLongPressGesture",
-      "useNativeGesture",
-      "useManualGesture",
-      "useHoverGesture"
-    ]);
-    function isGestureHandlerEventCallback(path) {
-      return (0, types_12.isCallExpression)(path.parent) && (0, types_12.isExpression)(path.parent.callee) && isGestureObjectEventCallbackMethod(path.parent.callee);
-    }
-    function isGestureObjectEventCallbackMethod(exp) {
-      return (0, types_12.isMemberExpression)(exp) && (0, types_12.isIdentifier)(exp.property) && exports2.gestureHandlerBuilderMethods.has(exp.property.name) && containsGestureObject(exp.object);
-    }
-    function containsGestureObject(exp) {
-      if (isGestureObject(exp)) {
-        return true;
-      }
-      if ((0, types_12.isCallExpression)(exp) && (0, types_12.isMemberExpression)(exp.callee) && containsGestureObject(exp.callee.object)) {
-        return true;
-      }
-      return false;
-    }
-    function isGestureObject(exp) {
-      return (0, types_12.isCallExpression)(exp) && (0, types_12.isMemberExpression)(exp.callee) && (0, types_12.isIdentifier)(exp.callee.object) && exp.callee.object.name === "Gesture" && (0, types_12.isIdentifier)(exp.callee.property) && gestureHandlerGestureObjects.has(exp.callee.property.name);
-    }
-  }
-});
-
-// lib/layoutAnimationAutoworkletization.js
-var require_layoutAnimationAutoworkletization = __commonJS({
-  "lib/layoutAnimationAutoworkletization.js"(exports2) {
-    "use strict";
-    Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.isLayoutAnimationCallback = isLayoutAnimationCallback;
-    var types_12 = require("@babel/types");
-    var EntryExitAnimations = /* @__PURE__ */ new Set([
-      "BounceIn",
-      "BounceInDown",
-      "BounceInLeft",
-      "BounceInRight",
-      "BounceInUp",
-      "BounceOut",
-      "BounceOutDown",
-      "BounceOutLeft",
-      "BounceOutRight",
-      "BounceOutUp",
-      "FadeIn",
-      "FadeInDown",
-      "FadeInLeft",
-      "FadeInRight",
-      "FadeInUp",
-      "FadeOut",
-      "FadeOutDown",
-      "FadeOutLeft",
-      "FadeOutRight",
-      "FadeOutUp",
-      "FlipInEasyX",
-      "FlipInEasyY",
-      "FlipInXDown",
-      "FlipInXUp",
-      "FlipInYLeft",
-      "FlipInYRight",
-      "FlipOutEasyX",
-      "FlipOutEasyY",
-      "FlipOutXDown",
-      "FlipOutXUp",
-      "FlipOutYLeft",
-      "FlipOutYRight",
-      "LightSpeedInLeft",
-      "LightSpeedInRight",
-      "LightSpeedOutLeft",
-      "LightSpeedOutRight",
-      "PinwheelIn",
-      "PinwheelOut",
-      "RollInLeft",
-      "RollInRight",
-      "RollOutLeft",
-      "RollOutRight",
-      "RotateInDownLeft",
-      "RotateInDownRight",
-      "RotateInUpLeft",
-      "RotateInUpRight",
-      "RotateOutDownLeft",
-      "RotateOutDownRight",
-      "RotateOutUpLeft",
-      "RotateOutUpRight",
-      "SlideInDown",
-      "SlideInLeft",
-      "SlideInRight",
-      "SlideInUp",
-      "SlideOutDown",
-      "SlideOutLeft",
-      "SlideOutRight",
-      "SlideOutUp",
-      "StretchInX",
-      "StretchInY",
-      "StretchOutX",
-      "StretchOutY",
-      "ZoomIn",
-      "ZoomInDown",
-      "ZoomInEasyDown",
-      "ZoomInEasyUp",
-      "ZoomInLeft",
-      "ZoomInRight",
-      "ZoomInRotate",
-      "ZoomInUp",
-      "ZoomOut",
-      "ZoomOutDown",
-      "ZoomOutEasyDown",
-      "ZoomOutEasyUp",
-      "ZoomOutLeft",
-      "ZoomOutRight",
-      "ZoomOutRotate",
-      "ZoomOutUp"
-    ]);
-    var LayoutTransitions = /* @__PURE__ */ new Set([
-      "Layout",
-      "LinearTransition",
-      "SequencedTransition",
-      "FadingTransition",
-      "JumpingTransition",
-      "CurvedTransition",
-      "EntryExitTransition"
-    ]);
-    var LayoutAnimations = /* @__PURE__ */ new Set([
-      ...EntryExitAnimations,
-      ...LayoutTransitions,
-      "SharedTransition"
-    ]);
-    var BaseAnimationsChainableMethods = /* @__PURE__ */ new Set([
-      "build",
-      "duration",
-      "delay",
-      "getDuration",
-      "randomDelay",
-      "getDelay",
-      "getDelayFunction",
-      "reduceMotion",
-      "withCallback"
-    ]);
-    var ComplexAnimationsChainableMethods = /* @__PURE__ */ new Set([
-      "easing",
-      "rotate",
-      "springify",
-      "dampingRatio",
-      "damping",
-      "mass",
-      "stiffness",
-      "overshootClamping",
-      "energyThreshold",
-      "restDisplacementThreshold",
-      "restSpeedThreshold",
-      "withInitialValues",
-      "withTargetValues",
-      "getAnimationAndConfig"
-    ]);
-    var DefaultTransitionChainableMethods = /* @__PURE__ */ new Set([
-      "easingX",
-      "easingY",
-      "easingWidth",
-      "easingHeight",
-      "entering",
-      "exiting",
-      "reverse"
-    ]);
-    var SharedTransitionChainableMethods = /* @__PURE__ */ new Set([
-      "fadeContent",
-      "custom",
-      "progressAnimation",
-      "defaultTransitionType"
-    ]);
-    var LayoutAnimationsChainableMethods = /* @__PURE__ */ new Set([
-      ...BaseAnimationsChainableMethods,
-      ...ComplexAnimationsChainableMethods,
-      ...DefaultTransitionChainableMethods,
-      ...SharedTransitionChainableMethods
-    ]);
-    var LayoutAnimationsCallbacks = /* @__PURE__ */ new Set([
-      "withCallback",
-      "custom",
-      "progressAnimation"
-    ]);
-    function isLayoutAnimationCallback(path) {
-      return (0, types_12.isCallExpression)(path.parent) && (0, types_12.isExpression)(path.parent.callee) && isLayoutAnimationCallbackMethod(path.parent.callee);
-    }
-    function isLayoutAnimationCallbackMethod(exp) {
-      return (0, types_12.isMemberExpression)(exp) && (0, types_12.isIdentifier)(exp.property) && LayoutAnimationsCallbacks.has(exp.property.name) && isLayoutAnimationsChainableOrNewOperator(exp.object);
-    }
-    function isLayoutAnimationsChainableOrNewOperator(exp) {
-      if ((0, types_12.isIdentifier)(exp) && LayoutAnimations.has(exp.name)) {
-        return true;
-      } else if ((0, types_12.isNewExpression)(exp) && (0, types_12.isIdentifier)(exp.callee) && LayoutAnimations.has(exp.callee.name)) {
-        return true;
-      }
-      if ((0, types_12.isCallExpression)(exp) && (0, types_12.isMemberExpression)(exp.callee) && (0, types_12.isIdentifier)(exp.callee.property) && LayoutAnimationsChainableMethods.has(exp.callee.property.name) && isLayoutAnimationsChainableOrNewOperator(exp.callee.object)) {
-        return true;
-      }
-      return false;
-    }
-  }
-});
-
 // lib/autoworkletization.js
 var require_autoworkletization = __commonJS({
   "lib/autoworkletization.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.addDirectivesToKnownCallback = addDirectivesToKnownCallback;
     exports2.handleWorkletizableCallback = handleWorkletizableCallback;
     var types_12 = require("@babel/types");
     var directives_12 = require_directives();
     var findWorklet_1 = require_findWorklet();
-    var gestureHandlerAutoworkletization_1 = require_gestureHandlerAutoworkletization();
-    var layoutAnimationAutoworkletization_1 = require_layoutAnimationAutoworkletization();
-    var reanimatedObjectHooks = /* @__PURE__ */ new Set([
-      "useAnimatedScrollHandler",
-      ...Array.from(gestureHandlerAutoworkletization_1.gestureHandlerObjectHooks)
-    ]);
-    var reanimatedFunctionHooks = /* @__PURE__ */ new Set([
-      "useFrameCallback",
-      "useAnimatedStyle",
-      "useAnimatedProps",
-      "createAnimatedPropAdapter",
-      "useDerivedValue",
-      "useAnimatedScrollHandler",
-      "useAnimatedReaction",
-      // animations' callbacks
-      "withTiming",
-      "withSpring",
-      "withDecay",
-      "withRepeat",
-      // scheduling functions
-      "scheduleOnUI",
-      "runOnUISync",
-      "runOnUIAsync",
-      "runOnRuntimeSync",
-      "runOnRuntimeAsync",
-      "scheduleOnRuntime",
-      "runOnRuntimeSyncWithId",
-      "runOnRuntimeAsyncWithId",
-      "scheduleOnRuntimeWithId",
-      // runtime creation
-      "createWorkletRuntime"
-    ]);
-    var reanimatedFunctionArgsToWorkletize = new Map([
-      ["useFrameCallback", [0]],
-      ["useAnimatedStyle", [0]],
-      ["useAnimatedProps", [0]],
-      ["createAnimatedPropAdapter", [0]],
-      ["useDerivedValue", [0]],
-      ["useAnimatedScrollHandler", [0]],
-      ["useAnimatedReaction", [0, 1]],
-      ["withTiming", [2, 3]],
-      ["withSpring", [2, 3]],
-      ["withDecay", [1]],
-      ["withRepeat", [3]],
-      ["scheduleOnUI", [0]],
-      ["runOnUISync", [0]],
-      ["runOnUIAsync", [0]],
-      ["runOnRuntimeSync", [1]],
-      ["runOnRuntimeAsync", [1]],
-      ["scheduleOnRuntime", [1]],
-      ["runOnRuntimeSyncWithId", [1]],
-      ["runOnRuntimeAsyncWithId", [1]],
-      ["scheduleOnRuntimeWithId", [1]],
-      ["createWorkletRuntime", [1]],
-      ...Array.from(gestureHandlerAutoworkletization_1.gestureHandlerObjectHooks).map((name) => [name, [0]]),
-      ...Array.from(gestureHandlerAutoworkletization_1.gestureHandlerBuilderMethods).map((name) => [name, [0]])
-    ]);
-    var configPropertiesToWorkletize = /* @__PURE__ */ new Map([
-      ["createWorkletRuntime", { argIndex: 0, keys: ["initializer"] }],
-      [
-        "createShareable",
-        { argIndex: 2, keys: ["hostDecorator", "guestDecorator"] }
-      ],
-      [
-        "registerCustomSerializable",
-        { argIndex: 0, keys: ["determine", "pack", "unpack"] }
-      ],
-      ["withTiming", { argIndex: 1, keys: ["easing"] }],
-      ["useHandler", { argIndex: 0, keys: null }]
-    ]);
-    function addDirectivesToKnownCallback(path) {
-      if ((0, gestureHandlerAutoworkletization_1.isGestureHandlerEventCallback)(path) || (0, layoutAnimationAutoworkletization_1.isLayoutAnimationCallback)(path)) {
-        (0, directives_12.addWorkletDirectivesToPath)(path);
-      }
-    }
     function handleWorkletizableCallback(path, state) {
+      var _a;
       const callee = (0, types_12.isSequenceExpression)(path.node.callee) ? path.node.callee.expressions[path.node.callee.expressions.length - 1] : path.node.callee;
       const name = "name" in callee ? callee.name : "property" in callee && "name" in callee.property ? callee.property.name : void 0;
       if (name === void 0) {
         return;
       }
-      if (reanimatedFunctionHooks.has(name) || reanimatedObjectHooks.has(name)) {
-        const acceptWorkletizableFunction = reanimatedFunctionHooks.has(name);
-        const acceptObject = reanimatedObjectHooks.has(name);
-        const argIndices = reanimatedFunctionArgsToWorkletize.get(name);
-        const args = path.get("arguments").filter((_, index) => argIndices.includes(index));
-        addDirectivesToArgs(args, state, acceptWorkletizableFunction, acceptObject);
-      } else if (!(0, types_12.isV8IntrinsicIdentifier)(callee) && (0, gestureHandlerAutoworkletization_1.isGestureObjectEventCallbackMethod)(callee)) {
-        const args = path.get("arguments");
-        addDirectivesToArgs(args, state, true, true);
+      const { functions, chains } = state.autoworkletization;
+      const args = path.get("arguments");
+      for (const { index, argument } of (_a = functions.get(name)) !== null && _a !== void 0 ? _a : []) {
+        if (index < args.length) {
+          addDirectivesToArgument(args[index], argument, state);
+        }
       }
-      const configProperties = configPropertiesToWorkletize.get(name);
-      if (configProperties) {
-        addDirectivesToConfigProperties(path.get("arguments")[configProperties.argIndex], configProperties.keys, state);
+      if (!(0, types_12.isV8IntrinsicIdentifier)(callee) && isChainCallback(callee, chains)) {
+        args.forEach((arg) => addDirectivesToArgument(arg, "function", state));
       }
     }
-    function addDirectivesToConfigProperties(config, keys, state) {
-      if (!(config === null || config === void 0 ? void 0 : config.isObjectExpression())) {
+    function addDirectivesToArgument(arg, argument, state) {
+      if (typeof argument === "object") {
+        addDirectivesToKeys(arg, argument.keys, state);
+        return;
+      }
+      (0, findWorklet_1.forEachWorkletizableFunction)(arg, state, argument === "function" || argument === "functionOrObject", argument === "object" || argument === "functionOrObject", directives_12.addWorkletDirectivesToPath);
+    }
+    function addDirectivesToKeys(config, keys, state) {
+      if (!config.isObjectExpression()) {
         return;
       }
       for (const property of config.get("properties")) {
@@ -581,7 +267,7 @@ var require_autoworkletization = __commonJS({
         }
         const key = property.node.key;
         const keyName = (0, types_12.isIdentifier)(key) ? key.name : (0, types_12.isStringLiteral)(key) ? key.value : void 0;
-        if (keyName === void 0 || keys && !keys.includes(keyName)) {
+        if (keyName === void 0 || keys !== "all" && !keys.includes(keyName)) {
           continue;
         }
         if (property.isObjectMethod()) {
@@ -593,10 +279,29 @@ var require_autoworkletization = __commonJS({
         }
       }
     }
-    function addDirectivesToArgs(args, state, acceptWorkletizableFunction, acceptObject) {
-      args.forEach((arg) => {
-        (0, findWorklet_1.forEachWorkletizableFunction)(arg, state, acceptWorkletizableFunction, acceptObject, directives_12.addWorkletDirectivesToPath);
-      });
+    function isChainCallback(callee, chains) {
+      if (!(0, types_12.isMemberExpression)(callee) || !(0, types_12.isIdentifier)(callee.property)) {
+        return false;
+      }
+      const method = callee.property.name;
+      return chains.some(({ roots, callbacks }) => callbacks.has(method) && startsWithRoot(callee.object, roots));
+    }
+    function startsWithRoot(exp, roots) {
+      const name = dottedName((0, types_12.isCallExpression)(exp) || (0, types_12.isNewExpression)(exp) ? exp.callee : exp);
+      if (name !== void 0 && roots.has(name)) {
+        return true;
+      }
+      return (0, types_12.isCallExpression)(exp) && (0, types_12.isMemberExpression)(exp.callee) && startsWithRoot(exp.callee.object, roots);
+    }
+    function dottedName(exp) {
+      if ((0, types_12.isIdentifier)(exp)) {
+        return exp.name;
+      }
+      if (!(0, types_12.isMemberExpression)(exp) || exp.computed || !(0, types_12.isIdentifier)(exp.property)) {
+        return void 0;
+      }
+      const object = dottedName(exp.object);
+      return object === void 0 ? void 0 : `${object}.${exp.property.name}`;
     }
   }
 });
@@ -619,6 +324,109 @@ var require_classMethod = __commonJS({
         }
         path.replaceWith((0, types_12.classProperty)((0, types_12.cloneNode)(path.node.key, true), method, null, null, path.node.computed, path.node.static));
       }
+    }
+  }
+});
+
+// lib/autoworkletizationConfig.js
+var require_autoworkletizationConfig = __commonJS({
+  "lib/autoworkletizationConfig.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.resolveAutoworkletization = resolveAutoworkletization;
+    function resolveAutoworkletization(userConfigs = noConfigs) {
+      var _a;
+      const cached = resolvedConfigs.get(userConfigs);
+      if (cached) {
+        return cached;
+      }
+      validateAutoworkletization(userConfigs);
+      const resolved = { functions: /* @__PURE__ */ new Map(), chains: [] };
+      for (const { functions, chains } of [workletsConfig, ...userConfigs]) {
+        for (const [name, args] of Object.entries(functions !== null && functions !== void 0 ? functions : {})) {
+          const rules = (_a = resolved.functions.get(name)) !== null && _a !== void 0 ? _a : [];
+          for (const [index, argument] of Object.entries(args)) {
+            rules.push({ index: Number(index), argument });
+          }
+          resolved.functions.set(name, rules);
+        }
+        for (const { roots, callbacks } of chains !== null && chains !== void 0 ? chains : []) {
+          resolved.chains.push({
+            roots: new Set(roots),
+            callbacks: new Set(callbacks)
+          });
+        }
+      }
+      resolvedConfigs.set(userConfigs, resolved);
+      return resolved;
+    }
+    var noConfigs = [];
+    var resolvedConfigs = /* @__PURE__ */ new WeakMap();
+    var workletsConfig = {
+      functions: {
+        scheduleOnUI: { 0: "function" },
+        runOnUISync: { 0: "function" },
+        runOnUIAsync: { 0: "function" },
+        runOnRuntimeSync: { 1: "function" },
+        runOnRuntimeAsync: { 1: "function" },
+        scheduleOnRuntime: { 1: "function" },
+        runOnRuntimeSyncWithId: { 1: "function" },
+        runOnRuntimeAsyncWithId: { 1: "function" },
+        scheduleOnRuntimeWithId: { 1: "function" },
+        createWorkletRuntime: { 0: { keys: ["initializer"] }, 1: "function" },
+        createShareable: { 2: { keys: ["hostDecorator", "guestDecorator"] } },
+        registerCustomSerializable: {
+          0: { keys: ["determine", "pack", "unpack"] }
+        }
+      }
+    };
+    function validateAutoworkletization(configs) {
+      const option = "autoworkletization";
+      check(Array.isArray(configs), option, "an array of config objects");
+      configs.forEach((config, configIndex) => {
+        const configPath = `${option}[${configIndex}]`;
+        checkObject(config, configPath, ["functions", "chains"]);
+        const { functions = {}, chains = [] } = config;
+        checkObject(functions, `${configPath}.functions`);
+        for (const [name, args] of Object.entries(functions)) {
+          const functionPath = `${configPath}.functions.${name}`;
+          checkObject(args, functionPath);
+          for (const [index, argument] of Object.entries(args)) {
+            check(/^\d+$/.test(index), functionPath, `an object with argument indices as keys, but it has the key '${index}'`);
+            check(isWorkletArgument(argument), `${functionPath}[${index}]`, "'function', 'object', 'functionOrObject' or { keys: string[] | 'all' }");
+          }
+        }
+        check(Array.isArray(chains), `${configPath}.chains`, "an array");
+        chains.forEach((chain, chainIndex) => {
+          const chainPath = `${configPath}.chains[${chainIndex}]`;
+          checkObject(chain, chainPath, ["roots", "callbacks"]);
+          for (const key of ["roots", "callbacks"]) {
+            check(isStringArray(chain[key]), `${chainPath}.${key}`, "an array of strings");
+          }
+        });
+      });
+    }
+    function isWorkletArgument(argument) {
+      if (isObject(argument)) {
+        return Object.keys(argument).length === 1 && (argument.keys === "all" || isStringArray(argument.keys));
+      }
+      return argument === "function" || argument === "object" || argument === "functionOrObject";
+    }
+    function checkObject(value, path, allowedKeys) {
+      check(isObject(value), path, "an object");
+      const unknownKey = allowedKeys && Object.keys(value).find((key) => !allowedKeys.includes(key));
+      check(unknownKey === void 0, path, `an object with the keys ${allowedKeys === null || allowedKeys === void 0 ? void 0 : allowedKeys.join(", ")}, but it has the key '${unknownKey}'`);
+    }
+    function check(condition, path, expected) {
+      if (!condition) {
+        throw new Error(`Invalid plugin option: \`${path}\` should be ${expected}.`);
+      }
+    }
+    function isStringArray(value) {
+      return Array.isArray(value) && value.every((item) => typeof item === "string");
+    }
+    function isObject(value) {
+      return typeof value === "object" && value !== null && !Array.isArray(value);
     }
   }
 });
@@ -712,10 +520,12 @@ var require_globals = __commonJS({
     exports2.initializeState = initializeState;
     exports2.isGeneratedWorkletModule = isGeneratedWorkletModule;
     var assert_1 = require("assert");
+    var autoworkletizationConfig_1 = require_autoworkletizationConfig();
     var imports_1 = require_imports();
     var types_12 = require_types();
     function initializeState(state, workletModules) {
       var _a, _b;
+      state.autoworkletization = (0, autoworkletizationConfig_1.resolveAutoworkletization)(state.opts.autoworkletization);
       state.skipFile = isGeneratedWorkletModule(state.file);
       if (state.skipFile) {
         return;
@@ -1356,11 +1166,6 @@ function getAutoworkletizationMicroPlugin() {
     CallExpression: {
       enter(path, state) {
         (0, autoworkletization_1.handleWorkletizableCallback)(path, state);
-      }
-    },
-    [types_1.WorkletizableFunction]: {
-      enter(path) {
-        (0, autoworkletization_1.addDirectivesToKnownCallback)(path);
       }
     },
     Directive: {

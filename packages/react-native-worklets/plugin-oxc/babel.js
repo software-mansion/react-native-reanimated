@@ -103,6 +103,7 @@ function workletsPluginOxcBabelShim(babelApi) {
  * @returns {import('./index').TransformResult}
  */
 function transform(sourceText, filename, state, workletModules) {
+  validateAutoworkletization(state.opts.autoworkletization);
   warnAboutDangerousRelativePaths(state.opts);
   try {
     return oxc.transform(sourceText, filename, {
@@ -132,6 +133,124 @@ function transform(sourceText, filename, state, workletModules) {
  */
 function workletModulesMode(caller) {
   return caller?.supportsInlineModules === true ? 'inline' : 'in-place';
+}
+
+const validatedConfigs = new WeakSet();
+
+/**
+ * @param {unknown} configs
+ * @returns {void}
+ */
+function validateAutoworkletization(configs) {
+  if (configs === undefined || validatedConfigs.has(configs)) {
+    return;
+  }
+  const option = 'autoworkletization';
+  check(Array.isArray(configs), option, 'an array of config objects');
+  configs.forEach((config, configIndex) => {
+    const configPath = `${option}[${configIndex}]`;
+    checkObject(config, configPath, ['functions', 'chains']);
+    const { functions = {}, chains = [] } = config;
+
+    checkObject(functions, `${configPath}.functions`);
+    for (const [name, args] of Object.entries(functions)) {
+      const functionPath = `${configPath}.functions.${name}`;
+      checkObject(args, functionPath);
+      for (const [index, argument] of Object.entries(args)) {
+        check(
+          /^\d+$/.test(index),
+          functionPath,
+          `an object with argument indices as keys, but it has the key '${index}'`
+        );
+        check(
+          isWorkletArgument(argument),
+          `${functionPath}[${index}]`,
+          "'function', 'object', 'functionOrObject' or { keys: string[] | 'all' }"
+        );
+      }
+    }
+
+    check(Array.isArray(chains), `${configPath}.chains`, 'an array');
+    chains.forEach((chain, chainIndex) => {
+      const chainPath = `${configPath}.chains[${chainIndex}]`;
+      checkObject(chain, chainPath, ['roots', 'callbacks']);
+      for (const key of ['roots', 'callbacks']) {
+        check(
+          isStringArray(chain[key]),
+          `${chainPath}.${key}`,
+          'an array of strings'
+        );
+      }
+    });
+  });
+  validatedConfigs.add(configs);
+}
+
+/**
+ * @param {any} argument
+ * @returns {boolean}
+ */
+function isWorkletArgument(argument) {
+  if (isObject(argument)) {
+    return (
+      Object.keys(argument).length === 1 &&
+      (argument.keys === 'all' || isStringArray(argument.keys))
+    );
+  }
+  return (
+    argument === 'function' ||
+    argument === 'object' ||
+    argument === 'functionOrObject'
+  );
+}
+
+/**
+ * @param {any} value
+ * @param {string} path
+ * @param {string[]} [allowedKeys]
+ * @returns {void}
+ */
+function checkObject(value, path, allowedKeys) {
+  check(isObject(value), path, 'an object');
+  const unknownKey =
+    allowedKeys && Object.keys(value).find((key) => !allowedKeys.includes(key));
+  check(
+    unknownKey === undefined,
+    path,
+    `an object with the keys ${allowedKeys?.join(', ')}, but it has the key '${unknownKey}'`
+  );
+}
+
+/**
+ * @param {boolean} condition
+ * @param {string} path
+ * @param {string} expected
+ * @returns {void}
+ */
+function check(condition, path, expected) {
+  if (!condition) {
+    throw new Error(
+      `[Worklets] Invalid plugin option: \`${path}\` should be ${expected}.`
+    );
+  }
+}
+
+/**
+ * @param {any} value
+ * @returns {boolean}
+ */
+function isStringArray(value) {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === 'string')
+  );
+}
+
+/**
+ * @param {any} value
+ * @returns {boolean}
+ */
+function isObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 const COMMON_FOLDER_NAMES = new Set([

@@ -76,6 +76,7 @@
     "jest/resolver.js",
     "plugin/index.js",
     "plugin/index.d.ts",
+    "autoworkletization",
     "metro-config",
     "!**/__tests__",
     "!**/__fixtures__",
