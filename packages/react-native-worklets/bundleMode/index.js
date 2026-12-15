@@ -43,13 +43,19 @@ const bundleModeMetroConfig = {
       stack.map((frame) => ({ ...frame, ...bundleModeCustomizeFrame(frame) })),
   },
   resolver: {
-    unstable_allowVirtualModules: true,
+    get unstable_allowVirtualModules() {
+      assertVirtualModuleSupport();
+      return true;
+    },
   },
 };
 
 // eslint-disable-next-line jsdoc/require-param, jsdoc/require-returns
 /** Apply to your Metro config, in React Native Community and Expo projects. */
 function getBundleModeMetroConfig(/** @type {any} */ config) {
+  if (typeof config.resolver?.unstable_allowVirtualModules !== 'boolean') {
+    assertVirtualModuleSupport(config.projectRoot);
+  }
   config.serializer.createModuleIdFactory = bundleModeCreateModuleIdFactory;
   config.serializer.polyfillModuleNames = [
     ...(config.serializer.polyfillModuleNames ?? []),
@@ -65,8 +71,29 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
     }),
   };
 
+  config.resolver ??= {};
   config.resolver.unstable_allowVirtualModules = true;
   return config;
+}
+
+function assertVirtualModuleSupport(projectRoot = process.cwd()) {
+  let cause;
+  try {
+    const metro = require(require.resolve('metro', { paths: [projectRoot] }));
+    const resolve = metro.getSchemeResolvers?.().metro;
+    if (
+      resolve?.({ originModulePath: __filename }, 'metro:inline,')?.type ===
+      'virtualModule'
+    ) {
+      return;
+    }
+  } catch (error) {
+    cause = error;
+  }
+  throw new Error(
+    '[Worklets] Bundle Mode requires resolver.unstable_allowVirtualModules. Use Metro 0.88 with React Native 0.89 or disable Bundle Mode.',
+    { cause }
+  );
 }
 
 function bundleModeCreateModuleIdFactory() {

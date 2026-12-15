@@ -1,1 +1,1 @@
-Preserve arguments passed to a locally defined `require` function inside a worklet in Bundle Mode.
+Avoid rebasing `require()` calls in Bundle Mode when `require` is lexically shadowed instead of referencing the module loader.

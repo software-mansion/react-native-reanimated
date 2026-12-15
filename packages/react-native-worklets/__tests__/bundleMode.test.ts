@@ -3,6 +3,40 @@ import path from 'path';
 import { bundleModeMetroConfig, getBundleModeMetroConfig } from '../bundleMode';
 
 describe('bundle mode Metro config', () => {
+  test.each([false, true])(
+    'enables supported virtual modules from %s',
+    (enabled) => {
+      const config = getBundleModeMetroConfig({
+        resolver: { ['unstable_allowVirtualModules']: enabled },
+        serializer: {},
+      });
+      expect(config.resolver.unstable_allowVirtualModules).toBe(true);
+    }
+  );
+
+  test('rejects Metro without inline modules before changing the config', () => {
+    jest.isolateModules(() => {
+      jest.doMock('metro', () => ({
+        getSchemeResolvers: () => ({
+          metro: () => {
+            throw new Error('Unsupported scheme');
+          },
+        }),
+      }));
+      try {
+        const config = { resolver: {}, serializer: {} };
+        const message = /Bundle Mode.*unstable_allowVirtualModules.*Metro 0.88/;
+        expect(() => getBundleModeMetroConfig(config)).toThrow(message);
+        expect(config).toEqual({ resolver: {}, serializer: {} });
+        expect(
+          () => bundleModeMetroConfig.resolver.unstable_allowVirtualModules
+        ).toThrow(message);
+      } finally {
+        jest.dontMock('metro');
+      }
+    });
+  });
+
   test('uses existing resolver for non-bundle mode modules', () => {
     const resolveRequest = jest.fn(() => ({
       filePath: '/custom/resolver.js',
