@@ -1129,6 +1129,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       TransactionMeta &transaction,
       SubtreeRemovalConfig config,
       std::vector<std::shared_ptr<LightNode>> &removals) const;
+  void endExitsAtRoot(ShadowViewMutationList &mutations) const;
   void endAnimationsRecursively(
       const std::shared_ptr<LightNode> &node,
       ShadowViewMutationList &mutations,

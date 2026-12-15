@@ -274,6 +274,12 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'layout animations surface stop',
+    importTest: () => {
+      require('./tests/layoutAnimations/exiting/surfaceStop.test');
+    },
+  },
+  {
     testSuiteName: 'layout animations native stack removal',
     importTest: () => {
       require('./tests/layoutAnimations/nativeStackRemoval.test');
