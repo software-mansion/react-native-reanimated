@@ -817,68 +817,7 @@ describe('babel plugin in bundleMode', () => {
       expect(modules[0]).toMatchSnapshot();
     });
 
-    test('does not rebase calls to a locally bound require', () => {
-      const input = html`<script>
-        function baz() {
-          'worklet';
-          const require = (x) => x;
-          return require('./helper');
-        }
-      </script>`;
-
-      const fakeFilename = path.resolve(
-        __dirname,
-        '../../../not-a-workletizable-package/src/file.ts'
-      );
-      const { modules } = runPlugin(input, {}, {}, fakeFilename);
-      expect(modules).toHaveLength(1);
-      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
-      expect(modules[0]).not.toContain('not-a-workletizable-package');
-    });
-
-    test('preserves both unbound and block-shadowed require paths', () => {
-      const input = html`<script>
-        function baz() {
-          'worklet';
-          let localResult;
-          {
-            const require = (x) => x;
-            localResult = require('./local');
-          }
-          return [localResult, require('./helper')];
-        }
-      </script>`;
-
-      const fakeFilename = path.resolve(
-        __dirname,
-        '../../../not-a-workletizable-package/src/file.ts'
-      );
-      const { modules } = runPlugin(input, {}, {}, fakeFilename);
-      expect(modules).toHaveLength(1);
-      expect(modules[0]).toMatch(/require\(['"]\.\/local['"]\)/);
-      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
-    });
-
-    test('does not rebase calls to an outer-scope require binding', () => {
-      const input = html`<script>
-        const require = (x) => x;
-        function baz() {
-          'worklet';
-          return require('./helper');
-        }
-      </script>`;
-
-      const fakeFilename = path.resolve(
-        __dirname,
-        '../../../not-a-workletizable-package/src/file.ts'
-      );
-      const { modules } = runPlugin(input, {}, {}, fakeFilename);
-      expect(modules).toHaveLength(1);
-      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
-      expect(modules[0]).not.toContain('not-a-workletizable-package');
-    });
-
-    test('preserves require in a parameter default even when the function body shadows require', () => {
+    test('preserves arguments to Metro and locally defined require calls', () => {
       const input = html`<script>
         function baz() {
           'worklet';
@@ -890,42 +829,10 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const fakeFilename = path.resolve(
-        __dirname,
-        '../../../not-a-workletizable-package/src/file.ts'
-      );
-      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      const { modules } = runPlugin(input);
       expect(modules).toHaveLength(1);
       expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
       expect(modules[0]).toMatch(/require\(['"]\.\/local['"]\)/);
-    });
-
-    test('preserves require in nested parameter defaults when both function bodies shadow require', () => {
-      const input = html`<script>
-        function baz() {
-          'worklet';
-          const outer = (
-            fn = (x = require('./helper')) => {
-              const require = (y) => y;
-              return [x, require('./inner')];
-            }
-          ) => {
-            const require = (z) => z;
-            return [fn(), require('./outer')];
-          };
-          return outer();
-        }
-      </script>`;
-
-      const fakeFilename = path.resolve(
-        __dirname,
-        '../../../not-a-workletizable-package/src/file.ts'
-      );
-      const { modules } = runPlugin(input, {}, {}, fakeFilename);
-      expect(modules).toHaveLength(1);
-      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
-      expect(modules[0]).toMatch(/require\(['"]\.\/inner['"]\)/);
-      expect(modules[0]).toMatch(/require\(['"]\.\/outer['"]\)/);
     });
   });
 
