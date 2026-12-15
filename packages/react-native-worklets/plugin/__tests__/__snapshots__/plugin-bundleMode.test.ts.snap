@@ -5,7 +5,6 @@ exports[`babel plugin in bundleMode Metro virtual modules keeps default and name
 
 import _module from "./values";
 import { value as _exports } from "./values";
-const __workletModuleId = module.id;
 export default (function testTs1Factory([offset]) {
   const testTs1 = function () {
     "use no memo";
@@ -14,7 +13,7 @@ export default (function testTs1Factory([offset]) {
   };
   testTs1.__closure = [offset];
   testTs1.__pluginVersion = "x.y.z";
-  testTs1.__workletHash = __workletModuleId;
+  testTs1.__workletHash = module.id;
   return testTs1;
 });"
 `;
@@ -23,7 +22,6 @@ exports[`babel plugin in bundleMode Metro virtual modules preserves the shorthan
 ""worklet-module";
 
 import { value as _global } from "some-library";
-const __workletModuleId = module.id;
 const read = function () {
   "use no memo";
 
@@ -34,8 +32,40 @@ const read = function () {
   };
 };
 read.__pluginVersion = "x.y.z";
-read.__workletHash = __workletModuleId;
+read.__workletHash = module.id;
 export default read;"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules reads the Metro ID for a recursive worklet named module with captures 1`] = `
+""worklet-module";
+
+export default (function module_testJs1Factory([value]) {
+  const _module = function module(n) {
+    "use no memo";
+
+    return n ? module(n - 1) : value;
+  };
+  _module.__closure = [value];
+  _module.__pluginVersion = "x.y.z";
+  _module.__workletHash = module.id;
+  return _module;
+});"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules separates a captured module.id from the Metro module.id 1`] = `
+""worklet-module";
+
+export default (function testJs1Factory([_module]) {
+  const testJs1 = function () {
+    "use no memo";
+
+    return _module.id;
+  };
+  testJs1.__closure = [_module];
+  testJs1.__pluginVersion = "x.y.z";
+  testJs1.__workletHash = module.id;
+  return testJs1;
+});"
 `;
 
 exports[`babel plugin in bundleMode bundle mode flag toggle does not flip the flag in unrelated files 1`] = `"globalThis._WORKLETS_BUNDLE_MODE_ENABLED = false;"`;
@@ -45,7 +75,6 @@ exports[`babel plugin in bundleMode nested worklets extracts each nested worklet
 exports[`babel plugin in bundleMode nested worklets extracts each nested worklet into its own module 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const testJs2 = function () {
   "use no memo";
 
@@ -53,7 +82,7 @@ const testJs2 = function () {
   return bar();
 };
 testJs2.__pluginVersion = "x.y.z";
-testJs2.__workletHash = __workletModuleId;
+testJs2.__workletHash = module.id;
 export default testJs2;"
 `;
 
@@ -62,14 +91,13 @@ exports[`babel plugin in bundleMode source replacement does not shadow forwarded
 
 import { first as testJs1 } from "some-library";
 import { second as _testJs1 } from "some-library";
-const __workletModuleId = module.id;
 const __testJs1 = function () {
   "use no memo";
 
   return [testJs1(), _testJs1()];
 };
 __testJs1.__pluginVersion = "x.y.z";
-__testJs1.__workletHash = __workletModuleId;
+__testJs1.__workletHash = module.id;
 export default __testJs1;"
 `;
 
@@ -78,14 +106,13 @@ exports[`babel plugin in bundleMode source replacement does not shadow forwarded
 
 import { first as read } from "some-library";
 import { second as _read } from "some-library";
-const __workletModuleId = module.id;
 const __read = function () {
   "use no memo";
 
   return [read(), _read()];
 };
 __read.__pluginVersion = "x.y.z";
-__read.__workletHash = __workletModuleId;
+__read.__workletHash = module.id;
 export default __read;"
 `;
 
@@ -99,7 +126,6 @@ module.exports = make;"
 exports[`babel plugin in bundleMode source replacement packs captures in the same order at the call site and in the factory 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function testJs1Factory([z, missing, a]) {
   const testJs1 = function (suffix) {
     "use no memo";
@@ -108,7 +134,7 @@ export default (function testJs1Factory([z, missing, a]) {
   };
   testJs1.__closure = [z, missing, a];
   testJs1.__pluginVersion = "x.y.z";
-  testJs1.__workletHash = __workletModuleId;
+  testJs1.__workletHash = module.id;
   return testJs1;
 });"
 `;
@@ -123,7 +149,6 @@ const foo = require("metro:inline;base64,<worklet>").default([x]);"
 exports[`babel plugin in bundleMode source replacement still captures closure even with "no-worklet-closure" directive 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_testJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -132,7 +157,7 @@ export default (function foo_testJs1Factory([x]) {
   };
   foo.__closure = [x];
   foo.__pluginVersion = "x.y.z";
-  foo.__workletHash = __workletModuleId;
+  foo.__workletHash = module.id;
   return foo;
 });"
 `;
@@ -147,7 +172,6 @@ const renderView = require("metro:inline;base64,<worklet>").default([LocalCompon
 exports[`babel plugin in bundleMode worklet module emission closure-free module exports the worklet directly 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -155,7 +179,7 @@ const foo = function () {
   return x;
 };
 foo.__pluginVersion = "x.y.z";
-foo.__workletHash = __workletModuleId;
+foo.__workletHash = module.id;
 export default foo;"
 `;
 
@@ -164,28 +188,26 @@ exports[`babel plugin in bundleMode worklet module emission does not emit init d
 exports[`babel plugin in bundleMode worklet module emission does not emit init data 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
   var x = 1;
 };
 foo.__pluginVersion = "x.y.z";
-foo.__workletHash = __workletModuleId;
+foo.__workletHash = module.id;
 export default foo;"
 `;
 
 exports[`babel plugin in bundleMode worklet module emission does not emit stack-trace machinery 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
   var x = 1;
 };
 foo.__pluginVersion = "x.y.z";
-foo.__workletHash = __workletModuleId;
+foo.__workletHash = module.id;
 export default foo;"
 `;
 
@@ -198,7 +220,6 @@ const foo = require("metro:inline;base64,<worklet>").default([a, b]);"
 exports[`babel plugin in bundleMode worklet module emission forwards closure variables from source to factory 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_testJs1Factory([a, b]) {
   const foo = function () {
     "use no memo";
@@ -207,7 +228,7 @@ export default (function foo_testJs1Factory([a, b]) {
   };
   foo.__closure = [a, b];
   foo.__pluginVersion = "x.y.z";
-  foo.__workletHash = __workletModuleId;
+  foo.__workletHash = module.id;
   return foo;
 });"
 `;
@@ -215,21 +236,19 @@ export default (function foo_testJs1Factory([a, b]) {
 exports[`babel plugin in bundleMode worklet module emission preserves relative dynamic imports inside the worklet body 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const baz = function () {
   "use no memo";
 
   return import("./helper");
 };
 baz.__pluginVersion = "x.y.z";
-baz.__workletHash = __workletModuleId;
+baz.__workletHash = module.id;
 export default baz;"
 `;
 
 exports[`babel plugin in bundleMode worklet module emission preserves relative requires from files without import forwarding 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const baz = function () {
   "use no memo";
 
@@ -237,14 +256,13 @@ const baz = function () {
   return helper.foo();
 };
 baz.__pluginVersion = "x.y.z";
-baz.__workletHash = __workletModuleId;
+baz.__workletHash = module.id;
 export default baz;"
 `;
 
 exports[`babel plugin in bundleMode worklet module emission preserves relative requires inside the worklet body 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const baz = function () {
   "use no memo";
 
@@ -252,7 +270,7 @@ const baz = function () {
   return helper.foo();
 };
 baz.__pluginVersion = "x.y.z";
-baz.__workletHash = __workletModuleId;
+baz.__workletHash = module.id;
 export default baz;"
 `;
 
@@ -265,13 +283,12 @@ exports[`babel plugin in bundleMode worklet module emission preserves workletiza
 ""worklet-module";
 
 import { foo } from "some-library";
-const __workletModuleId = module.id;
 const bar = function () {
   "use no memo";
 
   return foo();
 };
 bar.__pluginVersion = "x.y.z";
-bar.__workletHash = __workletModuleId;
+bar.__workletHash = module.id;
 export default bar;"
 `;

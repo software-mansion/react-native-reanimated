@@ -74,7 +74,7 @@ var require_types = __commonJS({
   "lib/types.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.moduleScopeReservedNames = exports2.workletModuleIdBinding = exports2.inlineModuleSpecifierPrefix = exports2.workletModuleDirective = exports2.workletClassFactorySuffix = exports2.WorkletizableObject = exports2.WorkletizableFunction = void 0;
+    exports2.moduleScopeReservedNames = exports2.inlineModuleSpecifierPrefix = exports2.workletModuleDirective = exports2.workletClassFactorySuffix = exports2.WorkletizableObject = exports2.WorkletizableFunction = void 0;
     exports2.isWorkletizableFunctionPath = isWorkletizableFunctionPath;
     exports2.isWorkletizableFunctionNode = isWorkletizableFunctionNode;
     exports2.isWorkletizableObjectPath = isWorkletizableObjectPath;
@@ -97,7 +97,6 @@ var require_types = __commonJS({
     exports2.workletClassFactorySuffix = "__classFactory";
     exports2.workletModuleDirective = "worklet-module";
     exports2.inlineModuleSpecifierPrefix = "metro:inline;base64,";
-    exports2.workletModuleIdBinding = "__workletModuleId";
     exports2.moduleScopeReservedNames = /* @__PURE__ */ new Set([
       "module",
       "exports",
@@ -1566,7 +1565,7 @@ var require_generate = __commonJS({
     var types_2 = require_types();
     var utils_12 = require_utils();
     var workletFileSourceMap_12 = require_workletFileSourceMap();
-    function generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state, takenNames) {
+    function generateWorkletModule(moduleBindingsToImport, relativeBindingsToImport, factory, state, capturesModule) {
       var _a;
       const imports = [...moduleBindingsToImport, ...relativeBindingsToImport].filter((binding) => (binding.path.isImportSpecifier() || binding.path.isImportDefaultSpecifier()) && binding.path.parentPath.isImportDeclaration()).map((binding) => {
         const source = binding.path.parentPath.node.source.value;
@@ -1575,34 +1574,32 @@ var require_generate = __commonJS({
       const statements = [...factory.body.body];
       const returnedWorklet = statements.pop();
       (0, assert_1.default)((0, types_12.isReturnStatement)(returnedWorklet) && (0, types_12.isIdentifier)(returnedWorklet.argument));
-      const importsAndBindings = imports;
       const reservedImports = imports.map((declaration) => declaration.specifiers[0].local.name).filter((name) => types_2.moduleScopeReservedNames.has(name));
-      if (reservedImports.length > 0) {
+      if (reservedImports.length > 0 || capturesModule) {
         (0, traverse_1.default)((0, types_12.file)((0, types_12.program)([...imports, (0, types_12.expressionStatement)(factory)])), {
           Program(path) {
             for (const name of reservedImports) {
               path.scope.rename(name, path.scope.generateUid(name));
             }
-            path.stop();
+          },
+          FunctionExpression(path) {
+            if (path.node === factory) {
+              if (capturesModule) {
+                path.scope.rename("module", path.scope.generateUid("module"));
+              }
+              path.stop();
+            }
           }
         });
       }
-      let moduleIdBinding = types_2.workletModuleIdBinding;
-      while (takenNames.has(moduleIdBinding) || returnedWorklet.argument.name === moduleIdBinding) {
-        moduleIdBinding = `_${moduleIdBinding}`;
-      }
-      const readModuleId = (0, types_12.variableDeclaration)("const", [
-        (0, types_12.variableDeclarator)((0, types_12.identifier)(moduleIdBinding), (0, types_12.memberExpression)((0, types_12.identifier)("module"), (0, types_12.identifier)("id")))
-      ]);
-      const recordModuleId = (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.cloneNode)(returnedWorklet.argument), (0, types_12.identifier)("__workletHash")), (0, types_12.identifier)(moduleIdBinding)));
-      importsAndBindings.push(readModuleId);
+      const recordModuleId = (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.cloneNode)(returnedWorklet.argument), (0, types_12.identifier)("__workletHash")), (0, types_12.memberExpression)((0, types_12.identifier)("module"), (0, types_12.identifier)("id"))));
       if (factory.params.length === 0) {
         statements.push(recordModuleId);
       } else {
         factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
       }
       const newProg = (0, types_12.program)([
-        ...importsAndBindings,
+        ...imports,
         ...factory.params.length === 0 ? [...statements, (0, types_12.exportDefaultDeclaration)(returnedWorklet.argument)] : [(0, types_12.exportDefaultDeclaration)(factory)]
       ], [(0, types_12.directive)((0, types_12.directiveLiteral)(types_2.workletModuleDirective))]);
       const transformed = (0, core_1.transformFromAstSync)(newProg, void 0, {
@@ -2054,7 +2051,7 @@ var require_workletFactory = __commonJS({
         ...state.opts.bundleMode && closureVariables.length === 0 ? types_2.moduleScopeReservedNames : [],
         ...!(0, utils_12.isRelease)(state) && !state.opts.bundleMode ? ["_e", "global"] : []
       ]);
-      while (reservedNames.has(reactName)) {
+      while (reservedNames.has(reactName) || state.opts.bundleMode && reactName === "module") {
         reactName = `_${reactName}`;
       }
       if (reactName !== initialReactName && ((0, types_12.isFunctionDeclaration)(fun.node) || (0, types_12.isFunctionExpression)(fun.node)) && (0, types_12.isIdentifier)(fun.node.id) && (0, types_12.isFunctionExpression)(funExpression) && !funExpression.id) {
@@ -2159,7 +2156,7 @@ var require_workletFactory = __commonJS({
       if (state.opts.bundleMode) {
         funExpression.loc = fun.node.loc;
         factory.loc = fun.node.loc;
-        workletModuleSpecifier = (0, generate_1.generateWorkletModule)(moduleBindingsToImport, relativeBindingsToImport, factory, state, reservedNames);
+        workletModuleSpecifier = (0, generate_1.generateWorkletModule)(moduleBindingsToImport, relativeBindingsToImport, factory, state, closureVariables.some((variable) => variable.name === "module"));
       }
       factory.workletized = true;
       return { factory, factoryCallParamPack, workletModuleSpecifier };

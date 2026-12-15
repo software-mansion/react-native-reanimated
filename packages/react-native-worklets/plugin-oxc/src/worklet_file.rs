@@ -4,21 +4,13 @@ use oxc_ast::NONE;
 use oxc_ast::ast::{Expression, Statement};
 use oxc_span::SPAN;
 
-use crate::ast::{const_decl, identifier_binding_pattern};
 use crate::factory_expression::build_member_assign;
 use crate::types::MODULE_SCOPE_RESERVED_NAMES;
 
 pub const WORKLET_MODULE_DIRECTIVE: &str = "worklet-module";
 
 pub const INLINE_MODULE_SPECIFIER_PREFIX: &str = "metro:inline;base64,";
-const WORKLET_MODULE_ID_BINDING: &str = "__workletModuleId";
 const SOURCE_MAP_COMMENT_PREFIX: &str = "//# workletSourceMap=";
-
-pub struct InlineModule<'b> {
-    pub scoping: &'b oxc_semantic::Scoping,
-    pub closure_variables: &'b [String],
-    pub react_name: &'b str,
-}
 
 pub fn generate_worklet_module<'a>(
     builder: AstBuilder<'a>,
@@ -26,7 +18,8 @@ pub fn generate_worklet_module<'a>(
     imports: &[crate::types::ImportInfo],
     filename: &str,
     state: &crate::types::State<'a>,
-    inline: InlineModule<'_>,
+    react_name: &str,
+    captures_module: bool,
 ) -> String {
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
@@ -35,31 +28,6 @@ pub fn generate_worklet_module<'a>(
         body.push(build_import_declaration(builder, info));
     }
     let mut directives = builder.vec();
-    let react_name = inline.react_name;
-    let module_id_binding = inline.fresh_name(WORKLET_MODULE_ID_BINDING, imports);
-    let binding_atom = builder.ident(&module_id_binding);
-    let module_id = const_decl(
-        builder,
-        identifier_binding_pattern(builder, &module_id_binding),
-        Expression::from(builder.member_expression_static(
-            SPAN,
-            builder.expression_identifier(SPAN, "module"),
-            builder.identifier_name(SPAN, "id"),
-            false,
-        )),
-    );
-    let record_module_id = build_member_assign(
-        builder,
-        react_name,
-        "__workletHash",
-        builder.expression_identifier(SPAN, binding_atom),
-    );
-
-    if let Expression::FunctionExpression(function) = &mut factory {
-        let statements = &mut function.body.as_mut().unwrap().statements;
-        let return_index = statements.len() - 1;
-        statements.insert(return_index, record_module_id);
-    }
     let directive = builder.str(WORKLET_MODULE_DIRECTIVE);
     directives.push(builder.directive(
         SPAN,
@@ -91,8 +59,36 @@ pub fn generate_worklet_module<'a>(
         directives,
         body,
     );
-    let scoping = rename_reserved_imports(builder, &program, imports);
-    program.body.insert(imports.len(), module_id);
+    let mut scoping = rename_reserved_imports(builder, &program, imports, captures_module);
+    let record_module_id = build_member_assign(
+        builder,
+        react_name,
+        "__workletHash",
+        Expression::from(builder.member_expression_static(
+            SPAN,
+            builder.expression_identifier(SPAN, "module"),
+            builder.identifier_name(SPAN, "id"),
+            false,
+        )),
+    );
+    let statements = if let Some(Statement::ExportDefaultDeclaration(export)) =
+        program.body.last_mut()
+        && let ExportDefaultDeclarationKind::FunctionExpression(factory) = &mut export.declaration
+    {
+        if captures_module {
+            rename_binding(
+                builder,
+                scoping.as_mut().unwrap(),
+                factory.scope_id.get().unwrap(),
+                "module",
+            );
+        }
+        &mut factory.body.as_mut().unwrap().statements
+    } else {
+        &mut program.body
+    };
+    let last = statements.len() - 1;
+    statements.insert(last, record_module_id);
     let printed = oxc_codegen::Codegen::new()
         .with_scoping(scoping)
         .with_options(oxc_codegen::CodegenOptions {
@@ -118,49 +114,45 @@ fn rename_reserved_imports<'a>(
     builder: AstBuilder<'a>,
     program: &oxc_ast::ast::Program<'a>,
     imports: &[crate::types::ImportInfo],
+    captures_module: bool,
 ) -> Option<oxc_semantic::Scoping> {
     let mut reserved = imports
         .iter()
         .map(|info| info.local.as_str())
         .filter(|name| MODULE_SCOPE_RESERVED_NAMES.contains(name))
         .peekable();
-    reserved.peek()?;
+    if !captures_module {
+        reserved.peek()?;
+    }
     let mut scoping = oxc_semantic::SemanticBuilder::new()
         .build(program)
         .semantic
         .into_scoping();
     for name in reserved {
-        let symbol = scoping
-            .get_root_binding(builder.ident(name))
-            .expect("forwarded imports have module bindings");
-        let mut alias = format!("_{name}");
-        while scoping.symbol_names().any(|existing| existing == alias)
-            || scoping
-                .root_unresolved_references()
-                .contains_key(alias.as_str())
-        {
-            alias.insert(0, '_');
-        }
-        scoping.set_symbol_name(symbol, builder.ident(&alias));
+        let scope = scoping.root_scope_id();
+        rename_binding(builder, &mut scoping, scope, name);
     }
     Some(scoping)
 }
 
-impl InlineModule<'_> {
-    fn fresh_name(&self, base: &str, imports: &[crate::types::ImportInfo]) -> String {
-        let mut name = base.to_owned();
-        while name == self.react_name
-            || self.closure_variables.contains(&name)
-            || imports.iter().any(|info| info.local == name)
-            || self
-                .scoping
-                .root_unresolved_references()
-                .contains_key(name.as_str())
-        {
-            name.insert(0, '_');
-        }
-        name
+fn rename_binding<'a>(
+    builder: AstBuilder<'a>,
+    scoping: &mut oxc_semantic::Scoping,
+    scope: oxc_syntax::scope::ScopeId,
+    name: &str,
+) {
+    let symbol = scoping
+        .get_binding(scope, builder.ident(name))
+        .expect("expected a reserved binding");
+    let mut alias = format!("_{name}");
+    while scoping.symbol_names().any(|existing| existing == alias)
+        || scoping
+            .root_unresolved_references()
+            .contains_key(alias.as_str())
+    {
+        alias.insert(0, '_');
     }
+    scoping.set_symbol_name(symbol, builder.ident(&alias));
 }
 
 fn build_import_declaration<'a>(

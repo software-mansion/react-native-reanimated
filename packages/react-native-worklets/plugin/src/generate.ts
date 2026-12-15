@@ -6,7 +6,6 @@ import type {
   ImportDeclaration,
   ImportSpecifier,
   JSXAttribute,
-  Statement,
 } from '@babel/types';
 import {
   assignmentExpression,
@@ -23,8 +22,6 @@ import {
   memberExpression,
   program,
   stringLiteral,
-  variableDeclaration,
-  variableDeclarator,
 } from '@babel/types';
 import assert from 'assert';
 import { dirname } from 'path';
@@ -34,7 +31,6 @@ import {
   inlineModuleSpecifierPrefix,
   moduleScopeReservedNames,
   workletModuleDirective,
-  workletModuleIdBinding,
 } from './types';
 import { isRelease } from './utils';
 import { appendWorkletSourceMap } from './workletFileSourceMap';
@@ -44,7 +40,7 @@ export function generateWorkletModule(
   relativeBindingsToImport: Set<Binding>,
   factory: FunctionExpression,
   state: WorkletsPluginPass,
-  takenNames: Set<string>
+  capturesModule: boolean
 ): string {
   const imports = [...moduleBindingsToImport, ...relativeBindingsToImport]
     .filter(
@@ -67,33 +63,26 @@ export function generateWorkletModule(
   assert(
     isReturnStatement(returnedWorklet) && isIdentifier(returnedWorklet.argument)
   );
-  const importsAndBindings: Statement[] = imports;
   const reservedImports = imports
     .map((declaration) => declaration.specifiers[0].local.name)
     .filter((name) => moduleScopeReservedNames.has(name));
-  if (reservedImports.length > 0) {
+  if (reservedImports.length > 0 || capturesModule) {
     traverse(file(program([...imports, expressionStatement(factory)])), {
       Program(path) {
         for (const name of reservedImports) {
           path.scope.rename(name, path.scope.generateUid(name));
         }
-        path.stop();
+      },
+      FunctionExpression(path) {
+        if (path.node === factory) {
+          if (capturesModule) {
+            path.scope.rename('module', path.scope.generateUid('module'));
+          }
+          path.stop();
+        }
       },
     });
   }
-  let moduleIdBinding = workletModuleIdBinding;
-  while (
-    takenNames.has(moduleIdBinding) ||
-    returnedWorklet.argument.name === moduleIdBinding
-  ) {
-    moduleIdBinding = `_${moduleIdBinding}`;
-  }
-  const readModuleId = variableDeclaration('const', [
-    variableDeclarator(
-      identifier(moduleIdBinding),
-      memberExpression(identifier('module'), identifier('id'))
-    ),
-  ]);
   const recordModuleId = expressionStatement(
     assignmentExpression(
       '=',
@@ -101,10 +90,9 @@ export function generateWorkletModule(
         cloneNode(returnedWorklet.argument),
         identifier('__workletHash')
       ),
-      identifier(moduleIdBinding)
+      memberExpression(identifier('module'), identifier('id'))
     )
   );
-  importsAndBindings.push(readModuleId);
   if (factory.params.length === 0) {
     statements.push(recordModuleId);
   } else {
@@ -112,7 +100,7 @@ export function generateWorkletModule(
   }
   const newProg = program(
     [
-      ...importsAndBindings,
+      ...imports,
       ...(factory.params.length === 0
         ? [...statements, exportDefaultDeclaration(returnedWorklet.argument)]
         : [exportDefaultDeclaration(factory)]),

@@ -82,8 +82,6 @@ export const workletModuleDirective = 'worklet-module';
 
 export const inlineModuleSpecifierPrefix = 'metro:inline;base64,';
 
-export const workletModuleIdBinding = '__workletModuleId';
-
 export const moduleScopeReservedNames = new Set([
   'module',
   'exports',

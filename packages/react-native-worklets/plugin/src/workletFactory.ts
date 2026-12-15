@@ -148,7 +148,10 @@ export function makeWorkletFactory(
       : []),
     ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
   ]);
-  while (reservedNames.has(reactName)) {
+  while (
+    reservedNames.has(reactName) ||
+    (state.opts.bundleMode && reactName === 'module')
+  ) {
     reactName = `_${reactName}`;
   }
   if (
@@ -444,7 +447,7 @@ export function makeWorkletFactory(
       relativeBindingsToImport,
       factory,
       state,
-      reservedNames
+      closureVariables.some((variable) => variable.name === 'module')
     );
   }
 
