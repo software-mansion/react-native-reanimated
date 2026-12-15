@@ -5,10 +5,7 @@ use oxc_syntax::symbol::SymbolId;
 
 use crate::options::PluginOptions;
 
-const DEFAULT_FORWARDABLE_MODULE_NAMES: &[&str] = &[
-    "react-native-worklets",
-    "react-native/Libraries/Core/setUpXHR",
-];
+const DEFAULT_FORWARDABLE_MODULE_NAMES: &[&str] = &["react-native-worklets"];
 
 const DEFAULT_FORWARDABLE_RELATIVE_PATHS: &[&str] = &["react-native-worklets"];
 
