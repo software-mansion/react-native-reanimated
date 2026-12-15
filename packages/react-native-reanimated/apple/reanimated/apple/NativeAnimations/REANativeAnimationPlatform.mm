@@ -802,6 +802,26 @@ std::vector<TrackMember> makeTransformMembers(const TransformTimelines &body, co
   return members;
 }
 
+std::optional<double> stillValueOf(const AnimationTrack &track)
+{
+  const auto *timeline = std::get_if<ValueTimeline>(&track.body);
+  const bool isScalarGeometry = track.target == AnimationTarget::PositionX ||
+      track.target == AnimationTarget::PositionY || isSizeTarget(track.target);
+  if (timeline == nullptr || !isScalarGeometry || track.durationMs <= 0 ||
+      track.endpointPolicy != EndpointPolicy::MountedModelMustMatchEndpoint || timeline->segments.size() != 1) {
+    return std::nullopt;
+  }
+  const auto *start = std::get_if<AnimationValue>(&timeline->start);
+  const auto *startValue = start == nullptr ? nullptr : std::get_if<double>(start);
+  const auto &segment = timeline->segments.front();
+  const auto *endValue = std::get_if<double>(&segment.endValue);
+  if (startValue == nullptr || endValue == nullptr || *endValue != *startValue ||
+      !std::holds_alternative<LinearTiming>(segment.timingFromPrevious)) {
+    return std::nullopt;
+  }
+  return *startValue;
+}
+
 class CoreAnimationPlatform;
 
 class CoreAnimationMountedAnimation final : public MountedAnimation {
@@ -839,6 +859,7 @@ class CoreAnimationMountedAnimation final : public MountedAnimation {
   };
 
   CAAnimation *makeAnimation(const AnimationTrack &track, id startValue) const;
+  CABasicAnimation *makeStillAnimation(const AnimationTrack &track) const;
   std::vector<TrackMember> makeMembers(const AnimationTrack &track, id startValue) const;
   std::vector<TrackMember> makeValueMembers(AnimationTarget target, const TrackMember &member) const;
 
@@ -1202,22 +1223,46 @@ CAAnimation *CoreAnimationMountedAnimation::makeAnimation(const AnimationTrack &
   const CFTimeInterval duration =
       holdsStartValue ? delay : calculateMediaDurationFromSlowAnimationsDuration(track.durationMs / 1000.0);
 
-  NSMutableArray<CAAnimation *> *members = [NSMutableArray array];
-  for (const auto &member : makeMembers(track, startValue)) {
-    CAPropertyAnimation *memberAnimation = makePropertyAnimation(member, duration);
-    memberAnimation.fillMode = kCAFillModeBoth;
-    [members addObject:memberAnimation];
-  }
-  CAAnimation *animation = members.firstObject;
-  if (members.count > 1) {
-    CAAnimationGroup *group = [CAAnimationGroup animation];
-    group.animations = members;
-    animation = group;
+  CAAnimation *animation = makeStillAnimation(track);
+  if (animation == nil) {
+    NSMutableArray<CAAnimation *> *members = [NSMutableArray array];
+    for (const auto &member : makeMembers(track, startValue)) {
+      CAPropertyAnimation *memberAnimation = makePropertyAnimation(member, duration);
+      memberAnimation.fillMode = kCAFillModeBoth;
+      [members addObject:memberAnimation];
+    }
+    animation = members.firstObject;
+    if (members.count > 1) {
+      CAAnimationGroup *group = [CAAnimationGroup animation];
+      group.animations = members;
+      animation = group;
+    }
   }
   animation.duration = duration;
   animation.beginTime = holdsStartValue ? layerOrigin : layerOrigin + delay;
   animation.fillMode = holdsEndValue ? kCAFillModeBoth : kCAFillModeBackwards;
   animation.removedOnCompletion = !holdsEndValue;
+  return animation;
+}
+
+/// Nil unless a layout track keeps its value, and a size track keeps the mounted size. A size then needs no
+/// position offset. A position keeps its offset from the model.
+CABasicAnimation *CoreAnimationMountedAnimation::makeStillAnimation(const AnimationTrack &track) const
+{
+  const auto value = stillValueOf(track);
+  if (!value || request_.handle.owner != AnimationOwner::Layout) {
+    return nil;
+  }
+  NSString *keyPath = keyPathForTarget(track.target);
+  const double model = [[layer_ valueForKeyPath:keyPath] doubleValue];
+  const bool isSize = isSizeTarget(track.target);
+  if (isSize && *value != model) {
+    return nil;
+  }
+  CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:keyPath];
+  animation.fromValue = @(isSize ? *value : *value - model);
+  animation.toValue = animation.fromValue;
+  animation.additive = !isSize;
   return animation;
 }
 

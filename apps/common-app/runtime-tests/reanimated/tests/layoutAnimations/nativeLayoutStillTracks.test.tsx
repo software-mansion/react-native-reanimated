@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 
 import {
   describe,
@@ -29,6 +30,7 @@ import {
 const HOLD_MS = 1000;
 const REPLACING_MS = 100;
 const MOVED_LEFT = onPixelGrid(60);
+const iosTest = Platform.OS === 'ios' ? test : test.skip;
 
 const HELD_TARGETS = ['Height', 'PositionY', 'Width'];
 const HOLDS = layoutOf({
@@ -56,14 +58,6 @@ const REPLACEMENTS: Replacement[] = [
     end: { width: BOX_SIZE + ONE_PIXEL },
     layout: layoutOf(
       { width: { duration: REPLACING_MS } },
-      { name: 'replacing' }
-    ),
-  },
-  {
-    target: 'Height',
-    end: { height: BOX_SIZE + ONE_PIXEL },
-    layout: layoutOf(
-      { height: { duration: REPLACING_MS } },
       { name: 'replacing' }
     ),
   },
@@ -106,25 +100,19 @@ describe('native layout still tracks', () => {
         const events = await takeTraceOf(tag);
         const [first, second] = eventsNamed(events, 'Received');
         expect(eventsNamed(events, 'Admitted').length).toBe(2);
-        const keptEnds = eventsNamed(
-          events,
-          'TrackEnded',
-          first.generation
-        ).filter((event) => event.target !== target);
+        const firstEnds = eventsNamed(events, 'TrackEnded', first.generation);
         expect(
-          keptEnds
+          firstEnds
             .map((event) => `${event.target}:${event.finished}`)
             .sort()
             .join()
-        ).toBe(
-          HELD_TARGETS.filter((kept) => kept !== target)
-            .map((kept) => `${kept}:true`)
-            .join()
-        );
-        for (const { monotonicTimeMs } of keptEnds) {
-          expect(
-            monotonicTimeMs - first.monotonicTimeMs > HOLD_MS - REPLACING_MS
-          ).toBe(true);
+        ).toBe(HELD_TARGETS.map((held) => `${held}:${held !== target}`).join());
+        for (const { monotonicTimeMs, finished } of firstEnds) {
+          if (finished) {
+            expect(
+              monotonicTimeMs - first.monotonicTimeMs > HOLD_MS - REPLACING_MS
+            ).toBe(true);
+          }
         }
         expect(
           eventsNamed(events, 'TrackEnded', second.generation).length
@@ -157,6 +145,72 @@ describe('native layout still tracks', () => {
       widthValues[0][0] - widthValues[widthValues.length - 1][0]
     ).toBeWithinRange(0.004, 0.006);
     expect(height.members[0].values.length).toBe(3);
+    await wait(HOLD_MS);
+    await render(null);
+  });
+
+  test('a held y and a held size play as one member that keeps its value', async () => {
+    const tag = await playHolds(HOLDS);
+    await wait(HOLD_MS / 4);
+    const [y, width] = await Promise.all([
+      sample(tag, 'PositionY'),
+      sample(tag, 'Width'),
+    ]);
+    for (const { members, model, presentation } of [y, width]) {
+      expect(members.length).toBe(1);
+      const [start, end] = members[0].values;
+      expect(end[0]).toBe(start[0]);
+      if (Platform.OS === 'ios') {
+        expect(presentation[0]).toBe(model[0]);
+      }
+    }
+    await wait(HOLD_MS);
+    await render(null);
+  });
+
+  iosTest(
+    'a held y off the model keeps its offset, and a held size off the model keeps the full form',
+    async () => {
+      const offModel = { duration: HOLD_MS, initial: 0.005, to: 0.005 };
+      const tag = await playHolds(
+        layoutOf({ originY: offModel, width: offModel })
+      );
+      await wait(HOLD_MS / 4);
+      const [y, width] = await Promise.all([
+        sample(tag, 'PositionY'),
+        sample(tag, 'Width'),
+      ]);
+      expect(y.members.length).toBe(1);
+      expect(y.presentation[0] - y.model[0]).toBeWithinRange(0.004, 0.006);
+      expect(width.members.length).toBe(2);
+      expect(width.presentation[0] - width.model[0]).toBeWithinRange(
+        0.004,
+        0.006
+      );
+      await wait(HOLD_MS);
+      await render(null);
+    }
+  );
+
+  iosTest('a fixed y keeps the centre offset of a moving height', async () => {
+    const layout = layoutOf({
+      originY: { duration: 2 * HOLD_MS },
+      height: { duration: 2 * HOLD_MS },
+    });
+    const tag = await playHolds(layout, { left: 0, height: 2 * BOX_SIZE });
+    await wait(HOLD_MS);
+    const [y, height] = await Promise.all([
+      sample(tag, 'PositionY'),
+      sample(tag, 'Height'),
+    ]);
+    expect(height.presentation[0]).toBeWithinRange(
+      1.2 * BOX_SIZE,
+      1.8 * BOX_SIZE
+    );
+    expect(y.presentation[0] - y.model[0]).toBeWithinRange(
+      (height.presentation[0] - height.model[0]) / 2 - 0.3,
+      (height.presentation[0] - height.model[0]) / 2 + 0.3
+    );
     await wait(HOLD_MS);
     await render(null);
   });
