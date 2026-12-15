@@ -433,6 +433,7 @@ export function decorateAnimation<
     timestamp: Timestamp,
     previousAnimation: Animation<AnimationObject>
   ) => {
+    animation.__startTimestamp = timestamp;
     if (animation.reduceMotion === undefined) {
       animation.reduceMotion = getReduceMotionFromConfig();
     }
@@ -473,10 +474,21 @@ export function decorateAnimation<
       animation.onFrame = objectOnFrame;
       return;
     }
+    animation.onFrame = baseOnFrame;
     baseOnStart(animation, value, timestamp, previousAnimation);
   };
 
   if (!baseSetStartTime) {
+    // An animation that can't move its own start runs behind the clock instead.
+    animation.setStartTime = (
+      animation: Animation<AnimationObject>,
+      timestamp: Timestamp
+    ) => {
+      const lag = timestamp - animation.__startTimestamp!;
+      animation.__startTimestamp = timestamp;
+      const { onFrame } = animation;
+      animation.onFrame = (animation, now) => onFrame(animation, now - lag);
+    };
     return;
   }
   animation.setStartTime = (

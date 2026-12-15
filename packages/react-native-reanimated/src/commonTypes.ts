@@ -309,6 +309,7 @@ export interface AnimationObject<T = AnimatableValue> {
 
   __prefix?: string | undefined;
   __suffix?: string | undefined;
+  __startTimestamp?: Timestamp | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onFrame: (animation: any, timestamp: Timestamp) => boolean;
   // Moves the start set by `onStart`, until the animation has advanced past it.

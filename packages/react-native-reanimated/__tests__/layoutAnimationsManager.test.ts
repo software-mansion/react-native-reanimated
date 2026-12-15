@@ -1,4 +1,10 @@
-import { withDelay, withSequence, withTiming } from '../src/animation';
+import {
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from '../src/animation';
+import { defineAnimation } from '../src/animation/util';
 import { logger } from '../src/common';
 import type {
   AnimatableValue,
@@ -13,6 +19,7 @@ import {
   SharedTransition,
   SharedTransitionType,
 } from '../src/layoutReanimation/SharedTransition';
+import { makeMutable } from '../src/mutables';
 
 jest.mock('react-native-worklets', () =>
   jest.requireActual('../../react-native-worklets/src/mock')
@@ -429,6 +436,73 @@ describe('LayoutAnimationsManager', () => {
         opacity: expect.closeTo(200 / 300),
       });
       manager.stop(32);
+    });
+
+    const linearCustom = (toValue: number) =>
+      defineAnimation<AnimationObject>(toValue, () => ({
+        current: toValue,
+        onStart(animation, value, timestamp) {
+          animation.startValue = value;
+          animation.startedAt = timestamp;
+          animation.current = value;
+        },
+        onFrame(animation, timestamp) {
+          const progress = Math.min((timestamp - animation.startedAt) / 300, 1);
+          animation.current =
+            animation.startValue + (toValue - animation.startValue) * progress;
+          return progress === 1;
+        },
+      }));
+
+    test('moves the start of a custom animation without setStartTime', () => {
+      const width = makeMutable(0);
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(33, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linearCustom(1) as unknown as number },
+        callback: () => {
+          width.value = withTiming(100, {
+            duration: 300,
+            easing: Easing.linear,
+          });
+        },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(116));
+      frames.splice(0).forEach((frame) => frame(716));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(33, {
+        opacity: expect.closeTo(16 / 300),
+      });
+
+      globalThis.__frameTimestamp = 1000;
+      frames.splice(0).forEach((frame) => frame(1000));
+      globalThis.__frameTimestamp = 1016;
+      frames.splice(0).forEach((frame) => frame(1016));
+      globalThis.__frameTimestamp = undefined;
+
+      expect(width.value).toBeCloseTo((16 / 300) * 100);
+    });
+
+    test('restarts a repeated custom animation on time after its start moved', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(34, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: {
+          opacity: withRepeat(linearCustom(1), 2) as unknown as number,
+        },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(116));
+      frames.splice(0).forEach((frame) => frame(1000));
+      frames.splice(0).forEach((frame) => frame(1016));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(34, {
+        opacity: expect.closeTo(16 / 300),
+      });
+      manager.stop(34);
     });
 
     test('does not restart an animation whose first frame is on time', () => {
