@@ -185,9 +185,9 @@ void NativeProxy::registerNatives() {
        makeNativeMethod("toggleSlowAnimationsOnUIRuntime", NativeProxy::toggleSlowAnimationsOnUIRuntime)});
 }
 
-void NativeProxy::requestRender(std::function<void(double)> onRender) {
-  static const auto method = getJniMethod<void(AnimationFrameCallback::javaobject)>("requestRender");
-  method(javaPart_.get(), AnimationFrameCallback::newObjectCxxArgs(std::move(onRender)).get());
+void NativeProxy::requestRender(std::function<void(double)> onRender, const bool settleCheck) {
+  static const auto method = getJniMethod<void(AnimationFrameCallback::javaobject, jboolean)>("requestRender");
+  method(javaPart_.get(), AnimationFrameCallback::newObjectCxxArgs(std::move(onRender)).get(), settleCheck);
 }
 
 void NativeProxy::registerEventHandler() {
@@ -452,7 +452,8 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
   auto platformTransitionBackend = makePlatformTransitionBackend();
 
   return {
-      requestRender,
+      [requestRender](auto callback) { requestRender(std::move(callback), false); },
+      [requestRender](auto callback) { requestRender(std::move(callback), true); },
       preserveMountedTags,
       releaseViewTransitionsFunction,
       synchronouslyUpdateUIPropsFunction,

@@ -31,6 +31,7 @@ class NodesManager(
     private val mCallbackPosted = AtomicBoolean()
     private var mCustomEventHandler: EventHandler? = null
     private var mFrameCallbacks: MutableList<OnAnimationFrame> = ArrayList()
+    private var mSettleCheck: OnAnimationFrame? = null
     private val mEventQueue = ConcurrentLinkedQueue<CopiedEvent>()
     private var lastFrameTimeMs = 0.0
     private val mFabricUIManager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) as FabricUIManager
@@ -80,7 +81,9 @@ class NodesManager(
         }
     }
 
-    fun isAnimationRunning(): Boolean = mCallbackPosted.get()
+    fun isAnimationRunning(): Boolean =
+        mCallbackPosted.get() &&
+            (mSettleCheck == null || mFrameCallbacks.isNotEmpty() || mEventQueue.isNotEmpty() || mHasDeferredLayoutOperations)
 
     fun onHostResume() {
         if (mCallbackPosted.getAndSet(false)) {
@@ -174,6 +177,9 @@ class NodesManager(
                 // It is possible for ChoreographerCallback to be executed twice within the same frame
                 // due to frame drops. If this occurs, the additional callback execution should be ignored.
                 lastFrameTimeMs = currentFrameTimeMs
+                val settleCheck = mSettleCheck
+                mSettleCheck = null
+                settleCheck?.onAnimationFrame(currentFrameTimeMs)
 
                 while (!mEventQueue.isEmpty()) {
                     val copiedEvent = mEventQueue.poll()
@@ -193,6 +199,7 @@ class NodesManager(
 
             mCallbackPosted.set(false)
             if (mFrameCallbacks.isNotEmpty() ||
+                mSettleCheck != null ||
                 !mEventQueue.isEmpty() ||
                 (!mUsesAnimationBackend && mHasDeferredLayoutOperations)
             ) {
@@ -205,8 +212,15 @@ class NodesManager(
         }
     }
 
-    fun postOnAnimation(onAnimationFrame: OnAnimationFrame) {
-        mFrameCallbacks.add(onAnimationFrame)
+    fun postOnAnimation(
+        onAnimationFrame: OnAnimationFrame,
+        settleCheck: Boolean,
+    ) {
+        if (settleCheck) {
+            mSettleCheck = onAnimationFrame
+        } else {
+            mFrameCallbacks.add(onAnimationFrame)
+        }
         startUpdatingOnAnimationFrame()
     }
 

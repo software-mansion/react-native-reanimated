@@ -46,20 +46,22 @@ SetGestureStateFunction makeSetGestureStateFunction(RCTModuleRegistry *moduleReg
   return setGestureStateFunction;
 }
 
-RequestRenderFunction makeRequestRender(REANodesManager *nodesManager)
+RequestRenderFunction makeRequestRender(REANodesManager *nodesManager, bool settleCheck)
 {
   // NOLINTNEXTLINE(performance-unnecessary-value-param)
-  auto requestRender = [nodesManager](std::function<void(double)> onRender) {
-    [nodesManager postOnAnimation:^(READisplayLink *displayLink) {
+  auto requestRender = [nodesManager, settleCheck](std::function<void(double)> onRender) {
+    [nodesManager
+        postOnAnimation:^(READisplayLink *displayLink) {
 #if !TARGET_OS_OSX
-      auto targetTimestamp = displayLink.targetTimestamp;
+          auto targetTimestamp = displayLink.targetTimestamp;
 #else
-      // TODO macOS targetTimestamp isn't available on macOS
-      auto targetTimestamp = displayLink.timestamp + displayLink.duration;
+          // TODO macOS targetTimestamp isn't available on macOS
+          auto targetTimestamp = displayLink.timestamp + displayLink.duration;
 #endif
-      const double frameTimestamp = calculateTimestampWithSlowAnimations(targetTimestamp) * 1000;
-      onRender(frameTimestamp);
-    }];
+          const double frameTimestamp = calculateTimestampWithSlowAnimations(targetTimestamp) * 1000;
+          onRender(frameTimestamp);
+        }
+            settleCheck:settleCheck];
   };
 
   return requestRender;
@@ -334,8 +336,6 @@ PlatformDepMethodsHolder makePlatformDepMethodsHolder(
     REANodesManager *nodesManager,
     REAKeyboardEventObserver *keyboardObserver)
 {
-  auto requestRender = makeRequestRender(nodesManager);
-
   auto forceScreenSnapshotFunction = makeForceScreenSnapshotFunction(nodesManager);
 
   auto readMountedViewPropsFunction = makeReadMountedViewPropsFunction(nodesManager);
@@ -383,7 +383,8 @@ PlatformDepMethodsHolder makePlatformDepMethodsHolder(
   auto platformTransitionBackend = makePlatformTransitionBackend(nodesManager);
 
   PlatformDepMethodsHolder platformDepMethodsHolder = {
-      requestRender,
+      makeRequestRender(nodesManager, false),
+      makeRequestRender(nodesManager, true),
       forceScreenSnapshotFunction,
       readMountedViewPropsFunction,
       setSharedTransitionOverlayFunction,

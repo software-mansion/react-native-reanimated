@@ -86,7 +86,7 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     // the updates registry manager
     reaShadowNode->unsetReanimatedCommitTrait();
     reaShadowNode->setReanimatedMountTrait();
-    trackCommit(newRootShadowNode, false);
+    trackCommit(newRootShadowNode);
     return newRootShadowNode;
   }
 
@@ -99,7 +99,7 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     // branching is enabled.
     if (commitOptions.source != ShadowTreeCommitSource::React &&
         commitOptions.source != ShadowTreeCommitSource::ReactRevisionMerge) {
-      trackCommit(newRootShadowNode, false);
+      trackCommit(newRootShadowNode);
       return newRootShadowNode;
     }
   }
@@ -120,7 +120,9 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     updatesRegistryManager_->cancelCommitAfterPause();
 
     // Must share the registry lock with `collectProps`, or a write can get the epoch of a snapshot that lacks it.
-    trackWillCommit(rootNode, true);
+    if (synchronousWritesTracker_) {
+      synchronousWritesTracker_->onWillCommit(rootNode, &propsMap);
+    }
     // If the commit comes from React Native then pause commits from
     // Reanimated since the ShadowTree to be committed by Reanimated may not
     // include the new changes from React Native yet and all changes of animated
@@ -154,22 +156,12 @@ void ReanimatedCommitHook::shadowTreeDidCommit(
 }
 #endif
 
-void ReanimatedCommitHook::trackCommit(const RootShadowNode::Shared &rootShadowNode, const bool carriesRegistryValues)
-    const {
+void ReanimatedCommitHook::trackCommit(const RootShadowNode::Shared &rootShadowNode) const {
   if (!synchronousWritesTracker_) {
     return;
   }
-  trackWillCommit(rootShadowNode, carriesRegistryValues);
+  synchronousWritesTracker_->onWillCommit(rootShadowNode);
   trackDidCommit(rootShadowNode);
-}
-
-void ReanimatedCommitHook::trackWillCommit(
-    const RootShadowNode::Shared &rootShadowNode,
-    const bool carriesRegistryValues) const {
-  if (!synchronousWritesTracker_) {
-    return;
-  }
-  synchronousWritesTracker_->onWillCommit(rootShadowNode, carriesRegistryValues);
 }
 
 void ReanimatedCommitHook::trackDidCommit([[maybe_unused]] const RootShadowNode::Shared &rootShadowNode) const {

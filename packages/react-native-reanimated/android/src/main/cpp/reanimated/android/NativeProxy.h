@@ -70,7 +70,7 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
   bool hasSynchronousWritesTracker();
   void rewriteSynchronousProps();
   bool getIsReducedMotion();
-  void requestRender(std::function<void(double)> onRender);
+  void requestRender(std::function<void(double)> onRender, bool settleCheck);
   void registerEventHandler();
   void maybeFlushUIUpdatesQueue();
   void setGestureState(int handlerTag, int newState);

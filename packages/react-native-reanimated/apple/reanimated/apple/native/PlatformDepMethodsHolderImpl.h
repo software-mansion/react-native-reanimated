@@ -12,7 +12,7 @@ PlatformDepMethodsHolder makePlatformDepMethodsHolder(
     REANodesManager *nodesManager,
     REAKeyboardEventObserver *keyboardObserver);
 SetGestureStateFunction makeSetGestureStateFunction(RCTModuleRegistry *moduleRegistry);
-RequestRenderFunction makeRequestRender(REANodesManager *nodesManager);
+RequestRenderFunction makeRequestRender(REANodesManager *nodesManager, bool settleCheck);
 GetAnimationTimestampFunction makeGetAnimationTimestamp();
 MaybeFlushUIUpdatesQueueFunction makeMaybeFlushUIUpdatesQueueFunction(REANodesManager *nodesManager);
 IsSensorAvailableFunction makeIsSensorAvailableFunction(ReanimatedSensorContainer *reanimatedSensorContainer);

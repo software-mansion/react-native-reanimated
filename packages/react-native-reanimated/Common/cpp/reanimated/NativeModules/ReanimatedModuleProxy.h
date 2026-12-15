@@ -208,7 +208,8 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   void requestFlushRegistry();
   std::function<std::string()> createRegistriesLeakCheck();
 
-  void commitUpdates(const std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface);
+  void commitUpdates(std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface);
+  void requestSettleCheckFrame();
   void applySynchronousUpdates(UpdatesBatch synchronousUpdatesBatch);
   void writeSynchronousPropsToViews(UpdatesBatch synchronousUpdatesBatch);
 #ifdef ANDROID
@@ -233,6 +234,8 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
 
   std::unique_ptr<UIEventHandlerRegistry> eventHandlerRegistry_;
   RequestRenderFunction requestRender_;
+  const RequestRenderFunction requestSettleCheck_;
+  bool settleCheckRequested_{false};
   RequestRenderFunction requestNativeRender_;
   bool isAnimationRunning_{false};
 
