@@ -93,6 +93,15 @@ export interface Spec extends TurboModule {
   /** Returns the Removes since the start in mount order. Android returns null. */
   takeUnmountRecording(): Promise<ReadonlyArray<UnmountObservation> | null>;
 
+  /** IOS only. Starts a surface that is not in a window. Gives its root tag. */
+  startSurface(moduleName: string): Promise<CodegenTypes.Int32>;
+
+  /** IOS only. */
+  stopSurface(rootTag: CodegenTypes.Int32): Promise<void>;
+
+  /** IOS only. Also true for a view that is not in a window. */
+  hasComponentView(tag: CodegenTypes.Int32): Promise<boolean>;
+
   pauseHost(): Promise<void>;
 
   resumeHost(): Promise<void>;

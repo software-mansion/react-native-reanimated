@@ -135,6 +135,18 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
     promise.resolve(null)
   }
 
+  override fun startSurface(moduleName: String, promise: Promise) {
+    promise.reject("E_PLATFORM", "Surface tests require iOS")
+  }
+
+  override fun stopSurface(rootTag: Double, promise: Promise) {
+    promise.reject("E_PLATFORM", "Surface tests require iOS")
+  }
+
+  override fun hasComponentView(tag: Double, promise: Promise) {
+    promise.reject("E_PLATFORM", "Surface tests require iOS")
+  }
+
   override fun pauseHost(promise: Promise) {
     val activity = reactApplicationContext.currentActivity
     if (activity == null) {
