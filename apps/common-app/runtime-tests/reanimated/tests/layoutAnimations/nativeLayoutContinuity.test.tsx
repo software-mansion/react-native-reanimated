@@ -41,6 +41,7 @@ import {
   layoutOf,
   LONG_MOVE,
   middleOf,
+  mountScene,
   narrowClockOffset,
   nativeOriginOf,
   renderBox,
@@ -332,29 +333,28 @@ describe('native layout continuity', () => {
     );
   }
 
-  iosTest(
-    'an exit starts from the opacity that a layout animation keeps',
-    async () => {
-      await render(<ExitBox left={START_LEFT} layout={moveWithStillOpacity} />);
-      const tag = getTestComponent(EXIT_BOX_REF).getTag();
-      await render(<ExitBox left={END_LEFT} layout={moveWithStillOpacity} />);
-      await wait(DURATION / 2);
-      await render(
-        <ExitBox
-          left={END_LEFT}
-          layout={moveWithStillOpacity}
-          isMounted={false}
-        />
-      );
-      await wait(2 * FRAME_MS);
-      expect((await sample(tag, 'Opacity')).presentation[0]).toBeWithinRange(
-        ENDED_OPACITY - 0.07,
-        ENDED_OPACITY + 0.02
-      );
-      await wait(EXIT_DURATION);
-      await render(null);
-    }
-  );
+  test('an exit starts from the opacity that a layout animation keeps', async () => {
+    const tag = await mountScene(
+      <ExitBox left={START_LEFT} layout={moveWithStillOpacity} />,
+      EXIT_BOX_REF
+    );
+    await render(<ExitBox left={END_LEFT} layout={moveWithStillOpacity} />);
+    await wait(DURATION / 2);
+    await render(
+      <ExitBox
+        left={END_LEFT}
+        layout={moveWithStillOpacity}
+        isMounted={false}
+      />
+    );
+    await wait(2 * FRAME_MS);
+    expect((await sample(tag, 'Opacity')).presentation[0]).toBeWithinRange(
+      ENDED_OPACITY - 0.07,
+      ENDED_OPACITY + 0.02
+    );
+    await wait(EXIT_DURATION);
+    await render(null);
+  });
 
   movingGeometryTest(
     'a start that replaces only the x of a move calls back after the y of the move ends',
