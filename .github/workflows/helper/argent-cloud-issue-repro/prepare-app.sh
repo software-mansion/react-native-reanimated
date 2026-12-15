@@ -7,6 +7,7 @@ main() {
   APP_DIR="${3:?usage: prepare-app.sh <plan.json> <overlay-dir> <app-dir> [<library-packages-dir>]}"
   LIBRARY_PACKAGES_DIR="${4:-}"
   ALLOWLIST_FILE="$(dirname "${BASH_SOURCE[0]}")/allowed-dependencies.json"
+  REPOSITORY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 
   read_plan
   read_library_packages
@@ -152,8 +153,13 @@ write_babel_config() {
     plugin="react-native-worklets/plugin"
   fi
   local plugin_entry="'$plugin'"
-  if [ -f "$APP_DIR/node_modules/react-native-reanimated/autoworkletization/index.js" ]; then
-    plugin_entry="['$plugin', { autoworkletization: [require('react-native-reanimated/autoworkletization')] }]"
+  if has_autoworkletization_config react-native-reanimated; then
+    local configs="require('react-native-reanimated/autoworkletization')"
+    add_gesture_handler_autoworkletization_config
+    if has_autoworkletization_config react-native-gesture-handler; then
+      configs+=", require('react-native-gesture-handler/autoworkletization')"
+    fi
+    plugin_entry="['$plugin', { autoworkletization: [$configs] }]"
   fi
   cat > "$APP_DIR/babel.config.js" <<BABEL
 module.exports = {
@@ -161,6 +167,24 @@ module.exports = {
   plugins: [$plugin_entry],
 };
 BABEL
+}
+
+add_gesture_handler_autoworkletization_config() {
+  local package_dir="$APP_DIR/node_modules/react-native-gesture-handler"
+  if [ ! -d "$package_dir" ] || has_autoworkletization_config react-native-gesture-handler; then
+    return 0
+  fi
+  local patch
+  patch=$(find "$REPOSITORY_DIR/.yarn/patches" -name 'react-native-gesture-handler-*-autoworkletization.patch' | head -n 1)
+  [ -n "$patch" ] || return 0
+  (
+    cd "$package_dir"
+    GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply --include='autoworkletization/*' "$patch"
+  )
+}
+
+has_autoworkletization_config() {
+  [ -f "$APP_DIR/node_modules/$1/autoworkletization/index.js" ]
 }
 
 copy_overlay() {
