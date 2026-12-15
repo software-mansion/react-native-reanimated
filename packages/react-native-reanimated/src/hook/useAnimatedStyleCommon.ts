@@ -336,6 +336,9 @@ export function checkSharedValueUsage(
   }
 }
 
+const plainAdapterIds = new WeakMap<object, string>();
+let nextAdapterId = 0;
+
 // Builds one big hash from multiple worklets' hashes.
 export function buildWorkletsHash<Args extends unknown[], ReturnValue>(
   worklets:
@@ -344,6 +347,16 @@ export function buildWorkletsHash<Args extends unknown[], ReturnValue>(
 ) {
   // For arrays `Object.values` returns the array itself.
   return Object.values(worklets)
-    .map((worklet: WorkletFunction<Args, ReturnValue>) => worklet.__workletHash)
+    .map((worklet: WorkletFunction<Args, ReturnValue>) => {
+      if (worklet.__workletHash !== undefined) {
+        return worklet.__workletHash;
+      }
+      let id = plainAdapterIds.get(worklet);
+      if (id === undefined) {
+        id = `plain${nextAdapterId++}`;
+        plainAdapterIds.set(worklet, id);
+      }
+      return id;
+    })
     .join(',');
 }
