@@ -43,6 +43,8 @@ type DefaultTimingConfig = {
   >;
 };
 
+const DEFAULT_EASING = Easing.inOut(Easing.quad);
+
 export interface TimingAnimation extends Animation<TimingAnimation> {
   type: string;
   easing: EasingFunction;
@@ -96,7 +98,7 @@ export const withTiming = function (
   return defineAnimation<TimingAnimation>(toValue, () => {
     'worklet';
     const config = safeMergeConfigs<DefaultTimingConfig>(
-      { duration: 300, easing: Easing.inOut(Easing.quad) },
+      { duration: 300, easing: DEFAULT_EASING },
       userConfig
     );
 
