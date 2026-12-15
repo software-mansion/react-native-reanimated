@@ -8,6 +8,7 @@ import Animated, {
   Easing,
   FadeIn,
   FadeOut,
+  FlipInXUp,
   Keyframe,
   LightSpeedInRight,
   LinearTransition,
@@ -462,6 +463,27 @@ describe('native layout route: platform transform rules', () => {
       await render(null);
     }
   );
+
+  test(`a FlipInXUp entering that ends with a perspective over the identity model ${PLAYS_3D_OPERATIONS ? 'starts natively' : 'stays frame-driven with UnsupportedTarget'}`, async () => {
+    await render(null);
+    await takeTrace();
+    callbacks.length = 0;
+    await render(
+      <EnteringScene
+        isMounted
+        entering={FlipInXUp.duration(DURATION).withCallback(
+          callbackOf('FlipInXUp')
+        )}
+      />
+    );
+    const tag = getTestComponent(BOX_REF).getTag();
+    expect(await waitForCallbacks(['FlipInXUp:true'])).toBe('');
+    expectStartRoute(
+      (await takeTraceOf(tag)).filter(isHostEvent),
+      buildRefusalUnless(PLAYS_3D_OPERATIONS)
+    );
+    await render(null);
+  });
 });
 
 describe('native layout route: request rate and delayed jumps', () => {

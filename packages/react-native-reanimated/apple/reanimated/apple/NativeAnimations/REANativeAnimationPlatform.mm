@@ -268,7 +268,7 @@ struct ModelMatchesEndpointVisitor {
   }
   bool operator()(const TransformTimelines &body) const
   {
-    return isSameMatrix(matrixOf([model CATransform3DValue]), matrixOf(endpointsOf(body).end));
+    return isSameFlatViewMatrix(matrixOf([model CATransform3DValue]), matrixOf(endpointsOf(body).end));
   }
 };
 
@@ -927,6 +927,12 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   bool movesOnlyPlanarTransforms() const override
   {
     return false;
+  }
+
+  bool endsAtMountedTransform(const facebook::react::Transform &end, const facebook::react::Transform &mounted)
+      const override
+  {
+    return isSameFlatViewMatrix(end, mounted);
   }
 
   double replacementLeadRefreshMs() const override

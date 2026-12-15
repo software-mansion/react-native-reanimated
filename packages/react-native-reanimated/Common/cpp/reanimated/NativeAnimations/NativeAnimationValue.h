@@ -87,6 +87,11 @@ facebook::react::Transform matrixOf(const AnimationTransform &transform);
 /// `MATRIX_CELL_TOLERANCE`.
 bool isSameMatrix(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs);
 
+/// The cells of a matrix that place a point of a flat view (z = 0) on the screen: its x, y and w.
+inline constexpr std::array<size_t, 9> FLAT_VIEW_MATRIX_CELLS{0, 1, 3, 4, 5, 7, 12, 13, 15};
+
+bool isSameFlatViewMatrix(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs);
+
 /// The cells of a matrix that a 2D affine map changes: the linear part (0, 1, 4, 5) and the translation in x
 /// and y (12, 13).
 inline constexpr std::array<size_t, 6> AFFINE_2D_MATRIX_CELLS{0, 1, 4, 5, 12, 13};

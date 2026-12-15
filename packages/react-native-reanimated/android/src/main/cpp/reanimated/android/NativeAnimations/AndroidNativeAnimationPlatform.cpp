@@ -571,6 +571,12 @@ bool AndroidNativeAnimationPlatform::movesOnlyPlanarTransforms() const {
   return apiLevel_ >= __ANDROID_API_Q__;
 }
 
+bool AndroidNativeAnimationPlatform::endsAtMountedTransform(
+    const facebook::react::Transform &end,
+    const facebook::react::Transform &mounted) const {
+  return isSameMatrix(end, mounted);
+}
+
 double AndroidNativeAnimationPlatform::replacementLeadRefreshMs() const {
   return 0;
 }
