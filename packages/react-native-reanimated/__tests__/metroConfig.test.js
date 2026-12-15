@@ -109,7 +109,7 @@ describe('wrapWithReanimatedMetroConfig', () => {
 
     await expect(
       config.symbolicator.customizeFrame({
-        file: '/app/node_modules/react-native-worklets/.worklets/1.js',
+        file: 'virtual:/app/src/App.inline-0123456789abcdef.tsx',
       })
     ).resolves.toEqual(customizations);
   });

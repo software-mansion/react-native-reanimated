@@ -88,13 +88,9 @@ jobs:
             "react-native-reanimated@${{ matrix.reanimatedVersion }}" \
             "react-native-worklets@${{ matrix.workletsVersion }}"
 
-      - name: Make the released Worklets plugin write worklet origins
+      - name: Prepare file-based Worklets releases for bundle measurement
         if: matrix.reanimatedRange != 'main' && matrix.bundleMode
-        run: node --experimental-strip-types .github/workflows/helper/patch-worklets-attribution.ts
-
-      - name: Make the released Worklets plugin rewrite relative imports in worklets
-        if: matrix.reanimatedRange != 'main' && matrix.bundleMode
-        run: node --experimental-strip-types .github/workflows/helper/patch-worklets-relative-imports.ts
+        run: node --experimental-strip-types scripts/prepare-bundle-cost.mts
 
       - name: Report what is actually installed
         id: installed
