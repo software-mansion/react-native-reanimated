@@ -1,7 +1,5 @@
 'use strict';
 
-const path = require('path');
-
 const oxc = require('./index.js');
 
 const {
@@ -18,7 +16,6 @@ const PARSE_ERROR_CODE = 'WORKLETS_ERR_PARSE';
 const FLOW_ERROR_CODE = 'WORKLETS_ERR_FLOW';
 
 let warnedAboutIgnoredOptions = false;
-let cachedWorkletsPkgDir;
 let cachedSyntaxJsx;
 let cachedSyntaxTypescript;
 
@@ -179,7 +176,6 @@ function transform(sourceText, filename, state) {
     return oxc.transform(sourceText, filename, {
       ...state.opts,
       envName: state.file.opts.envName,
-      hashRoot: resolveHashRoot(state),
     });
   } catch (error) {
     const message = (error && error.message) || '';
@@ -288,21 +284,6 @@ function getDangerousRelativePathWarning(relativePath) {
     `Set the \`silenceDangerousPathsWarning\` plugin option to \`true\` to hide this warning. ` +
     `See https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options/#importforwardingrelativepaths`
   );
-}
-
-/**
- * @param {import('@babel/core').PluginPass} state
- * @returns {string}
- */
-function resolveHashRoot(state) {
-  try {
-    cachedWorkletsPkgDir ??= path.dirname(
-      require.resolve('react-native-worklets/package.json')
-    );
-    return cachedWorkletsPkgDir;
-  } catch {
-    return state.file.opts.cwd ?? process.cwd();
-  }
 }
 
 /**

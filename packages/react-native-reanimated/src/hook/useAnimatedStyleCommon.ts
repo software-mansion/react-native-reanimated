@@ -343,9 +343,7 @@ export function buildWorkletsHash<Args extends unknown[], ReturnValue>(
     | WorkletFunction<Args, ReturnValue>[]
 ) {
   // For arrays `Object.values` returns the array itself.
-  return Object.values(worklets).reduce(
-    (acc, worklet: WorkletFunction<Args, ReturnValue>) =>
-      acc + worklet.__workletHash.toString(),
-    ''
-  );
+  return Object.values(worklets)
+    .map((worklet: WorkletFunction<Args, ReturnValue>) => worklet.__workletHash)
+    .join(',');
 }

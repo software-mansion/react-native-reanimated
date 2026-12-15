@@ -179,16 +179,15 @@ export function makeWorkletFactory(
     codeObject.map
   );
   assert(funString, '`funString` is undefined.');
-  const workletHash = hash(
-    makeWorkletHashKey(
-      fun,
-      state,
-      closureVariables.map((variable) => variable.name),
-      [...moduleBindingsToImport, ...relativeBindingsToImport].map(
-        (binding) => binding.identifier.name
-      )
-    )
-  );
+  const workletHash = state.opts.bundleMode
+    ? undefined
+    : hash(
+        makeWorkletHashKey(
+          fun,
+          state,
+          closureVariables.map((variable) => variable.name)
+        )
+      );
 
   let lineOffset = 1;
   if (closureVariables.length > 0) {
@@ -210,15 +209,14 @@ export function makeWorkletFactory(
   );
 
   const initDataId =
-    pathForStringDefinitions.parentPath.scope.generateUidIdentifier(
-      `worklet_${workletHash}_init_data`
-    );
-
-  const shouldIncludeInitData =
-    !state.opts.omitNativeOnlyData && !state.opts.bundleMode;
+    workletHash !== undefined && !state.opts.omitNativeOnlyData
+      ? pathForStringDefinitions.parentPath.scope.generateUidIdentifier(
+          `worklet_${workletHash}_init_data`
+        )
+      : undefined;
 
   const shouldEmitBytecode =
-    !!state.opts.hermesBytecode && isRelease(state) && shouldIncludeInitData;
+    !!state.opts.hermesBytecode && isRelease(state) && initDataId !== undefined;
 
   const bytecode = shouldEmitBytecode
     ? compileWorkletToHbc(funString, state)
@@ -266,7 +264,7 @@ export function makeWorkletFactory(
     );
   }
 
-  if (shouldIncludeInitData) {
+  if (initDataId) {
     const initDataDeclaration = variableDeclaration('const', [
       variableDeclarator(initDataId, initDataObjectExpression),
     ]);
@@ -325,18 +323,22 @@ export function makeWorkletFactory(
           ),
         ]
       : []),
-    expressionStatement(
-      assignmentExpression(
-        '=',
-        memberExpression(
-          identifier(reactName),
-          identifier('__workletHash'),
-          false
-        ),
-        numericLiteral(workletHash)
-      )
-    ),
   ];
+  if (workletHash !== undefined) {
+    statements.push(
+      expressionStatement(
+        assignmentExpression(
+          '=',
+          memberExpression(
+            identifier(reactName),
+            identifier('__workletHash'),
+            false
+          ),
+          numericLiteral(workletHash)
+        )
+      )
+    );
+  }
 
   const shouldInjectVersion = !isRelease(state);
   if (shouldInjectVersion) {
@@ -354,7 +356,7 @@ export function makeWorkletFactory(
     );
   }
 
-  if (shouldIncludeInitData) {
+  if (initDataId) {
     statements.push(
       expressionStatement(
         assignmentExpression(
@@ -417,7 +419,7 @@ export function makeWorkletFactory(
     return clonedId;
   });
 
-  if (shouldIncludeInitData) {
+  if (initDataId) {
     factoryParams.unshift(cloneNode(initDataId, true));
   }
 
@@ -500,8 +502,7 @@ function shouldMockVersion(): boolean {
 function makeWorkletHashKey(
   fun: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass,
-  closureNames: string[],
-  importNames: string[]
+  closureNames: string[]
 ): string {
   const filename = state.file.opts.filename;
   const root =
@@ -524,11 +525,7 @@ function makeWorkletHashKey(
     !isBlockStatement(fun.node.body) ||
     fun.node.body.extra?.workletsExpressionBody === true;
   const arrow = isExpressionBody ? '=>' : '';
-  const imports =
-    importNames.length > 0
-      ? `{${[...new Set(importNames)].sort().join(',')}}`
-      : '';
-  return `${source}:${workletSelfName(fun)}[${closureNames.join(',')}]${imports}${prefix}(${parts.join(',')})${arrow}${body}`.replace(
+  return `${source}:${workletSelfName(fun)}[${closureNames.join(',')}]${prefix}(${parts.join(',')})${arrow}${body}`.replace(
     /\r\n?/g,
     '\n'
   );

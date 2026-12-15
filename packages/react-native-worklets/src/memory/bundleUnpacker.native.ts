@@ -3,31 +3,34 @@
 import type { WorkletFactory, WorkletFunction } from '../types';
 
 export function bundleValueUnpacker(objectToUnpack: ObjectToUnpack): unknown {
-  const moduleId = objectToUnpack.__moduleId;
-  if (moduleId === undefined) {
+  const workletHash = objectToUnpack.__workletHash;
+  if (workletHash !== undefined) {
+    return getWorklet(workletHash, objectToUnpack.__closure);
+  } else {
     throw new Error(
-      '[Worklets] Missing Metro module ID for a Bundle Mode worklet.'
+      `[Worklets] Data type not recognized by value unpacker: "${globalThis._toString(
+        objectToUnpack
+      )}".`
     );
   }
-  return getWorklet(moduleId, objectToUnpack.__closure);
 }
 
 function getWorklet(
-  moduleId: number | string,
+  workletHash: number,
   closureVariables: unknown[] | undefined
 ): WorkletFunction {
   if (__DEV__) {
     try {
-      return getWorkletFromMetroRequire(moduleId, closureVariables);
+      return getWorkletFromMetroRequire(workletHash, closureVariables);
     } catch (e) {
       return (() => {
         throw new Error(
-          `[Worklets] Unable to resolve worklet from module ${moduleId}. If the worklet is defined in a lazily loaded module, load the module with \`import()\` on the RN Runtime first. Try reloading the app. Original error: ${describeThrownValue(e)}`
+          `[Worklets] Unable to resolve worklet with hash ${workletHash}. If the worklet is defined in a lazily loaded module, load the module with \`import()\` on the RN Runtime first. Try reloading the app. Original error: ${describeThrownValue(e)}`
         );
       }) as unknown as WorkletFunction;
     }
   } else {
-    return getWorkletFromMetroRequire(moduleId, closureVariables);
+    return getWorkletFromMetroRequire(workletHash, closureVariables);
   }
 }
 
@@ -42,10 +45,10 @@ function describeThrownValue(value: unknown): string {
 const metroRequire = globalThis.__r;
 
 function getWorkletFromMetroRequire(
-  moduleId: number | string,
+  workletHash: number,
   closureVariables: unknown[] | undefined
 ): WorkletFunction {
-  const exportedWorklet = metroRequire(moduleId).default;
+  const exportedWorklet = metroRequire(workletHash).default;
   return closureVariables === undefined
     ? (exportedWorklet as WorkletFunction)
     : (exportedWorklet as WorkletFactory)(closureVariables);

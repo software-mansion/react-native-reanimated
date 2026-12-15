@@ -14,13 +14,11 @@ use crate::factory_expression::{
     build_closure_array, build_factory_expression, function_references_name,
 };
 use crate::naming::make_worklet_name;
-use crate::naming::{worklet_hash, worklet_hash_key};
-use crate::types::{ImportInfo, MODULE_SCOPE_RESERVED_NAMES, State};
+use crate::types::{MODULE_SCOPE_RESERVED_NAMES, State};
 use crate::worklet_file::{INLINE_MODULE_SPECIFIER_PREFIX, InlineModule, generate_worklet_module};
 
 pub struct WorkletInput<'a, 'b> {
     pub params: &'b FormalParameters<'a>,
-    pub this_param: Option<Span>,
     pub body: &'b FunctionBody<'a>,
     pub is_async: bool,
     pub is_generator: bool,
@@ -89,24 +87,12 @@ pub fn make_worklet_factory<'a>(
         names.react_name.insert(0, '_');
     }
 
-    let hash = worklet_hash(&worklet_hash_key(
-        filename,
-        state.opts.hash_root.as_deref(),
-        &raw_function_text(
-            &input,
-            &closure.closure_variables,
-            &closure.imports,
-            state.source_text,
-        ),
-    ));
-
     let factory_expr = build_factory_expression(
         builder,
         allocator,
         &names,
         &input,
         &closure.closure_variables,
-        hash,
         state,
     );
 
@@ -206,53 +192,4 @@ fn make_worklet_factory_call<'a>(
         closure.iter().map(|(name, id)| (name.as_str(), *id)),
     )));
     builder.expression_call(SPAN, dot_default, NONE, args, false)
-}
-
-fn raw_function_text(
-    input: &WorkletInput<'_, '_>,
-    closure_variables: &[String],
-    imports: &[ImportInfo],
-    source_text: &str,
-) -> String {
-    let slice = |span: Span| {
-        source_text
-            .get(span.start as usize..span.end as usize)
-            .unwrap_or_default()
-    };
-    let mut params: Vec<&str> = input
-        .this_param
-        .into_iter()
-        .chain(input.params.items.iter().map(|param| param.span))
-        .map(slice)
-        .collect();
-    if let Some(rest) = &input.params.rest {
-        params.push(slice(rest.span));
-    }
-    let mut import_names: Vec<&str> = imports.iter().map(|import| import.local.as_str()).collect();
-    import_names.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    import_names.dedup();
-    let imports = if import_names.is_empty() {
-        String::new()
-    } else {
-        format!("{{{}}}", import_names.join(","))
-    };
-    format!(
-        "{}[{}]{}{}{}({}){}{}",
-        self_name_key(input),
-        closure_variables.join(","),
-        imports,
-        if input.is_async { "async " } else { "" },
-        if input.is_generator { "*" } else { "" },
-        params.join(","),
-        if input.is_expression_body { "=>" } else { "" },
-        slice(input.body.span)
-    )
-}
-
-fn self_name_key(input: &WorkletInput<'_, '_>) -> String {
-    match input.self_name {
-        Some(name) if input.self_name_binds => name.to_string(),
-        Some(name) => format!(".{name}"),
-        None => String::new(),
-    }
 }

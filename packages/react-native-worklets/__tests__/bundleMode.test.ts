@@ -111,6 +111,20 @@ describe('bundle mode Metro config', () => {
     ).toBe(true);
   });
 
+  test('assigns a positive ID even when the first module is a worklet', () => {
+    const { serializer } = getBundleModeMetroConfig({
+      serializer: {},
+      resolver: {},
+    });
+    const createModuleId = serializer.createModuleIdFactory();
+    const file = 'virtual:/app/App.inline-0123456789abcdef.tsx';
+    expect(createModuleId(file)).toBe(1);
+    expect(createModuleId('virtual:/app/App.inline-fedcba9876543210.tsx')).toBe(
+      2
+    );
+    expect(createModuleId(file)).toBe(1);
+  });
+
   test('pins the worklets entry point and assigns sequential IDs to virtual modules', () => {
     const createModuleId =
       bundleModeMetroConfig.serializer.createModuleIdFactory();
@@ -123,10 +137,10 @@ describe('bundle mode Metro config', () => {
         '/app/node_modules/react-native-worklets/lib/module/index.js'
       )
     ).toBe(-2);
-    expect(createModuleId('/app/App.tsx')).toBe(0);
+    expect(createModuleId('/app/App.tsx')).toBe(1);
     expect(createModuleId('virtual:/app/App.inline-0123456789abcdef.tsx')).toBe(
-      1
+      2
     );
-    expect(createModuleId('/app/App.tsx')).toBe(0);
+    expect(createModuleId('/app/App.tsx')).toBe(1);
   });
 });

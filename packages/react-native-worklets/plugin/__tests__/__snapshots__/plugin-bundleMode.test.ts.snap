@@ -14,9 +14,8 @@ const testJs2 = function () {
   const bar = require("metro:inline;base64,<worklet>").default;
   return bar();
 };
-testJs2.__workletHash = 1;
 testJs2.__pluginVersion = "x.y.z";
-testJs2.__moduleId = __workletModuleId;
+testJs2.__workletHash = __workletModuleId;
 export default testJs2;"
 `;
 
@@ -31,9 +30,8 @@ const __testJs1 = function () {
 
   return [testJs1(), _testJs1()];
 };
-__testJs1.__workletHash = 1;
 __testJs1.__pluginVersion = "x.y.z";
-__testJs1.__moduleId = __workletModuleId;
+__testJs1.__workletHash = __workletModuleId;
 export default __testJs1;"
 `;
 
@@ -48,9 +46,8 @@ const __read = function () {
 
   return [read(), _read()];
 };
-__read.__workletHash = 1;
 __read.__pluginVersion = "x.y.z";
-__read.__moduleId = __workletModuleId;
+__read.__workletHash = __workletModuleId;
 export default __read;"
 `;
 
@@ -72,9 +69,8 @@ export default (function testJs1Factory([z, missing, a]) {
     return [z.value, missing, a, suffix];
   };
   testJs1.__closure = [z, missing, a];
-  testJs1.__workletHash = 1;
   testJs1.__pluginVersion = "x.y.z";
-  testJs1.__moduleId = __workletModuleId;
+  testJs1.__workletHash = __workletModuleId;
   return testJs1;
 });"
 `;
@@ -97,9 +93,8 @@ export default (function foo_testJs1Factory([x]) {
     return x;
   };
   foo.__closure = [x];
-  foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__workletHash = __workletModuleId;
   return foo;
 });"
 `;
@@ -121,9 +116,8 @@ const foo = function () {
   var x = 1;
   return x;
 };
-foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__workletHash = __workletModuleId;
 export default foo;"
 `;
 
@@ -138,9 +132,8 @@ const foo = function () {
 
   var x = 1;
 };
-foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__workletHash = __workletModuleId;
 export default foo;"
 `;
 
@@ -153,9 +146,8 @@ const foo = function () {
 
   var x = 1;
 };
-foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__workletHash = __workletModuleId;
 export default foo;"
 `;
 
@@ -176,9 +168,8 @@ export default (function foo_testJs1Factory([a, b]) {
     return a + b;
   };
   foo.__closure = [a, b];
-  foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__workletHash = __workletModuleId;
   return foo;
 });"
 `;
@@ -192,9 +183,8 @@ const baz = function () {
 
   return import("./helper");
 };
-baz.__workletHash = 1;
 baz.__pluginVersion = "x.y.z";
-baz.__moduleId = __workletModuleId;
+baz.__workletHash = __workletModuleId;
 export default baz;"
 `;
 
@@ -208,9 +198,8 @@ const baz = function () {
   const helper = require("./helper");
   return helper.foo();
 };
-baz.__workletHash = 1;
 baz.__pluginVersion = "x.y.z";
-baz.__moduleId = __workletModuleId;
+baz.__workletHash = __workletModuleId;
 export default baz;"
 `;
 
@@ -224,9 +213,8 @@ const baz = function () {
   const helper = require("./helper");
   return helper.foo();
 };
-baz.__workletHash = 1;
 baz.__pluginVersion = "x.y.z";
-baz.__moduleId = __workletModuleId;
+baz.__workletHash = __workletModuleId;
 export default baz;"
 `;
 
@@ -245,8 +233,7 @@ const bar = function () {
 
   return foo();
 };
-bar.__workletHash = 1;
 bar.__pluginVersion = "x.y.z";
-bar.__moduleId = __workletModuleId;
+bar.__workletHash = __workletModuleId;
 export default bar;"
 `;

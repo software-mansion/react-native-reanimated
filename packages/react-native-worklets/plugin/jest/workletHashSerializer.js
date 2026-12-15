@@ -1,20 +1,17 @@
 const { parseSync, traverse } = require('@babel/core');
 const generate = require('@babel/generator').default;
 
-// oxc's codegen prints whichever numeric form is shortest, so the same hash can
-// arrive as `123`, `0x7b` or `123e3`.
-const HASH_NUMBER = String.raw`0x[0-9a-fA-F]+|\d+e\+?\d+|\d+`;
-
-const HASH = new RegExp(
-  String.raw`metro:inline;base64,([A-Za-z0-9+/=]+)|__workletHash\s*=\s*(${HASH_NUMBER})|_worklet_(\d+)_init_data`
-);
+const HASH =
+  /metro:inline;base64,([A-Za-z0-9+/=]+)|__workletHash\s*=\s*(\d+)|_worklet_(\d+)_init_data/;
 
 let idByHash = new Map();
 let serializing = false;
 
 const workletHashSerializer = {
   test: (value) =>
-    !serializing && typeof value === 'string' && HASH.test(value),
+    !serializing &&
+    typeof value === 'string' &&
+    (value.includes('worklet-module') || HASH.test(value)),
   serialize: (value, config, indentation, depth, refs, printer) => {
     serializing = true;
     try {
@@ -42,23 +39,13 @@ function renumber(code) {
       if (encoded) {
         return 'metro:inline;base64,<worklet>';
       }
-      const hash = canonicalize(field ?? initData);
+      const hash = field ?? initData;
       if (!idByHash.has(hash)) {
         idByHash.set(hash, idByHash.size + 1);
       }
-      return match.replace(field ?? initData, idByHash.get(hash));
+      return match.replace(hash, idByHash.get(hash));
     }
   );
-}
-
-function canonicalize(raw) {
-  if (raw.startsWith('0x')) {
-    return BigInt(raw).toString();
-  }
-  if (raw.includes('e') || raw.includes('E')) {
-    return BigInt(Number(raw)).toString();
-  }
-  return raw;
 }
 
 function reprint(code) {

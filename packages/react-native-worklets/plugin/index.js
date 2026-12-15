@@ -1600,7 +1600,7 @@ var require_generate = __commonJS({
       const readModuleId = (0, types_12.variableDeclaration)("const", [
         (0, types_12.variableDeclarator)((0, types_12.identifier)(moduleIdBinding), (0, types_12.memberExpression)((0, types_12.identifier)("module"), (0, types_12.identifier)("id")))
       ]);
-      const recordModuleId = (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.cloneNode)(returnedWorklet.argument), (0, types_12.identifier)("__moduleId")), (0, types_12.identifier)(moduleIdBinding)));
+      const recordModuleId = (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.cloneNode)(returnedWorklet.argument), (0, types_12.identifier)("__workletHash")), (0, types_12.identifier)(moduleIdBinding)));
       importsAndBindings.push(readModuleId);
       if (factory.params.length === 0 && !wrapFactory) {
         statements.push(recordModuleId);
@@ -2076,7 +2076,7 @@ var require_workletFactory = __commonJS({
       }
       let [funString, sourceMapString] = (0, workletStringCode_1.buildWorkletString)(transformed.ast, state, mutatedClosureVariables, workletName, codeObject.map);
       (0, assert_1.strict)(funString, "`funString` is undefined.");
-      const workletHash = hash(makeWorkletHashKey(fun, state, closureVariables.map((variable) => variable.name), [...moduleBindingsToImport, ...relativeBindingsToImport].map((binding) => binding.identifier.name)));
+      const workletHash = state.opts.bundleMode ? void 0 : hash(makeWorkletHashKey(fun, state, closureVariables.map((variable) => variable.name)));
       let lineOffset = 1;
       if (closureVariables.length > 0) {
         lineOffset -= closureVariables.length + 2;
@@ -2087,9 +2087,8 @@ var require_workletFactory = __commonJS({
       });
       (0, assert_1.strict)(pathForStringDefinitions, "`pathForStringDefinitions` is null.");
       (0, assert_1.strict)(pathForStringDefinitions.parentPath, "`pathForStringDefinitions.parentPath` is null.");
-      const initDataId = pathForStringDefinitions.parentPath.scope.generateUidIdentifier(`worklet_${workletHash}_init_data`);
-      const shouldIncludeInitData = !state.opts.omitNativeOnlyData && !state.opts.bundleMode;
-      const shouldEmitBytecode = !!state.opts.hermesBytecode && (0, utils_12.isRelease)(state) && shouldIncludeInitData;
+      const initDataId = workletHash !== void 0 && !state.opts.omitNativeOnlyData ? pathForStringDefinitions.parentPath.scope.generateUidIdentifier(`worklet_${workletHash}_init_data`) : void 0;
+      const shouldEmitBytecode = !!state.opts.hermesBytecode && (0, utils_12.isRelease)(state) && initDataId !== void 0;
       const bytecode = shouldEmitBytecode ? (0, hermesBytecode_1.compileWorkletToHbc)(funString, state) : null;
       const initDataObjectExpression = (0, types_12.objectExpression)(bytecode ? [
         (0, types_12.objectProperty)((0, types_12.identifier)("bytecode"), (0, types_12.memberExpression)((0, types_12.newExpression)((0, types_12.identifier)("Uint8Array"), [
@@ -2109,7 +2108,7 @@ var require_workletFactory = __commonJS({
       if (!bytecode && sourceMapString) {
         initDataObjectExpression.properties.push((0, types_12.objectProperty)((0, types_12.identifier)("sourceMap"), (0, types_12.stringLiteral)(sourceMapString)));
       }
-      if (shouldIncludeInitData) {
+      if (initDataId) {
         const initDataDeclaration = (0, types_12.variableDeclaration)("const", [
           (0, types_12.variableDeclarator)(initDataId, initDataObjectExpression)
         ]);
@@ -2127,14 +2126,16 @@ var require_workletFactory = __commonJS({
         ]),
         ...closureVariables.length > 0 ? [
           (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.identifier)(reactName), (0, types_12.identifier)("__closure"), false), (0, types_12.arrayExpression)(closureVariables.map((variable) => !state.opts.bundleMode && variable.name.endsWith(types_2.workletClassFactorySuffix) ? (0, types_12.memberExpression)((0, types_12.identifier)(variable.name.slice(0, variable.name.length - types_2.workletClassFactorySuffix.length)), (0, types_12.identifier)(variable.name)) : (0, types_12.cloneNode)(variable, true)))))
-        ] : [],
-        (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.identifier)(reactName), (0, types_12.identifier)("__workletHash"), false), (0, types_12.numericLiteral)(workletHash)))
+        ] : []
       ];
+      if (workletHash !== void 0) {
+        statements.push((0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.identifier)(reactName), (0, types_12.identifier)("__workletHash"), false), (0, types_12.numericLiteral)(workletHash))));
+      }
       const shouldInjectVersion = !(0, utils_12.isRelease)(state);
       if (shouldInjectVersion) {
         statements.push((0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.identifier)(reactName), (0, types_12.identifier)("__pluginVersion")), (0, types_12.stringLiteral)(shouldMockVersion() ? MOCK_VERSION : REAL_VERSION))));
       }
-      if (shouldIncludeInitData) {
+      if (initDataId) {
         statements.push((0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.identifier)(reactName), (0, types_12.identifier)("__initData"), false), (0, types_12.cloneNode)(initDataId, true))));
       }
       if (!(0, utils_12.isRelease)(state) && !state.opts.bundleMode) {
@@ -2156,7 +2157,7 @@ var require_workletFactory = __commonJS({
         }
         return clonedId;
       });
-      if (shouldIncludeInitData) {
+      if (initDataId) {
         factoryParams.unshift((0, types_12.cloneNode)(initDataId, true));
       }
       const factory = (0, types_12.functionExpression)((0, types_12.identifier)(workletName + "Factory"), factoryParams.length > 0 ? [(0, types_12.arrayPattern)(factoryParams.map((param) => (0, types_12.cloneNode)(param, true)))] : [], (0, types_12.blockStatement)(statements));
@@ -2198,7 +2199,7 @@ var require_workletFactory = __commonJS({
     function shouldMockVersion() {
       return process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION === "1";
     }
-    function makeWorkletHashKey(fun, state, closureNames, importNames) {
+    function makeWorkletHashKey(fun, state, closureNames) {
       var _a, _b, _c;
       const filename = state.file.opts.filename;
       const root = (_b = (_a = resolveWorkletsPackageDir()) !== null && _a !== void 0 ? _a : state.file.opts.cwd) !== null && _b !== void 0 ? _b : process.cwd();
@@ -2212,8 +2213,7 @@ var require_workletFactory = __commonJS({
       const prefix = `${fun.node.async ? "async " : ""}${fun.node.generator ? "*" : ""}`;
       const isExpressionBody = !(0, types_12.isBlockStatement)(fun.node.body) || ((_c = fun.node.body.extra) === null || _c === void 0 ? void 0 : _c.workletsExpressionBody) === true;
       const arrow = isExpressionBody ? "=>" : "";
-      const imports = importNames.length > 0 ? `{${[...new Set(importNames)].sort().join(",")}}` : "";
-      return `${source}:${workletSelfName(fun)}[${closureNames.join(",")}]${imports}${prefix}(${parts.join(",")})${arrow}${body}`.replace(/\r\n?/g, "\n");
+      return `${source}:${workletSelfName(fun)}[${closureNames.join(",")}]${prefix}(${parts.join(",")})${arrow}${body}`.replace(/\r\n?/g, "\n");
     }
     function workletSelfName(fun) {
       const methodName = workletMethodName(fun);

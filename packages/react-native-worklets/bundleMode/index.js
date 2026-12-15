@@ -97,7 +97,7 @@ function assertVirtualModuleSupport(projectRoot = process.cwd()) {
 }
 
 function bundleModeCreateModuleIdFactory() {
-  let nextId = 0;
+  let nextId = 1;
   const idFileMap = new Map();
   return (/** @type {string} */ moduleNameRaw) => {
     const moduleName = moduleNameRaw.replace(/\\/g, '/');

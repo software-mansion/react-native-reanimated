@@ -74,7 +74,7 @@ pub fn generate_worklet_module<'a>(
     let record_module_id = build_member_assign(
         builder,
         react_name,
-        "__moduleId",
+        "__workletHash",
         builder.expression_identifier(SPAN, binding_atom),
     );
 

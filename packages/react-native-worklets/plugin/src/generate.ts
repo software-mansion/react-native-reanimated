@@ -102,7 +102,7 @@ export function generateWorkletModule(
       '=',
       memberExpression(
         cloneNode(returnedWorklet.argument),
-        identifier('__moduleId')
+        identifier('__workletHash')
       ),
       identifier(moduleIdBinding)
     )

@@ -16,7 +16,5 @@ pub struct PluginOptions {
 
     pub plugin_version: Option<String>,
 
-    pub hash_root: Option<String>,
-
     pub disable_source_maps: Option<bool>,
 }

@@ -7,8 +7,21 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from '../src';
+import { buildWorkletsHash } from '../src/hook/useAnimatedStyleCommon';
+import { worklet } from '../src/jestUtils/common';
 
 jest.useFakeTimers();
+
+test('keeps adapter module ID sequences distinct', () => {
+  const adapter = (id: number) => {
+    const fn = worklet();
+    fn.__workletHash = id;
+    return fn;
+  };
+  expect(buildWorkletsHash([adapter(1), adapter(23)])).not.toBe(
+    buildWorkletsHash([adapter(12), adapter(3)])
+  );
+});
 
 describe('Tests of inline styles', () => {
   beforeEach(() => {

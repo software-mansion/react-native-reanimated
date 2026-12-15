@@ -113,19 +113,28 @@ describe('babel plugin in bundleMode', () => {
 
   describe('Metro virtual modules', () => {
     test.each([
-      "function f() { 'worklet'; return 1; }",
-      "const value = 2; function f() { 'worklet'; return value; }",
-    ])('records Metro’s ID without writing files for %s', (input) => {
-      const { code, modules } = runPlugin(input);
-      expect(modules).toHaveLength(1);
-      expect(code).not.toContain('.worklets/');
-      const content = modules[0];
-      expect(content).toContain('worklet-module');
-      expect(content).toContain('module.id');
-      expect(content).toContain('.__moduleId');
-      expect(content).toContain('.__workletHash');
-      expect(runPlugin(content).code).not.toContain('metro:inline');
-    });
+      { input: "function f() { 'worklet'; return 1; }" },
+      {
+        input: "const value = 2; function f() { 'worklet'; return value; }",
+        closure: [2],
+      },
+    ])(
+      'uses the Metro ID as the only hash for $input',
+      ({ input, closure }) => {
+        const { code, modules } = runPlugin(input);
+        expect(modules).toHaveLength(1);
+        expect(code).not.toContain('.worklets/');
+        const content = modules[0];
+        expect(content).toContain('worklet-module');
+        expect(content).toContain('module.id');
+        expect(content).not.toContain('.__moduleId');
+        expect(content.match(/\.__workletHash\s*=/g)).toHaveLength(1);
+        const exported = executeModule(content);
+        const worklet = closure ? exported(closure) : exported;
+        expect(worklet).toHaveProperty('__workletHash', 17);
+        expect(runPlugin(content).code).not.toContain('metro:inline');
+      }
+    );
 
     test('keeps relative imports and requires relative to the original file', () => {
       const { modules } = runPlugin(
@@ -143,7 +152,7 @@ describe('babel plugin in bundleMode', () => {
       const { modules } = runPlugin(
         "function make(__workletModuleId) { return () => { 'worklet'; return __workletModuleId; }; }"
       );
-      expect(modules[0]).toMatch(/__moduleId = ___workletModuleId/);
+      expect(modules[0]).toMatch(/__workletHash = ___workletModuleId/);
     });
 
     function executeModule(source: string) {
@@ -186,7 +195,7 @@ describe('babel plugin in bundleMode', () => {
         expect(modules[0]).toContain(source);
         const worklet = executeModule(modules[0]);
         expect(worklet()).toBe(42);
-        expect(worklet).toHaveProperty('__moduleId', 17);
+        expect(worklet).toHaveProperty('__workletHash', 17);
       }
     );
 
@@ -198,7 +207,7 @@ describe('babel plugin in bundleMode', () => {
       );
       const worklet = executeModule(modules[0]);
       expect(worklet()).toBe(42);
-      expect(worklet).toHaveProperty('__moduleId', 17);
+      expect(worklet).toHaveProperty('__workletHash', 17);
     });
 
     test('restores inline worklet positions in development only', () => {
