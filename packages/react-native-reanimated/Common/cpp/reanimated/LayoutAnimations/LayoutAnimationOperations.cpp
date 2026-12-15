@@ -368,10 +368,12 @@ void LayoutAnimationsProxy::enqueueLayoutAnimation(ManagedLayoutAnimationStart s
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag);
       pendingIt != pendingLayoutAnimations_.end() && pendingIt->second.type == type) {
     auto &pending = std::get<ManagedLayoutAnimationStart>(layoutAnimationOperations_[pendingIt->second.operationIndex]);
-    react_native_assert(!pending.buildId && "the start that this one replaces has a build");
-    start.before = std::move(pending.before);
-    pending = std::move(start);
-    return;
+    // The start of a build gives its callback a result, so the new start comes after it.
+    if (!pending.buildId) {
+      start.before = std::move(pending.before);
+      pending = std::move(start);
+      return;
+    }
   }
   layoutAnimationOperations_.push_back(std::move(start));
   pendingLayoutAnimations_.insert_or_assign(tag, PendingLayoutAnimation{type, layoutAnimationOperations_.size() - 1});
@@ -642,11 +644,7 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
     pendingLayoutAnimations_.clear();
     return;
   }
-  auto operations = std::exchange(layoutAnimationOperations_, std::deque<LayoutAnimationOperation>{});
-  pendingLayoutAnimations_.clear();
-  for (const auto buildId : reconcileLayoutAnimationOperations(operations)) {
-    layoutAnimationsManager_->releaseBuiltLayoutAnimation(uiRuntime_, buildId);
-  }
+  auto operations = takeLayoutAnimationOperations();
   auto deferredStarts = takeDeferredLayoutAnimationStarts(operations);
   bool hasFailedStart = false;
   for (auto operation = takeNextLayoutAnimationOperation(operations); operation;
@@ -676,10 +674,42 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
     }
   }
   const bool hasNewOperations = !layoutAnimationOperations_.empty();
-  requeueLayoutAnimationStarts(std::move(deferredStarts));
+  requeueLayoutAnimationOperations(std::move(deferredStarts));
   if (hasNewOperations || hasFailedStart) {
     requestLayoutAnimationFlush_(surfaceId_);
   }
+}
+
+std::deque<LayoutAnimationOperation> LayoutAnimationsProxy::takeLayoutAnimationOperations() const {
+  auto operations = std::exchange(layoutAnimationOperations_, std::deque<LayoutAnimationOperation>{});
+  pendingLayoutAnimations_.clear();
+  for (const auto buildId : reconcileLayoutAnimationOperations(operations)) {
+    layoutAnimationsManager_->finishBuiltLayoutAnimation(uiRuntime_, buildId, false);
+    layoutAnimationsManager_->releaseBuiltLayoutAnimation(uiRuntime_, buildId);
+  }
+  return operations;
+}
+
+bool LayoutAnimationsProxy::hasStartThatWaitsForRoute() const {
+  return std::ranges::any_of(layoutAnimationOperations_, [](const LayoutAnimationOperation &operation) {
+    const auto *start = std::get_if<ManagedLayoutAnimationStart>(&operation);
+    return start && start->waitsForRoute;
+  });
+}
+
+std::unordered_set<uint64_t> LayoutAnimationsProxy::buildsOfQueuedStarts() const {
+  std::unordered_set<uint64_t> builds;
+  for (const auto &operation : layoutAnimationOperations_) {
+    if (const auto *start = std::get_if<ManagedLayoutAnimationStart>(&operation)) {
+      for (const auto &leaf : start->liveLeaves) {
+        builds.insert(leaf.buildId);
+      }
+      if (start->buildId) {
+        builds.insert(*start->buildId);
+      }
+    }
+  }
+  return builds;
 }
 
 std::deque<LayoutAnimationOperation> LayoutAnimationsProxy::takeDeferredLayoutAnimationStarts(
@@ -688,19 +718,18 @@ std::deque<LayoutAnimationOperation> LayoutAnimationsProxy::takeDeferredLayoutAn
   std::deque<LayoutAnimationOperation> ready;
   for (auto &operation : operations) {
     const auto *start = std::get_if<ManagedLayoutAnimationStart>(&operation);
-    (start && defersLayoutAnimationStart(start->tag) ? deferred : ready).push_back(std::move(operation));
+    (start && defersLayoutAnimationStart(*start) ? deferred : ready).push_back(std::move(operation));
   }
   operations = std::move(ready);
   return deferred;
 }
 
-// The deferred starts go before the operations that were queued during the flush, because they are older.
-void LayoutAnimationsProxy::requeueLayoutAnimationStarts(std::deque<LayoutAnimationOperation> starts) const {
-  if (starts.empty()) {
+void LayoutAnimationsProxy::requeueLayoutAnimationOperations(std::deque<LayoutAnimationOperation> operations) const {
+  if (operations.empty()) {
     return;
   }
-  std::ranges::move(layoutAnimationOperations_, std::back_inserter(starts));
-  layoutAnimationOperations_ = std::move(starts);
+  std::ranges::move(layoutAnimationOperations_, std::back_inserter(operations));
+  layoutAnimationOperations_ = std::move(operations);
   pendingLayoutAnimations_.clear();
   for (size_t index = 0; index < layoutAnimationOperations_.size(); index++) {
     std::visit(

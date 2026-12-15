@@ -2756,8 +2756,9 @@ Build and run
                             call; a failing command only logs a warning.
   --mount-thread-pull <true|false>
                             Android: build the app with the mount-thread pull
-                            model of React Native, which the native layout
-                            route needs. Default: the value of the static flag
+                            model of React Native. The native layout route
+                            works with and without it, and the two differ in
+                            their timing. Default: the value of the static flag
                             ANDROID_NATIVE_LAYOUT_ANIMATIONS of this app.
                             No effect with --skip-build.
 

@@ -106,6 +106,11 @@ internal object AlphaWriter : ScalarWriter() {
     }
 
     override fun read(view: View): Float = view.alpha
+
+    /** Also true for a turned view with a visible back face and an opacity of 0: the view does not tell which one it is. */
+    fun isHiddenBackface(view: View): Boolean = view.alpha == 0f && !(isFrontAngle(view.rotationX) && isFrontAngle(view.rotationY))
+
+    private fun isFrontAngle(degrees: Float): Boolean = degrees >= -90f && degrees < 90f
 }
 
 private object BorderRadiusWriter : ScalarWriter() {

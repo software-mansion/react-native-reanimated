@@ -284,6 +284,12 @@ std::optional<SharedTag> LayoutAnimationsProxy::findSharedTag(const ShadowView &
   return it->second;
 }
 
+bool LayoutAnimationsProxy::hasSharedElement(const std::shared_ptr<LightNode> &node) const {
+  return sharedTransitionManager_->hasNames() &&
+      (findSharedTag(node->current) ||
+       std::ranges::any_of(node->children, [this](const auto &child) { return hasSharedElement(child); }));
+}
+
 void LayoutAnimationsProxy::resolveTransitionLifecycle(
     TransactionMeta &transaction,
     const ShadowViewMutationList &mutations,
@@ -3400,7 +3406,7 @@ ShadowView LayoutAnimationsProxy::shownView(const std::shared_ptr<LightNode> &no
 }
 
 ShadowView LayoutAnimationsProxy::viewWithLiveLeafValues(const ShadowView &mounted) const {
-  return nativeLayoutGroups_
+  return nativeLayoutGroups_ && worklets::isOnUIThread(uiScheduler_)
       ? viewWithLiveLeafValues(mounted, liveLayoutLeaves(nativeLayoutGroups_->members(mounted.tag)))
       : mounted;
 }

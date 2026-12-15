@@ -41,6 +41,10 @@ struct NativeLayoutBuildEnd {
 
 using NativeLayoutBuildEnds = std::vector<NativeLayoutBuildEnd>;
 
+NativeLayoutBuildEnd buildRelease(uint64_t buildId);
+/// The callback of the build gets `false` when it has no result yet.
+NativeLayoutBuildEnd cancelledBuild(uint64_t buildId);
+
 /// The end of a removed group and its commands to stop.
 struct NativeLayoutGroupCancel {
   NativeLayoutBuildEnd end;

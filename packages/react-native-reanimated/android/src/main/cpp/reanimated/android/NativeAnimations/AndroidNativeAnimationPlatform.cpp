@@ -1,4 +1,5 @@
 #include <reanimated/Compat/ReactNativeDebug.h>
+#include <reanimated/Compat/ReactNativeFeatureFlagsCompat.h>
 #include <reanimated/Compat/ReactNativeView.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 #include <reanimated/android/NativeAnimations/AndroidNativeAnimationPlatform.h>
@@ -592,8 +593,12 @@ bool AndroidNativeAnimationPlatform::isInWindow(const SurfaceId surfaceId, const
   return executor_->isInWindow(surfaceId, tag);
 }
 
-std::optional<std::uint64_t> AndroidNativeAnimationPlatform::mountReportOfPull(const SurfaceId /*surfaceId*/) {
-  return currentDispatch_;
+std::optional<PullMount> AndroidNativeAnimationPlatform::mountOfPull(const SurfaceId /*surfaceId*/) {
+  if (pullsOnMountThread()) {
+    return currentDispatch_ ? std::optional(PullMount{*currentDispatch_, MountArrival::PlatformReports}) : std::nullopt;
+  }
+  return PullMount{
+      dispatchCounter_ + 1, currentDispatch_ ? MountArrival::InNextDispatch : MountArrival::MayDispatchImmediately};
 }
 
 MountedAnimationResolution AndroidNativeAnimationPlatform::resolve(const AnimationRequest &request) {

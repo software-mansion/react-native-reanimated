@@ -1,5 +1,6 @@
 package com.fabricexample
 
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -18,6 +19,7 @@ import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.PixelUtil.dpToPx
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -32,7 +34,7 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
     private const val STOP_TIMEOUT_SECONDS = 5L
   }
 
-  private val surfaces = mutableMapOf<Int, ReactSurface>()
+  private val surfaces = ConcurrentHashMap<Int, ReactSurface>()
   private val pendingStarts = mutableMapOf<ReactSurface, Promise>()
   private var observedUIManager: UIManager? = null
 
@@ -44,8 +46,11 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
   }
 
   @ReactMethod
-  fun stop(rootTag: Double, promise: Promise) {
-    UiThreadUtil.runOnUiThread { stopOnUiThread(rootTag.toInt(), promise) }
+  fun blockUIThread(durationMs: Double, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      SystemClock.sleep(durationMs.toLong())
+      promise.resolve(null)
+    }
   }
 
   private fun startOnUiThread(componentName: String, promise: Promise) {
@@ -89,8 +94,10 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
       .addView(view, FrameLayout.LayoutParams(size, size, Gravity.BOTTOM or Gravity.START))
   }
 
-  private fun stopOnUiThread(rootTag: Int, promise: Promise) {
-    val surface = surfaces.remove(rootTag)
+  /** Not on the UI thread, so a test can stop a surface while the UI thread is busy. */
+  @ReactMethod
+  fun stop(rootTag: Double, promise: Promise) {
+    val surface = surfaces.remove(rootTag.toInt())
     if (surface == null) {
       promise.reject("E_NO_SURFACE", "No surface has the root tag $rootTag.")
       return
@@ -101,7 +108,7 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
     }
 
     val stopped = surface.stop()
-    surface.view?.let { view -> (view.parent as ViewGroup?)?.removeView(view) }
+    UiThreadUtil.runOnUiThread { removeFromWindow(surface) }
     thread(name = "RuntimeTestsSurfaceStop") {
       when {
         !stopped.waitForCompletion(STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS) ->
@@ -110,6 +117,10 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
         else -> promise.resolve(null)
       }
     }
+  }
+
+  private fun removeFromWindow(surface: ReactSurface) {
+    surface.view?.let { view -> (view.parent as ViewGroup?)?.removeView(view) }
   }
 
   override fun willMountItems(uiManager: UIManager) = Unit
@@ -141,7 +152,7 @@ class RuntimeTestsSurfaceModule(context: ReactApplicationContext) :
       observedUIManager = null
       (surfaces.values + pendingStarts.keys).forEach { surface ->
         surface.stop()
-        surface.view?.let { view -> (view.parent as ViewGroup?)?.removeView(view) }
+        removeFromWindow(surface)
       }
       surfaces.clear()
       pendingStarts.clear()

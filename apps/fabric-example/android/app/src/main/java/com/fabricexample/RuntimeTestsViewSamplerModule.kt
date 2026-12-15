@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.animation.AnimationUtils
 import com.facebook.react.bridge.Arguments
@@ -199,8 +200,16 @@ class RuntimeTestsViewSamplerModule(context: ReactApplicationContext) : ReactCon
       "drawnMatrix" -> affineCellsOf(drawnMatrixOf(view))
       "hitRect" -> Rect().also(view::getHitRect).let(::dpOfRect)
       "accessibilityBounds" -> accessibilityBoundsOf(view)
+      "isAttached" -> listOf(if (view.isAttachedToWindow) 1.0 else 0.0)
+      "lastChild" -> lastChildOf(view)
       else -> listOf(Double.NaN)
     }
+
+  private fun lastChildOf(view: View): List<Double> {
+    val group = view as ViewGroup
+    val child = group.getChildAt(group.childCount - 1) ?: return listOf(Double.NaN, Double.NaN)
+    return listOf(child.alpha.toDouble(), dpOf(child.left.toFloat()) + affineCellsOf(drawnMatrixOf(child))[4])
+  }
 
   private fun dpOf(px: Float): Double = (px / PixelUtil.getDisplayMetricDensity()).toDouble()
 

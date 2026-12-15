@@ -79,6 +79,10 @@ void NativeAnimationHost::runAfterMount(const std::vector<MountedOperation> &ope
   });
 }
 
+void NativeAnimationHost::runInNextPass(std::function<void()> operation) {
+  enqueue(std::move(operation));
+}
+
 void NativeAnimationHost::runMounted(const MountedStart &start, Deliveries &deliveries) {
   RECORD_TRACE(
           .event = TraceEventType::Received,
@@ -123,6 +127,13 @@ void NativeAnimationHost::closeSurface(const SurfaceId surfaceId) {
   });
 }
 
+bool NativeAnimationHost::isFinalStateMounted(const AnimationRequest &request) const {
+  const auto resolution = platform_->resolve(request);
+  const auto *refusal = std::get_if<AnimationResultReason>(&resolution);
+  return !refusal ||
+      (*refusal != AnimationResultReason::TargetUnavailable && *refusal != AnimationResultReason::EndpointMismatch);
+}
+
 std::optional<UnsupportedTargetCause> NativeAnimationHost::unsupportedTargetCause(
     const AnimationTrack &track,
     const facebook::react::ShadowView &view) const {
@@ -147,8 +158,8 @@ bool NativeAnimationHost::isMountedInWindow(const SurfaceId surfaceId, const Tag
   return platform_->isInWindow(surfaceId, tag);
 }
 
-std::optional<std::uint64_t> NativeAnimationHost::mountReportOfPull(const SurfaceId surfaceId) const {
-  return platform_->mountReportOfPull(surfaceId);
+std::optional<PullMount> NativeAnimationHost::mountOfPull(const SurfaceId surfaceId) const {
+  return platform_->mountOfPull(surfaceId);
 }
 
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)

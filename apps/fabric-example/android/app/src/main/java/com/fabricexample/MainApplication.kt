@@ -39,7 +39,7 @@ class MainApplication : Application(), ReactApplication {
     super.onCreate()
     DefaultNewArchitectureEntryPoint.releaseLevel = ReleaseLevel.EXPERIMENTAL
     loadReactNative(this)
-    if (BuildConfig.MOUNT_THREAD_PULL) {
+    if (BuildConfig.MOUNTING_COORDINATOR_PULL_MODEL || BuildConfig.ACCUMULATED_RAW_PROPS) {
       ReactNativeFeatureFlags.dangerouslyForceOverride(MountThreadPullFeatureFlags())
     }
 
@@ -49,7 +49,7 @@ class MainApplication : Application(), ReactApplication {
 }
 
 private class MountThreadPullFeatureFlags : ReactNativeFeatureFlagsOverrides_RNOSS_Experimental_Android() {
-  override fun enableMountingCoordinatorPullModelAndroid() = true
+  override fun enableMountingCoordinatorPullModelAndroid() = BuildConfig.MOUNTING_COORDINATOR_PULL_MODEL
 
-  override fun enableAccumulatedUpdatesInRawPropsAndroid() = true
+  override fun enableAccumulatedUpdatesInRawPropsAndroid() = BuildConfig.ACCUMULATED_RAW_PROPS
 }

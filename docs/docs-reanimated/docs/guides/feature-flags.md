@@ -242,7 +242,7 @@ What differs from the loop:
 
 This flag lets Android play layout, entering, and exiting animations with platform animators. The flag is experimental and defaults to `false`.
 
-The flag has an effect only when the app also turns on two experimental React Native feature flags: `enableMountingCoordinatorPullModelAndroid` and `enableAccumulatedUpdatesInRawPropsAndroid`. With them, React Native mounts on the UI thread in one step, and a layout animation can start in that step. Without them, every layout animation runs on Reanimated's animation loop.
+The flag works with the default settings of React Native, and also when the app turns on both `enableMountingCoordinatorPullModelAndroid` and `enableAccumulatedUpdatesInRawPropsAndroid`. Do not turn on only one of them.
 
 The conditions of [`IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION`](#ios_layout_animations_core_animation) apply, with these differences. These animations run on the loop on Android, also with the flag:
 
@@ -251,7 +251,10 @@ The conditions of [`IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION`](#ios_layout_animation
 - an animation that moves the view or changes its transform when the transform of the view has a skew,
 - an animation that changes the transform when the transform of the view has a transform origin or a translation in percent, or when the final transform makes the view flat (for example a scale of `0`),
 - a moving or exiting transform animation that has `rotateX`, `rotateY`, or `perspective`, for example the `Flip*` presets,
-- an animation of a commit that React Native does not mount in one step, for example the first commit of a root view that attaches late.
+- with the default settings of React Native and with `ENABLE_SHARED_ELEMENT_TRANSITIONS` on, an animation of a view that has a `sharedTransitionTag`, or that has such a view in it,
+- an entering animation in the first commit of a root view that attaches late.
+
+With the default settings of React Native, a view that enters inside a new `Modal` of the same commit, or inside a new `ScrollView` with no `removeClippedSubviews`, can play with a platform animator.
 
 A transform animation is not limited to a `View`, a `Text`, or an `Image` on Android, an opacity animation can play on a view with an `opacity` filter, and an exiting animation can have a `withSpring`. An animation of a view that leaves the screen plays on to its end. Do not turn on `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` together with this flag.
 
