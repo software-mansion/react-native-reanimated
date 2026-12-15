@@ -1,0 +1,293 @@
+name: Runtime tests Android on apksim (prototype)
+env:
+  YARN_ENABLE_HARDENED_MODE: 0
+on:
+  push:
+    branches:
+      - '@bartlomiejbloniarz/apksim-ci-prototype'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apksim-proto-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'software-mansion/react-native-reanimated'
+    name: build (ReleaseRuntimeTests, Legacy Eval, x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Setup Java 17
+        uses: actions/setup-java@17f84c3641ba7b8f6deff6309fc4c864478f5d62
+        with:
+          distribution: 'zulu'
+          java-version: 17
+
+      - name: Set up Gradle network access
+        uses: $/.github/actions/setup-gradle-network
+
+      - name: Install Android NDK
+        uses: $/.github/actions/install-android-ndk
+
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install monorepo node dependencies
+        run: yarn install --immutable
+
+      - name: Toggle Bundle Mode off (Legacy Eval)
+        run: yarn toggle-bundle-mode
+
+      - name: Build Reanimated package
+        working-directory: packages/react-native-reanimated
+        run: yarn build
+
+      - name: Build app
+        working-directory: apps/fabric-example/android
+        run: ./gradlew assembleReleaseRuntimeTests --build-cache -PreactNativeArchitectures=x86_64 -PruntimeTestsDisableGwpAsan=true -Papksim
+
+      - name: Upload APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apksim-proto-apk
+          path: apps/fabric-example/android/app/build/outputs/apk/releaseRuntimeTests/app-releaseRuntimeTests.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  emulator:
+    if: github.repository == 'software-mansion/react-native-reanimated'
+    name: emulator (API 34 x86_64)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OUT: ${{ github.workspace }}/apksim-proto-out
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@17f84c3641ba7b8f6deff6309fc4c864478f5d62
+        with:
+          distribution: 'zulu'
+          java-version: 17
+
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install monorepo node dependencies
+        run: yarn install --immutable
+
+      - name: Add Android SDK tools to PATH
+        run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Download APK
+        uses: actions/download-artifact@448e3f862ab3ef47aa50ff917776823c9946035b
+        with:
+          name: apksim-proto-apk
+          path: apps/fabric-example/android/app/build/outputs/apk/releaseRuntimeTests
+
+      - name: Install Android Emulator
+        uses: $/.github/actions/install-android-emulator
+        with:
+          api-level: 34
+          arch: x86_64
+
+      # The AVD that reactivecircus/android-emulator-runner creates for runtime-tests-android.yml (2 cores).
+      - name: Create AVD
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n apksim_proto \
+            --abi default/x86_64 --package 'system-images;android-34;default;x86_64'
+          echo 'hw.cpu.ncore=2' >> "$ANDROID_AVD_HOME/apksim_proto.avd/config.ini"
+          cat "$ANDROID_AVD_HOME/apksim_proto.avd/config.ini"
+
+      - name: Run runtime tests on the emulator
+        working-directory: apps/fabric-example
+        run: scripts/apksim/emulator-suites.sh apksim_proto "$OUT" self-tests worklets reanimated
+
+      - name: Summarize
+        if: always()
+        working-directory: apps/fabric-example
+        run: python3 scripts/apksim/report.py job emulator "$OUT" self-tests worklets reanimated
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apksim-proto-result-emulator
+          path: ${{ env.OUT }}/result.json
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apksim-proto-logs-emulator
+          path: ${{ env.OUT }}
+          if-no-files-found: ignore
+          retention-days: 3
+
+  apksim:
+    if: github.repository == 'software-mansion/react-native-reanimated'
+    name: apksim ${{ matrix.variant }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [real-clock, fast]
+    env:
+      OUT: ${{ github.workspace }}/apksim-proto-out
+      JOB: ${{ matrix.variant == 'fast' && 'apksim-fast' || 'apksim' }}
+      ANDROID_CLI_VERSION: 1.1.17205650
+      ADB_MDNS: 0
+      ADB_MDNS_OPENSCREEN: 0
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Setup Java 17
+        uses: actions/setup-java@17f84c3641ba7b8f6deff6309fc4c864478f5d62
+        with:
+          distribution: 'zulu'
+          java-version: 17
+
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install monorepo node dependencies
+        run: yarn install --immutable
+
+      - name: Add Android SDK tools to PATH
+        run: echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Download APK
+        uses: actions/download-artifact@448e3f862ab3ef47aa50ff917776823c9946035b
+        with:
+          name: apksim-proto-apk
+          path: apps/fabric-example/android/app/build/outputs/apk/releaseRuntimeTests
+
+      - name: Install Android CLI and the apksim pack
+        run: |
+          mkdir -p ~/.local/bin
+          curl -fsSL --retry 3 "https://dl.google.com/android/cli/$ANDROID_CLI_VERSION/linux_x86_64/android" -o ~/.local/bin/android
+          chmod +x ~/.local/bin/android
+          echo ~/.local/bin >> "$GITHUB_PATH"
+          ANDROID_CLI_FRESH_INSTALL=1 ~/.local/bin/android --no-metrics --version < /dev/null
+          version=$(~/.local/bin/android --no-metrics --version < /dev/null)
+          apksim=$(ANDROID_CLI_APKSIM=1 ~/.local/bin/android --no-metrics apksim -- version < /dev/null | tail -n 1)
+          echo "Android CLI $version, $apksim"
+          ls ~/.android/cli/packs
+          if [[ "$version" != "$ANDROID_CLI_VERSION" ]]; then
+            echo "::warning::Asked for Android CLI $ANDROID_CLI_VERSION, got $version"
+          fi
+          {
+            echo "ANDROID_CLI_VERSION=$version"
+            echo "APKSIM_VERSION=${apksim%% (*}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the virtual clock and the no-draw canvas
+        if: matrix.variant == 'fast'
+        working-directory: apps/fabric-example
+        run: |
+          scripts/apksim/build-fast.sh "$RUNNER_TEMP/fast"
+          mkdir -p "$OUT/vclock"
+          {
+            echo "APKSIM_PRELOAD=$RUNNER_TEMP/fast/vclock.so:$RUNNER_TEMP/fast/nodraw-inject.so"
+            echo "VCLOCK_MODE=max"
+            echo "VCLOCK_LOG_DIR=$OUT/vclock"
+            echo "NODRAW_JAR=$RUNNER_TEMP/fast/nodraw.jar"
+          } >> "$GITHUB_ENV"
+
+      - name: Run runtime tests on apksim
+        working-directory: apps/fabric-example
+        run: |
+          status=0
+          for lib in self-tests worklets reanimated; do
+            echo "::group::$lib on apksim"
+            scripts/apksim/apksim-suite.sh "$lib" "$OUT" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Check that the fast mode was active
+        if: always() && matrix.variant == 'fast'
+        run: |
+          installs=$(grep -rh 'rea-nodraw: installed' ~/.apksim/logs | wc -l || true)
+          engines=$(grep -l 'max mode:' "$OUT"/vclock/*.log | wc -l || true)
+          echo "No-draw installed in $installs app processes, vclock max mode in $engines engines." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Summarize
+        if: always()
+        working-directory: apps/fabric-example
+        run: |
+          cp -r ~/.apksim/logs "$OUT/apksim-logs" || true
+          python3 scripts/apksim/report.py job "$JOB" "$OUT" self-tests worklets reanimated
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apksim-proto-result-${{ env.JOB }}
+          path: ${{ env.OUT }}/result.json
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apksim-proto-logs-${{ env.JOB }}
+          path: ${{ env.OUT }}
+          if-no-files-found: ignore
+          retention-days: 3
+
+  compare:
+    if: always() && github.repository == 'software-mansion/react-native-reanimated'
+    name: compare
+    needs: [emulator, apksim]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/fabric-example/scripts/apksim
+
+      - name: Download results
+        uses: actions/download-artifact@448e3f862ab3ef47aa50ff917776823c9946035b
+        with:
+          pattern: apksim-proto-result-*
+          path: results
+
+      - name: Compare
+        run: python3 apps/fabric-example/scripts/apksim/report.py compare results
