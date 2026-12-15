@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.14.2 — 2026-12-15
+
+### 🐛 Bug fixes
+
+- Avoid rebasing `require()` calls in Bundle Mode when `require` is lexically shadowed instead of referencing the module loader. ([#11894](https://github.com/software-mansion/react-native-reanimated/pull/11894) by [@tjzel](https://github.com/tjzel))
+- Include reconstructed worklet class declarations in the Legacy Eval parameter-default prelude so defaults like `x = new C()` can instantiate worklet classes. ([#11893](https://github.com/software-mansion/react-native-reanimated/pull/11893) by [@tjzel](https://github.com/tjzel))
+- Guard the `name` property lookup in `JSLogger::handleJSError` so a throwing `name` getter falls back to `WorkletsError` instead of escaping the Debug error handler. ([#11892](https://github.com/software-mansion/react-native-reanimated/pull/11892) by [@tjzel](https://github.com/tjzel))
+- Check in development builds that worklet unpackers were transformed before reading `__initData` in `NativeWorklets`, so a missing Worklets plugin reports itself even when modules load eagerly. ([#11881](https://github.com/software-mansion/react-native-reanimated/pull/11881) by [@tjzel](https://github.com/tjzel))
+- Hide the console window that `hermesc` opens on Windows for each worklet compiled to Hermes bytecode. ([#11711](https://github.com/software-mansion/react-native-reanimated/pull/11711) by [@Alauddinkhan29](https://github.com/Alauddinkhan29))
+- Keep the iOS display link active for four idle frames before pausing it. ([#11708](https://github.com/software-mansion/react-native-reanimated/pull/11708) by [@tjzel](https://github.com/tjzel))
+- Run the worklet transform self-test before installing the unpackers, so a missing Babel plugin reports itself instead of throwing on an undefined value. ([#11705](https://github.com/software-mansion/react-native-reanimated/pull/11705) by [@Alauddinkhan29](https://github.com/Alauddinkhan29))
+- In Debug builds, a job of a batch scheduled on the UI Runtime that fails to deserialize no longer drops the remaining jobs of the batch, and native errors of scheduled jobs name the runtime they come from. ([#11696](https://github.com/software-mansion/react-native-reanimated/pull/11696) by [@tjzel](https://github.com/tjzel))
+- Errors thrown on a Worklet Runtime while it loads its bundle, applies a Fast Refresh update, loads a custom serializable or initializes a synchronous Shareable now reach the caller as regular errors instead of crashing the app. ([#11694](https://github.com/software-mansion/react-native-reanimated/pull/11694) by [@tjzel](https://github.com/tjzel))
+- Fix the source maps of files that contain worklets when they are compiled by the Oxc plugin. ([#11688](https://github.com/software-mansion/react-native-reanimated/pull/11688) by [@tshmieldev](https://github.com/tshmieldev))
+- Keep React Native's stack frame collapsing in LogBox when Bundle Mode renames worklet frames, and deprecate `bundleModeMetroConfig` in favor of `getBundleModeMetroConfig`. ([#11687](https://github.com/software-mansion/react-native-reanimated/pull/11687) by [@tshmieldev](https://github.com/tshmieldev))
+- Report JS errors thrown while a worklet scheduled on a Worklet Runtime is deserialized in Debug builds instead of crashing the app. ([#11684](https://github.com/software-mansion/react-native-reanimated/pull/11684) by [@tjzel](https://github.com/tjzel))
+- Errors thrown on the RN Runtime and rethrown by `runOnRNSync` on a Worklet Runtime are now `Error` instances. ([#11652](https://github.com/software-mansion/react-native-reanimated/pull/11652) by [@tjzel](https://github.com/tjzel))
+- Fix worklets in Legacy Eval Mode not seeing captured values in parameter defaults. ([#11647](https://github.com/software-mansion/react-native-reanimated/pull/11647) by [@tjzel](https://github.com/tjzel))
+- Fix the worklet plugins failing on an object method worklet that uses an outer binding of the same name. ([#11640](https://github.com/software-mansion/react-native-reanimated/pull/11640) by [@tjzel](https://github.com/tjzel))
+- Report "\[Worklets] Runtime id must be a number." in Debug builds when a Worklets API receives a runtime id that is not a number. ([#11512](https://github.com/software-mansion/react-native-reanimated/pull/11512) by [@tjzel](https://github.com/tjzel))
+- Fix a crash when `runOnRuntimeSync`, `runOnRuntimeSyncWithId` or `runOnUISync` threw an error object that belonged to the target runtime instead of the calling runtime. ([#11481](https://github.com/software-mansion/react-native-reanimated/pull/11481) by [@tjzel](https://github.com/tjzel))
+
+### 💡 Others
+
+- Prevent stale iOS display-link test probe ticks from overwriting a reused publication outcome Synchronizable after restart. ([#11896](https://github.com/software-mansion/react-native-reanimated/pull/11896) by [@tjzel](https://github.com/tjzel))
+- Add example-only instrumentation for observing iOS display link ticks in runtime tests. ([#11720](https://github.com/software-mansion/react-native-reanimated/pull/11720) by [@tjzel](https://github.com/tjzel))
+
 ## 0.14.1 — 2026-11-30
 
 ### 🐛 Bug fixes
