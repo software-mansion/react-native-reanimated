@@ -155,7 +155,10 @@ describe('babel plugin in bundleMode', () => {
       expect(modules[0]).toMatch(/__workletHash = ___workletModuleId/);
     });
 
-    function executeModule(source: string) {
+    function executeModule(
+      source: string,
+      dependency: object = { helper: () => 42 }
+    ) {
       const output = transformSync(source, {
         configFile: false,
         babelrc: false,
@@ -167,7 +170,7 @@ describe('babel plugin in bundleMode', () => {
         module: { id: 17 },
         exports,
         __workletModuleId: 42,
-        require: () => ({ helper: () => 42 }),
+        require: () => dependency,
       });
       return exports.default;
     }
@@ -198,6 +201,47 @@ describe('babel plugin in bundleMode', () => {
         expect(worklet).toHaveProperty('__workletHash', 17);
       }
     );
+
+    test.each(['module', 'exports', 'global', 'require'])(
+      'keeps the import named %s live without renaming local bindings',
+      (name) => {
+        const { modules } = runPlugin(
+          `import { value as ${name} } from 'some-library';
+          function read(_${name}) {
+            'worklet';
+            const shadow = (${name}) => ${name};
+            return [{ ${name} }.${name}, shadow(3), _${name}];
+          }`,
+          {},
+          { importForwarding: { moduleNames: ['some-library'] } }
+        );
+        const dependency = { value: 1 };
+        const read = executeModule(modules[0], dependency);
+        expect(read(4)).toEqual([1, 3, 4]);
+        dependency.value = 2;
+        expect(read(4)).toEqual([2, 3, 4]);
+        expect(read).toHaveProperty('__workletHash', 17);
+      }
+    );
+
+    test('keeps default and named imports live in a worklet with captures', () => {
+      const { modules } = runPlugin(
+        `import module, { value as exports } from './values';
+        function make(offset) {
+          return () => { 'worklet'; return module + exports + offset; };
+        }`,
+        {},
+        {},
+        'react-native-worklets/src/test.ts'
+      );
+      const dependency = { __esModule: true, default: 1, value: 2 };
+      const read = executeModule(modules[0], dependency)([3]) as () => number;
+      expect(read()).toBe(6);
+      dependency.default = 4;
+      dependency.value = 5;
+      expect(read()).toBe(12);
+      expect(read).toHaveProperty('__workletHash', 17);
+    });
 
     test('keeps the module ID separate from free references', () => {
       const { modules } = runPlugin(

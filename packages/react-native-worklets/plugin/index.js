@@ -1559,6 +1559,7 @@ var require_generate = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.generateWorkletModule = generateWorkletModule;
     var core_1 = require("@babel/core");
+    var traverse_1 = __importDefault(require("@babel/traverse"));
     var types_12 = require("@babel/types");
     var assert_1 = __importDefault(require("assert"));
     var path_1 = require("path");
@@ -1575,43 +1576,34 @@ var require_generate = __commonJS({
       const returnedWorklet = statements.pop();
       (0, assert_1.default)((0, types_12.isReturnStatement)(returnedWorklet) && (0, types_12.isIdentifier)(returnedWorklet.argument));
       const importsAndBindings = imports;
-      let wrapFactory = false;
-      takenNames.add(returnedWorklet.argument.name);
-      const freshName = (base) => {
-        let name = base;
-        while (takenNames.has(name)) {
-          name = `_${name}`;
-        }
-        takenNames.add(name);
-        return name;
-      };
-      for (const declaration of imports) {
-        const local = declaration.specifiers[0].local;
-        if (types_2.moduleScopeReservedNames.has(local.name)) {
-          const alias = freshName(local.name);
-          factory.body.body.unshift((0, types_12.variableDeclaration)("const", [
-            (0, types_12.variableDeclarator)((0, types_12.identifier)(local.name), (0, types_12.identifier)(alias))
-          ]));
-          local.name = alias;
-          wrapFactory = true;
-        }
+      const reservedImports = imports.map((declaration) => declaration.specifiers[0].local.name).filter((name) => types_2.moduleScopeReservedNames.has(name));
+      if (reservedImports.length > 0) {
+        (0, traverse_1.default)((0, types_12.file)((0, types_12.program)([...imports, (0, types_12.expressionStatement)(factory)])), {
+          Program(path) {
+            for (const name of reservedImports) {
+              path.scope.rename(name, path.scope.generateUid(name));
+            }
+            path.stop();
+          }
+        });
       }
-      const moduleIdBinding = freshName(types_2.workletModuleIdBinding);
+      let moduleIdBinding = types_2.workletModuleIdBinding;
+      while (takenNames.has(moduleIdBinding) || returnedWorklet.argument.name === moduleIdBinding) {
+        moduleIdBinding = `_${moduleIdBinding}`;
+      }
       const readModuleId = (0, types_12.variableDeclaration)("const", [
         (0, types_12.variableDeclarator)((0, types_12.identifier)(moduleIdBinding), (0, types_12.memberExpression)((0, types_12.identifier)("module"), (0, types_12.identifier)("id")))
       ]);
       const recordModuleId = (0, types_12.expressionStatement)((0, types_12.assignmentExpression)("=", (0, types_12.memberExpression)((0, types_12.cloneNode)(returnedWorklet.argument), (0, types_12.identifier)("__workletHash")), (0, types_12.identifier)(moduleIdBinding)));
       importsAndBindings.push(readModuleId);
-      if (factory.params.length === 0 && !wrapFactory) {
+      if (factory.params.length === 0) {
         statements.push(recordModuleId);
       } else {
         factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
       }
       const newProg = (0, types_12.program)([
         ...importsAndBindings,
-        ...factory.params.length === 0 && !wrapFactory ? [...statements, (0, types_12.exportDefaultDeclaration)(returnedWorklet.argument)] : [
-          (0, types_12.exportDefaultDeclaration)(factory.params.length === 0 ? (0, types_12.callExpression)(factory, []) : factory)
-        ]
+        ...factory.params.length === 0 ? [...statements, (0, types_12.exportDefaultDeclaration)(returnedWorklet.argument)] : [(0, types_12.exportDefaultDeclaration)(factory)]
       ], [(0, types_12.directive)((0, types_12.directiveLiteral)(types_2.workletModuleDirective))]);
       const transformed = (0, core_1.transformFromAstSync)(newProg, void 0, {
         filename: state.file.opts.filename,

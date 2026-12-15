@@ -1,5 +1,6 @@
 import { transformFromAstSync } from '@babel/core';
 import type { Binding, NodePath } from '@babel/traverse';
+import traverse from '@babel/traverse';
 import type {
   FunctionExpression,
   ImportDeclaration,
@@ -15,8 +16,8 @@ import {
   exportDefaultDeclaration,
   expressionStatement,
   identifier,
+  file,
   importDeclaration,
-  callExpression,
   isIdentifier,
   isReturnStatement,
   memberExpression,
@@ -67,30 +68,26 @@ export function generateWorkletModule(
     isReturnStatement(returnedWorklet) && isIdentifier(returnedWorklet.argument)
   );
   const importsAndBindings: Statement[] = imports;
-  let wrapFactory = false;
-  takenNames.add(returnedWorklet.argument.name);
-  const freshName = (base: string) => {
-    let name = base;
-    while (takenNames.has(name)) {
-      name = `_${name}`;
-    }
-    takenNames.add(name);
-    return name;
-  };
-  for (const declaration of imports) {
-    const local = declaration.specifiers[0].local;
-    if (moduleScopeReservedNames.has(local.name)) {
-      const alias = freshName(local.name);
-      factory.body.body.unshift(
-        variableDeclaration('const', [
-          variableDeclarator(identifier(local.name), identifier(alias)),
-        ])
-      );
-      local.name = alias;
-      wrapFactory = true;
-    }
+  const reservedImports = imports
+    .map((declaration) => declaration.specifiers[0].local.name)
+    .filter((name) => moduleScopeReservedNames.has(name));
+  if (reservedImports.length > 0) {
+    traverse(file(program([...imports, expressionStatement(factory)])), {
+      Program(path) {
+        for (const name of reservedImports) {
+          path.scope.rename(name, path.scope.generateUid(name));
+        }
+        path.stop();
+      },
+    });
   }
-  const moduleIdBinding = freshName(workletModuleIdBinding);
+  let moduleIdBinding = workletModuleIdBinding;
+  while (
+    takenNames.has(moduleIdBinding) ||
+    returnedWorklet.argument.name === moduleIdBinding
+  ) {
+    moduleIdBinding = `_${moduleIdBinding}`;
+  }
   const readModuleId = variableDeclaration('const', [
     variableDeclarator(
       identifier(moduleIdBinding),
@@ -108,7 +105,7 @@ export function generateWorkletModule(
     )
   );
   importsAndBindings.push(readModuleId);
-  if (factory.params.length === 0 && !wrapFactory) {
+  if (factory.params.length === 0) {
     statements.push(recordModuleId);
   } else {
     factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
@@ -116,15 +113,9 @@ export function generateWorkletModule(
   const newProg = program(
     [
       ...importsAndBindings,
-      ...(factory.params.length === 0 && !wrapFactory
+      ...(factory.params.length === 0
         ? [...statements, exportDefaultDeclaration(returnedWorklet.argument)]
-        : [
-            exportDefaultDeclaration(
-              factory.params.length === 0
-                ? callExpression(factory, [])
-                : factory
-            ),
-          ]),
+        : [exportDefaultDeclaration(factory)]),
     ],
     [directive(directiveLiteral(workletModuleDirective))]
   );

@@ -1,7 +1,7 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
-use oxc_ast::ast::{Expression, Statement, VariableDeclarationKind};
+use oxc_ast::ast::{Expression, Statement};
 use oxc_span::SPAN;
 
 use crate::ast::{const_decl, identifier_binding_pattern};
@@ -31,46 +31,23 @@ pub fn generate_worklet_module<'a>(
     use oxc_ast::ast::ExportDefaultDeclarationKind;
 
     let mut body = builder.vec_with_capacity(imports.len() + 3);
-    let mut aliases = builder.vec();
     for info in imports {
-        let mut info = info.clone();
-        if MODULE_SCOPE_RESERVED_NAMES.contains(&info.local.as_str()) {
-            let alias = inline.fresh_name(&info.local, imports);
-            aliases.push(const_decl(
-                builder,
-                identifier_binding_pattern(builder, &info.local),
-                builder.expression_identifier(SPAN, builder.ident(&alias)),
-            ));
-            info.local = alias;
-        }
-        body.push(build_import_declaration(builder, &info));
+        body.push(build_import_declaration(builder, info));
     }
     let mut directives = builder.vec();
-    let wrap_factory = !aliases.is_empty();
     let react_name = inline.react_name;
     let module_id_binding = inline.fresh_name(WORKLET_MODULE_ID_BINDING, imports);
     let binding_atom = builder.ident(&module_id_binding);
-    let read_module_id = builder.variable_declarator(
-        SPAN,
-        VariableDeclarationKind::Const,
+    let module_id = const_decl(
+        builder,
         identifier_binding_pattern(builder, &module_id_binding),
-        NONE,
-        Some(Expression::from(builder.member_expression_static(
+        Expression::from(builder.member_expression_static(
             SPAN,
             builder.expression_identifier(SPAN, "module"),
             builder.identifier_name(SPAN, "id"),
             false,
-        ))),
-        false,
+        )),
     );
-    body.push(Statement::VariableDeclaration(
-        builder.alloc_variable_declaration(
-            SPAN,
-            VariableDeclarationKind::Const,
-            builder.vec1(read_module_id),
-            false,
-        ),
-    ));
     let record_module_id = build_member_assign(
         builder,
         react_name,
@@ -80,9 +57,6 @@ pub fn generate_worklet_module<'a>(
 
     if let Expression::FunctionExpression(function) = &mut factory {
         let statements = &mut function.body.as_mut().unwrap().statements;
-        for alias in aliases {
-            statements.insert(0, alias);
-        }
         let return_index = statements.len() - 1;
         statements.insert(return_index, record_module_id);
     }
@@ -97,22 +71,18 @@ pub fn generate_worklet_module<'a>(
     if let Expression::FunctionExpression(function) = &mut factory
         && function.params.items.is_empty()
     {
-        if wrap_factory {
-            factory = builder.expression_call(SPAN, factory, NONE, builder.vec(), false);
-        } else {
-            let statements = &mut function.body.as_mut().unwrap().statements;
-            let Some(Statement::ReturnStatement(mut returned)) = statements.pop() else {
-                unreachable!("a worklet factory must return its worklet");
-            };
-            body.extend(statements.take_in(builder));
-            factory = returned.argument.take().unwrap();
-        }
+        let statements = &mut function.body.as_mut().unwrap().statements;
+        let Some(Statement::ReturnStatement(mut returned)) = statements.pop() else {
+            unreachable!("a worklet factory must return its worklet");
+        };
+        body.extend(statements.take_in(builder));
+        factory = returned.argument.take().unwrap();
     }
     let export =
         builder.alloc_export_default_declaration(SPAN, ExportDefaultDeclarationKind::from(factory));
     body.push(Statement::ExportDefaultDeclaration(export));
 
-    let program = builder.program(
+    let mut program = builder.program(
         SPAN,
         oxc_span::SourceType::mjs(),
         state.source_text,
@@ -121,7 +91,10 @@ pub fn generate_worklet_module<'a>(
         directives,
         body,
     );
+    let scoping = rename_reserved_imports(builder, &program, imports);
+    program.body.insert(imports.len(), module_id);
     let printed = oxc_codegen::Codegen::new()
+        .with_scoping(scoping)
         .with_options(oxc_codegen::CodegenOptions {
             source_map_path: emit_source_map.then(|| std::path::PathBuf::from(filename)),
             ..oxc_codegen::CodegenOptions::default()
@@ -139,6 +112,38 @@ pub fn generate_worklet_module<'a>(
     }
 
     code
+}
+
+fn rename_reserved_imports<'a>(
+    builder: AstBuilder<'a>,
+    program: &oxc_ast::ast::Program<'a>,
+    imports: &[crate::types::ImportInfo],
+) -> Option<oxc_semantic::Scoping> {
+    let mut reserved = imports
+        .iter()
+        .map(|info| info.local.as_str())
+        .filter(|name| MODULE_SCOPE_RESERVED_NAMES.contains(name))
+        .peekable();
+    reserved.peek()?;
+    let mut scoping = oxc_semantic::SemanticBuilder::new()
+        .build(program)
+        .semantic
+        .into_scoping();
+    for name in reserved {
+        let symbol = scoping
+            .get_root_binding(builder.ident(name))
+            .expect("forwarded imports have module bindings");
+        let mut alias = format!("_{name}");
+        while scoping.symbol_names().any(|existing| existing == alias)
+            || scoping
+                .root_unresolved_references()
+                .contains_key(alias.as_str())
+        {
+            alias.insert(0, '_');
+        }
+        scoping.set_symbol_name(symbol, builder.ident(&alias));
+    }
+    Some(scoping)
 }
 
 impl InlineModule<'_> {
