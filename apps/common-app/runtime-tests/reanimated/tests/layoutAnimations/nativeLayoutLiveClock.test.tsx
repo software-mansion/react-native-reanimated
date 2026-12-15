@@ -194,6 +194,7 @@ import {
   shownTrackOf,
   SizeBox,
   START_LEFT,
+  twinStartLeadOf,
   WriterBox,
 } from './nativeLayoutTestKit';
 
@@ -410,9 +411,17 @@ describe('native layout live clock', () => {
       console.log(
         `LIVE | ${caseName} | shift of the end by the replacement leads applied to the callback bound, ms | ${replacementLeadMs.toFixed(3)}`
       );
+      const twinStartLeadMs = Math.max(
+        0,
+        ...twinChecks.map(({ record }) => twinStartLeadOf(record))
+      );
+      console.log(
+        `LIVE | ${caseName} | lead of the twin start applied to the callback bound, ms | ${twinStartLeadMs.toFixed(3)}`
+      );
       const callbackGap = {
         from: -(twinPhases + 1) * FRAME_MS + twinEndLeadMs + replacementLeadMs,
-        to: 2 * FRAME_MS + twinEndLeadMs + replacementLeadMs,
+        to:
+          2 * FRAME_MS + twinEndLeadMs + replacementLeadMs + twinStartLeadMs,
       };
       expectIn(
         'native end callback after the callback of the twin on the UI runtime, ms',

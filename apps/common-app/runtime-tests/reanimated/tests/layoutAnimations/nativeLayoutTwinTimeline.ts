@@ -42,6 +42,7 @@ import {
   readFrameRecords,
   sample,
   shownFrameAt,
+  twinStartLeadOf,
 } from './nativeLayoutTestKit';
 
 const ASSERTS_TWIN_TIMELINE = Platform.OS === 'ios';
@@ -79,8 +80,9 @@ export function twinTimelineOf(
 /**
  * The change of the frame-driven value of `key` of `box` over the clock
  * difference of the frame that a read shows: the frame driver shows the value
- * of the frame time, a native track the value of the animation clock. Linear
- * between two frames. Apple: 0.
+ * of the frame time, a native track the value of the animation clock less the
+ * lead of the twin start (`twinStartLeadOf`). Linear between two frames.
+ * Apple: 0.
  */
 export function twinShiftAt(
   records: FrameRecord[],
@@ -110,8 +112,14 @@ export function twinShiftAt(
         (to.timeMs - from.timeMs)
     );
   };
+  const leadMs = Math.max(
+    0,
+    ...records
+      .filter((record) => record.box === box && record.key === key)
+      .map(twinStartLeadOf)
+  );
   const { frameTimeMs, animationTimeMs } = shownFrameAt(readTimeMs);
-  return valueAt(animationTimeMs) - valueAt(frameTimeMs);
+  return valueAt(animationTimeMs - leadMs) - valueAt(frameTimeMs);
 }
 
 /** A leaf of a quantity: its frames, or the value at rest when it has none. */

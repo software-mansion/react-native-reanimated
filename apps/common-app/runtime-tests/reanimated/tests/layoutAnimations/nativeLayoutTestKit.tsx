@@ -3918,6 +3918,19 @@ export type FrameRecord = {
   layoutValues: Record<string, number>;
 };
 
+/**
+ * The time by which the frame-driven twin leads its native track. A start call
+ * out of a frame has the wall clock, and the first frame has an older frame
+ * time: `withTiming` moves its start back to that frame time, and a spring
+ * takes no time step at that frame. The native track keeps the start call.
+ */
+export const twinStartLeadOf = ({ start, frames }: FrameRecord) => {
+  const firstFrame = frames.find(({ isStartCall }) => !isStartCall);
+  return start && firstFrame
+    ? Math.max(0, start.timeMs - firstFrame.timeMs)
+    : 0;
+};
+
 export type OperationFrameRecord = FrameRecord & { operation: number };
 
 /**
