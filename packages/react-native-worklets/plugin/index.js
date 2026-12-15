@@ -1041,16 +1041,16 @@ var require_imports = __commonJS({
     var types_12 = require("@babel/types");
     var path_1 = require("path");
     var types_2 = require_types();
-    function updateRelativeRequires(node, state) {
-      (0, core_1.traverse)(node, {
-        noScope: true,
+    function updateRelativeRequires(node, state, hasOuterRequireBinding = false) {
+      const wrapper = (0, types_12.file)((0, types_12.program)([(0, types_12.expressionStatement)(node)]));
+      (0, core_1.traverse)(wrapper, {
         CallExpression(nodePath) {
           const specifier = nodePath.get("arguments")[0];
           if (!(specifier === null || specifier === void 0 ? void 0 : specifier.isStringLiteral()) || !specifier.node.value.startsWith(".")) {
             return;
           }
           const callee = nodePath.get("callee");
-          if (callee.isImport() || callee.isIdentifier({ name: "require" })) {
+          if (callee.isImport() || callee.isIdentifier({ name: "require" }) && !hasOuterRequireBinding && !callee.scope.getBinding("require")) {
             specifier.replaceWith(createImportPathLiteral(specifier.node.value, state));
           }
         }
@@ -2041,7 +2041,7 @@ var require_workletFactory = __commonJS({
     var REAL_VERSION = require("../package.json").version;
     var MOCK_VERSION = "x.y.z";
     function makeWorkletFactory(fun, state) {
-      var _a;
+      var _a, _b;
       const includeClosure = state.opts.bundleMode || !hasDirective(fun, "no-worklet-closure");
       const limitInitDataHoisting = hasDirective(fun, "limit-init-data-hoisting");
       stripWorkletDirectives(fun);
@@ -2101,8 +2101,8 @@ var require_workletFactory = __commonJS({
         lineOffset -= closureVariables.length + 2;
       }
       const pathForStringDefinitions = fun.parentPath.isProgram() ? fun : fun.findParent((path) => {
-        var _a2, _b;
-        return (_b = (_a2 = path.parentPath) === null || _a2 === void 0 ? void 0 : _a2.isProgram()) !== null && _b !== void 0 ? _b : false;
+        var _a2, _b2;
+        return (_b2 = (_a2 = path.parentPath) === null || _a2 === void 0 ? void 0 : _a2.isProgram()) !== null && _b2 !== void 0 ? _b2 : false;
       });
       (0, assert_1.strict)(pathForStringDefinitions, "`pathForStringDefinitions` is null.");
       (0, assert_1.strict)(pathForStringDefinitions.parentPath, "`pathForStringDefinitions.parentPath` is null.");
@@ -2182,7 +2182,7 @@ var require_workletFactory = __commonJS({
       const factoryCallArgs = factoryParams.map((param) => (0, types_12.cloneNode)(param, true));
       const factoryCallParamPack = (0, types_12.arrayExpression)(factoryCallArgs);
       if (state.opts.bundleMode) {
-        (0, imports_1.updateRelativeRequires)(factory, state);
+        (0, imports_1.updateRelativeRequires)(factory, state, Boolean((_b = fun.scope.parent) === null || _b === void 0 ? void 0 : _b.getBinding("require")));
         (0, generate_1.generateWorkletFile)(moduleBindingsToImport, relativeBindingsToImport, factory, workletHash, state);
       }
       factory.workletized = true;
