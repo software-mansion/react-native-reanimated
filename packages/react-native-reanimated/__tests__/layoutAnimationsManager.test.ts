@@ -1,4 +1,4 @@
-import { withSequence, withTiming } from '../src/animation';
+import { withDelay, withSequence, withTiming } from '../src/animation';
 import { logger } from '../src/common';
 import type {
   AnimatableValue,
@@ -395,6 +395,40 @@ describe('LayoutAnimationsManager', () => {
         opacity: expect.closeTo(0.5 + 0.5 * ((750 - restartTimestamp) / 1000)),
       });
       manager.stop(28);
+    });
+
+    test('keeps the progress of the animation a moved delay waits on', () => {
+      const fade = (toValue: number) =>
+        withTiming(toValue, { duration: 300, easing: Easing.linear });
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(32, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: fade(1) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(116);
+      frames.splice(0).forEach((frame) => frame(116));
+      getAnimationTimestamp.mockReturnValue(250);
+      frames.splice(0).forEach((frame) => frame(250));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      manager.start(32, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: {},
+        animations: { opacity: withDelay(100, fade(0)) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(850);
+      frames.splice(0).forEach((frame) => frame(850));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(32, {
+        opacity: expect.closeTo(0.5),
+      });
+
+      frames.splice(0).forEach((frame) => frame(900));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(32, {
+        opacity: expect.closeTo(200 / 300),
+      });
+      manager.stop(32);
     });
 
     test('does not restart an animation whose first frame is on time', () => {

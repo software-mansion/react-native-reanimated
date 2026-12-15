@@ -64,7 +64,10 @@ export const withDelay = function <T extends AnimationObject>(
         } else if (previousAnimation) {
           const finished =
             previousAnimation.finished ||
-            previousAnimation.onFrame(previousAnimation, now);
+            previousAnimation.onFrame(
+              previousAnimation,
+              now - animation.previousAnimationLag
+            );
           animation.current = previousAnimation.current;
           if (finished) {
             animation.previousAnimation = null;
@@ -82,6 +85,7 @@ export const withDelay = function <T extends AnimationObject>(
         previousAnimation: Animation<any> | null
       ): void {
         animation.startTime = now;
+        animation.previousAnimationLag = 0;
         animation.started = false;
         animation.current = value;
         if (previousAnimation === animation) {
@@ -99,6 +103,8 @@ export const withDelay = function <T extends AnimationObject>(
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       function setStartTime(animation: Animation<any>, now: Timestamp): void {
+        // The animation this delay waits on keeps its progress across the move.
+        animation.previousAnimationLag += now - animation.startTime;
         animation.startTime = now;
         if (animation.started) {
           nextAnimation.setStartTime?.(nextAnimation, now);
@@ -119,6 +125,7 @@ export const withDelay = function <T extends AnimationObject>(
         current: nextAnimation.current!,
         callback,
         previousAnimation: null,
+        previousAnimationLag: 0,
         startTime: 0,
         started: false,
         reduceMotion: getReduceMotionForAnimation(reduceMotion),
