@@ -292,22 +292,6 @@ bool hasOpacityFilter(REAUIView<RCTComponentViewProtocol> *view)
   return viewProps != nullptr && hasOpacityFilter(*viewProps);
 }
 
-/// The least end of a segment of a width or height track, or its start. A track from the value on screen has no
-/// known least value.
-double leastLengthOf(const AnimationTrack &track)
-{
-  const auto &timeline = std::get<ValueTimeline>(track.body);
-  const auto *start = std::get_if<AnimationValue>(&timeline.start);
-  if (start == nullptr) {
-    return -std::numeric_limits<double>::infinity();
-  }
-  double least = std::get<double>(*start);
-  for (const auto &segment : timeline.segments) {
-    least = std::min(least, std::get<double>(segment.endValue));
-  }
-  return least;
-}
-
 /// True when React Native draws the same corner radii at each size of a track: it resolves a percent with the
 /// size, and it makes the two radii of a side fit that side.
 bool hasConstantRadius(
@@ -356,6 +340,26 @@ bool pictureFollowsBounds(REAUIView *view)
     }
   }
   return true;
+}
+
+/// The least value in the progress range of each segment of a width or height track. A track from the value on
+/// screen has no known least value.
+double leastLengthOf(const AnimationTrack &track)
+{
+  const auto &timeline = std::get<ValueTimeline>(track.body);
+  const auto *start = std::get_if<AnimationValue>(&timeline.start);
+  if (start == nullptr) {
+    return -std::numeric_limits<double>::infinity();
+  }
+  double from = std::get<double>(*start);
+  double least = from;
+  for (const auto &segment : timeline.segments) {
+    const double to = std::get<double>(segment.endValue);
+    const auto [leastProgress, largestProgress] = narrowProgressRangeOf(segment.timingFromPrevious);
+    least = std::min({least, from + leastProgress * (to - from), from + largestProgress * (to - from)});
+    from = to;
+  }
+  return least;
 }
 
 bool playsTiming(const AnimationTiming &timing)
@@ -629,6 +633,17 @@ std::vector<PlaybackMember> playbackMembers(CALayer *layer, const AnimationTarge
   }
   return members;
 }
+
+std::size_t reanimatedAnimationKeyCount(CALayer *layer)
+{
+  std::size_t count = 0;
+  for (NSString *key in layer.animationKeys) {
+    if ([key hasPrefix:kAnimationKeyPrefix]) {
+      ++count;
+    }
+  }
+  return count;
+}
 #endif // !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
 
 /// One value, at one key time, for the start of the timeline and for the end of each segment.
@@ -861,6 +876,11 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       return false;
     }
     const bool isLength = track.target == AnimationTarget::Width || track.target == AnimationTarget::Height;
+    const double leastLength = isLength ? leastLengthOf(track) : 0;
+    // Core Animation shows no layer while its size is below 0, and the frame driver shows the view.
+    if (leastLength < 0) {
+      return false;
+    }
     const bool changesSize = isSizeTarget(track.target) && changesValue(track);
     if (!view.traits.check(ShadowNodeTraits::Trait::ViewKind)) {
       return !changesSize;
@@ -874,7 +894,7 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
     }
     if (changesSize) {
       return std::strcmp(view.componentName, ViewComponentName) == 0 &&
-          pictureFollowsBounds(viewProps, view.layoutMetrics, isLength ? leastLengthOf(track) : 0);
+          pictureFollowsBounds(viewProps, view.layoutMetrics, leastLength);
     }
     if (track.target == AnimationTarget::Transform) {
       return playsTransform(view.componentName) && !hasSizeDependentTransform(viewProps) &&
@@ -978,6 +998,20 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
         layer.allowsEdgeAntialiasing == YES};
   }
 
+  ContainerSizes containerSizes() override
+  {
+    RCTAssertMainQueue();
+    NSMutableSet<CALayer *> *layers = [NSMutableSet set];
+    for (const auto &[_, layer] : tracks_) {
+      [layers addObject:layer];
+    }
+    std::size_t animationKeys = 0;
+    for (CALayer *layer in layers) {
+      animationKeys += reanimatedAnimationKeyCount(layer);
+    }
+    return {{"tracks", tracks_.size()}, { "animationKeys", animationKeys }};
+  }
+
   std::vector<TrackKey> playbacksOn(CALayer *layer) const
   {
     std::vector<TrackKey> playbacks;
@@ -1015,8 +1049,8 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       }
     }];
     tracks_.emplace(track, layer);
-    if (edgeAntialiasing.duringTrack) {
-      layer.allowsEdgeAntialiasing = YES;
+    if (track.target == AnimationTarget::Transform) {
+      layer.allowsEdgeAntialiasing = edgeAntialiasing.duringTrack;
     }
     [layer addAnimation:animation forKey:animationKeyForTrack(track)];
   }
@@ -1024,9 +1058,10 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
  private:
   using Tracks = std::unordered_map<TrackKey, __strong CALayer *, TrackKeyHash>;
 
-  /// Takes a track from its layer. A `Transform` track can show a transform with edge antialiasing on a
-  /// layer whose model transform has none, so `play` gives the layer edge antialiasing for the time of such
-  /// a track. After that time, the layer has the value of React Native for its model transform.
+  /// Takes a track from its layer. The edge antialiasing of the transform that a `Transform` track shows can
+  /// differ from that of the model transform of its layer, so `play` gives the layer the edge antialiasing of
+  /// the frame driver for the time of such a track. After that time, the layer has the value of React Native
+  /// for its model transform.
   CALayer *release(const Tracks::iterator trackIt)
   {
     CALayer *layer = trackIt->second;
@@ -1054,6 +1089,7 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       const bool holdsEndValue,
       const bool hasEdgeAntialiasingAtHeldEnd)
   {
+    ReanimatedSystraceSection section("CoreAnimationPlatform::onAnimationStopped");
     RCTAssertMainQueue();
     const auto trackIt = tracks_.find(track);
     if (trackIt == tracks_.end()) {
@@ -1089,6 +1125,7 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
 std::optional<AnimationResultReason> CoreAnimationMountedAnimation::prepare(
     const std::vector<AnimationTarget> &interruptedTargets)
 {
+  ReanimatedSystraceSection section("CoreAnimationMountedAnimation::prepare");
   startValues_.reserve(request_.tracks.size());
   for (const auto &track : request_.tracks) {
     const bool isInterrupting =

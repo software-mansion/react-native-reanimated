@@ -11,6 +11,7 @@ interface RuntimeTestsViewSamplerModule extends TurboModule {
   start(tags: number[], properties: string[]): Promise<void>;
   stop(): Promise<number[][]>;
   now(): Promise<number>;
+  collectGarbage(): Promise<void>;
 }
 
 export type SampledProperty =
@@ -107,17 +108,19 @@ export async function recordDrawnValues(
   }));
 }
 
-/**
- * One log line for each case, for a comparison of the samples of two builds.
- * `renderStartMs` is the uptime before the render that starts the case.
- */
+export type DrawnValuesDetails = {
+  /** The uptime before the render that starts the case. */
+  renderStartMs?: number;
+};
+
+/** One log line for each case, for a comparison of the samples of two builds. */
 export function logDrawnValues(
   caseName: string,
   samples: DrawnSample[],
-  renderStartMs?: number
+  details: DrawnValuesDetails = {}
 ) {
   console.log(
-    `${LOG_MARKER} ${JSON.stringify({ caseName, samples, renderStartMs })}`
+    `${LOG_MARKER} ${JSON.stringify({ caseName, samples, ...details })}`
   );
 }
 

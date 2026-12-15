@@ -64,6 +64,7 @@ class AndroidNativeAnimationPlatform final : public NativeAnimationPlatform,
   void postToUIThread(std::function<void()> operation) override;
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   std::optional<TargetSample> sample(Tag tag, AnimationTarget target) override;
+  ContainerSizes containerSizes() override;
 #endif
 
  private:

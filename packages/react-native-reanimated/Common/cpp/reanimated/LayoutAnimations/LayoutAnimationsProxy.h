@@ -7,6 +7,7 @@
 #include <reanimated/LayoutAnimations/NativeLayoutGroups.h>
 #include <reanimated/LayoutAnimations/StaleSynchronousPropsTracker.h>
 #include <reanimated/NativeAnimations/NativeAnimationHost.h>
+#include <reanimated/Tools/ContainerSizes.h>
 #include <reanimated/Tools/PlatformDepMethodsHolder.h>
 
 #include <jsi/jsi.h>
@@ -879,6 +880,8 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   void traceFirstFrameUpdates(const ShadowView &currentView, const ShadowView &newView) const;
   /// The refusal of a native start of the view, with no build of the start.
   void traceStartRefused(Tag tag, LayoutAnimationType type) const;
+  /// The number of entries of each container of the proxy. It holds one lock at a time.
+  ContainerSizes containerSizes() const;
 #endif
   void clearSurfaceState() const;
 

@@ -694,6 +694,39 @@ void ReanimatedModuleProxy::sampleNativeAnimationTarget(
   }
 }
 
+void ReanimatedModuleProxy::nativeAnimationContainerSizes(jsi::Runtime &, jsi::Function callback) {
+  const auto function = std::make_shared<jsi::Function>(std::move(callback));
+  const auto deliver = [jsInvoker = jsInvoker_, function](std::optional<ContainerSizes> sizes) {
+    jsInvoker->invokeAsync([function, sizes = std::move(sizes)](jsi::Runtime &rt) {
+      if (!sizes) {
+        function->call(rt, jsi::Value::undefined());
+        return;
+      }
+      jsi::Object object(rt);
+      for (const auto &[name, size] : *sizes) {
+        object.setProperty(rt, name.c_str(), static_cast<double>(size));
+      }
+      function->call(rt, object);
+    });
+  };
+  if (!nativeAnimationHost_) {
+    deliver(std::nullopt);
+    return;
+  }
+  nativeAnimationHost_->containerSizes([weakThis = weak_from_this(), deliver](ContainerSizes hostSizes) {
+    const auto strongThis = weakThis.lock();
+    if (!strongThis || !strongThis->layoutAnimationsProxyRegistry_) {
+      deliver(std::nullopt);
+      return;
+    }
+    ContainerSizes sizes;
+    addContainerSizes(sizes, "host", hostSizes);
+    addContainerSizes(sizes, "registry", strongThis->layoutAnimationsProxyRegistry_->containerSizes());
+    addContainerSizes(sizes, "manager", strongThis->layoutAnimationsManager_->containerSizes());
+    deliver(std::move(sizes));
+  });
+}
+
 namespace {
 
 const char *layoutRouteName() {
@@ -1202,6 +1235,7 @@ bool ReanimatedModuleProxy::hasSynchronousWritesTracker() const {
 }
 
 void ReanimatedModuleProxy::surfaceDidMount(const SurfaceId surfaceId) {
+  ReanimatedSystraceSection s("ReanimatedModuleProxy::surfaceDidMount");
   if constexpr (hasNativeLayoutRouteFlag()) {
     layoutAnimationsProxyRegistry_->surfaceDidMount(surfaceId);
   }
@@ -1209,6 +1243,7 @@ void ReanimatedModuleProxy::surfaceDidMount(const SurfaceId surfaceId) {
 }
 
 void ReanimatedModuleProxy::pulledSurfacesDidMount(const std::uint64_t dispatch) {
+  ReanimatedSystraceSection s("ReanimatedModuleProxy::pulledSurfacesDidMount");
   if constexpr (hasNativeLayoutRouteFlag()) {
     layoutAnimationsProxyRegistry_->pulledSurfacesDidMount(dispatch);
   }
@@ -1216,6 +1251,7 @@ void ReanimatedModuleProxy::pulledSurfacesDidMount(const std::uint64_t dispatch)
 }
 
 void ReanimatedModuleProxy::rewriteSynchronousProps() {
+  ReanimatedSystraceSection s("ReanimatedModuleProxy::rewriteSynchronousProps");
   if (!synchronousWritesTracker_) {
     return;
   }
@@ -1912,6 +1948,11 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
          Tag tag,
          const std::string &targetName,
          jsi::Function callback) { self.sampleNativeAnimationTarget(rt, tag, targetName, std::move(callback)); });
+
+  methods.addMethod(
+      "nativeAnimationContainerSizes", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, jsi::Function callback) {
+        self.nativeAnimationContainerSizes(rt, std::move(callback));
+      });
 
   methods.addMethod("nativeAnimationRoutes", [](jsi::Runtime &rt, ReanimatedModuleProxy &self) {
     return self.nativeAnimationRoutes(rt);
