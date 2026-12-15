@@ -13,7 +13,8 @@ import sys
 
 MB = 1024 * 1024
 
-# xps (4 cores / 8 threads, 16 GB), 2026-12-14, mean of two repeats: apksim-eval/cpu/REPORT.md.
+# xps (4 cores / 8 threads, 16 GB), 2026-12-14, mean of two repeats: apksim-eval/cpu/REPORT.md. Bundle Mode build,
+# short runs, emulator with a 1080x2400 screen, so the suites and the emulator's screen differ from CI.
 LAPTOP = {
     'emulator': {
         'boot': {'wall_s': 28.6, 'cpu_s': 70.5},
@@ -184,7 +185,7 @@ def compare(directory):
         results[result['job']] = result
     jobs = [job for job in ('emulator', 'apksim', 'apksim-fast') if job in results]
     lines = [
-        '### apksim vs emulator on CI (laptop numbers in brackets)',
+        '### apksim vs emulator on CI (laptop numbers in brackets: Bundle Mode short runs, 1080x2400 emulator)',
         '',
         '| Library | metric | ' + ' | '.join(jobs) + ' |',
         '|---|---|' + '---|' * len(jobs),
