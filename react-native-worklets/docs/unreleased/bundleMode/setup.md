@@ -1,6 +1,9 @@
 # Setup
 
-To use `react-native-worklets`'s Bundle Mode feature, you need to make the following changes in your repository:
+Bundle Mode requires React Native 0.89 with Metro 0.88 or newer and a transformer that supports virtual modules.
+Install `metro` as a direct dependency of your app at the version used by your CLI to satisfy the Worklets peer dependency.
+The Babel and Oxc plugins pass worklets directly to Metro through `metro:inline`.
+If you're upgrading from file-based Bundle Mode, remove the Metro file indexing patch and clear Metro's cache.
 
 ## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
 
@@ -90,35 +93,17 @@ module.exports = getBundleModeMetroConfig(
 );
 ```
 
-## Enable seamless Metro bundling
-
-*This step is optional but highly recommended.*
-
-If you run the app after just executing the above steps, you will see an error "Failed to get the SHA-1 for ...":
-
-This is due to the fact that Bundle Mode isolates each worklet function in a separate module (file) on the fly and the Metro bundler doesn't index these isolated modules in time.
-
-To fix this issue you can do one of the following:
-
-1. Reload the app and Metro a couple of times until Metro picks up all the new modules. You will have to do it each time. Not recommended.
-2. Patch `metro` package for it to synchronously index new modules created by Bundle Mode. This is the recommended approach. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-
-This patch is a temporary workaround until necessary changes are merged into Metro.
+Apply `getBundleModeMetroConfig` after merging your Metro settings so Worklets uses the final `projectRoot` and `server.unstable_serverRoot` for Fast Refresh.
 
 ## Enable fast refresh on Worklet Runtimes
 
 *This step is optional but highly recommended.*
 
-React Native's Fast Refresh (hot reload) feature doesn't apply to Worklet Runtimes out of the box. Therefore, when you change a worklet function's code you will see an error "\[Worklets] Unable to resolve worklet with hash ...".
+By default, Fast Refresh updates only the React Native Runtime.
+When a Worklet Runtime tries to load an updated worklet, it may throw `[Worklets] Unable to resolve worklet with hash ...`.
 
-This is due to the fact that the Fast Refresh update wasn't sent to the Worklet Runtime and it doesn't know that a new worklet function with the given hash exists.
-
-To fix this issue you can do one of the following:
-
-1. Reload the app on each worklet code change. This virtually defeats the purpose of Fast Refresh. Not recommended.
-2. Patch `metro-runtime` package for it to send Fast Refresh updates to Worklet Runtimes. This is the recommended approach. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-
-This patch is a temporary workaround until necessary changes are merged into Metro.
+To forward updates to Worklet Runtimes, apply the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
+Without the patch, reload the app after editing a worklet.
 
 ## Reduce development memory usage
 

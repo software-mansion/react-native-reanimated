@@ -89,7 +89,7 @@ Hides the warning that the plugin prints when an `importForwarding.relativePaths
 
 Defaults to `false`.
 
-Stops the plugin from adding a source map to each generated worklet file. It works the same way as [`disableSourceMaps`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#disablesourcemaps) of the Babel plugin.
+Stops the plugin from adding a source map to each virtual worklet module. It works the same way as [`disableSourceMaps`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#disablesourcemaps) of the Babel plugin.
 
 ### extraPlugins
 

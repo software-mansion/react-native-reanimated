@@ -42,3 +42,11 @@ module.exports = {
   resolver: 'react-native-worklets/jest/resolver',
 };
 ```
+
+## Testing Bundle Mode
+
+If you enable Bundle Mode in your Jest transform, set `resolver: 'react-native-worklets/jest/resolver'` in your Jest configuration, even when using the mock implementation.
+If you already use `react-native-reanimated/jest/resolver`, keep it. It delegates to the Worklets resolver.
+
+Jest needs a file for each inline module. The resolver caches these files under `.jest-inline-modules/` in Jest's root directory and resolves imports relative to the original source file.
+Add `.jest-inline-modules/` to your `.gitignore`.
