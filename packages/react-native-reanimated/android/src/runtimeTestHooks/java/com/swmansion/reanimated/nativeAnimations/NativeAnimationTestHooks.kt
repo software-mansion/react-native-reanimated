@@ -60,17 +60,29 @@ internal object NativeAnimationTestHooks {
         }
     }
 
-    private fun membersOf(playback: TrackPlayback): Array<NativeAnimationMember> =
-        playback.timeline.components
-            .mapIndexed { index, component ->
-                val values = component.values.map(playback.binding::sampleComponentsOf)
-                NativeAnimationMember(
-                    property = playback.binding.memberProperty(index),
-                    componentCount = values.first().size,
-                    values = values.flatMap { it.asList() }.toDoubleArray(),
-                    keyTimes = doubleArrayOf(0.0, *component.endOffsets),
-                )
-            }.toTypedArray()
+    private fun membersOf(playback: TrackPlayback): Array<NativeAnimationMember> {
+        if (playback.timeline === Timeline.CONSTANT) {
+            return arrayOf(memberOf(playback, 0, listOf(playback.value, playback.value), doubleArrayOf(1.0)))
+        }
+        return playback.timeline.components
+            .mapIndexed { index, component -> memberOf(playback, index, component.values, component.endOffsets) }
+            .toTypedArray()
+    }
+
+    private fun memberOf(
+        playback: TrackPlayback,
+        timeline: Int,
+        values: List<DoubleArray>,
+        endOffsets: DoubleArray,
+    ): NativeAnimationMember {
+        val samples = values.map(playback.binding::sampleComponentsOf)
+        return NativeAnimationMember(
+            property = playback.binding.memberProperty(timeline),
+            componentCount = samples.first().size,
+            values = samples.flatMap { it.asList() }.toDoubleArray(),
+            keyTimes = doubleArrayOf(0.0, *endOffsets),
+        )
+    }
 
     private fun TrackKey.toLongs(): LongArray = longArrayOf(surfaceId.toLong(), tag.toLong(), owner.toLong(), generation, target.toLong())
 }

@@ -387,7 +387,12 @@ internal class NativeAnimationExecutor(
             key = key,
             view = view,
             binding = trackStart.binding,
-            timeline = timelineOf(spec, trackStart.startValue, holdFraction),
+            timeline =
+                if (trackStart.binding == HoldBinding && spec.keepsStartValue) {
+                    Timeline.CONSTANT
+                } else {
+                    timelineOf(spec, trackStart.startValue, holdFraction)
+                },
             holdsEndValue = spec.endpointPolicy == TrackEncoding.ENDPOINT_POLICY_HOLD_WITHOUT_COMMIT,
             endsAtModel = spec.endpointPolicy == TrackEncoding.ENDPOINT_POLICY_MOUNTED_MODEL_MUST_MATCH_ENDPOINT,
             startValue = trackStart.startValue,
