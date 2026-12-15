@@ -225,7 +225,7 @@ An animation can play with Core Animation when all these conditions are true:
 
 If the platform rejects a start at mount time, the view keeps its final values and the callback gets `false`. This can happen if the view is missing, if its mounted values differ from the expected end values, or if a custom view adds a layer that prevents a size animation.
 
-A view with 20 or more layout requests in the last second uses the animation loop for its layout changes until the rate drops. Entering and exiting animations do not use this rate check. An animation whose parts all have zero duration, with a delay on at least one part, also runs on the loop. An immediate zero-duration animation can still play natively.
+A view with 5 or more layout requests in 250 ms uses the animation loop for its layout changes until the rate drops. Entering and exiting animations do not use this rate check. An animation whose parts all have zero duration, with a delay on at least one part, also runs on the loop. An immediate zero-duration animation can still play natively.
 
 To keep a layout animation on the loop, add `.frameDriven()` to its builder or `Keyframe`. A custom animation function cannot have this modifier. `LightSpeed*` and `EntryExitTransition` always run on the loop, as if they had `.frameDriven()`.
 

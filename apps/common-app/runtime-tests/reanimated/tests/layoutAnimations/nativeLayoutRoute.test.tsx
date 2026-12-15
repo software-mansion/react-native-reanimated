@@ -597,8 +597,18 @@ describe('native layout route: request rate and delayed jumps', () => {
       await wait(RATE_LOOP_MS + DURATION + 200);
       const starts = (await takeTraceOf(tag)).filter(isLayoutStartOutcome);
       const firstRateRefusal = starts.findIndex(isRateRefusal);
-      expect(starts.length >= REQUESTS_PER_SECOND).toBe(true);
-      expect(firstRateRefusal).toBe(REQUESTS_PER_SECOND - 1);
+      const windowEndingAt = (index: number) =>
+        starts[index].monotonicTimeMs -
+        starts[index - REQUESTS_PER_WINDOW + 1].monotonicTimeMs;
+      expect(firstRateRefusal >= REQUESTS_PER_WINDOW - 1).toBe(true);
+      expect(windowEndingAt(firstRateRefusal) < RATE_WINDOW_MS + FRAME_MS).toBe(
+        true
+      );
+      if (firstRateRefusal > REQUESTS_PER_WINDOW - 1) {
+        expect(windowEndingAt(firstRateRefusal - 1) > RATE_WINDOW_MS / 2).toBe(
+          true
+        );
+      }
       expect(
         starts
           .slice(0, firstRateRefusal)
@@ -614,14 +624,14 @@ describe('native layout route: request rate and delayed jumps', () => {
 
   movingGeometryTest('ten layout changes per second stay native', async () => {
     const tag = await mountScene(<RateBox left={START_LEFT} />);
-    for (let step = 1; step <= 2 * REQUESTS_PER_SECOND; step++) {
+    for (let step = 1; step <= TEN_HZ_REQUESTS; step++) {
       await render(<RateBox left={step % 2 === 0 ? START_LEFT : END_LEFT} />);
       await wait(100);
     }
     await wait(DURATION + 200);
     const starts = (await takeTraceOf(tag)).filter(isLayoutStartOutcome);
     expect(starts.filter(({ event }) => event === 'Admitted').length).toBe(
-      2 * REQUESTS_PER_SECOND
+      TEN_HZ_REQUESTS
     );
     expect(starts.filter(isRateRefusal).length).toBe(0);
     await render(null);
@@ -897,7 +907,9 @@ async function expectAtModelWithNoPlayback(tag: number) {
   await expectShownAt(tag, (await sample(tag, 'PositionX')).model[0]);
 }
 
-const REQUESTS_PER_SECOND = 20;
+const REQUESTS_PER_WINDOW = 5;
+const RATE_WINDOW_MS = 250;
+const TEN_HZ_REQUESTS = 40;
 /** A CSS transition of `marginLeft` that asks for a layout change in each frame. */
 const RATE_LOOP_MS = 1000;
 const JUMP_DELAY_MS = 300;
