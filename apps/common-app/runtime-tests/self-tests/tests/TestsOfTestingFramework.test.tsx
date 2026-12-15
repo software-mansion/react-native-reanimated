@@ -92,6 +92,7 @@ const AnimatedComponent = () => {
 const RECORDED_ANIMATION_MS = 500;
 
 const SingleAnimatedView = () => {
+  const ref = useTestRef('SingleAnimatedView');
   const widthSV = useSharedValue(0);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -104,7 +105,7 @@ const SingleAnimatedView = () => {
 
   return (
     <View style={styles.container}>
-      <Animated.View style={[styles.brownComponent, animatedStyle]} />
+      <Animated.View ref={ref} style={[styles.brownComponent, animatedStyle]} />
     </View>
   );
 };
@@ -393,12 +394,13 @@ describe('Tests of Test Framework', () => {
   });
 
   test('getUpdates and getNativeSnapshots - a second read sees updates recorded after the first - ✅', async () => {
+    await mockAnimationTimer({ autoAdvance: false });
     const updates = await recordAnimationUpdates();
     await render(<SingleAnimatedView />);
-    await wait(RECORDED_ANIMATION_MS / 5);
+    await advanceAnimationTimer(RECORDED_ANIMATION_MS / 2);
     const firstCount = (await updates.getUpdates()).length;
     const firstNativeCount = (await updates.getNativeSnapshots()).length;
-    await wait(RECORDED_ANIMATION_MS);
+    await advanceAnimationTimer(RECORDED_ANIMATION_MS / 2);
     const secondCount = (await updates.getUpdates()).length;
     const secondNativeCount = (await updates.getNativeSnapshots()).length;
     expect(secondCount > firstCount).toBe(true);
