@@ -17,9 +17,7 @@ function patchFile(filePath: string, find: string, replace: string): void {
 }
 
 function patchExpoModulesCore(): void {
-  const iosSourcePath = 'ios/WorkletsAdapter/ExpoWorkletsBridgeProvider.mm';
-  const androidSourcePath =
-    'android/src/main/cpp/worklets/WorkletJSCallInvoker.cpp';
+  const podspecFileName = 'ExpoModulesWorkletsAdapter.podspec';
   const candidates = [
     'node_modules/expo/node_modules/expo-modules-core',
     'node_modules/expo-modules-core',
@@ -27,10 +25,8 @@ function patchExpoModulesCore(): void {
   const packagePaths = [
     ...new Set(
       candidates
-        .filter(
-          (candidate) =>
-            fs.existsSync(path.join(candidate, iosSourcePath)) &&
-            fs.existsSync(path.join(candidate, androidSourcePath))
+        .filter((candidate) =>
+          fs.existsSync(path.join(candidate, podspecFileName))
         )
         .map((candidate) => fs.realpathSync(candidate))
     ),
@@ -41,25 +37,7 @@ function patchExpoModulesCore(): void {
   }
 
   for (const packagePath of packagePaths) {
-    patchFile(
-      path.join(packagePath, iosSourcePath),
-      'workletRuntime->executeSync([worklet, arguments]',
-      'workletRuntime->runSync([worklet, arguments]'
-    );
-
-    patchFile(
-      path.join(packagePath, androidSourcePath),
-      `workletRuntime->executeSync([func = std::move(func)](jsi::Runtime &rt) -> jsi::Value {
-      func(rt);
-      return jsi::Value::undefined();
-    });`,
-      'workletRuntime->runSync(func);'
-    );
-
-    const podspecPath = path.join(
-      packagePath,
-      'ExpoModulesWorkletsAdapter.podspec'
-    );
+    const podspecPath = path.join(packagePath, podspecFileName);
     if (
       !fs
         .readFileSync(podspecPath, 'utf8')
