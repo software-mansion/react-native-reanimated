@@ -12,6 +12,7 @@
 
 ### 🐛 Bug fixes
 
+- Guard the `name` property lookup in `JSLogger::handleJSError` so a throwing `name` getter falls back to `WorkletsError` instead of escaping the Debug error handler. ([#11892](https://github.com/software-mansion/react-native-reanimated/pull/11892) by [@tjzel](https://github.com/tjzel))
 - Check in development builds that worklet unpackers were transformed before reading `__initData` in `NativeWorklets`, so a missing Worklets plugin reports itself even when modules load eagerly. ([#11881](https://github.com/software-mansion/react-native-reanimated/pull/11881) by [@tjzel](https://github.com/tjzel))
 - Hide the console window that `hermesc` opens on Windows for each worklet compiled to Hermes bytecode. ([#11711](https://github.com/software-mansion/react-native-reanimated/pull/11711) by [@Alauddinkhan29](https://github.com/Alauddinkhan29))
 - Fix worklets in Legacy Eval Mode not seeing captured values in parameter defaults. ([#11647](https://github.com/software-mansion/react-native-reanimated/pull/11647) by [@tjzel](https://github.com/tjzel))

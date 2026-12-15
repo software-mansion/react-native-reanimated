@@ -69,12 +69,14 @@ void JSLogger::handleJSError(
   const auto &errVal = error.value();
   if (errVal.isObject()) {
     auto errObj = errVal.asObject(workletRuntime);
-    if (errObj.hasProperty(workletRuntime, "name")) {
-      auto nameVal = errObj.getProperty(workletRuntime, "name");
-      if (nameVal.isString()) {
-        name = nameVal.asString(workletRuntime).utf8(workletRuntime);
+    try {
+      if (errObj.hasProperty(workletRuntime, "name")) {
+        auto nameVal = errObj.getProperty(workletRuntime, "name");
+        if (nameVal.isString()) {
+          name = nameVal.asString(workletRuntime).utf8(workletRuntime);
+        }
       }
-    }
+    } catch (const jsi::JSError &) {}
   }
 
   const auto &message = error.getMessage();
