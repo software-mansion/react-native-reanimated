@@ -36,7 +36,7 @@ enum class NativeStartRefusal : uint8_t {
   BuilderThrew,
   /// The platform cannot play the change of the frame size of the view.
   SizeBeyondOnePixel,
-  /// The view has too many layout requests in the last second (`LayoutRequestRates`).
+  /// The view has too many layout requests in a short time (`LayoutRequestRates`).
   RequestRate,
   FrameDrivenByConfig,
 };

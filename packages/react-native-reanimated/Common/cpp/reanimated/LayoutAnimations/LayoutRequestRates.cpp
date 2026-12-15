@@ -4,20 +4,14 @@
 
 namespace reanimated {
 
-namespace {
-
-constexpr double RATE_WINDOW_MS = 1000;
-
-} // namespace
-
 LayoutRequestRates::Route LayoutRequestRates::record(const Tag tag, const double timeMs) {
   auto &requests = requests_[tag];
   requests.timesMs[requests.next] = timeMs;
-  requests.next = (requests.next + 1) % RequestsPerSecond;
-  requests.count = std::min(requests.count + 1, RequestsPerSecond);
+  requests.next = (requests.next + 1) % RequestsPerWindow;
+  requests.count = std::min(requests.count + 1, RequestsPerWindow);
   const double oldestMs = requests.timesMs[requests.next];
   const bool wasOverRate = requests.isOverRate;
-  requests.isOverRate = requests.count == RequestsPerSecond && oldestMs > timeMs - RATE_WINDOW_MS;
+  requests.isOverRate = requests.count == RequestsPerWindow && oldestMs > timeMs - WindowMs;
   if (!requests.isOverRate) {
     return Route::Native;
   }

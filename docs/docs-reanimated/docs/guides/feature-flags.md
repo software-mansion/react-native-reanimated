@@ -223,7 +223,7 @@ An animation can play with Core Animation when all these conditions are true:
 - No layout, entering, or exiting animation of the view runs on the loop when the animation starts.
 - Reduce motion is off for the animation (its `reduceMotion`, which follows the system setting by default). Otherwise the animation runs on the loop, with reduced motion.
 
-A view with 20 or more layout requests in the last second uses the animation loop for its layout changes until the rate drops. Entering and exiting animations do not use this rate check. An animation whose parts all have zero duration, with a delay on at least one part, also runs on the loop. An immediate zero-duration animation can still play natively.
+A view with 5 or more layout requests in 250 ms uses the animation loop for its layout changes until the rate drops. Entering and exiting animations do not use this rate check. An animation whose parts all have zero duration, with a delay on at least one part, also runs on the loop. An immediate zero-duration animation can still play natively.
 
 To keep a layout animation on the loop, add `.frameDriven()` to its builder or `Keyframe`. A custom animation function cannot have this modifier. `LightSpeed*` and `EntryExitTransition` always run on the loop, as if they had `.frameDriven()`.
 
