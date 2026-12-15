@@ -1772,7 +1772,7 @@ var require_workletStringCode = __commonJS({
       const transformed = (0, transform_1.workletTransformSync)(code, {
         filename: state.file.opts.filename,
         extraPlugins: [
-          getClosurePlugin(closureVariables),
+          getClosurePlugin(closureVariables, parsedClasses.size),
           ...(_a = state.opts.extraPlugins) !== null && _a !== void 0 ? _a : []
         ],
         extraPresets: state.opts.extraPresets,
@@ -1865,7 +1865,7 @@ var require_workletStringCode = __commonJS({
         }
       }
     }
-    function getClosurePlugin(closureVariables) {
+    function getClosurePlugin(closureVariables, classDeclarationCount) {
       const closureDeclaration = (0, types_12.variableDeclaration)("let", [
         (0, types_12.variableDeclarator)((0, types_12.arrayPattern)(closureVariables.map((variable) => (0, types_12.identifier)(variable.name))), (0, types_12.memberExpression)((0, types_12.thisExpression)(), (0, types_12.identifier)("__closure")))
       ]);
@@ -1876,7 +1876,7 @@ var require_workletStringCode = __commonJS({
             prependClosure(path, closureVariables, closureDeclaration);
             prependRecursiveDeclaration(path);
             if ((0, types_12.isBlockStatement)(path.node.body)) {
-              moveParametersAfterPrelude(path, path.node.body.body.length - bodyLength);
+              moveParametersAfterPrelude(path, path.node.body.body.length - bodyLength + classDeclarationCount);
             }
           }
         }
