@@ -438,6 +438,41 @@ describe('LayoutAnimationsManager', () => {
       manager.stop(32);
     });
 
+    test('continues a retained timing after a moved delay without counting the block again', () => {
+      const linearWidth = () =>
+        withTiming(400, { duration: 300, easing: Easing.linear });
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.start(35, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { width: 100 },
+        animations: { width: linearWidth() },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(116);
+      frames.splice(0).forEach((frame) => frame(116));
+      getAnimationTimestamp.mockReturnValue(250);
+      frames.splice(0).forEach((frame) => frame(250));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      manager.start(35, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: {},
+        animations: { width: withDelay(100, linearWidth()) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(290);
+      frames.splice(0).forEach((frame) => frame(290));
+      frames.splice(0).forEach((frame) => frame(386));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(35, {
+        width: expect.closeTo(346),
+      });
+
+      frames.splice(0).forEach((frame) => frame(402));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(35, {
+        width: expect.closeTo(362),
+      });
+      manager.stop(35);
+    });
+
     const linearCustom = (toValue: number) =>
       defineAnimation<AnimationObject>(toValue, () => ({
         current: toValue,

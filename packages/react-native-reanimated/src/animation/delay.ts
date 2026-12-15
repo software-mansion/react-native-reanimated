@@ -54,12 +54,17 @@ export const withDelay = function <T extends AnimationObject>(
         const current: AnimatableValue = animation.current;
         if (now - startTime >= delayMs || animation.reduceMotion) {
           if (!started) {
+            // A continuation reads the clock of the animation it replaces.
+            const lag = previousAnimation ? previousAnimationLag : 0;
             nextAnimation.onStart(
               nextAnimation,
               current,
-              now,
+              now - lag,
               previousAnimation!
             );
+            if (lag !== 0) {
+              nextAnimation.setStartTime?.(nextAnimation, now);
+            }
             animation.previousAnimation = null;
             animation.started = true;
           }
