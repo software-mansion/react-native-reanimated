@@ -9,6 +9,10 @@ import type {
 import type { DelayAnimation } from './commonTypes';
 import { defineAnimation, getReduceMotionForAnimation } from './util';
 
+interface InnerDelayAnimation extends DelayAnimation {
+  previousAnimationLag: Timestamp;
+}
+
 // TODO TYPESCRIPT This is a temporary type to get rid of .d.ts file.
 type withDelayType = <T extends AnimatableValue>(
   delayMs: number,
@@ -35,9 +39,9 @@ export const withDelay = function <T extends AnimationObject>(
   reduceMotion?: ReduceMotion
 ): Animation<DelayAnimation> {
   'worklet';
-  return defineAnimation<DelayAnimation, T>(
+  return defineAnimation<InnerDelayAnimation, T>(
     _nextAnimation,
-    (): DelayAnimation => {
+    (): InnerDelayAnimation => {
       'worklet';
       const nextAnimation =
         typeof _nextAnimation === 'function'
@@ -45,7 +49,8 @@ export const withDelay = function <T extends AnimationObject>(
           : _nextAnimation;
 
       function delay(animation: DelayAnimation, now: Timestamp): boolean {
-        const { startTime, started, previousAnimation } = animation;
+        const { startTime, started, previousAnimation, previousAnimationLag } =
+          animation as InnerDelayAnimation;
         const current: AnimatableValue = animation.current;
         if (now - startTime >= delayMs || animation.reduceMotion) {
           if (!started) {
@@ -66,7 +71,7 @@ export const withDelay = function <T extends AnimationObject>(
             previousAnimation.finished ||
             previousAnimation.onFrame(
               previousAnimation,
-              now - animation.previousAnimationLag
+              now - previousAnimationLag
             );
           animation.current = previousAnimation.current;
           if (finished) {

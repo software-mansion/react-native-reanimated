@@ -25,7 +25,6 @@ export interface DelayAnimation
   startTime: Timestamp;
   started: boolean;
   previousAnimation: DelayAnimation | null;
-  previousAnimationLag: Timestamp;
   current: AnimatableValue;
 }
 
