@@ -12,7 +12,7 @@ use oxc_syntax::symbol::SymbolId;
 
 use crate::types::{ImportInfo, ImportShape, State};
 use crate::worklet_file::WORKLET_MODULE_DIRECTIVE;
-use crate::{EmittedFile, PluginOptions, TransformResult};
+use crate::{PluginOptions, TransformResult};
 use crate::{bundle_mode, file_directive, plugin};
 
 const PARSE_ERROR_CODE: &str = "WORKLETS_ERR_PARSE";
@@ -28,12 +28,10 @@ pub fn run(
     let source_type = source_type_of(filename);
     let mut program = parse_program(&allocator, source_text, filename, source_type)?;
 
-    if filename.contains("react-native-worklets/.worklets") || is_generated_worklet_module(&program)
-    {
+    if is_generated_worklet_module(&program) {
         return Ok(TransformResult {
             code: source_text.to_string(),
             map: None,
-            files: Vec::new(),
             changed: false,
         });
     }
@@ -59,7 +57,7 @@ pub fn run(
 
     state.imports_by_symbol = build_imports_index(&program);
 
-    let emitted = plugin::process_program(
+    plugin::process_program(
         &mut program,
         &mut state,
         &mut scoping,
@@ -79,16 +77,10 @@ pub fn run(
         })
         .build(&program);
 
-    let files: Vec<EmittedFile> = emitted
-        .into_iter()
-        .map(|(path, content)| EmittedFile { path, content })
-        .collect();
-
     Ok(TransformResult {
         code: printed.code,
         map: printed.map.map(|map| map.to_json_string()),
         changed: flag_enabled || is_worklet_file || state.worklet_number > 1,
-        files,
     })
 }
 

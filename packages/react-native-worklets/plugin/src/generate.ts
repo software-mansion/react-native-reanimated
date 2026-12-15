@@ -26,13 +26,10 @@ import {
   variableDeclarator,
 } from '@babel/types';
 import assert from 'assert';
-import { readFileSync, renameSync, rm, writeFileSync } from 'fs';
-import { dirname, resolve } from 'path';
+import { dirname } from 'path';
 
-import { createImportPathLiteral } from './imports';
 import type { WorkletsPluginPass } from './types';
 import {
-  generatedWorkletsDir,
   inlineModuleSpecifierPrefix,
   moduleScopeReservedNames,
   workletModuleDirective,
@@ -45,7 +42,6 @@ export function generateWorkletModule(
   moduleBindingsToImport: Set<Binding>,
   relativeBindingsToImport: Set<Binding>,
   factory: FunctionExpression,
-  workletHash: number,
   state: WorkletsPluginPass,
   takenNames: Set<string>
 ): string {
@@ -53,8 +49,7 @@ export function generateWorkletModule(
     .filter(
       (binding) =>
         (binding.path.isImportSpecifier() ||
-          (binding.path.isImportDefaultSpecifier() &&
-            (state.inlineModules || moduleBindingsToImport.has(binding)))) &&
+          binding.path.isImportDefaultSpecifier()) &&
         binding.path.parentPath.isImportDeclaration()
     )
     .map((binding) => {
@@ -62,9 +57,7 @@ export function generateWorkletModule(
         .node.source.value;
       return importDeclaration(
         [cloneNode(binding.path.node as ImportSpecifier, true)],
-        !state.inlineModules && source.startsWith('.')
-          ? createImportPathLiteral(source, state)
-          : stringLiteral(source)
+        stringLiteral(source)
       );
     });
 
@@ -74,55 +67,51 @@ export function generateWorkletModule(
     isReturnStatement(returnedWorklet) && isIdentifier(returnedWorklet.argument)
   );
   const importsAndBindings: Statement[] = imports;
-  const directives = [];
   let wrapFactory = false;
-  if (state.inlineModules) {
-    takenNames.add(returnedWorklet.argument.name);
-    const freshName = (base: string) => {
-      let name = base;
-      while (takenNames.has(name)) {
-        name = `_${name}`;
-      }
-      takenNames.add(name);
-      return name;
-    };
-    for (const declaration of imports) {
-      const local = declaration.specifiers[0].local;
-      if (moduleScopeReservedNames.has(local.name)) {
-        const alias = freshName(local.name);
-        factory.body.body.unshift(
-          variableDeclaration('const', [
-            variableDeclarator(identifier(local.name), identifier(alias)),
-          ])
-        );
-        local.name = alias;
-        wrapFactory = true;
-      }
+  takenNames.add(returnedWorklet.argument.name);
+  const freshName = (base: string) => {
+    let name = base;
+    while (takenNames.has(name)) {
+      name = `_${name}`;
     }
-    const moduleIdBinding = freshName(workletModuleIdBinding);
-    const readModuleId = variableDeclaration('const', [
-      variableDeclarator(
-        identifier(moduleIdBinding),
-        memberExpression(identifier('module'), identifier('id'))
+    takenNames.add(name);
+    return name;
+  };
+  for (const declaration of imports) {
+    const local = declaration.specifiers[0].local;
+    if (moduleScopeReservedNames.has(local.name)) {
+      const alias = freshName(local.name);
+      factory.body.body.unshift(
+        variableDeclaration('const', [
+          variableDeclarator(identifier(local.name), identifier(alias)),
+        ])
+      );
+      local.name = alias;
+      wrapFactory = true;
+    }
+  }
+  const moduleIdBinding = freshName(workletModuleIdBinding);
+  const readModuleId = variableDeclaration('const', [
+    variableDeclarator(
+      identifier(moduleIdBinding),
+      memberExpression(identifier('module'), identifier('id'))
+    ),
+  ]);
+  const recordModuleId = expressionStatement(
+    assignmentExpression(
+      '=',
+      memberExpression(
+        cloneNode(returnedWorklet.argument),
+        identifier('__moduleId')
       ),
-    ]);
-    const recordModuleId = expressionStatement(
-      assignmentExpression(
-        '=',
-        memberExpression(
-          cloneNode(returnedWorklet.argument),
-          identifier('__moduleId')
-        ),
-        identifier(moduleIdBinding)
-      )
-    );
-    importsAndBindings.push(readModuleId);
-    directives.push(directive(directiveLiteral(workletModuleDirective)));
-    if (factory.params.length === 0 && !wrapFactory) {
-      statements.push(recordModuleId);
-    } else {
-      factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
-    }
+      identifier(moduleIdBinding)
+    )
+  );
+  importsAndBindings.push(readModuleId);
+  if (factory.params.length === 0 && !wrapFactory) {
+    statements.push(recordModuleId);
+  } else {
+    factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
   }
   const newProg = program(
     [
@@ -137,7 +126,7 @@ export function generateWorkletModule(
             ),
           ]),
     ],
-    directives
+    [directive(directiveLiteral(workletModuleDirective))]
   );
 
   const transformed = transformFromAstSync(newProg, undefined, {
@@ -148,9 +137,7 @@ export function generateWorkletModule(
     babelrc: false,
     configFile: false,
     comments: false,
-    sourceMaps:
-      !state.opts.disableSourceMaps &&
-      (!state.inlineModules || !isRelease(state)),
+    sourceMaps: !state.opts.disableSourceMaps && !isRelease(state),
     sourceFileName: state.file.opts.filename ?? undefined,
   });
   const transformedProg = transformed?.code;
@@ -161,62 +148,9 @@ export function generateWorkletModule(
     ? appendWorkletSourceMap(transformedProg, transformed.map)
     : transformedProg;
 
-  if (state.inlineModules) {
-    return (
-      inlineModuleSpecifierPrefix +
-      Buffer.from(withSourceMap).toString('base64')
-    );
-  }
-  const filesDirPath = resolve(
-    dirname(require.resolve('react-native-worklets/package.json')),
-    generatedWorkletsDir
-  );
-  const dedicatedFilePath = resolve(filesDirPath, `${workletHash}.js`);
-  const output = process.env.WORKLETS_WRITE_ORIGIN
-    ? `// __workletOrigin: ${state.file.opts.filename ?? 'unknown'}\n${withSourceMap}`
-    : withSourceMap;
-
-  writeFileAtomically(dedicatedFilePath, output);
-  return `react-native-worklets/${generatedWorkletsDir}/${workletHash}.js`;
-}
-
-function writeFileAtomically(filePath: string, content: string) {
-  const tempFilePath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  try {
-    writeFileSync(tempFilePath, content);
-  } catch (error) {
-    rm(tempFilePath, { force: true }, () => {});
-    throw error;
-  }
-  try {
-    renameSync(tempFilePath, filePath);
-  } catch (error) {
-    rm(tempFilePath, { force: true }, () => {});
-    if (!isSameFileAfterFailedReplaceOnWindows(error, filePath, content)) {
-      throw error;
-    }
-  }
-}
-
-function isSameFileAfterFailedReplaceOnWindows(
-  error: unknown,
-  filePath: string,
-  content: string
-) {
-  const code = (error as NodeJS.ErrnoException | null)?.code;
   return (
-    process.platform === 'win32' &&
-    (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') &&
-    fileHasContent(filePath, content)
+    inlineModuleSpecifierPrefix + Buffer.from(withSourceMap).toString('base64')
   );
-}
-
-function fileHasContent(filePath: string, content: string) {
-  try {
-    return readFileSync(filePath, 'utf8') === content;
-  } catch {
-    return false;
-  }
 }
 
 function resolvePresetTypescript(): string {

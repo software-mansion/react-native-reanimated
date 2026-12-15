@@ -3,7 +3,7 @@ import { describe, expect, jest, test } from '@jest/globals';
 import type { bundleValueUnpacker } from '../src/memory/bundleUnpacker';
 
 describe('bundleValueUnpacker', () => {
-  test('returns a worklet that throws when its module cannot be loaded', () => {
+  test('requires a module ID and defers module loading errors until invocation', () => {
     const worklet = () => 1;
     const globals = globalThis as unknown as {
       __r?: (id: number | string) => unknown;
@@ -37,7 +37,9 @@ describe('bundleValueUnpacker', () => {
           require('../src/memory/bundleUnpacker') as {
             bundleValueUnpacker: typeof bundleValueUnpacker;
           };
-        expect(unpack({ __workletHash: 1 } as never)).toBe(worklet);
+        expect(() => unpack({ __workletHash: 1 } as never)).toThrow(
+          'Missing Metro module ID'
+        );
         expect(unpack({ __moduleId: 0, __workletHash: 2 } as never)).toBe(
           worklet
         );

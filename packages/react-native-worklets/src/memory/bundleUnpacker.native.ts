@@ -3,16 +3,13 @@
 import type { WorkletFactory, WorkletFunction } from '../types';
 
 export function bundleValueUnpacker(objectToUnpack: ObjectToUnpack): unknown {
-  const moduleId = objectToUnpack.__moduleId ?? objectToUnpack.__workletHash;
-  if (moduleId !== undefined) {
-    return getWorklet(moduleId, objectToUnpack.__closure);
-  } else {
+  const moduleId = objectToUnpack.__moduleId;
+  if (moduleId === undefined) {
     throw new Error(
-      `[Worklets] Data type not recognized by value unpacker: "${globalThis._toString(
-        objectToUnpack
-      )}".`
+      '[Worklets] Missing Metro module ID for a Bundle Mode worklet.'
     );
   }
+  return getWorklet(moduleId, objectToUnpack.__closure);
 }
 
 function getWorklet(

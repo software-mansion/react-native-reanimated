@@ -26,7 +26,6 @@ export interface WorkletsPluginPass {
   workletNumber: number;
   classesToWorkletize: { node: BabelNode; name: string }[];
   skipFile: boolean;
-  inlineModules: boolean;
   importForwarding: InitializedImportForwarding;
 }
 
@@ -78,8 +77,6 @@ export function isWorkletizableObjectNode(
 }
 
 export const workletClassFactorySuffix = '__classFactory';
-
-export const generatedWorkletsDir = '.worklets';
 
 export const workletModuleDirective = 'worklet-module';
 

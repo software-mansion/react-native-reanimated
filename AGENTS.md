@@ -52,7 +52,7 @@ Committed build artifacts, rebuild them and never hand-edit: `packages/react-nat
 - Scheduling order: `scheduleOnUI` batches inside `queueMicrotask` (`src/threads.native.ts`). `runOnUISync`, `Synchronizable.getBlocking`/`setBlocking`, native `getViewProp` and worker-runtime writes bypass that batch. Most ordering bugs come from this.
 - Serialization: `Common/cpp/worklets/SharedItems/` and `src/memory/`. `Serializable::undefined()` is a shared singleton.
 - Runtime setup: `Common/cpp/worklets/NativeModules/WorkletsModuleProxy.cpp` creates the runtimes, decorators in `Common/cpp/worklets/WorkletRuntime/` install the globals.
-- Bundle Mode: Babel plugin option `bundleMode`, Metro helper `react-native-worklets/bundleMode`, Metro patches in `packages/react-native-worklets/bundleMode/patches/` (not published). `fabric-example` runs Bundle Mode by default. `yarn toggle-bundle-mode` (repo root) patches tracked files in `apps/` and `package.json`, so it pollutes the diff. The Babel and Oxc plugins emit `metro:inline` virtual modules when the transformer advertises `supportsInlineModules`. Otherwise, generated chunks live in `packages/react-native-worklets/.worklets/`. Keep `.worklets/dummy.md`.
+- Bundle Mode: Babel plugin option `bundleMode`, Metro helper `react-native-worklets/bundleMode`, Metro patches in `packages/react-native-worklets/bundleMode/patches/` (not published). `fabric-example` runs Bundle Mode by default. `yarn toggle-bundle-mode` (repo root) patches tracked files in `apps/` and `package.json`, so it pollutes the diff. Bundle Mode requires React Native 0.89 and Metro 0.88 with virtual module support. Babel and Oxc emit `metro:inline` modules. Only Fast Refresh needs the `metro-runtime` patch.
 
 ## Where to look: reanimated
 
@@ -127,7 +127,6 @@ yarn workspace fabric-example runtime-tests --library worklets --platform ios --
 
 1. `yarn` - a new worktree has no `node_modules`.
 1. `yarn build-packages` - fills `lib/` and rebuilds both plugins. `type:check` and `circular-dependency-check` fail without it.
-1. After merging across a version bump: `rm packages/react-native-worklets/.worklets/*.js` (keep `dummy.md`) and `yarn jest --clearCache`. Stale chunks trip the plugin version check.
 1. `cd apps/fabric-example/ios && bundle exec pod install` when native files changed.
 1. Metro `--reset-cache` after toggling Bundle Mode.
 

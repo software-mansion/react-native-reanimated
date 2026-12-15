@@ -9,7 +9,9 @@ import ThemedImage from '@theme/ThemedImage';
 
 # Setup
 
-To use `react-native-worklets`'s Bundle Mode feature, you need to make the following changes in your repository:
+Bundle Mode requires React Native 0.89 with Metro 0.88 and a transformer that supports virtual modules.
+The Babel and Oxc plugins pass worklets directly to Metro through `metro:inline`.
+If you're upgrading from file-based Bundle Mode, remove the Metro file indexing patch and clear Metro's cache.
 
 ## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
 
@@ -103,26 +105,6 @@ presets: [
   </TabItem>
 </Tabs>
 
-## Enable seamless Metro bundling
-
-On Metro 0.88.0 with the React Native 0.89 transformer, `getBundleModeMetroConfig` enables virtual modules automatically.
-Both the Babel and Oxc plugins use `metro:inline` to pass worklets directly to Metro when the transformer advertises `supportsInlineModules`.
-You can skip the file indexing patch and continue to [Fast Refresh](#enable-fast-refresh-on-worklet-runtimes).
-
-If the transformer doesn't advertise support, the plugins write worklet modules to `react-native-worklets/.worklets`.
-Metro may try to read these files before it indexes them, resulting in a “Failed to get the SHA-1” error.
-
-<ThemedImage
-  sources={{
-light: useBaseUrl('/img/sha-light.png'),
-dark: useBaseUrl('/img/sha-dark.png'),
-}}
-  alt="Bundle Mode Metro error logs"
-/>
-
-If you see this error, apply the [Metro file indexing patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-It makes Metro index new files synchronously and doesn’t require rebuilding React Native from source.
-
 ## Enable fast refresh on Worklet Runtimes
 
 _This step is optional but highly recommended._
@@ -139,7 +121,7 @@ dark: useBaseUrl('/img/hot-dark.png'),
 />
 
 To forward updates to Worklet Runtimes, apply the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-This step applies to both virtual and file-based modules. Without the patch, reload the app after editing a worklet.
+Without the patch, reload the app after editing a worklet.
 
 ## Reduce development memory usage
 

@@ -41,7 +41,6 @@ import { basename, dirname, relative, sep } from 'path';
 import { getClosure } from './closure';
 import { generateWorkletModule } from './generate';
 import { compileWorkletToHbc } from './hermesBytecode';
-import { updateRelativeRequires } from './imports';
 import { workletTransformSync } from './transform';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
 import { moduleScopeReservedNames, workletClassFactorySuffix } from './types';
@@ -144,7 +143,7 @@ export function makeWorkletFactory(
         )
       : []),
     ...outerReferenceNames(fun),
-    ...(state.inlineModules && closureVariables.length === 0
+    ...(state.opts.bundleMode && closureVariables.length === 0
       ? moduleScopeReservedNames
       : []),
     ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
@@ -436,21 +435,12 @@ export function makeWorkletFactory(
 
   let workletModuleSpecifier: string | undefined;
   if (state.opts.bundleMode) {
-    if (state.inlineModules) {
-      funExpression.loc = fun.node.loc;
-      factory.loc = fun.node.loc;
-    } else {
-      updateRelativeRequires(
-        factory,
-        state,
-        Boolean(fun.scope.parent?.getBinding('require'))
-      );
-    }
+    funExpression.loc = fun.node.loc;
+    factory.loc = fun.node.loc;
     workletModuleSpecifier = generateWorkletModule(
       moduleBindingsToImport,
       relativeBindingsToImport,
       factory,
-      workletHash,
       state,
       reservedNames
     );

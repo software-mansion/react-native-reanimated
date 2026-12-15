@@ -37,8 +37,6 @@ pub struct State<'a> {
 
     pub source_text: &'a str,
 
-    pub emitted_files: Vec<(String, String)>,
-
     pub imports_by_symbol: HashMap<SymbolId, ImportInfo>,
 
     pub this_param_spans: HashMap<u32, Span>,
@@ -66,7 +64,6 @@ impl<'a> State<'a> {
             forwardable_module_names,
             forwardable_relative_paths,
             source_text,
-            emitted_files: Vec::new(),
             imports_by_symbol: HashMap::new(),
             this_param_spans: HashMap::new(),
             error: None,

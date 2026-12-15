@@ -32,11 +32,7 @@ function importLazyNoLockingWorkletModule() {
 }
 
 function getWorkletModuleId(worklet: unknown) {
-  const { __moduleId, __workletHash } = worklet as {
-    __moduleId?: number | string;
-    __workletHash: number;
-  };
-  return __moduleId ?? __workletHash;
+  return (worklet as { __moduleId: number | string }).__moduleId;
 }
 
 function resolveWorkletOnCurrentRuntime(moduleId: number | string) {

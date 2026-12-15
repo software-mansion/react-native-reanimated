@@ -7,50 +7,18 @@ import { strict as assert } from 'assert';
 import { html } from 'code-tag';
 import * as path from 'path';
 
-import { countOccurrences } from '../jest/pluginTestUtils';
-
-type CapturedFile = { path: string; content: string };
-
-const capturedFiles: CapturedFile[] = [];
-
-// The Oxc transform writes its files from Rust, so they never reach the `fs`
-// mock below. Its jest setup records them on `globalThis` instead.
-function nativelyEmittedFiles(): CapturedFile[] {
-  return ((
-    globalThis as { __WORKLETS_OXC_EMITTED__?: CapturedFile[] }
-  ).__WORKLETS_OXC_EMITTED__ ??= []);
-}
-
-function emittedFiles(): CapturedFile[] {
-  return capturedFiles.length > 0 ? [...capturedFiles] : nativelyEmittedFiles();
-}
-
-jest.mock('fs', () => {
-  const actual: object = jest.requireActual('fs');
-  return {
-    ...actual,
-    writeFileSync: (filepath: string, content: string) => {
-      capturedFiles.push({ path: String(filepath), content: String(content) });
-    },
-    renameSync: (oldPath: string, newPath: string) => {
-      const file = capturedFiles.find((f) => f.path === String(oldPath));
-      if (file) {
-        file.path = String(newPath);
-      }
-    },
-  };
-});
-
-// eslint-disable-next-line import/first
 import type { PluginOptions } from '../index';
-// eslint-disable-next-line import/first
 import plugin from '../index';
+import {
+  countOccurrences,
+  decodeWorkletModules,
+} from '../jest/pluginTestUtils';
 
 const MOCK_LOCATION = 'test.js';
 
 type RunResult = {
   code: string;
-  files: CapturedFile[];
+  modules: string[];
 };
 
 function runPlugin(
@@ -58,8 +26,6 @@ function runPlugin(
   pluginOpts: PluginOptions,
   transformOpts: TransformOptions = {}
 ): RunResult {
-  capturedFiles.length = 0;
-  nativelyEmittedFiles().length = 0;
   const strippedInput = input.replace(/<\/?script[^>]*>/g, '');
   const transformed = transformSync(strippedInput, {
     filename: MOCK_LOCATION,
@@ -80,12 +46,13 @@ function runPlugin(
     ],
   });
   assert(transformed);
-  return { code: transformed.code ?? '', files: emittedFiles() };
+  const code = transformed.code ?? '';
+  return { code, modules: decodeWorkletModules(code) };
 }
 
 function workletText(result: RunResult, bundleMode: boolean): string {
   if (bundleMode) {
-    return result.files.map((f) => f.content).join('\n');
+    return result.modules.join('\n');
   }
   return result.code;
 }
@@ -97,8 +64,6 @@ describe.each([
   beforeEach(() => {
     process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION = '1';
     process.env.WORKLETS_JEST_SHOULD_MOCK_SOURCE_MAP = '1';
-    capturedFiles.length = 0;
-    nativelyEmittedFiles().length = 0;
   });
 
   describe('worklet shapes', () => {
@@ -155,12 +120,12 @@ describe.each([
     test.each(cases)('workletizes $name', ({ input }) => {
       const result = runPlugin(input, { bundleMode });
       const factoryCount = bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
       expect(factoryCount).toBe(1);
       expect(result.code).toMatchSnapshot();
       if (bundleMode) {
-        expect(result.files[0].content).toMatchSnapshot();
+        expect(result.modules[0]).toMatchSnapshot();
       }
     });
   });
@@ -270,7 +235,7 @@ describe.each([
       expect(text).toMatch(/const _fetch = function\s*\(x = fetch\)/);
     });
 
-    test('renames a worklet named global in development Legacy Eval Mode', () => {
+    test('renames a worklet named global in development', () => {
       const input = html`<script>
         function global() {
           'worklet';
@@ -279,9 +244,7 @@ describe.each([
       </script>`;
 
       const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
-      expect(text).toMatch(
-        bundleMode ? /const global = function/ : /const _global = function/
-      );
+      expect(text).toMatch(/const _global = function/);
     });
 
     test('keeps recursion working when a recursive worklet is renamed', () => {
@@ -450,7 +413,7 @@ describe.each([
       const result = runPlugin(input, { bundleMode });
       expect(result.code).toMatchSnapshot();
       if (bundleMode) {
-        expect(result.files[0].content).toMatchSnapshot();
+        expect(result.modules[0]).toMatchSnapshot();
       }
     });
   });
@@ -459,7 +422,7 @@ describe.each([
     function factoryCount(input: string): number {
       const result = runPlugin(input, { bundleMode });
       return bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
     }
 
@@ -653,7 +616,7 @@ describe.each([
     function factoryCount(input: string): number {
       const result = runPlugin(input, { bundleMode });
       return bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
     }
 
@@ -778,13 +741,13 @@ describe.each([
       filename = 'test.js',
       pluginOpts: PluginOptions = {}
     ) {
-      const { code, files } = runPlugin(input, pluginOpts, {
+      const { code, modules } = runPlugin(input, pluginOpts, {
         filename: path.join(__dirname, filename),
         parserOpts: filename.endsWith('.ts')
           ? { plugins: ['typescript'] }
           : undefined,
       });
-      const output = [code, ...files.map((file) => file.content)].join('\n');
+      const output = [code, ...modules].join('\n');
       return [...output.matchAll(/__workletHash\s*=\s*(0x[\da-f]+|\d+)/gi)].map(
         (match) => Number(match[1])
       );
@@ -949,7 +912,7 @@ describe.each([
       </script>`;
 
       const result = runPlugin(input, { bundleMode });
-      expect(result.files).toHaveLength(0);
+      expect(result.modules).toHaveLength(0);
       expect(result.code).toMatchSnapshot();
     });
   });
@@ -995,7 +958,7 @@ describe.each([
       );
 
       const notOutlinedFunction = '.map(() => null);';
-      const output = bundleMode ? result.files[0].content : result.code;
+      const output = bundleMode ? result.modules[0] : result.code;
 
       expect(output).toMatch(notOutlinedFunction);
       expect(output).toMatchSnapshot();

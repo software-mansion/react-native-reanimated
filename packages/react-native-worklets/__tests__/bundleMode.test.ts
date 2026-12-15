@@ -26,52 +26,12 @@ describe('bundle mode Metro config', () => {
     expect(resolveRequest).toHaveBeenCalledWith(context, 'some-package', 'ios');
   });
 
-  test('falls back to context resolver when custom resolver is not provided', () => {
-    const resolveRequest = jest.fn(() => ({
-      filePath: '/context/resolver.js',
-      type: 'sourceFile',
-    }));
-    const context = { resolveRequest };
-    const config = getBundleModeMetroConfig({
-      resolver: {},
-      serializer: {},
-      transformer: {},
-    });
-
-    expect(
-      config.resolver.resolveRequest(context, 'some-package', 'android')
-    ).toEqual({
-      filePath: '/context/resolver.js',
-      type: 'sourceFile',
-    });
-    expect(resolveRequest).toHaveBeenCalledWith(
-      context,
-      'some-package',
-      'android'
-    );
+  test('leaves default resolution to Metro', () => {
+    const config = getBundleModeMetroConfig({ resolver: {}, serializer: {} });
+    expect(config.resolver.resolveRequest).toBeUndefined();
   });
 
-  test('resolves written worklet modules before existing resolver', () => {
-    const resolveRequest = jest.fn();
-    const config = getBundleModeMetroConfig({
-      resolver: {
-        resolveRequest,
-      },
-      serializer: {},
-      transformer: {},
-    });
-    const result = config.resolver.resolveRequest(
-      {},
-      path.posix.join('react-native-worklets', '.worklets', '1.js'),
-      'ios'
-    );
-
-    expect(result.type).toBe('sourceFile');
-    expect(result.filePath.endsWith(path.join('.worklets', '1.js'))).toBe(true);
-    expect(resolveRequest).not.toHaveBeenCalled();
-  });
-
-  test('enables virtual modules when the installed Metro resolves metro:inline', () => {
+  test('enables virtual modules for both configuration exports', () => {
     const config = getBundleModeMetroConfig({
       resolver: {},
       serializer: {},
@@ -117,7 +77,7 @@ describe('bundle mode Metro config', () => {
     ).toBe(true);
   });
 
-  test('pins the worklets entry point and written worklet modules to their ids', () => {
+  test('pins the worklets entry point and assigns sequential IDs to virtual modules', () => {
     const createModuleId =
       bundleModeMetroConfig.serializer.createModuleIdFactory();
 
@@ -126,11 +86,13 @@ describe('bundle mode Metro config', () => {
     ).toBe(-2);
     expect(
       createModuleId(
-        '/app/node_modules/react-native-worklets/.worklets/12345.js'
+        '/app/node_modules/react-native-worklets/lib/module/index.js'
       )
-    ).toBe(12345);
+    ).toBe(-2);
     expect(createModuleId('/app/App.tsx')).toBe(0);
-    expect(createModuleId('/app/App.inline-0123456789abcdef.tsx')).toBe(1);
+    expect(createModuleId('virtual:/app/App.inline-0123456789abcdef.tsx')).toBe(
+      1
+    );
     expect(createModuleId('/app/App.tsx')).toBe(0);
   });
 });

@@ -11,9 +11,7 @@ const {
   TraceMap,
 } = require('@jridgewell/trace-mapping');
 
-const GENERATED_WORKLETS_DIR = 'react-native-worklets/.worklets';
 const SOURCE_MAP_COMMENT_PREFIX = '# workletSourceMap=';
-const ORIGIN_COMMENT_PREFIX = ' __workletOrigin:';
 const restoredFiles = new WeakSet();
 
 const PARSE_ERROR_CODE = 'WORKLETS_ERR_PARSE';
@@ -32,12 +30,10 @@ function workletsPluginOxcBabelShim(babelApi) {
   return {
     name: 'worklets-oxc-plugin',
     pre(file) {
-      const filename = file.opts.filename?.replace(/\\/g, '/');
       if (
-        (filename?.includes(GENERATED_WORKLETS_DIR) ||
-          file.ast.program.directives.some(
-            (item) => item.value.value === 'worklet-module'
-          )) &&
+        file.ast.program.directives.some(
+          (item) => item.value.value === 'worklet-module'
+        ) &&
         !oxc.isRelease(file.opts.envName)
       ) {
         restoreWorkletFileLocations(file);
@@ -54,8 +50,7 @@ function workletsPluginOxcBabelShim(babelApi) {
           const filename = state.filename;
           if (filename == null) {
             throw new Error(
-              '[Worklets] the Oxc transform needs a filename to name worklets ' +
-                'and to place their generated files, but Babel was given none.'
+              '[Worklets] The Oxc transform needs a filename to name worklets.'
             );
           }
 
@@ -96,11 +91,6 @@ function restoreWorkletFileLocations(file) {
       'base64'
     ).toString('utf8')
   );
-  const lineOffset =
-    comments[0]?.value.startsWith(ORIGIN_COMMENT_PREFIX) &&
-    comments[0].loc?.start.line === 1
-      ? 1
-      : 0;
 
   let lastStart = null;
   file.path.traverse({
@@ -109,7 +99,7 @@ function restoreWorkletFileLocations(file) {
       if (!loc) {
         return;
       }
-      const start = toOriginal(map, loc.start, lineOffset) ?? lastStart;
+      const start = toOriginal(map, loc.start) ?? lastStart;
       if (!start) {
         return;
       }
@@ -118,7 +108,7 @@ function restoreWorkletFileLocations(file) {
         ...loc,
         filename: start.source ?? loc.filename,
         start: start.position,
-        end: toOriginal(map, loc.end, lineOffset)?.position ?? start.position,
+        end: toOriginal(map, loc.end)?.position ?? start.position,
       };
     },
   });
@@ -135,11 +125,11 @@ function restoreSourceLocations(babelApi, ast, map) {
     if (!node.loc) {
       return;
     }
-    const start = toOriginal(map, node.loc.start, 0);
+    const start = toOriginal(map, node.loc.start);
     node.loc = start && {
       ...node.loc,
       start: start.position,
-      end: toOriginal(map, node.loc.end, 0)?.position ?? start.position,
+      end: toOriginal(map, node.loc.end)?.position ?? start.position,
     };
   };
   babelApi.traverse.cheap(ast.program, restore);
@@ -149,15 +139,14 @@ function restoreSourceLocations(babelApi, ast, map) {
 /**
  * @param {TraceMap} map
  * @param {{ line: number; column: number }} position
- * @param {number} lineOffset
  * @returns {{
  *   position: import('@babel/types').SourceLocation['start'];
  *   source: string | null;
  * } | null}
  */
-function toOriginal(map, position, lineOffset) {
+function toOriginal(map, position) {
   const needle = {
-    line: position.line - lineOffset,
+    line: position.line,
     column: position.column,
   };
   const lower = originalPositionFor(map, {
@@ -184,21 +173,18 @@ function toOriginal(map, position, lineOffset) {
  * @returns {import('./index').TransformResult}
  */
 function transform(sourceText, filename, state) {
-  const inlineModules = state.file.opts.caller?.supportsInlineModules === true;
   warnAboutIgnoredOptions(state.opts);
   warnAboutDangerousRelativePaths(state.opts);
   try {
     return oxc.transform(sourceText, filename, {
       ...state.opts,
       envName: state.file.opts.envName,
-      inlineModules,
-      workletsPackageDir: inlineModules ? undefined : resolveWorkletsPkgDir(),
       hashRoot: resolveHashRoot(state),
     });
   } catch (error) {
     const message = (error && error.message) || '';
     if (message.includes(FLOW_ERROR_CODE)) {
-      return { code: sourceText, files: [], changed: false };
+      return { code: sourceText, changed: false };
     }
     if (message.includes(PARSE_ERROR_CODE)) {
       throw new Error(
@@ -304,34 +290,19 @@ function getDangerousRelativePathWarning(relativePath) {
   );
 }
 
-/** @returns {string} */
 /**
  * @param {import('@babel/core').PluginPass} state
  * @returns {string}
  */
 function resolveHashRoot(state) {
   try {
-    return resolveWorkletsPkgDir();
+    cachedWorkletsPkgDir ??= path.dirname(
+      require.resolve('react-native-worklets/package.json')
+    );
+    return cachedWorkletsPkgDir;
   } catch {
     return state.file.opts.cwd ?? process.cwd();
   }
-}
-
-function resolveWorkletsPkgDir() {
-  if (cachedWorkletsPkgDir === undefined) {
-    try {
-      cachedWorkletsPkgDir = path.dirname(
-        require.resolve('react-native-worklets/package.json')
-      );
-    } catch (error) {
-      throw new Error(
-        "[Worklets] couldn't find the react-native-worklets package on disk, " +
-          'so the generated worklet files have nowhere to go. ' +
-          `Make sure it's installed. Cause: ${error.message}`
-      );
-    }
-  }
-  return cachedWorkletsPkgDir;
 }
 
 /**

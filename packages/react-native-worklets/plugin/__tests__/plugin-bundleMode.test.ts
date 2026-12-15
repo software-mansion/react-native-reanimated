@@ -11,44 +11,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { runInNewContext } from 'vm';
 
-import { countOccurrences } from '../jest/pluginTestUtils';
-
-type CapturedFile = { path: string; content: string };
-
-const capturedFiles: CapturedFile[] = [];
-
-// The Oxc transform writes its files from Rust, so they never reach the `fs`
-// mock below. Its jest setup records them on `globalThis` instead.
-function nativelyEmittedFiles(): CapturedFile[] {
-  return ((
-    globalThis as { __WORKLETS_OXC_EMITTED__?: CapturedFile[] }
-  ).__WORKLETS_OXC_EMITTED__ ??= []);
-}
-
-function emittedFiles(): CapturedFile[] {
-  return capturedFiles.length > 0 ? [...capturedFiles] : nativelyEmittedFiles();
-}
-
-jest.mock('fs', () => {
-  const actual = jest.requireActual('fs');
-  return {
-    ...actual,
-    writeFileSync: (filepath: string, content: string) => {
-      capturedFiles.push({ path: String(filepath), content: String(content) });
-    },
-    renameSync: (oldPath: string, newPath: string) => {
-      const file = capturedFiles.find((f) => f.path === String(oldPath));
-      if (file) {
-        file.path = String(newPath);
-      }
-    },
-  };
-});
-
-// eslint-disable-next-line import/first
 import type { PluginOptions } from '../index';
-// eslint-disable-next-line import/first
 import plugin from '../index';
+import {
+  countOccurrences,
+  decodeWorkletModules,
+} from '../jest/pluginTestUtils';
 
 const MOCK_LOCATION = 'test.js';
 const MOCK_TSX_LOCATION = 'test.tsx';
@@ -69,7 +37,7 @@ const TOGGLE_PATH_CASES: ReadonlyArray<[label: string, filename: string]> = [
   ],
 ];
 
-const REQUIRE_PREFIX = 'require("react-native-worklets/.worklets/';
+const REQUIRE_PREFIX = 'require("metro:inline;base64,';
 
 function runPlugin(
   input: string,
@@ -91,16 +59,17 @@ function runPlugin(
   };
   const transformed = transformSync(strippedInput, config);
   assert(transformed);
-  return { code: transformed.code ?? '', files: emittedFiles() };
+  const code = transformed.code ?? '';
+  return { code, modules: decodeWorkletModules(code) };
 }
 
 function transformWorkletFile(
-  file: CapturedFile,
+  content: string,
   transformOpts: TransformOptions = {},
   copies = 1
 ) {
-  const transformed = transformSync(file.content, {
-    filename: file.path,
+  const transformed = transformSync(content, {
+    filename: 'test.inline-0123456789abcdef.js',
     babelrc: false,
     configFile: false,
     sourceMaps: true,
@@ -140,56 +109,45 @@ function originalPositionOf(
 describe('babel plugin in bundleMode', () => {
   beforeEach(() => {
     process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION = '1';
-    capturedFiles.length = 0;
-    nativelyEmittedFiles().length = 0;
   });
 
   describe('Metro virtual modules', () => {
-    const caller = { name: 'metro', supportsInlineModules: true };
-
-    function decodeModule(code: string) {
-      const match = code.match(/metro:inline;base64,([A-Za-z0-9+/=]+)/);
-      assert(match);
-      return Buffer.from(match[1], 'base64').toString('utf8');
-    }
-
     test.each([
       "function f() { 'worklet'; return 1; }",
       "const value = 2; function f() { 'worklet'; return value; }",
     ])('records Metro’s ID without writing files for %s', (input) => {
-      const { code, files } = runPlugin(input, { caller });
-      expect(files).toHaveLength(0);
+      const { code, modules } = runPlugin(input);
+      expect(modules).toHaveLength(1);
       expect(code).not.toContain('.worklets/');
-      const content = decodeModule(code);
+      const content = modules[0];
       expect(content).toContain('worklet-module');
       expect(content).toContain('module.id');
       expect(content).toContain('.__moduleId');
       expect(content).toContain('.__workletHash');
-      expect(runPlugin(content, { caller }).code).not.toContain('metro:inline');
+      expect(runPlugin(content).code).not.toContain('metro:inline');
     });
 
     test('keeps relative imports and requires relative to the original file', () => {
-      const { code } = runPlugin(
+      const { modules } = runPlugin(
         "import { x } from './a'; function f() { 'worklet'; return x + require('./b'); }",
-        { caller },
+        {},
         {},
         'react-native-worklets/src/test.ts'
       );
-      const content = decodeModule(code);
+      const content = modules[0];
       expect(content).toMatch(/from ['"]\.\/a['"]/);
       expect(content).toMatch(/require\(['"]\.\/b['"]\)/);
     });
 
     test('keeps the module ID separate from captured variables', () => {
-      const { code } = runPlugin(
-        "function make(__workletModuleId) { return () => { 'worklet'; return __workletModuleId; }; }",
-        { caller }
+      const { modules } = runPlugin(
+        "function make(__workletModuleId) { return () => { 'worklet'; return __workletModuleId; }; }"
       );
-      expect(decodeModule(code)).toMatch(/__moduleId = ___workletModuleId/);
+      expect(modules[0]).toMatch(/__moduleId = ___workletModuleId/);
     });
 
-    function executeModule(code: string) {
-      const output = transformSync(decodeModule(code), {
+    function executeModule(source: string) {
+      const output = transformSync(source, {
         configFile: false,
         babelrc: false,
         plugins: ['@babel/plugin-transform-modules-commonjs'],
@@ -208,11 +166,10 @@ describe('babel plugin in bundleMode', () => {
     test.each(['module', 'exports', 'global', 'require'])(
       'preserves recursive references to %s',
       (name) => {
-        const { code } = runPlugin(
-          `function ${name}(n) { 'worklet'; return n ? ${name}(n - 1) : ${name}; }`,
-          { caller }
+        const { modules } = runPlugin(
+          `function ${name}(n) { 'worklet'; return n ? ${name}(n - 1) : ${name}; }`
         );
-        const worklet = executeModule(code);
+        const worklet = executeModule(modules[0]);
         expect(worklet(1)).toBe(worklet);
       }
     );
@@ -220,26 +177,26 @@ describe('babel plugin in bundleMode', () => {
     test.each(['some-library', './local'])(
       'forwards reserved import aliases from %s',
       (source) => {
-        const { code } = runPlugin(
+        const { modules } = runPlugin(
           `import { helper as module } from '${source}'; function f() { 'worklet'; return module(); }`,
-          { caller },
+          {},
           { importForwarding: { moduleNames: ['some-library'] } },
           'react-native-worklets/src/test.ts'
         );
-        expect(decodeModule(code)).toContain(source);
-        const worklet = executeModule(code);
+        expect(modules[0]).toContain(source);
+        const worklet = executeModule(modules[0]);
         expect(worklet()).toBe(42);
         expect(worklet).toHaveProperty('__moduleId', 17);
       }
     );
 
     test('keeps the module ID separate from free references', () => {
-      const { code } = runPlugin(
+      const { modules } = runPlugin(
         "function f() { 'worklet'; return __workletModuleId; }",
-        { caller },
+        {},
         { strictGlobal: true }
       );
-      const worklet = executeModule(code);
+      const worklet = executeModule(modules[0]);
       expect(worklet()).toBe(42);
       expect(worklet).toHaveProperty('__moduleId', 17);
     });
@@ -248,36 +205,26 @@ describe('babel plugin in bundleMode', () => {
       const input =
         "function f() {\n  'worklet';\n  throw new Error('test');\n}";
       const options = { disableSourceMaps: false };
-      const { code } = runPlugin(
-        input,
-        { caller, envName: 'development' },
-        options
-      );
-      const content = decodeModule(code);
-      const output = transformWorkletFile(
-        { content, path: 'test.inline-0123456789abcdef.js' },
-        { caller, envName: 'development' }
-      );
+      const { modules } = runPlugin(input, { envName: 'development' }, options);
+      const content = modules[0];
+      const output = transformWorkletFile(content, {
+        envName: 'development',
+      });
       expect(originalPositionOf(output, 'throw new Error')).toEqual({
         source: expect.stringContaining(MOCK_LOCATION),
         ...positionIn(input, 'throw new Error'),
       });
-      const release = runPlugin(
-        input,
-        { caller, envName: 'production' },
-        options
-      );
-      expect(decodeModule(release.code)).not.toContain('workletSourceMap=');
+      const release = runPlugin(input, { envName: 'production' }, options);
+      expect(release.modules[0]).not.toContain('workletSourceMap=');
     });
 
-    test('uses file modules when Metro does not advertise support', () => {
-      const { files, code } = runPlugin("function f() { 'worklet'; }", {
+    test('emits virtual modules independently of the caller flag', () => {
+      const { code } = runPlugin("function f() { 'worklet'; }", {
         caller: {
-          ...caller,
+          name: 'metro',
           supportsInlineModules: false,
         } as TransformOptions['caller'],
       });
-      expect(files).toHaveLength(1);
       expect(code).toContain(REQUIRE_PREFIX);
     });
   });
@@ -290,7 +237,7 @@ describe('babel plugin in bundleMode', () => {
         const body = `{ 'worklet'; return [${name}(), _${name}()]; }`;
         const expression =
           kind === 'arrow' ? `() => ${body}` : `{ read() ${body} }.read`;
-        const { files } = runPlugin(
+        const { modules } = runPlugin(
           `
           import { first as ${name}, second as _${name} } from 'some-library';
           const f = ${expression};
@@ -298,13 +245,13 @@ describe('babel plugin in bundleMode', () => {
           {},
           { importForwarding: { moduleNames: ['some-library'] } }
         );
-        expect(files[0].content).toContain(`const __${name} =`);
-        expect(files[0].content).toMatchSnapshot();
+        expect(modules[0]).toContain(`const __${name} =`);
+        expect(modules[0]).toMatchSnapshot();
       }
     );
 
     test('packs captures in the same order at the call site and in the factory', () => {
-      const { code, files } = runPlugin(`
+      const { code, modules } = runPlugin(`
         function make(z, missing, a) {
           return (suffix) => {
             'worklet';
@@ -314,11 +261,11 @@ describe('babel plugin in bundleMode', () => {
         module.exports = make;
       `);
       expect(code).toMatchSnapshot();
-      expect(files[0].content).toMatchSnapshot();
+      expect(modules[0]).toMatchSnapshot();
     });
 
     test('exports closure-free worklets without a factory call', () => {
-      const { code, files } = runPlugin(`
+      const { code, modules } = runPlugin(`
         function factorial(n) {
           'worklet';
           return n <= 1 ? 1 : n * factorial(n - 1);
@@ -326,11 +273,11 @@ describe('babel plugin in bundleMode', () => {
         module.exports = factorial;
       `);
       expect(code).toMatch(/\.default;/);
-      expect(files[0].content).not.toContain('Factory');
-      expect(files[0].content).not.toContain('__closure');
+      expect(modules[0]).not.toContain('Factory');
+      expect(modules[0]).not.toContain('__closure');
     });
 
-    test('replaces inline factory with a require to the worklet file', () => {
+    test('replaces inline factory with a require to the worklet module', () => {
       const input = html`<script>
         function foo() {
           'worklet';
@@ -338,8 +285,8 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { code, files } = runPlugin(input);
-      expect(files).toHaveLength(1);
+      const { code, modules } = runPlugin(input);
+      expect(modules).toHaveLength(1);
       expect(code).toMatchSnapshot();
     });
 
@@ -353,10 +300,10 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { code, files } = runPlugin(input);
-      expect(files).toHaveLength(1);
+      const { code, modules } = runPlugin(input);
+      expect(modules).toHaveLength(1);
       expect(code).toMatchSnapshot();
-      expect(files[0].content).toMatchSnapshot();
+      expect(modules[0]).toMatchSnapshot();
     });
   });
 
@@ -374,7 +321,7 @@ describe('babel plugin in bundleMode', () => {
         false,
       ],
     ])('%s', (_label, source, forwarded) => {
-      const { files } = runPlugin(
+      const { modules } = runPlugin(
         `
         import { value } from '${source}';
         function foo() {
@@ -385,12 +332,12 @@ describe('babel plugin in bundleMode', () => {
         {},
         { importForwarding: { moduleNames: ['some-library'] } }
       );
-      expect(files).toHaveLength(1);
-      expect(files[0].content.includes(source)).toBe(forwarded);
+      expect(modules).toHaveLength(1);
+      expect(modules[0].includes(source)).toBe(forwarded);
     });
 
     test('does not forward a namespace import of a listed module', () => {
-      const { files } = runPlugin(
+      const { modules } = runPlugin(
         `
         import * as value from 'some-library';
         function foo() {
@@ -401,8 +348,8 @@ describe('babel plugin in bundleMode', () => {
         {},
         { importForwarding: { moduleNames: ['some-library'] } }
       );
-      expect(files).toHaveLength(1);
-      expect(files[0].content.includes('some-library')).toBe(false);
+      expect(modules).toHaveLength(1);
+      expect(modules[0].includes('some-library')).toBe(false);
     });
   });
 
@@ -440,7 +387,7 @@ describe('babel plugin in bundleMode', () => {
         false,
       ],
     ])('%s', (_label, filename, relativePaths, forwarded) => {
-      const { files } = runPlugin(
+      const { modules } = runPlugin(
         `
         import { helperValue } from './helperModule';
         function foo() {
@@ -455,8 +402,8 @@ describe('babel plugin in bundleMode', () => {
         },
         filename
       );
-      expect(files).toHaveLength(1);
-      expect(files[0].content.includes('helperModule')).toBe(forwarded);
+      expect(modules).toHaveLength(1);
+      expect(modules[0].includes('helperModule')).toBe(forwarded);
     });
   });
 
@@ -523,8 +470,8 @@ describe('babel plugin in bundleMode', () => {
     });
   });
 
-  describe('worklet file emission', () => {
-    test('writes one worklet file per worklet', () => {
+  describe('worklet module emission', () => {
+    test('emits one virtual module per worklet', () => {
       const input = html`<script>
         function foo() {
           'worklet';
@@ -536,26 +483,11 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { files } = runPlugin(input);
-      expect(files).toHaveLength(2);
+      const { modules } = runPlugin(input);
+      expect(modules).toHaveLength(2);
     });
 
-    test('written file path matches the require path', () => {
-      const input = html`<script>
-        function foo() {
-          'worklet';
-          var x = 1;
-        }
-      </script>`;
-
-      const { code, files } = runPlugin(input);
-      expect(files).toHaveLength(1);
-      const fileBasename = path.basename(files[0].path);
-      expect(code).toContain(`${REQUIRE_PREFIX}${fileBasename}"`);
-      expect(code).toMatchSnapshot();
-    });
-
-    test('written closure-free file exports the worklet directly', () => {
+    test('closure-free module exports the worklet directly', () => {
       const input = html`<script>
         function foo() {
           'worklet';
@@ -564,12 +496,12 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { files } = runPlugin(input);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toMatchSnapshot();
+      const { modules } = runPlugin(input);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatchSnapshot();
     });
 
-    test('written file carries a source map to the original lines', () => {
+    test('virtual module carries a source map to the original lines', () => {
       const input = html`<script>
         function foo() {
           'worklet';
@@ -578,23 +510,18 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { files } = runPlugin(input, {}, { disableSourceMaps: false });
-      expect(files).toHaveLength(1);
-      const encoded = files[0].content.match(
-        /^\/\/# workletSourceMap=(\S+)$/m
-      )?.[1];
+      const { modules } = runPlugin(input, {}, { disableSourceMaps: false });
+      expect(modules).toHaveLength(1);
+      const encoded = modules[0].match(/^\/\/# workletSourceMap=(\S+)$/m)?.[1];
       assert(encoded);
       const map = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
       expect(map.sources).toEqual([expect.stringContaining(MOCK_LOCATION)]);
-      const writtenByBabel = capturedFiles.length > 0;
-      expect(map.mappings).toBe(
-        writtenByBabel
-          ? 'wBACuB;EAAA;;EAEb,IAAIA,CAAC,GAAG,CAAC;EACT,OAAOA,CAAC;AACV,CAAC;AAAAC,GAAA,CAAAC,aAAA;AAAAD,GAAA,CAAAE,eAAA;AAAA,eAAAF,GAAA'
-          : 'uBACuB;;CAEb,IAAI,IAAI;CACR,OAAO;AACT'
-      );
+      expect(
+        originalPositionOf(transformWorkletFile(modules[0]), 'return x').line
+      ).toBe(positionIn(input, 'return x').line);
     });
 
-    test('restores worklet file locations once when the plugin runs twice', () => {
+    test('restores worklet module locations once when the plugin runs twice', () => {
       const input = html`<script>
         function foo() {
           'worklet';
@@ -603,18 +530,16 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { files } = runPlugin(input, {}, { disableSourceMaps: false });
-      expect(files).toHaveLength(1);
+      const { modules } = runPlugin(input, {}, { disableSourceMaps: false });
+      expect(modules).toHaveLength(1);
 
-      expect(transformWorkletFile(files[0], {}, 2).map).toEqual(
-        transformWorkletFile(files[0]).map
+      expect(transformWorkletFile(modules[0], {}, 2).map).toEqual(
+        transformWorkletFile(modules[0]).map
       );
     });
 
-    test.each([false, true])(
-      'maps worklet file statements to their original lines (origin comment: %s)',
-      (withOrigin) => {
-        const input = html`<script>
+    test('maps module statements to their original lines', () => {
+      const input = html`<script>
           function foo(width) {
             'worklet';
             const doubled = width * 2;
@@ -622,27 +547,19 @@ describe('babel plugin in bundleMode', () => {
           }
         </script>`;
 
-        const { files } = runPlugin(input, {}, { disableSourceMaps: false });
-        expect(files).toHaveLength(1);
-        const content = withOrigin
-          ? `// __workletOrigin: ${MOCK_LOCATION}\n${files[0].content}`
-          : files[0].content;
-
-        for (const statement of ['const doubled', 'throw new Error']) {
-          expect(
-            originalPositionOf(
-              transformWorkletFile({ ...files[0], content }),
-              statement
-            )
-          ).toEqual({
-            source: expect.stringContaining(MOCK_LOCATION),
-            ...positionIn(input, statement),
-          });
-        }
+      const { modules } = runPlugin(input, {}, { disableSourceMaps: false });
+      expect(modules).toHaveLength(1);
+      for (const statement of ['const doubled', 'throw new Error']) {
+        expect(
+          originalPositionOf(transformWorkletFile(modules[0]), statement)
+        ).toEqual({
+          source: expect.stringContaining(MOCK_LOCATION),
+          ...positionIn(input, statement),
+        });
       }
-    );
+    });
 
-    test('keeps the generated locations of worklet files in release builds', () => {
+    test('keeps the generated locations of worklet modules in release builds', () => {
       const input = html`<script>
         function foo(width) {
           'worklet';
@@ -650,17 +567,17 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { files } = runPlugin(input, {}, { disableSourceMaps: false });
-      expect(files).toHaveLength(1);
+      const { modules } = runPlugin(input, {}, { disableSourceMaps: false });
+      expect(modules).toHaveLength(1);
 
       expect(
         originalPositionOf(
-          transformWorkletFile(files[0], { envName: 'production' }),
+          transformWorkletFile(modules[0], { envName: 'production' }),
           'throw new Error'
         )
       ).toEqual({
-        source: expect.stringContaining(path.basename(files[0].path)),
-        ...positionIn(files[0].content, 'throw new Error'),
+        source: expect.stringContaining('test.inline-0123456789abcdef.js'),
+        ...positionIn(modules[0], 'throw new Error'),
       });
     });
 
@@ -672,9 +589,9 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { code, files } = runPlugin(input);
+      const { code, modules } = runPlugin(input);
       expect(code).toMatchSnapshot();
-      expect(files[0].content).toMatchSnapshot();
+      expect(modules[0]).toMatchSnapshot();
     });
 
     test('does not emit stack-trace machinery', () => {
@@ -685,13 +602,13 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { files } = runPlugin(input);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).not.toContain('__stackDetails');
-      expect(files[0].content).toMatchSnapshot();
+      const { modules } = runPlugin(input);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).not.toContain('__stackDetails');
+      expect(modules[0]).toMatchSnapshot();
     });
 
-    test('emits a worklet file when cwd has no @babel/preset-typescript reachable', () => {
+    test('emits a worklet module when cwd has no @babel/preset-typescript reachable', () => {
       const isolatedDir = fs.mkdtempSync(
         path.join(os.tmpdir(), 'worklets-isolated-cwd-')
       );
@@ -715,8 +632,8 @@ describe('babel plugin in bundleMode', () => {
 
       try {
         process.chdir(isolatedDir);
-        const { files } = runPlugin(input);
-        expect(files).toHaveLength(1);
+        const { modules } = runPlugin(input);
+        expect(modules).toHaveLength(1);
       } finally {
         process.chdir(previousCwd);
         fs.rmSync(isolatedDir, { recursive: true, force: true });
@@ -733,12 +650,12 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { code, files } = runPlugin(input);
+      const { code, modules } = runPlugin(input);
       expect(code).toMatchSnapshot();
-      expect(files[0].content).toMatchSnapshot();
+      expect(modules[0]).toMatchSnapshot();
     });
 
-    test('preserves workletizable library imports in the written worklet file', () => {
+    test('preserves workletizable library imports in the virtual module', () => {
       const input = html`<script>
         import { foo } from 'some-library';
         function bar() {
@@ -747,17 +664,17 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { code, files } = runPlugin(
+      const { code, modules } = runPlugin(
         input,
         {},
         { importForwarding: { moduleNames: ['some-library'] } }
       );
-      expect(files).toHaveLength(1);
+      expect(modules).toHaveLength(1);
       expect(code).toMatchSnapshot();
-      expect(files[0].content).toMatchSnapshot();
+      expect(modules[0]).toMatchSnapshot();
     });
 
-    test('strips JSX dev attributes in written worklet files', () => {
+    test('strips JSX dev attributes in virtual modules', () => {
       const input = html`<script>
         import { ImportedComponent } from 'react-native-worklets';
 
@@ -780,7 +697,7 @@ describe('babel plugin in bundleMode', () => {
       expect(control).toContain('__self');
       expect(control).toContain('__source');
 
-      const { files } = runPlugin(
+      const { modules } = runPlugin(
         input,
         {
           presets: [
@@ -791,10 +708,10 @@ describe('babel plugin in bundleMode', () => {
         { importForwarding: { moduleNames: ['react-native-worklets'] } },
         MOCK_TSX_LOCATION
       );
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toContain('return <ImportedComponent />;');
-      expect(files[0].content).not.toContain('__self');
-      expect(files[0].content).not.toContain('__source');
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toContain('return <ImportedComponent />;');
+      expect(modules[0]).not.toContain('__self');
+      expect(modules[0]).not.toContain('__source');
     });
 
     test('captures locally defined JSX components in the closure', () => {
@@ -819,7 +736,7 @@ describe('babel plugin in bundleMode', () => {
       expect(code).toMatchSnapshot();
     });
 
-    test('rebases relative imports against the worklets directory', () => {
+    test('preserves relative imports', () => {
       const input = html`<script>
         import { foo } from './bar';
         function baz() {
@@ -829,25 +746,17 @@ describe('babel plugin in bundleMode', () => {
       </script>`;
 
       const fakeFilename = '/some-library/src/file.ts';
-      const { files } = runPlugin(
+      const { modules } = runPlugin(
         input,
         {},
         { importForwarding: { relativePaths: ['some-library'] } },
         fakeFilename
       );
-      const filesDirPath = path.resolve(
-        path.dirname(require.resolve('react-native-worklets/package.json')),
-        '.worklets'
-      );
-      const expected = path
-        .relative(filesDirPath, '/some-library/src/bar')
-        .split(path.sep)
-        .join('/');
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toContain(`from "${expected}"`);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/from ['"]\.\/bar['"]/);
     });
 
-    test('rebases relative requires inside the worklet body against the worklets directory', () => {
+    test('preserves relative requires inside the worklet body', () => {
       const input = html`<script>
         function baz() {
           'worklet';
@@ -860,20 +769,18 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../some-library/file.js'
       );
-      const { files } = runPlugin(
+      const { modules } = runPlugin(
         input,
         {},
         { importForwarding: { relativePaths: ['some-library'] } },
         fakeFilename
       );
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toContain(
-        `require("../../some-library/helper")`
-      );
-      expect(files[0].content).toMatchSnapshot();
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(modules[0]).toMatchSnapshot();
     });
 
-    test('rebases relative dynamic imports inside the worklet body against the worklets directory', () => {
+    test('preserves relative dynamic imports inside the worklet body', () => {
       const input = html`<script>
         function baz() {
           'worklet';
@@ -885,13 +792,13 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../some-library/file.js'
       );
-      const { files } = runPlugin(input, {}, {}, fakeFilename);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toContain(`import("../../some-library/helper")`);
-      expect(files[0].content).toMatchSnapshot();
+      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/import\(['"]\.\/helper['"]\)/);
+      expect(modules[0]).toMatchSnapshot();
     });
 
-    test('rebases relative requires from files without import forwarding', () => {
+    test('preserves relative requires from files without import forwarding', () => {
       const input = html`<script>
         function baz() {
           'worklet';
@@ -904,12 +811,10 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../not-a-workletizable-package/src/file.ts'
       );
-      const { files } = runPlugin(input, {}, {}, fakeFilename);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toContain(
-        `require("../../not-a-workletizable-package/src/helper")`
-      );
-      expect(files[0].content).toMatchSnapshot();
+      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(modules[0]).toMatchSnapshot();
     });
 
     test('does not rebase calls to a locally bound require', () => {
@@ -925,13 +830,13 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../not-a-workletizable-package/src/file.ts'
       );
-      const { files } = runPlugin(input, {}, {}, fakeFilename);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toMatch(/require\(['"]\.\/helper['"]\)/);
-      expect(files[0].content).not.toContain('not-a-workletizable-package');
+      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(modules[0]).not.toContain('not-a-workletizable-package');
     });
 
-    test('rebases unbound require while skipping block-shadowed require', () => {
+    test('preserves both unbound and block-shadowed require paths', () => {
       const input = html`<script>
         function baz() {
           'worklet';
@@ -948,12 +853,10 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../not-a-workletizable-package/src/file.ts'
       );
-      const { files } = runPlugin(input, {}, {}, fakeFilename);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toMatch(/require\(['"]\.\/local['"]\)/);
-      expect(files[0].content).toMatch(
-        /require\(['"]\.\.\/\.\.\/not-a-workletizable-package\/src\/helper['"]\)/
-      );
+      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/require\(['"]\.\/local['"]\)/);
+      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
     });
 
     test('does not rebase calls to an outer-scope require binding', () => {
@@ -969,13 +872,13 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../not-a-workletizable-package/src/file.ts'
       );
-      const { files } = runPlugin(input, {}, {}, fakeFilename);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toMatch(/require\(['"]\.\/helper['"]\)/);
-      expect(files[0].content).not.toContain('not-a-workletizable-package');
+      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(modules[0]).not.toContain('not-a-workletizable-package');
     });
 
-    test('rebases require in a parameter default even when the function body shadows require', () => {
+    test('preserves require in a parameter default even when the function body shadows require', () => {
       const input = html`<script>
         function baz() {
           'worklet';
@@ -991,15 +894,13 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../not-a-workletizable-package/src/file.ts'
       );
-      const { files } = runPlugin(input, {}, {}, fakeFilename);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toMatch(
-        /require\(['"]\.\.\/\.\.\/not-a-workletizable-package\/src\/helper['"]\)/
-      );
-      expect(files[0].content).toMatch(/require\(['"]\.\/local['"]\)/);
+      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(modules[0]).toMatch(/require\(['"]\.\/local['"]\)/);
     });
 
-    test('rebases require in nested parameter defaults when both function bodies shadow require', () => {
+    test('preserves require in nested parameter defaults when both function bodies shadow require', () => {
       const input = html`<script>
         function baz() {
           'worklet';
@@ -1020,13 +921,11 @@ describe('babel plugin in bundleMode', () => {
         __dirname,
         '../../../not-a-workletizable-package/src/file.ts'
       );
-      const { files } = runPlugin(input, {}, {}, fakeFilename);
-      expect(files).toHaveLength(1);
-      expect(files[0].content).toMatch(
-        /require\(['"]\.\.\/\.\.\/not-a-workletizable-package\/src\/helper['"]\)/
-      );
-      expect(files[0].content).toMatch(/require\(['"]\.\/inner['"]\)/);
-      expect(files[0].content).toMatch(/require\(['"]\.\/outer['"]\)/);
+      const { modules } = runPlugin(input, {}, {}, fakeFilename);
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toMatch(/require\(['"]\.\/helper['"]\)/);
+      expect(modules[0]).toMatch(/require\(['"]\.\/inner['"]\)/);
+      expect(modules[0]).toMatch(/require\(['"]\.\/outer['"]\)/);
     });
   });
 
@@ -1055,7 +954,7 @@ describe('babel plugin in bundleMode', () => {
   });
 
   describe('nested worklets', () => {
-    test('extracts each nested worklet into its own file', () => {
+    test('extracts each nested worklet into its own module', () => {
       const input = html`<script>
         const foo = function () {
           'worklet';
@@ -1067,39 +966,18 @@ describe('babel plugin in bundleMode', () => {
         };
       </script>`;
 
-      const { code, files } = runPlugin(input);
-      expect(files).toHaveLength(2);
+      const { code, modules } = runPlugin(input);
+      expect(modules).toHaveLength(2);
       const sourceRequires = countOccurrences(code, REQUIRE_PREFIX);
       expect(sourceRequires).toBe(1);
-      const outerFile = files.find((f) => code.includes(path.basename(f.path)));
-      assert(outerFile);
       expect(code).toMatchSnapshot();
-      expect(outerFile.content).toMatchSnapshot();
-    });
-
-    test('writes the inner worklet file before the outer one', () => {
-      // Inner factory must be on disk before the outer one references it via require().
-      const input = html`<script>
-        const foo = function () {
-          'worklet';
-          const bar = function () {
-            'worklet';
-            return 1;
-          };
-          return bar();
-        };
-      </script>`;
-
-      const { code, files } = runPlugin(input);
-      assert(files.length === 2);
-      const outerFile = files.find((f) => code.includes(path.basename(f.path)));
-      assert(outerFile);
-      expect(files[files.length - 1]).toBe(outerFile);
+      expect(modules[0]).toMatchSnapshot();
+      expect(modules[1]).toContain('return 1');
     });
   });
 
   describe('with source maps enabled', () => {
-    test('emits a worklet file without crashing', () => {
+    test('emits a worklet module without crashing', () => {
       // Other tests in this file disable source maps so the filename can be
       // arbitrary; here we run with real source-map generation against a real
       // file path so that path is at least exercised once.
@@ -1110,37 +988,19 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { code, files } = runPlugin(
+      const { code, modules } = runPlugin(
         input,
         {},
         { disableSourceMaps: false },
         __filename
       );
-      expect(files).toHaveLength(1);
+      expect(modules).toHaveLength(1);
       expect(code).toContain(REQUIRE_PREFIX);
     });
   });
 
-  describe('bail-out on already-generated worklet files', () => {
-    test('does not re-process a file inside the .worklets directory', () => {
-      const generatedFilename = path.join(
-        path.dirname(require.resolve('react-native-worklets/package.json')),
-        '.worklets',
-        '12345.js'
-      );
-      const input = html`<script>
-        function foo() {
-          'worklet';
-          var x = 1;
-        }
-      </script>`;
-
-      const { code, files } = runPlugin(input, {}, {}, generatedFilename);
-      expect(files).toHaveLength(0);
-      expect(code).not.toContain(REQUIRE_PREFIX);
-    });
-
-    test('autoworkletization fires before emitting a file', () => {
+  describe('bail-out on already-generated worklet modules', () => {
+    test('autoworkletization fires before emitting a module', () => {
       const input = html`<script>
         function foo() {
           'worklet';
@@ -1150,16 +1010,11 @@ describe('babel plugin in bundleMode', () => {
         }
       </script>`;
 
-      const { files: firstPass } = runPlugin(input);
+      const { modules: firstPass } = runPlugin(input);
       assert(firstPass.length >= 1);
-      const outerFile = firstPass[firstPass.length - 1];
+      const outerFile = firstPass[0];
 
-      const { code: rePassedCode } = runPlugin(
-        outerFile.content,
-        {},
-        {},
-        outerFile.path
-      );
+      const { code: rePassedCode } = runPlugin(outerFile);
 
       expect(rePassedCode).toContain(REQUIRE_PREFIX);
     });

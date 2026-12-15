@@ -13,13 +13,10 @@ use crate::closure::get_closure;
 use crate::factory_expression::{
     build_closure_array, build_factory_expression, function_references_name,
 };
-use crate::imports::{collect_bound_require_spans, update_relative_requires};
 use crate::naming::make_worklet_name;
 use crate::naming::{worklet_hash, worklet_hash_key};
 use crate::types::{ImportInfo, MODULE_SCOPE_RESERVED_NAMES, State};
-use crate::worklet_file::{
-    INLINE_MODULE_SPECIFIER_PREFIX, InlineModule, generate_worklet_module, write_worklet_file,
-};
+use crate::worklet_file::{INLINE_MODULE_SPECIFIER_PREFIX, InlineModule, generate_worklet_module};
 
 pub struct WorkletInput<'a, 'b> {
     pub params: &'b FormalParameters<'a>,
@@ -73,12 +70,9 @@ pub fn make_worklet_factory<'a>(
 
     let closure = get_closure(&input, scoping, state, filename);
 
-    let inline = state.opts.inline_modules == Some(true);
     let closure_free = closure.closure_variables.is_empty();
     while closure.closure_variables.contains(&names.react_name)
-        || (inline
-            && closure_free
-            && MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str()))
+        || (closure_free && MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str()))
         || closure
             .imports
             .iter()
@@ -106,7 +100,7 @@ pub fn make_worklet_factory<'a>(
         ),
     ));
 
-    let mut factory_expr = build_factory_expression(
+    let factory_expr = build_factory_expression(
         builder,
         allocator,
         &names,
@@ -116,45 +110,19 @@ pub fn make_worklet_factory<'a>(
         state,
     );
 
-    if !inline
-        && let Expression::FunctionExpression(func) = &mut factory_expr
-        && let Some(body) = func.body.as_mut()
-    {
-        let bound_require_spans =
-            collect_bound_require_spans(input.params, input.body, input.function_scope_id, scoping);
-        update_relative_requires(
-            body,
-            filename,
-            state.opts.worklets_package_dir.as_deref(),
-            &bound_require_spans,
-            builder,
-        );
-    }
     let code = generate_worklet_module(
         builder,
         factory_expr,
         &closure.imports,
         filename,
         state,
-        inline.then_some(InlineModule {
+        InlineModule {
             scoping,
             closure_variables: &closure.closure_variables,
             react_name: &names.react_name,
-        }),
+        },
     );
-    let specifier = if inline {
-        format!("{INLINE_MODULE_SPECIFIER_PREFIX}{}", STANDARD.encode(code))
-    } else {
-        let file_path = format!("react-native-worklets/.worklets/{hash}.js");
-        if let Some(package_dir) = state.opts.worklets_package_dir.as_deref()
-            && let Err(message) = write_worklet_file(package_dir, &file_path, &code)
-            && state.error.is_none()
-        {
-            state.error = Some(message);
-        }
-        state.emitted_files.push((file_path.clone(), code));
-        file_path
-    };
+    let specifier = format!("{INLINE_MODULE_SPECIFIER_PREFIX}{}", STANDARD.encode(code));
 
     let call_scope = scoping
         .scope_parent_id(input.function_scope_id)

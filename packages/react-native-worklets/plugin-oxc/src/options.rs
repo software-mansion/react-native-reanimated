@@ -16,10 +16,6 @@ pub struct PluginOptions {
 
     pub plugin_version: Option<String>,
 
-    pub inline_modules: Option<bool>,
-
-    pub worklets_package_dir: Option<String>,
-
     pub hash_root: Option<String>,
 
     pub disable_source_maps: Option<bool>,
