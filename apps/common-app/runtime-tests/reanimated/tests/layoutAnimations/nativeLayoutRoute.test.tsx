@@ -398,9 +398,7 @@ describe('native layout route', () => {
 
   test('a frame-driven exit in the JS task of a layout change of its view calls back with true', async () => {
     await render(null);
-    callbacks.length = 0;
-    await render(<MoveThenRemoveScene />);
-    const tag = getTestComponent(BOX_REF).getTag();
+    const tag = await mountScene(<MoveThenRemoveScene />);
     moveThenRemove.move();
     expect(await waitForCallbacks(['marked exit:true'])).toBe('');
     expect(await leaves(tag)).toBe(true);
@@ -413,8 +411,7 @@ describe('native layout route', () => {
       100: { opacity: 0.2 },
     }).duration(DURATION);
     await render(null);
-    await render(<PairScene first={keyframe} />);
-    const tag = getTestComponent(FIRST_REF).getTag();
+    const tag = await mountScene(<PairScene first={keyframe} />, FIRST_REF);
     await render(
       <PairScene first={keyframe} second={keyframe.frameDriven()} />
     );
