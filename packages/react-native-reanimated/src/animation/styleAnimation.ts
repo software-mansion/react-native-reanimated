@@ -71,14 +71,17 @@ interface NestedObjectEntry<T> {
   path: (string | number)[];
 }
 
+export type MovableStyleLayoutAnimation = StyleLayoutAnimation &
+  Required<Pick<StyleLayoutAnimation, 'setStartTime'>>;
+
 export function withStyleAnimation(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   styleAnimations: AnimatedStyle<any>,
   callback?: (finished: boolean) => void,
   startFromPreviousAnimation = false
-): StyleLayoutAnimation {
+): MovableStyleLayoutAnimation {
   'worklet';
-  return defineAnimation<StyleLayoutAnimation>({}, () => {
+  return defineAnimation<MovableStyleLayoutAnimation>({}, () => {
     'worklet';
 
     const onFrame = (
@@ -300,6 +303,6 @@ export function withStyleAnimation(
       current: {},
       styleAnimations,
       callback: styleAnimationCallback,
-    } as StyleLayoutAnimation;
+    } as MovableStyleLayoutAnimation;
   });
 }

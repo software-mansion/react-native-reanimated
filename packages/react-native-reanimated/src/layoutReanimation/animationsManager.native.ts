@@ -3,8 +3,8 @@
 import type { ShareableHost } from 'react-native-worklets';
 import { runOnUISync } from 'react-native-worklets';
 
-import type { StyleLayoutAnimation } from '../animation';
 import { cancelAnimation, withStyleAnimation } from '../animation';
+import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
 import type {
@@ -33,18 +33,18 @@ type LayoutAnimationStart = {
 // the animation. Its first frame can carry a timestamp from before the block,
 // so the block is measured on the clock.
 function startAtLateFirstFrame(
-  animation: StyleLayoutAnimation,
+  animation: MovableStyleLayoutAnimation,
   start: LayoutAnimationStart
 ) {
   'worklet';
-  const { onFrame } = animation;
+  const { onFrame, setStartTime } = animation;
   animation.onFrame = (self, timestamp) => {
     self.onFrame = onFrame;
     start.firstFrameTimestamp ??= global._getAnimationTimestamp();
     if (start.firstFrameTimestamp - start.timestamp < MIN_BLOCKED_TIME) {
       return onFrame(self, timestamp);
     }
-    self.setStartTime(self, start.firstFrameTimestamp);
+    setStartTime(self, start.firstFrameTimestamp);
     return onFrame(self, start.firstFrameTimestamp);
   };
 }

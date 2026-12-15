@@ -6,6 +6,7 @@ import type {
   CSSAnimationProperties,
   CSSTransitionProperties,
   ScreenTransitionConfig,
+  StyleLayoutAnimation,
 } from '..';
 import {
   configureReanimatedLogger,
@@ -198,5 +199,16 @@ describe('Easing and Keyframe', () => {
       from: { opacity: 0 },
       to: { opacity: 1, easing },
     });
+  });
+});
+
+describe('StyleLayoutAnimation', () => {
+  test('accepts an animation without setStartTime', () => {
+    expect({
+      current: {},
+      styleAnimations: {},
+      onStart: () => {},
+      onFrame: () => true,
+    }).type.toBeAssignableTo<StyleLayoutAnimation>();
   });
 });
