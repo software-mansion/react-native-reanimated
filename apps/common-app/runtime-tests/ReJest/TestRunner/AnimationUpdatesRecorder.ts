@@ -8,6 +8,11 @@ const MAX_WAIT_TIME_MS = 10000;
 // Animations use a start time of 0 as unset.
 const FROZEN_CLOCK_START_MS = 1_000_000;
 
+const { initializeLayoutAnimationsManager } =
+  require('react-native-reanimated/src/layoutReanimation/animationsManager.native') as {
+    initializeLayoutAnimationsManager: () => void;
+  };
+
 export class AnimationUpdatesRecorder {
   public async recordAnimationUpdates() {
     const updatesContainer = createUpdatesContainer();
@@ -68,6 +73,7 @@ export class AnimationUpdatesRecorder {
   }
 
   public async mockAnimationTimer(autoAdvance = true) {
+    initializeLayoutAnimationsManager();
     await runOnUIBlocking(() => {
       'worklet';
       global.mockedAnimationTimestamp = autoAdvance ? 0 : FROZEN_CLOCK_START_MS;
@@ -91,6 +97,8 @@ export class AnimationUpdatesRecorder {
         }
         return global.mockedAnimationTimestamp;
       };
+
+      refuseNativeLayoutStarts();
 
       const originalRequestAnimationFrame = global.requestAnimationFrame;
       global.originalRequestAnimationFrame = originalRequestAnimationFrame;
@@ -146,6 +154,8 @@ export class AnimationUpdatesRecorder {
           global.originalNativeRequestAnimationFrame;
         global.originalNativeRequestAnimationFrame = undefined;
       }
+      global.restoreNativeLayoutStarts?.();
+      global.restoreNativeLayoutStarts = undefined;
       global.mockedAnimationTimestamp = undefined;
       global.autoAdvanceAnimationTimer = undefined;
       global.framesCount = undefined;
@@ -206,4 +216,22 @@ export class AnimationUpdatesRecorder {
       }
     );
   }
+}
+
+/**
+ * A native layout animation plays on the clock of the platform, not on the
+ * mocked one. A build with no leaves has no native form, so the frame driver
+ * plays it.
+ */
+function refuseNativeLayoutStarts() {
+  'worklet';
+  const manager = global.LayoutAnimationsManager;
+  const build = manager.build!;
+  manager.build = (...args) => {
+    const summary = build(...args);
+    return summary && { ...summary, leaves: [] };
+  };
+  global.restoreNativeLayoutStarts = () => {
+    manager.build = build;
+  };
 }

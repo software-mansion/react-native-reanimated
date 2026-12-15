@@ -517,6 +517,12 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
     return surface != nil && RCTSurfaceStageIsRunning(surface.stage);
   }
 
+  bool isInWindow(const Tag tag) override
+  {
+    RCTAssertMainQueue();
+    return mountedView(tag).window != nil;
+  }
+
   MountedAnimationResolution resolve(const AnimationRequest &request) override
   {
     ReanimatedSystraceSection section("CoreAnimationPlatform::resolve");
@@ -632,13 +638,19 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
     if (trackIt == tracks_.end()) {
       return;
     }
+    NSString *animationKey = animationKeyForTrack(track);
     // Core Animation can stop an animation that holds its end value but keep it on the layer, for example in the
-    // background. Such a hold stays until CSS stops it.
-    if (!finished && holdsEndValue && [trackIt->second animationForKey:animationKeyForTrack(track)] != nil) {
+    // background. The frame driver can continue only a layout hold, so a CSS hold stays.
+    const bool keepsHeldAnimation = holdsEndValue && [trackIt->second animationForKey:animationKey] != nil;
+    if (!finished && keepsHeldAnimation && track.handle.owner == AnimationOwner::CSSTransition) {
       return;
     }
     if (!(finished && holdsEndValue)) {
+      CALayer *layer = trackIt->second;
       tracks_.erase(trackIt);
+      if (holdsEndValue) {
+        [layer removeAnimationForKey:animationKey];
+      }
     }
     trackEndListener_(track, finished);
   }
