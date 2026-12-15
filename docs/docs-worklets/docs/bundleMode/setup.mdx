@@ -9,7 +9,8 @@ import ThemedImage from '@theme/ThemedImage';
 
 # Setup
 
-Bundle Mode requires React Native 0.89 with Metro 0.88 and a transformer that supports virtual modules.
+Bundle Mode requires React Native 0.89 with Metro 0.88 or newer and a transformer that supports virtual modules.
+Install `metro` as a direct dependency of your app at the version used by your CLI to satisfy the Worklets peer dependency.
 The Babel and Oxc plugins pass worklets directly to Metro through `metro:inline`.
 If you're upgrading from file-based Bundle Mode, remove the Metro file indexing patch and clear Metro's cache.
 

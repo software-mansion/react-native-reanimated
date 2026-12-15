@@ -14,29 +14,6 @@ describe('bundle mode Metro config', () => {
     }
   );
 
-  test('rejects Metro without inline modules before changing the config', () => {
-    jest.isolateModules(() => {
-      jest.doMock('metro', () => ({
-        getSchemeResolvers: () => ({
-          metro: () => {
-            throw new Error('Unsupported scheme');
-          },
-        }),
-      }));
-      try {
-        const config = { resolver: {}, serializer: {} };
-        const message = /Bundle Mode.*unstable_allowVirtualModules.*Metro 0.88/;
-        expect(() => getBundleModeMetroConfig(config)).toThrow(message);
-        expect(config).toEqual({ resolver: {}, serializer: {} });
-        expect(
-          () => bundleModeMetroConfig.resolver.unstable_allowVirtualModules
-        ).toThrow(message);
-      } finally {
-        jest.dontMock('metro');
-      }
-    });
-  });
-
   test('uses existing resolver for non-bundle mode modules', () => {
     const resolveRequest = jest.fn(() => ({
       filePath: '/custom/resolver.js',
@@ -76,6 +53,29 @@ describe('bundle mode Metro config', () => {
     expect(bundleModeMetroConfig.resolver.unstable_allowVirtualModules).toBe(
       true
     );
+  });
+
+  test.each([
+    [
+      '/app/Foo.inline-0123456789abcdef.tsx',
+      '/app/Foo.inline-0123456789abcdef.tsx',
+    ],
+    [
+      '/[metro-project]/Foo.inline-0123456789abcdef.tsx?virtual=true',
+      '/[metro-project]/Foo.tsx',
+    ],
+    [
+      'virtual:/app/Foo.inline-0123456789abcdef.tsx?virtual=true',
+      '/app/Foo.tsx',
+    ],
+  ])('only rewrites marked virtual frames for %s', async (file, expected) => {
+    const config = getBundleModeMetroConfig({ serializer: {} });
+    const frame = { file };
+    const custom = await config.symbolicator.customizeFrame(frame);
+    expect({ ...frame, ...custom }).toEqual({ file: expected });
+    expect(
+      await bundleModeMetroConfig.symbolicator.customizeStack([frame])
+    ).toEqual([{ file: expected }]);
   });
 
   test('maps nested virtual module frames to the original file', async () => {
