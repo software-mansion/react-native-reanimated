@@ -80,10 +80,11 @@ describe('bundle mode Metro config', () => {
   });
 
   test('maps nested virtual module frames to the original file', async () => {
+    const customizeFrame = jest.fn(() => ({ collapse: true }));
     const config = getBundleModeMetroConfig({
       resolver: {},
       serializer: {},
-      symbolicator: { customizeFrame: () => ({ collapse: true }) },
+      symbolicator: { customizeFrame },
     });
     const frame = {
       file: 'virtual:/app/Foo.inline-0123456789abcdef.inline-fedcba9876543210.tsx',
@@ -92,6 +93,7 @@ describe('bundle mode Metro config', () => {
       file: '/app/Foo.tsx',
       collapse: true,
     });
+    expect(customizeFrame).toHaveBeenCalledWith({ file: '/app/Foo.tsx' });
   });
 
   test('symbolicates refreshed virtual modules using their own Metro maps', async () => {

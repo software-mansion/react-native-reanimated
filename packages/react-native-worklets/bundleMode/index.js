@@ -80,12 +80,11 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
   config.symbolicator = {
     ...config.symbolicator,
     customizeFrame: async (frame) => {
-      const mapped = refreshFrame(frame);
+      const mapped = refreshFrame(frame) ?? bundleModeCustomizeFrame(frame);
       const original = mapped ? { ...frame, ...mapped } : frame;
       return {
         ...mapped,
         ...(await currentCustomizeFrame?.(original)),
-        ...bundleModeCustomizeFrame(original),
       };
     },
   };
