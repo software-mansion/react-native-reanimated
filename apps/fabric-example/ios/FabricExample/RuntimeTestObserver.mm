@@ -9,6 +9,7 @@
 #import <RuntimeTestObserverSpec/RuntimeTestObserverSpec.h>
 #import <objc/runtime.h>
 #import <react/renderer/components/rnscreens/EventEmitters.h>
+#import <react/renderer/components/view/TouchEventEmitter.h>
 #import <react/renderer/mounting/ShadowTree.h>
 #import <react/renderer/uimanager/UIManager.h>
 #include <vector>
@@ -109,6 +110,7 @@ static FrameRecorder *frameRecorder;
 
 @interface RuntimeTestObserver : NSObject <NativeRuntimeTestObserverSpec>
 @property (nonatomic, weak) RCTSurfacePresenter *surfacePresenter;
+- (std::shared_ptr<const facebook::react::EventEmitter>)eventEmitter:(NSInteger)tag;
 - (std::shared_ptr<const facebook::react::RNSScreenEventEmitter>)screenEventEmitter:(NSInteger)tag;
 @end
 
@@ -119,6 +121,23 @@ RCT_EXPORT_MODULE()
 + (BOOL)requiresMainQueueSetup
 {
   return NO;
+}
+
+- (void)emitTouchStart:(NSInteger)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    auto emitter = std::dynamic_pointer_cast<const facebook::react::TouchEventEmitter>([self eventEmitter:tag]);
+    if (!emitter) {
+      reject(@"E_TARGET", @"No mounted touch target", nil);
+      return;
+    }
+    facebook::react::Touch touch{};
+    touch.target = static_cast<facebook::react::Tag>(tag);
+    touch.timeStamp = facebook::react::HighResTimeStamp::now();
+    emitter->onTouchStart({{touch}, {touch}, {touch}});
+    emitter->onTouchCancel({{}, {touch}, {}});
+    resolve(nil);
+  });
 }
 
 - (void)emitScreenTransitionProgress:(NSInteger)tag
@@ -332,6 +351,11 @@ RCT_EXPORT_MODULE()
 
 - (std::shared_ptr<const facebook::react::RNSScreenEventEmitter>)screenEventEmitter:(NSInteger)tag
 {
+  return std::dynamic_pointer_cast<const facebook::react::RNSScreenEventEmitter>([self eventEmitter:tag]);
+}
+
+- (std::shared_ptr<const facebook::react::EventEmitter>)eventEmitter:(NSInteger)tag
+{
   UIView *view = [self.surfacePresenter.mountingManager.componentViewRegistry findComponentViewWithTag:tag];
   RCTScheduler *scheduler = self.surfacePresenter.scheduler;
   if (view == nil || scheduler == nil) {
@@ -341,14 +365,14 @@ RCT_EXPORT_MODULE()
   if (!uiManager) {
     return {};
   }
-  std::shared_ptr<const facebook::react::RNSScreenEventEmitter> emitter;
+  std::shared_ptr<const facebook::react::EventEmitter> emitter;
   uiManager->getShadowTreeRegistry().enumerate([&](const facebook::react::ShadowTree &tree, bool &stop) {
     std::vector<std::shared_ptr<const facebook::react::ShadowNode>> pending{tree.getCurrentRevision().rootShadowNode};
     while (!pending.empty()) {
       auto node = std::move(pending.back());
       pending.pop_back();
       if (node->getTag() == tag) {
-        emitter = std::dynamic_pointer_cast<const facebook::react::RNSScreenEventEmitter>(node->getEventEmitter());
+        emitter = node->getEventEmitter();
         stop = true;
         return;
       }

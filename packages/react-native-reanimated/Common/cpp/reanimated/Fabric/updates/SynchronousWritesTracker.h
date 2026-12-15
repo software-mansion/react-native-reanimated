@@ -29,7 +29,8 @@ class SynchronousWritesTracker {
   void onSynchronousWrite(const UpdatesBatch &synchronousUpdatesBatch);
   void onFrameStart();
   bool hasUncommittedWrites() const;
-  uint64_t collectSettledWrites(std::unordered_map<SurfaceId, PropsMap> &updates) const;
+  void requestTouchCommit(SurfaceId surfaceId);
+  uint64_t collectWrites(std::unordered_map<SurfaceId, PropsMap> &updates, std::optional<SurfaceId> onlySurface) const;
   void onReanimatedCommit(SurfaceId surfaceId, const PropsMap &committed, uint64_t revision);
   void onMountReport(const RootShadowNode::Shared &mountedRootShadowNode);
   void onSurfaceStop(SurfaceId surfaceId);

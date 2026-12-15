@@ -45,6 +45,8 @@ export type UnmountObservation = {
 };
 
 export interface Spec extends TurboModule {
+  emitTouchStart(tag: CodegenTypes.Int32): Promise<void>;
+
   emitScreenTransitionProgress(
     tag: CodegenTypes.Int32,
     progress: number,

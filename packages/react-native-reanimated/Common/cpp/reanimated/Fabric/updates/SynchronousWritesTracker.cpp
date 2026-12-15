@@ -74,10 +74,25 @@ bool SynchronousWritesTracker::hasUncommittedWrites() const {
       surfaces_.begin(), surfaces_.end(), [](const auto &entry) { return !entry.second.uncommitted.empty(); });
 }
 
-uint64_t SynchronousWritesTracker::collectSettledWrites(std::unordered_map<SurfaceId, PropsMap> &updates) const {
+void SynchronousWritesTracker::requestTouchCommit(const SurfaceId surfaceId) {
   auto lock = std::scoped_lock{mutex_};
+  if (auto it = surfaces_.find(surfaceId); it != surfaces_.end()) {
+    it->second.uncommitted.requestTouchCommit();
+  }
+}
+
+uint64_t SynchronousWritesTracker::collectWrites(
+    std::unordered_map<SurfaceId, PropsMap> &updates,
+    const std::optional<SurfaceId> onlySurface) const {
+  auto lock = std::scoped_lock{mutex_};
+  if (onlySurface) {
+    if (auto it = surfaces_.find(*onlySurface); it != surfaces_.end()) {
+      it->second.uncommitted.collectWrites(*onlySurface, frame_, updates);
+    }
+    return revision_;
+  }
   for (const auto &[surfaceId, surface] : surfaces_) {
-    surface.uncommitted.collectSettledWrites(surfaceId, frame_, updates);
+    surface.uncommitted.collectWrites(surfaceId, frame_, updates);
   }
   return revision_;
 }

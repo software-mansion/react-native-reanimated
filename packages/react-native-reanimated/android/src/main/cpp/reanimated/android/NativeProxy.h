@@ -65,6 +65,7 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
   bool isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag);
   void performOperations();
   bool performNonLayoutOperations();
+  void commitTouchUpdates(jint surfaceId, jboolean defer);
   void flushDeferredOperations();
   bool isAnimationBackendEnabled();
   bool hasSynchronousWritesTracker();

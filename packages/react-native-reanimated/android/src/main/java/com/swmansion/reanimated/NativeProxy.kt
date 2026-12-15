@@ -181,6 +181,11 @@ open class NativeProxy {
 
     private external fun performNonLayoutOperationsCpp(): Boolean
 
+    private external fun commitTouchUpdatesCpp(
+        surfaceId: Int,
+        defer: Boolean,
+    )
+
     private external fun flushDeferredOperationsCpp()
 
     private external fun isAnimationBackendEnabled(): Boolean
@@ -224,6 +229,15 @@ open class NativeProxy {
     fun performOperations() = ifNotInvalidated(Unit) { performOperationsCpp() }
 
     fun performNonLayoutOperations(): Boolean = ifNotInvalidated(false) { performNonLayoutOperationsCpp() }
+
+    fun commitTouchUpdates(
+        surfaceId: Int,
+        defer: Boolean,
+    ) {
+        if (tracksSynchronousWrites) {
+            ifNotInvalidated(Unit) { commitTouchUpdatesCpp(surfaceId, defer) }
+        }
+    }
 
     fun flushDeferredOperations() = ifNotInvalidated(Unit) { flushDeferredOperationsCpp() }
 

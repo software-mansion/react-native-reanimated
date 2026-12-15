@@ -24,14 +24,18 @@ void UncommittedWritesTracker::record(
   }
 }
 
-void UncommittedWritesTracker::collectSettledWrites(
+void UncommittedWritesTracker::requestTouchCommit() {
+  touchPending_ = !writes_.empty();
+}
+
+void UncommittedWritesTracker::collectWrites(
     const SurfaceId surfaceId,
     const uint64_t frame,
     std::unordered_map<SurfaceId, PropsMap> &updates) const {
   for (const auto &[family, props] : writes_) {
     folly::dynamic settled = nullptr;
     for (const auto &[key, write] : props) {
-      if (frame - write.frame >= FRAMES_WITHOUT_WRITES_TO_SETTLE) {
+      if (touchPending_ || frame - write.frame >= FRAMES_WITHOUT_WRITES_TO_SETTLE) {
         if (settled.isNull()) {
           settled = folly::dynamic::object();
         }
@@ -75,9 +79,13 @@ void UncommittedWritesTracker::onReactCommit(const RegistrySnapshot &snapshot) {
     });
   }
   std::erase_if(writes_, [](const auto &item) { return item.second.empty(); });
+  if (writes_.empty()) {
+    touchPending_ = false;
+  }
 }
 
 void UncommittedWritesTracker::onReanimatedCommit(const PropsMap &committed, const uint64_t revision) {
+  touchPending_ = false;
   for (const auto &[family, updates] : committed) {
     auto it = writes_.find(family);
     if (it == writes_.end()) {
