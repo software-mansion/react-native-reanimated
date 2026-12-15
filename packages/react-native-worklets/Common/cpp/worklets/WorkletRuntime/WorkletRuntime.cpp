@@ -234,13 +234,6 @@ void WorkletRuntime::legacyModeInit(const std::shared_ptr<UnpackerLoader> &unpac
 
 /* #region schedule */
 
-void WorkletRuntime::schedule(jsi::Function &&function) const {
-  scheduleImpl([runtime = shared_from_this(),
-                function = std::make_shared<jsi::Function>(std::move(function))](const WorkletRuntime &workletRuntime) {
-    workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>(*function);
-  });
-}
-
 void WorkletRuntime::schedule(std::shared_ptr<SerializableWorklet> worklet, std::shared_ptr<void> dropGuard) const {
   scheduleImpl([worklet = std::move(worklet), dropGuard = std::move(dropGuard)](const WorkletRuntime &workletRuntime) {
     workletRuntime.runSyncImpl<MicrotaskCheckpoint::Run>(worklet);

@@ -63,16 +63,6 @@ class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
   void schedule(std::function<void(jsi::Runtime &)> job) const;
 
   /**
-   * Schedules a jsi::Function to run asynchronously.
-   *
-   * The jsi::Function has to originate from this runtime, otherwise it will
-   crash.
-   *
-   * Runs a single microtask checkpoint on completion.
-   */
-  void schedule(jsi::Function &&function) const;
-
-  /**
    * Schedules a serialized worklet to run asynchronously.
    *
    * Runs a single microtask checkpoint on completion.
