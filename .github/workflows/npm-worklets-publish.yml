@@ -73,6 +73,10 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: '.nvmrc'
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
       - name: Build Oxc plugin (darwin)
         if: matrix.name == 'darwin'
         working-directory: packages/react-native-worklets/plugin-oxc
