@@ -8,6 +8,16 @@
 
 ### 🎉 New features
 
+### 🐛 Bug fixes
+
+### 💡 Others
+
+## 0.13.3 — 2026-12-15
+
+### 🛠 Breaking changes
+
+### 🎉 New features
+
 - Add the Bundle Mode patches for `metro` and `metro-runtime` 0.87.0. ([#10455](https://github.com/software-mansion/react-native-reanimated/pull/10455) by [@jslok](https://github.com/jslok))
 
 ### 🐛 Bug fixes
