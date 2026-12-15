@@ -8,7 +8,6 @@
 #include <jsi/jsi.h>
 #include <atomic>
 #include <functional>
-#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -46,10 +45,6 @@ struct SharedTransitionManager {
   std::unordered_map<Tag, std::string> tagToName_;
   std::unordered_map<std::string, std::unordered_set<Tag>> nameToTags_;
   std::unordered_map<Tag, std::string> nativeIDToName_;
-  // Odd tags that end in 7. React gives even tags to views and tags that end in 1 to surfaces.
-  Tag nextOverlayTag_{std::numeric_limits<Tag>::max()};
-  // Odd tags that end in 3, with the content of each clip at the tag that ends in 5.
-  Tag nextClipTag_{std::numeric_limits<Tag>::max() - 4};
   // True while a shared transition config exists: set a name before its config, erase it after.
   std::atomic<bool> hasNames_{false};
 

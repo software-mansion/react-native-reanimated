@@ -8,6 +8,7 @@
 #include <reanimated/LayoutAnimations/SharedTransitionValuesFactory.h>
 #include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
+#include <reanimated/Tools/ReanimatedTags.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -984,13 +985,10 @@ CarrierClip LayoutAnimationsProxy::createCarrierClip(
   // iOS mounts a view only with a view event emitter.
   view.eventEmitter = source.eventEmitter;
   view.layoutMetrics.pointScaleFactor = source.layoutMetrics.pointScaleFactor;
+  // The clip takes the tag that ends in 3, and its content the tag that ends in 5.
+  view.tag = reserveTagBlocks(1) - 4;
   auto content = view;
-  {
-    auto lock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
-    view.tag = sharedTransitionManager_->nextClipTag_;
-    content.tag = view.tag + 2;
-    sharedTransitionManager_->nextClipTag_ -= 10;
-  }
+  content.tag = view.tag + 2;
   content.layoutMetrics.frame.size = windowFrame().size;
   content.props =
       descriptor.cloneProps(propsParserContext, nullptr, RawProps(folly::dynamic::object("pointerEvents", "box-none")));
@@ -2107,11 +2105,7 @@ void LayoutAnimationsProxy::ensureCarrierLayer(
   layer.componentName = descriptor.getComponentName();
   layer.componentHandle = descriptor.getComponentHandle();
   layer.surfaceId = surfaceId_;
-  {
-    auto lock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
-    layer.tag = sharedTransitionManager_->nextOverlayTag_;
-    sharedTransitionManager_->nextOverlayTag_ -= 10;
-  }
+  layer.tag = reserveTagBlocks(1);
   layer.props = descriptor.cloneProps(
       propsParserContext,
       nullptr,
