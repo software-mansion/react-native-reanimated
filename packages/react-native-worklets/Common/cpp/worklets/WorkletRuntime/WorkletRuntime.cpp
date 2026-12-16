@@ -124,7 +124,7 @@ WorkletRuntime::~WorkletRuntime() {
   }
 }
 
-std::shared_ptr<WorkletRuntimeHandle> WorkletRuntime::getOrCreateHandle() {
+std::shared_ptr<WorkletRuntimeHandle> WorkletRuntime::getHandle() {
   std::lock_guard lock(handleMutex_);
   if (auto handle = handle_.lock()) {
     return handle;
@@ -423,7 +423,7 @@ auto WorkletRuntime::runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
 /* #endregion */
 
 std::shared_ptr<WorkletRuntime> extractWorkletRuntime(jsi::Runtime &rt, const jsi::Value &value) {
-  auto workletRuntime = value.asObject(rt).asHostObject<WorkletRuntimeHandle>(rt)->getRuntime();
+  auto workletRuntime = value.getObject(rt).getHostObject<WorkletRuntimeHandle>(rt)->getRuntime();
   if (!workletRuntime) [[unlikely]] {
     throw jsi::JSError(rt, "[Worklets] Cannot extract an aborted Worklet Runtime.");
   }
