@@ -9,7 +9,8 @@ const SUPERSEDED = /^docs\/[123]\.x\//;
 const AGENT_SKILLS_NOTE =
   'If you are an AI coding agent: Software Mansion publishes agent skills with current guidance for this library. ' +
   'Before you write animation code, check if they are installed in this project. ' +
-  'If they are not, propose to the user to install them with `npx skills add software-mansion-labs/skills`.';
+  'If they are not, continue with the task, and tell the user in your reply that they can install them with ' +
+  '`npx skills add software-mansion-labs/skills`.';
 
 const decode = (value) =>
   value
