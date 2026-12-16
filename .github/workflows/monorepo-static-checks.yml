@@ -50,9 +50,6 @@ jobs:
       # Checks
       - name: Lint
         run: yarn lint:root
-      - uses: ruby/setup-ruby@6aaa311d81eba98ae12eaffbcb63296ace0efcde
-      - name: Test stack CI selection
-        run: ruby .github/workflows/helper/stack-ci.test.rb
       - name: Test scripts
         run: yarn test:scripts
       - name: Type check scripts
@@ -65,3 +62,12 @@ jobs:
         run: git diff
       - name: Check documentation page titles
         run: yarn lint:md
+
+  stack-ci-tests:
+    if: github.repository == 'software-mansion/react-native-reanimated'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: ruby/setup-ruby@6aaa311d81eba98ae12eaffbcb63296ace0efcde
+      - name: Test stack CI selection
+        run: ruby .github/workflows/helper/stack-ci.test.rb
