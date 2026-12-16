@@ -52,7 +52,7 @@ Committed build artifacts, rebuild them and never hand-edit: `packages/react-nat
 - Scheduling order: `scheduleOnUI` batches inside `queueMicrotask` (`src/threads.native.ts`). `runOnUISync`, `Synchronizable.getBlocking`/`setBlocking`, native `getViewProp` and worker-runtime writes bypass that batch. Most ordering bugs come from this.
 - Serialization: `Common/cpp/worklets/SharedItems/` and `src/memory/`. `Serializable::undefined()` is a shared singleton.
 - Runtime setup: `Common/cpp/worklets/NativeModules/WorkletsModuleProxy.cpp` creates the runtimes, decorators in `Common/cpp/worklets/WorkletRuntime/` install the globals.
-- Bundle Mode: Babel plugin option `bundleMode`, Metro helper `react-native-worklets/bundleMode`, Metro patches in `packages/react-native-worklets/bundleMode/patches/` (not published). `fabric-example` runs Bundle Mode by default. `yarn toggle-bundle-mode` (repo root) patches tracked files in `apps/` and `package.json`, so it pollutes the diff. Bundle Mode requires React Native 0.89 and Metro 0.88 with virtual module support. Babel and Oxc emit `metro:inline` modules. Only Fast Refresh needs the `metro-runtime` patch.
+- Bundle Mode: Babel plugin option `bundleMode`, Metro helper `react-native-worklets/bundleMode`, Metro patches in `packages/react-native-worklets/bundleMode/patches/` (not published). `fabric-example` runs Bundle Mode by default. `yarn toggle-bundle-mode` (repo root) patches tracked files in `apps/` and `package.json`, so it pollutes the diff. Bundle Mode requires Metro 0.87.4 or newer and a transformer that supports virtual modules. Babel and Oxc emit `metro:inline` modules. The `metro-runtime` patch for Fast Refresh applies to 0.88.0 and 0.88.1 only.
 
 ## Where to look: reanimated
 

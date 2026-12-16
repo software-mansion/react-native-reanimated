@@ -65,5 +65,7 @@ const {
 
 /** @type {import('@react-native/metro-config').MetroConfig} */
 module.exports = wrapWithReanimatedMetroConfig(
-  getBundleModeMetroConfig(mergeConfig(defaultConfig, config))
+  getBundleModeMetroConfig(mergeConfig(defaultConfig, config), {
+    devBytecode: process.env.WORKLETS_DEV_BYTECODE === '1',
+  })
 );

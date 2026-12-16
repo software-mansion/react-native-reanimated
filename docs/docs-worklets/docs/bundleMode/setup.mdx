@@ -9,7 +9,8 @@ import ThemedImage from '@theme/ThemedImage';
 
 # Setup
 
-Bundle Mode requires React Native 0.89 with Metro 0.88 or newer and a transformer that supports virtual modules.
+Bundle Mode requires Metro 0.87.4 or newer and a transformer that supports virtual modules.
+You can use Metro 0.87.4 with React Native 0.87 or 0.88.
 Install `metro` as a direct dependency of your app at the version used by your CLI to satisfy the Worklets peer dependency.
 The Babel and Oxc plugins pass worklets directly to Metro through `metro:inline`.
 If you're upgrading from file-based Bundle Mode, remove the Metro file indexing patch and clear Metro's cache.
@@ -123,8 +124,8 @@ dark: useBaseUrl('/img/hot-dark.png'),
   alt="Bundle Mode Fast Refresh error logs"
 />
 
-To forward updates to Worklet Runtimes, apply the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-Without the patch, reload the app after editing a worklet.
+With `metro-runtime` 0.88.0 or 0.88.1, you can forward updates to Worklet Runtimes by applying the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
+On other versions, including 0.87.4, skip the patch and reload the app after editing a worklet.
 
 ## Reduce development memory usage
 
@@ -132,36 +133,45 @@ _This step is optional and experimental._
 
 Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
 
-To work around this, you can send the development bundle as bytecode instead of source code. [Metro pull request #2316](https://github.com/react/metro/pull/2316) adds this feature.
+To reduce memory consumption, pass `{ devBytecode: true }` as the second argument to `getBundleModeMetroConfig` from [Configure Metro](#configure-metro). This tells Metro to serve the development bundle as Hermes bytecode while keeping Fast Refresh updates in plain JavaScript.
 
-Until the feature is released, you can patch Metro locally. Apply the prepared Metro 0.88.0 development-bytecode patches using the [package patching instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). Then add the Hermes compiler bundled with React Native to the framework-specific Metro config from the previous section:
+<Tabs groupId="framework">
+  <TabItem value="expo" label="Expo">
+    ```diff title="metro.config.js"
+    -config = getBundleModeMetroConfig(config);
+    +config = getBundleModeMetroConfig(config, { devBytecode: true });
+    ```
+  </TabItem>
 
-```javascript title="metro.config.js"
-const path = require('node:path');
+  <TabItem value="react-native-community" label="React Native Community">
+    ```diff title="metro.config.js"
+     module.exports = getBundleModeMetroConfig(
+    -  mergeConfig(getDefaultConfig(__dirname), config)
+    +  mergeConfig(getDefaultConfig(__dirname), config),
+    +  { devBytecode: true }
+     );
+    ```
+  </TabItem>
+</Tabs>
 
-config.serializer ??= {};
-config.serializer.unstable_hermesCompilerPath = getHermesCompilerPath();
+By default, Worklets finds `hermesc` in the `hermes-compiler` package installed with your app's React Native version. If your repository keeps the compiler elsewhere, add `getHermesCompilerPath` to the same options object. The callback receives Metro's project root and must return the absolute path to the compiler executable on the machine running Metro. This example uses a `hermesc` binary in the project's `tools` directory.
 
-function getHermesCompilerPath() {
-  const binary = {
-    darwin: 'osx-bin/hermesc',
-    linux: 'linux64-bin/hermesc',
-    win32: 'win64-bin/hermesc.exe',
-  }[process.platform];
-
-  return require.resolve(`hermes-compiler/hermesc/${binary}`, {
-    paths: [path.dirname(require.resolve('react-native/package.json'))],
-  });
-}
+```javascript
+const options = {
+  devBytecode: true,
+  getHermesCompilerPath: (projectRoot) =>
+    require('node:path').join(projectRoot, 'tools', 'hermesc'),
+};
 ```
 
-Restart Metro with a cleared cache. Rebuild the native app after changing React Native so that its Hermes runtime matches the compiler.
+Use a compiler that matches the Hermes Runtime in your app. Restart Metro with a cleared cache after changing the compiler.
 
-This option is experimental and supports Android and iOS Hermes builds. The bundled Linux compiler requires an x86-64 host.
+React Native DevTools can set breakpoints and step through the generated JavaScript for the initial bytecode bundle. It doesn't automatically load the source map. You can load it manually to debug your original files.
 
-React Native DevTools can connect to the app, but it **cannot display or source-debug the initial bytecode bundle. Breakpoints and stepping in that bundle are unavailable.**
+1. In **Sources**, open the bundle and copy the URL after `//# sourceMappingURL=` near the end of the file.
+1. Right-click in the editor, choose **Add source map…** and paste the URL.
 
-Fast Refresh, console evaluation, and error symbolication still work.
+The URL belongs to that bundle revision. If Metro has evicted it, reload the app and use the new bundle's URL. To inspect local variables or debug when DevTools can't reach the bundle URL, disable `devBytecode`, restart Metro and reload the app.
 
 ## Final steps
 
