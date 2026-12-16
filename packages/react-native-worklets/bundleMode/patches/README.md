@@ -8,7 +8,7 @@ The file indexing patches in this directory are for older Worklets releases link
 
 - `metro` development-bytecode patch - optionally serves full development bundles as Hermes bytecode to reduce development memory usage. See the [Bundle Mode setup guide](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/setup#reduce-development-memory-usage).
 - `metro-config` - registers the optional development-bytecode setting. Apply its Metro 0.88.0 or 0.88.2 patch only when following the development-memory setup.
-- `metro-runtime` - enables Fast Refresh support in Bundle Mode, **only for Metro 0.88.1 and older**. Metro 0.88.2 and newer ship `HMRClient.addModuleUpdateListener` ([react/metro#2312](https://github.com/react/metro/pull/2312)), which Worklets uses instead. Remove the `metro-runtime` patch when you upgrade.
+- `metro-runtime` - enables Fast Refresh support in Bundle Mode, **only for Metro 0.88.0, 0.88.1, and 0.87.3 and older**. Metro 0.87.4, 0.88.2 and newer ship `HMRClient.addModuleUpdateListener` ([react/metro#2312](https://github.com/react/metro/pull/2312)), which Worklets uses instead. Remove the `metro-runtime` patch when you upgrade.
 
 ## Patching instructions
 
@@ -25,7 +25,7 @@ Yarn Modern has a builtin patching functionality. Unfortunately, it cannot auto-
    ```
 1. Change anything in the temporary package, follow Yarn's instructions to generate a patch, then replace the generated patch contents with the respective patch file from this repository.
 1. Run `yarn install` to re-apply the patch.
-1. On Metro 0.88.1 and older, follow these steps for `metro-runtime` as well. When enabling development bytecode with Metro 0.88.0 or 0.88.2, also follow them for `metro-config`.
+1. If your Metro version needs the `metro-runtime` patch, follow these steps for it as well. When enabling development bytecode with Metro 0.88.0 or 0.88.2, also follow them for `metro-config`.
 
 ## Using npm and patch-package
 
@@ -60,7 +60,7 @@ Using bun for patching gives you the benefit of the bun runtime in your project 
    ```terminal
    bun why metro --top
    ```
-1. For Fast Refresh on Metro 0.88.1 and older, prepare and patch `metro-runtime`.
+1. For Fast Refresh on Metro 0.88.0 or 0.88.1, prepare and patch `metro-runtime`.
    ```terminal
    bun patch metro-runtime
    curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-runtime/metro-runtime%2B0.88.0.patch | git apply
