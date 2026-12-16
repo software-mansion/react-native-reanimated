@@ -31,6 +31,10 @@ In this recording, Reanimated updated the progress bar while handling the scroll
 
 ![The Summary tab for cloneShadowTreeWithNewProps shows a view count of 1.](/img/debugging/reanimated-view-count.png)
 
+With [`USE_ANIMATION_BACKEND`](./feature-flags.md#use_animation_backend) enabled, React Native applies the updates. Expand the **UI thread** track and look for `runGrandCallback`. For scroll events, look for `collectEventUpdates` or, during Android event dispatch, `collectUpdatesWithoutLayout`.
+
+For animation frames, `executeWorkletsForFrame` shows when worklets run and `executeOperationsLoop` shows when Reanimated runs pending frame callbacks. Look for `executeOperationsAndCollectUpdates` to see when Reanimated collects the changes for React Native.
+
 ## Performance regressions on the New Architecture
 
 After enabling the New Architecture in your app, you might notice some performance regressions of animations, especially when compared to the Legacy Architecture. This can also happen after upgrading to Expo SDK 53 (or newer) where the New Architecture is enabled by default.

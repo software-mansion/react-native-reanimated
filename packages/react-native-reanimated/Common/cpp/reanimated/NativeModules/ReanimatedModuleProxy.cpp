@@ -1048,6 +1048,7 @@ void ReanimatedModuleProxy::rewriteSynchronousProps() {
 
 AnimationMutations ReanimatedModuleProxy::collectUpdatesWithoutLayout() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::collectUpdatesWithoutLayout");
+  ReanimatedTrace trace("collectUpdatesWithoutLayout");
 
   UpdatesBatchAnimatedProps batch;
   {
@@ -1162,6 +1163,7 @@ AnimationMutations ReanimatedModuleProxy::runGrandCallback(
 
 void ReanimatedModuleProxy::executeOperationsLoop(const AnimationTimestamp timestamp) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::executeOperationsLoop");
+  ReanimatedTrace trace("executeOperationsLoop");
 
   auto pendingFrameCallbacks = std::exchange(pendingFrameCallbacks_, {});
   for (auto &cb : pendingFrameCallbacks) {
@@ -1173,12 +1175,15 @@ void ReanimatedModuleProxy::executeWorkletsForFrame(const AnimationTimestamp tim
   if (!pendingAnimationFrameCallbackFromWorklets_) {
     return;
   }
+  ReanimatedSystraceSection s("ReanimatedModuleProxy::executeWorkletsForFrame");
+  ReanimatedTrace trace("executeWorkletsForFrame");
   auto cb = std::exchange(pendingAnimationFrameCallbackFromWorklets_, nullptr);
   cb(timestamp.count());
 }
 
 AnimationMutations ReanimatedModuleProxy::executeOperationsAndCollectUpdates(const AnimationTimestamp timestamp) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::executeOperationsAndCollectUpdates");
+  ReanimatedTrace trace("executeOperationsAndCollectUpdates");
 
   UpdatesBatchAnimatedProps batch;
 
@@ -1192,6 +1197,7 @@ AnimationMutations ReanimatedModuleProxy::executeOperationsAndCollectUpdates(con
 
 AnimationMutations ReanimatedModuleProxy::collectEventUpdates() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::collectEventUpdates");
+  ReanimatedTrace trace("collectEventUpdates");
 
   UpdatesBatchAnimatedProps batch;
   auto lock = updatesRegistryManager_->lock();
@@ -1225,18 +1231,20 @@ void ReanimatedModuleProxy::applySynchronousUpdates(UpdatesBatch synchronousUpda
 }
 
 void ReanimatedModuleProxy::writeSynchronousPropsToViews(UpdatesBatch synchronousUpdatesBatch) {
-  ReanimatedTrace trace("synchronous prop updates", "view count", synchronousUpdatesBatch.size());
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     if (layoutAnimationsProxyRegistry_) {
       layoutAnimationsProxyRegistry_->composeSynchronousProps(synchronousUpdatesBatch);
     }
   }
-#ifdef ANDROID
-  if (!synchronousUpdatesBatch.empty()) {
-    serializeSynchronousPropsToBuffers(
-        synchronousUpdatesBatch, synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
-    synchronouslyUpdateUIPropsFunction_(synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
+  if (synchronousUpdatesBatch.empty()) {
+    return;
   }
+
+  ReanimatedTrace trace("synchronous prop updates", "view count", synchronousUpdatesBatch.size());
+#ifdef ANDROID
+  serializeSynchronousPropsToBuffers(
+      synchronousUpdatesBatch, synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
+  synchronouslyUpdateUIPropsFunction_(synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
 #endif // ANDROID
 
 #if __APPLE__
@@ -1268,9 +1276,11 @@ void ReanimatedModuleProxy::commitUpdates(const std::unordered_map<SurfaceId, Pr
   // No registry lock is held here - shadowTree.commit re-enters via ReanimatedCommitHook.
   for (auto const &[surfaceId, propsMap] : propsMapBySurface) {
     shadowTreeRegistry.visit(surfaceId, [&](ShadowTree const &shadowTree) {
+      ReanimatedSystraceSection s1("ShadowTree::commit");
       ReanimatedTrace commitTrace("ShadowTree::commit");
       const auto status = shadowTree.commit(
           [&](RootShadowNode const &oldRootShadowNode) -> RootShadowNode::Unshared {
+            ReanimatedSystraceSection s2("transaction");
             ReanimatedTrace transactionTrace("transaction");
             if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
               return nullptr;
