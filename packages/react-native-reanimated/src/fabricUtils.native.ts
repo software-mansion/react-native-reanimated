@@ -4,9 +4,38 @@ import type { InternalHostInstance, ShadowNodeWrapper } from './commonTypes';
 import { findHostInstance } from './platform-specific/findHostInstance';
 import type { HostInstance } from './platform-specific/types';
 
-type GetShadowNodeFromDOMNode = (
+type GetShadowNode = (
   publicInstance: HostInstance
 ) => ShadowNodeWrapper | null | undefined;
+
+const getShadowNode =
+  resolveGetShadowNodeFromDOMNode() ??
+  resolveGetNodeFromPublicInstance() ??
+  getShadowNodeFromHandle;
+
+function resolveGetShadowNodeFromDOMNode(): GetShadowNode | undefined {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('react-native/unstable-internals-do-not-use')
+      .getShadowNodeFromDOMNode;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveGetNodeFromPublicInstance(): GetShadowNode | undefined {
+  try {
+    const ReactFabricPublicInstance =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+      require('react-native/Libraries/ReactNative/ReactFabricPublicInstance/ReactFabricPublicInstance');
+    return (
+      ReactFabricPublicInstance?.getNodeFromPublicInstance ??
+      ReactFabricPublicInstance?.default?.getNodeFromPublicInstance
+    );
+  } catch {
+    return undefined;
+  }
+}
 
 function getShadowNodeFromHandle(publicInstance: HostInstance) {
   return (
@@ -15,21 +44,6 @@ function getShadowNodeFromHandle(publicInstance: HostInstance) {
       | undefined
   )?.node;
 }
-
-function resolveGetShadowNodeFromDOMNode(): GetShadowNodeFromDOMNode {
-  try {
-    const { getShadowNodeFromDOMNode } =
-      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
-      require('react-native/unstable-internals-do-not-use') as {
-        getShadowNodeFromDOMNode?: GetShadowNodeFromDOMNode;
-      };
-    return getShadowNodeFromDOMNode ?? getShadowNodeFromHandle;
-  } catch {
-    return getShadowNodeFromHandle;
-  }
-}
-
-const getShadowNodeFromDOMNode = resolveGetShadowNodeFromDOMNode();
 
 function resolvePublicInstance(
   ref: InternalHostInstance,
@@ -57,7 +71,7 @@ export function getShadowNodeWrapperFromRef(
   hostInstance?: HostInstance
 ): ShadowNodeWrapper {
   const publicInstance = resolvePublicInstance(ref, hostInstance);
-  const shadowNodeWrapper = getShadowNodeFromDOMNode(publicInstance);
+  const shadowNodeWrapper = getShadowNode(publicInstance);
 
   if (!shadowNodeWrapper) {
     throw new Error(`[Reanimated] Failed to find shadow node for a ref.`);

@@ -210,15 +210,13 @@ export function installLazyBundleRegistrar(
 }
 
 function registerLazyBundleOnRN(requestUrl: string) {
-  let internals: {
-    HMRClient: { registerBundle: (requestUrl: string) => void };
-  };
+  let HMRClient: { registerBundle: LazyBundleRegistrar };
   try {
-    internals = require('react-native/unstable-internals-do-not-use');
+    ({ HMRClient } = require('react-native/unstable-internals-do-not-use'));
   } catch {
     return;
   }
-  internals.HMRClient.registerBundle(requestUrl);
+  HMRClient.registerBundle(requestUrl);
 }
 
 function loadBundleFromServer(bundlePathAndQuery: string): Promise<void> {
