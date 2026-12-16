@@ -13,11 +13,11 @@ export function forwardModuleUpdatesToWorkletRuntimes() {
   const proxy = globalThis.__workletsModuleProxy;
   if (
     typeof HMRClient.addModuleUpdateListener !== 'function' ||
-    typeof proxy.propagateModuleUpdate !== 'function'
+    typeof proxy.forwardModuleUpdate !== 'function'
   ) {
     return;
   }
   HMRClient.addModuleUpdateListener((code, sourceURL) => {
-    proxy.propagateModuleUpdate?.(code, sourceURL);
+    proxy.forwardModuleUpdate?.(code, sourceURL);
   });
 }

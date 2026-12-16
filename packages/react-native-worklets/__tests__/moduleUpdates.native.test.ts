@@ -9,7 +9,7 @@ jest.mock('metro-runtime/src/modules/HMRClient', () => mockHMRClient);
 
 const proxyGlobal = globalThis as unknown as {
   __workletsModuleProxy: {
-    propagateModuleUpdate?: (code: string, sourceURL: string) => void;
+    forwardModuleUpdate?: (code: string, sourceURL: string) => void;
   };
 };
 
@@ -20,8 +20,8 @@ describe('forwardModuleUpdatesToWorkletRuntimes', () => {
   });
 
   test('forwards each module update from Metro to the Worklet Runtimes', () => {
-    const propagateModuleUpdate = jest.fn();
-    proxyGlobal.__workletsModuleProxy = { propagateModuleUpdate };
+    const forwardModuleUpdate = jest.fn();
+    proxyGlobal.__workletsModuleProxy = { forwardModuleUpdate };
     mockHMRClient.addModuleUpdateListener = (listener: Listener) => {
       listeners.push(listener);
       return { remove: () => {} };
@@ -33,16 +33,16 @@ describe('forwardModuleUpdatesToWorkletRuntimes', () => {
     listeners[0]('code-1', 'module-1.js');
 
     expect(listeners).toHaveLength(1);
-    expect(propagateModuleUpdate).toHaveBeenCalledWith('code-1', 'module-1.js');
+    expect(forwardModuleUpdate).toHaveBeenCalledWith('code-1', 'module-1.js');
   });
 
   test('does nothing on Metro 0.88.1 and older, which have no module update listener', () => {
-    const propagateModuleUpdate = jest.fn();
-    proxyGlobal.__workletsModuleProxy = { propagateModuleUpdate };
+    const forwardModuleUpdate = jest.fn();
+    proxyGlobal.__workletsModuleProxy = { forwardModuleUpdate };
     const { forwardModuleUpdatesToWorkletRuntimes } =
       require('../src/bundleMode/moduleUpdates.native') as typeof import('../src/bundleMode/moduleUpdates.native');
 
     expect(() => forwardModuleUpdatesToWorkletRuntimes()).not.toThrow();
-    expect(propagateModuleUpdate).not.toHaveBeenCalled();
+    expect(forwardModuleUpdate).not.toHaveBeenCalled();
   });
 });
