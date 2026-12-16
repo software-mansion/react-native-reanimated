@@ -23,7 +23,7 @@ Reference examples: PR #10797 (`release(Reanimated): 4.7.1`, with the changelog 
 | Worktree path | `../rnr-release-<version>` (sibling of the repo; `rnr` because it's a Reanimated release) |
 | Branch | `@<you>/reanimated/release-<version>` |
 | Commit + PR title | `release(Reanimated): <version>` |
-| PR body | `## Summary` / `Releasing Reanimated <version>` / `Public skill: <pull request URL or "no change">` (step 3b) / `Dry run CI: <run URL>` (bare URL). **No AI preamble** — recent release PRs (#10797, #10427) don't carry one. |
+| PR body | `## Summary` / `Releasing Reanimated <version>` / `Public skill: <pull request URL, "no change" or "not checked">` (step 3b) / `Dry run CI: <run URL>` (bare URL). **No AI preamble** — recent release PRs (#10797, #10427) don't carry one. |
 
 ## Expected diff
 
@@ -88,14 +88,21 @@ The public animations skill is in [software-mansion-labs/skills](https://github.
 `skills/react-native-best-practices/references/animations/` and
 `skills/react-native-best-practices/references/migrate-to-css-animations/`. It must agree with each released version.
 
-Read the `## <version>` section that step 3a wrote to `CHANGELOG.md`. On a branch with no changelog, read the cherry-pick
-PRs of the release. For each entry that adds, changes, deprecates or removes a public API, a default value, a feature
-flag or a version requirement, find the statements of the skill that the entry makes wrong or incomplete.
+Read the `## <version>` section that step 3a wrote to `CHANGELOG.md`. For each entry that adds, changes, deprecates or
+removes a public API, a default value, a feature flag or a version requirement, or that fixes a bug that the skill
+names, find the statements of the skill that the entry makes wrong or incomplete.
 
-- If the skill needs a change, open a pull request in `software-mansion-labs/skills` and ask the owner of the skill
-  (`pawicao`) for a review. Do not merge it before step 13.
+- If the skill needs a change, open a pull request in `software-mansion-labs/skills` and give its link to the user. Do
+  not merge it before step 13.
 - Pull requests in that repo that wait for this release (see the PR template) are a part of this check.
-- Put the result in the body of the release PR (step 8): `Public skill: <pull request URL>` or `Public skill: no change`.
+- Put the result in the body of the release PR (step 8): `Public skill: <pull request URL>`, `Public skill: no change`
+  or `Public skill: not checked`.
+- If the same cherry-picks go to more than one minor, do the check one time and use the same result in each release
+  PR.
+
+This step does not block the release. Do not wait for a review of the skill pull request. If the user tells you to skip
+the check, or if you cannot do it (for example, you have no access to that repo), write `Public skill: not checked`,
+tell the user, and continue.
 
 ### 4. Build the packages
 
@@ -159,7 +166,7 @@ gh pr create --base <release-branch> \
 
 Releasing Reanimated <version>
 
-Public skill: <pull request URL or "no change">'
+Public skill: <pull request URL, "no change" or "not checked">'
 ```
 
 ### 9. Dispatch the publish workflow as a dry run
@@ -254,7 +261,7 @@ gh release upload <version> react-native-reanimated-<version>.tgz
 ### 14a. Release the public skill change (after publish)
 
 If step 3b gave a pull request in `software-mansion-labs/skills`, tell the user that it can merge now. Do not merge it
-yourself unless the user asks.
+yourself unless the user asks. If the result of step 3b was `not checked`, tell the user that the check is still open.
 
 ### 15. Cleanup (after the PR is merged)
 
