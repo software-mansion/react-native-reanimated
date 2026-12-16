@@ -307,6 +307,58 @@ describe.skip('abortWorkletRuntime', () => {
     expect(message).toBe(ABORTED_MESSAGE);
   });
 
+  bundleModeTest(
+    'rejects runOnRuntimeAsync called by the running job of an aborted runtime',
+    async () => {
+      // Arrange
+      const caller = createWorkletRuntime({
+        name: 'abort-async-caller',
+        abortable: true,
+      });
+      const target = createWorkletRuntime({
+        name: 'abort-async-target',
+        abortable: true,
+      });
+      const targetId = target.runtimeId;
+      const release = createSynchronizable(false);
+      const message = createSynchronizable('');
+      const messageWithId = createSynchronizable('');
+      const job = () => {
+        'worklet';
+        return 1;
+      };
+      scheduleOnRuntime(caller, () => {
+        'worklet';
+        scheduleOnRN(onStarted);
+        while (!release.getBlocking()) {
+          // Wait until the test releases the job.
+        }
+        runOnRuntimeAsync(target, job).catch((error: Error) => {
+          message.setBlocking(error.message);
+        });
+        runOnRuntimeAsyncWithId(targetId, job).catch((error: Error) => {
+          messageWithId.setBlocking(error.message);
+        });
+      });
+
+      // Act
+      try {
+        await waitForNotification(STARTED_NOTIFICATION);
+        abortWorkletRuntime(caller.runtimeId);
+        abortWorkletRuntime(targetId);
+        await expectEventually(() => isRuntimeAlive(targetId)).toBe(false);
+      } finally {
+        release.setBlocking(true);
+      }
+
+      // Assert
+      await expectEventually(() => message.getBlocking()).toBe(ABORTED_MESSAGE);
+      await expectEventually(() => messageWithId.getBlocking()).toBe(
+        ABORTED_MESSAGE
+      );
+    }
+  );
+
   test('throws when running work synchronously on an aborted runtime', async () => {
     // Arrange
     const runtime = createWorkletRuntime({
