@@ -10,15 +10,26 @@ This guide covers recommended practices and tips to achieve the best performance
 
 ## Inspect an animation in React Native DevTools
 
-In a development build on Android or iOS, open the **Performance** panel in React Native DevTools. Start a recording, interact with the app, then stop the recording. Expand the **Reanimated** group to see work on the JS and UI threads alongside React Native's rendering work.
+The **Performance** panel in [React Native DevTools](https://reactnative.dev/docs/react-native-devtools#performance) lets you follow an animation from a gesture to a view update. In this example, a reading progress bar uses [`useScrollOffset`](../scroll/useScrollOffset.mdx) to change its width as you scroll through an article.
 
-For example, record a scroll gesture that drives an animated style. Select `handleEvent` to inspect the event name, target and payload. Look for `performOperations` and `commitUpdates` to see when Reanimated applied the updates. Select `cloneShadowTreeWithNewProps` to check how many views had prop updates.
+1. Run a development build of your app on Android or iOS.
+1. Press `j` in the Metro terminal to open React Native DevTools.
+1. In the **Performance** panel, start recording and scroll in your app. Stop recording when scrolling has settled.
+1. Expand **Reanimated** to see work on the **JS thread** and **UI thread** tracks. Expand **UI thread**, zoom in on a scroll event and select `handleEvent`.
+
+![React Native DevTools showing a scroll event and the nested Reanimated operations on the UI thread.](/img/debugging/reanimated-scroll-event.png)
+
+In the **Summary** tab, `eventName` tells you which event ran and `target` identifies the view that sent it. Here, the `onScroll` payload shows a vertical scroll offset of 494 in `contentOffset.y`.
 
 :::caution
 
-Recordings include full event payloads, which can contain sensitive data such as text entered in a form. Use test data and inspect the recording before sharing it.
+Recordings include full payloads for events that Reanimated handles. These can contain sensitive data, such as text entered in a form. Use test data and check the recording before sharing it.
 
 :::
+
+In this recording, Reanimated updated the progress bar while handling the scroll event. You can see `performOperations` and `commitUpdates` nested under `handleEvent`. Select `cloneShadowTreeWithNewProps` and check **view count** to see how many views had prop updates in that batch. Here, only one view needed an update.
+
+![The Summary tab for cloneShadowTreeWithNewProps shows a view count of 1.](/img/debugging/reanimated-view-count.png)
 
 ## Performance regressions on the New Architecture
 
