@@ -795,6 +795,15 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
 #ifndef NDEBUG
   methods.addMethod(
+      "propagateLazyBundle",
+      [runtimeManager = runtimeManager_](
+          const std::string &bundlePathAndQuery,
+          std::string &&body,
+          const std::shared_ptr<SerializableRemoteFunction> &onEvaluated) {
+        runtimeManager->propagateLazyBundle(bundlePathAndQuery, std::move(body), onEvaluated);
+      });
+
+  methods.addMethod(
       "forwardModuleUpdate", [runtimeManager = runtimeManager_](const std::string &code, const std::string &sourceUrl) {
         runtimeManager->forwardModuleUpdate(code, sourceUrl);
       });

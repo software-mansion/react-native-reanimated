@@ -1,0 +1,1 @@
+Fixed memory growth in development builds with Bundle Mode: lazy chunks are now kept and sent to Worklet Runtimes by the native module, once per chunk and only to live runtimes, instead of once for every Worker Runtime created so far.
