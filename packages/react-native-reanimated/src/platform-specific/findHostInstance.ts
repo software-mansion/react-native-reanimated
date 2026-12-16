@@ -6,6 +6,6 @@ import type { HostInstance } from './types';
 
 export function findHostInstance(
   _ref: IAnimatedComponentInternalBase | InternalHostInstance
-): HostInstance {
-  return null!;
+): HostInstance | null {
+  return null;
 }

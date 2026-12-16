@@ -59,9 +59,11 @@ function resolvePublicInstance(
   if (nativeScrollRef) {
     return nativeScrollRef as HostInstance;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if ((ref as any)._reactInternals) {
-    return findHostInstance(ref);
+  if ((ref as { _reactInternals?: unknown })._reactInternals) {
+    const host = findHostInstance(ref);
+    if (host) {
+      return host;
+    }
   }
   throw new Error(`[Reanimated] Failed to find host instance for a ref.`);
 }
