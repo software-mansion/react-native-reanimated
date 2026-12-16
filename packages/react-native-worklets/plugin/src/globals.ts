@@ -1,8 +1,7 @@
 import { strict as assert } from 'assert';
-import path from 'path';
 
 import { warnAboutDangerousRelativePaths } from './imports';
-import { generatedWorkletsDir, type WorkletsPluginPass } from './types';
+import { workletModuleDirective, type WorkletsPluginPass } from './types';
 
 const notCapturedIdentifiers = [
   // Based on https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects
@@ -147,7 +146,9 @@ const notCapturedIdentifiers = [
 ];
 
 export function initializeState(state: WorkletsPluginPass) {
-  state.skipFile = isGeneratedWorkletFile(state.file.opts.filename);
+  state.skipFile = state.file.ast.program.directives.some(
+    (item) => item.value.value === workletModuleDirective
+  );
   if (state.skipFile) {
     return;
   }
@@ -182,19 +183,6 @@ export function initializeState(state: WorkletsPluginPass) {
       ...(userImportForwarding?.moduleNames ?? []),
     ],
   };
-}
-
-export function isGeneratedWorkletFile(
-  filename: string | undefined | null
-): boolean {
-  if (!filename) {
-    return false;
-  }
-  const generatedWorkletsDirPath = path.join(
-    'react-native-worklets',
-    generatedWorkletsDir
-  );
-  return filename.includes(generatedWorkletsDirPath);
 }
 
 export const defaultGlobals = new Set(notCapturedIdentifiers);

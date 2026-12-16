@@ -3,7 +3,7 @@ use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
 use oxc_ast::ast::{
     AssignmentOperator, AssignmentTarget, Expression, FormalParameterKind, FormalParameters,
-    FunctionBody, FunctionType, NumberBase, Statement,
+    FunctionBody, FunctionType, Statement,
 };
 use oxc_semantic::Scoping;
 use oxc_span::SPAN;
@@ -25,7 +25,6 @@ pub fn build_factory_expression<'a>(
     names: &WorkletNames,
     input: &WorkletInput<'a, '_>,
     closure_variables: &[String],
-    worklet_hash: u64,
     state: &State,
 ) -> Expression<'a> {
     let (worklet_name, react_name) = (names.worklet_name.as_str(), names.react_name.as_str());
@@ -54,13 +53,6 @@ pub fn build_factory_expression<'a>(
             ),
         ));
     }
-
-    statements.push(build_member_assign(
-        builder,
-        react_name,
-        "__workletHash",
-        builder.expression_numeric_literal(SPAN, worklet_hash as f64, None, NumberBase::Decimal),
-    ));
 
     if let Some(version) = plugin_version(state) {
         let version_str = builder.str(version);
@@ -110,10 +102,14 @@ fn build_inner_fn_decl<'a>(
         replace_implicit_return_with_block(&mut body_clone, builder);
     }
 
+    let self_binding = input
+        .recursion_name()
+        .filter(|name| *name != react_name)
+        .map(|name| builder.binding_identifier(SPAN, builder.ident(name)));
     let init = Expression::FunctionExpression(builder.alloc_function(
         SPAN,
         FunctionType::FunctionExpression,
-        None,
+        self_binding,
         input.is_generator,
         input.is_async,
         false,
@@ -128,7 +124,7 @@ fn build_inner_fn_decl<'a>(
     const_decl(builder, id_pat, init)
 }
 
-fn build_member_assign<'a>(
+pub fn build_member_assign<'a>(
     builder: AstBuilder<'a>,
     object_name: &str,
     member_name: &str,

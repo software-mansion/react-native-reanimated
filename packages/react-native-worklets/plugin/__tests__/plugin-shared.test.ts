@@ -5,52 +5,19 @@ import { transformSync } from '@babel/core';
 import { describe, expect, test } from '@jest/globals';
 import { strict as assert } from 'assert';
 import { html } from 'code-tag';
-import * as path from 'path';
 
-import { countOccurrences } from '../jest/pluginTestUtils';
-
-type CapturedFile = { path: string; content: string };
-
-const capturedFiles: CapturedFile[] = [];
-
-// The Oxc transform writes its files from Rust, so they never reach the `fs`
-// mock below. Its jest setup records them on `globalThis` instead.
-function nativelyEmittedFiles(): CapturedFile[] {
-  return ((
-    globalThis as { __WORKLETS_OXC_EMITTED__?: CapturedFile[] }
-  ).__WORKLETS_OXC_EMITTED__ ??= []);
-}
-
-function emittedFiles(): CapturedFile[] {
-  return capturedFiles.length > 0 ? [...capturedFiles] : nativelyEmittedFiles();
-}
-
-jest.mock('fs', () => {
-  const actual: object = jest.requireActual('fs');
-  return {
-    ...actual,
-    writeFileSync: (filepath: string, content: string) => {
-      capturedFiles.push({ path: String(filepath), content: String(content) });
-    },
-    renameSync: (oldPath: string, newPath: string) => {
-      const file = capturedFiles.find((f) => f.path === String(oldPath));
-      if (file) {
-        file.path = String(newPath);
-      }
-    },
-  };
-});
-
-// eslint-disable-next-line import/first
 import type { PluginOptions } from '../index';
-// eslint-disable-next-line import/first
 import plugin from '../index';
+import {
+  countOccurrences,
+  decodeWorkletModules,
+} from '../jest/pluginTestUtils';
 
 const MOCK_LOCATION = 'test.js';
 
 type RunResult = {
   code: string;
-  files: CapturedFile[];
+  modules: string[];
 };
 
 function runPlugin(
@@ -58,8 +25,6 @@ function runPlugin(
   pluginOpts: PluginOptions,
   transformOpts: TransformOptions = {}
 ): RunResult {
-  capturedFiles.length = 0;
-  nativelyEmittedFiles().length = 0;
   const strippedInput = input.replace(/<\/?script[^>]*>/g, '');
   const transformed = transformSync(strippedInput, {
     filename: MOCK_LOCATION,
@@ -80,12 +45,13 @@ function runPlugin(
     ],
   });
   assert(transformed);
-  return { code: transformed.code ?? '', files: emittedFiles() };
+  const code = transformed.code ?? '';
+  return { code, modules: decodeWorkletModules(code) };
 }
 
 function workletText(result: RunResult, bundleMode: boolean): string {
   if (bundleMode) {
-    return result.files.map((f) => f.content).join('\n');
+    return result.modules.join('\n');
   }
   return result.code;
 }
@@ -97,8 +63,6 @@ describe.each([
   beforeEach(() => {
     process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION = '1';
     process.env.WORKLETS_JEST_SHOULD_MOCK_SOURCE_MAP = '1';
-    capturedFiles.length = 0;
-    nativelyEmittedFiles().length = 0;
   });
 
   describe('worklet shapes', () => {
@@ -155,12 +119,12 @@ describe.each([
     test.each(cases)('workletizes $name', ({ input }) => {
       const result = runPlugin(input, { bundleMode });
       const factoryCount = bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
       expect(factoryCount).toBe(1);
       expect(result.code).toMatchSnapshot();
       if (bundleMode) {
-        expect(result.files[0].content).toMatchSnapshot();
+        expect(result.modules[0]).toMatchSnapshot();
       }
     });
   });
@@ -270,7 +234,7 @@ describe.each([
       expect(text).toMatch(/const _fetch = function\s*\(x = fetch\)/);
     });
 
-    test('renames a worklet named global in development Legacy Eval Mode', () => {
+    test('renames a worklet named global in development', () => {
       const input = html`<script>
         function global() {
           'worklet';
@@ -279,9 +243,7 @@ describe.each([
       </script>`;
 
       const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
-      expect(text).toMatch(
-        bundleMode ? /const global = function/ : /const _global = function/
-      );
+      expect(text).toMatch(/const _global = function/);
     });
 
     test('keeps recursion working when a recursive worklet is renamed', () => {
@@ -450,7 +412,7 @@ describe.each([
       const result = runPlugin(input, { bundleMode });
       expect(result.code).toMatchSnapshot();
       if (bundleMode) {
-        expect(result.files[0].content).toMatchSnapshot();
+        expect(result.modules[0]).toMatchSnapshot();
       }
     });
   });
@@ -459,7 +421,7 @@ describe.each([
     function factoryCount(input: string): number {
       const result = runPlugin(input, { bundleMode });
       return bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
     }
 
@@ -653,7 +615,7 @@ describe.each([
     function factoryCount(input: string): number {
       const result = runPlugin(input, { bundleMode });
       return bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
     }
 
@@ -772,174 +734,6 @@ describe.each([
     });
   });
 
-  describe('worklet hash', () => {
-    function workletHashes(
-      input: string,
-      filename = 'test.js',
-      pluginOpts: PluginOptions = {}
-    ) {
-      const { code, files } = runPlugin(input, pluginOpts, {
-        filename: path.join(__dirname, filename),
-        parserOpts: filename.endsWith('.ts')
-          ? { plugins: ['typescript'] }
-          : undefined,
-      });
-      const output = [code, ...files.map((file) => file.content)].join('\n');
-      return [...output.matchAll(/__workletHash\s*=\s*(0x[\da-f]+|\d+)/gi)].map(
-        (match) => Number(match[1])
-      );
-    }
-
-    function workletHash(input: string, filename = 'test.js') {
-      const hashes = workletHashes(input, filename);
-      expect(hashes).toHaveLength(1);
-      return hashes[0];
-    }
-
-    const worklet = "function foo() {\n  'worklet';\n  return 1;\n}\n";
-
-    test('gives identical anonymous worklets in one file the same hash', () => {
-      const hashes = workletHashes(
-        "const foo = () => {\n  'worklet';\n  return 1;\n};\nconst bar = () => {\n  'worklet';\n  return 1;\n};\n"
-      );
-      expect(hashes).toHaveLength(2);
-      expect(hashes[0]).toBe(hashes[1]);
-    });
-
-    test('separates named functions with the same body', () => {
-      const hashes = workletHashes(
-        "scheduleOnUI(function functionNameA() {\n  'worklet';\n  throw new Error();\n});\nscheduleOnUI(function functionNameB() {\n  'worklet';\n  throw new Error();\n});\nfunction functionNameC() {\n  'worklet';\n  throw new Error();\n}\n"
-      );
-      expect(hashes).toHaveLength(3);
-      expect(new Set(hashes).size).toBe(3);
-    });
-
-    test('separates object methods with the same body', () => {
-      const hashes = workletHashes(
-        "const obj = {\n  foo() {\n    'worklet';\n    return 1;\n  },\n  bar() {\n    'worklet';\n    return 1;\n  },\n};\n"
-      );
-      expect(hashes).toHaveLength(2);
-      expect(hashes[0]).not.toBe(hashes[1]);
-    });
-
-    test('gives the same hash for an object method with a computed key in both plugins', () => {
-      expect(
-        workletHash(
-          "const foo = 'k';\nconst o = {\n  [foo](x) {\n    'worklet';\n    return x;\n  },\n};\n"
-        )
-      ).toBe(10592212450029);
-    });
-
-    test('separates a recursive function from an object method calling a global of the same name', () => {
-      const hashes = workletHashes(
-        "const a = function parseInt(x) {\n  'worklet';\n  return x ? parseInt(x - 1) : 7;\n};\nconst o = {\n  parseInt(x) {\n    'worklet';\n    return x ? parseInt(x - 1) : 7;\n  },\n};\n"
-      );
-      expect(hashes).toHaveLength(2);
-      expect(hashes[0]).not.toBe(hashes[1]);
-    });
-
-    test('gives class method worklets the same hashes in both plugins', () => {
-      const hashes = workletHashes(
-        "const bar = 'k';\nclass C {\n  parseInt(x) {\n    'worklet';\n    return x ? parseInt(x - 1) : 7;\n  }\n  static foo(x) {\n    'worklet';\n    return x;\n  }\n  [bar](x) {\n    'worklet';\n    return x;\n  }\n}\n"
-      );
-      expect(hashes).toEqual([9907725056628, 10580324566725, 10592212450029]);
-    });
-
-    test('changes the hash when the body or a parameter changes', () => {
-      const before = workletHash(worklet);
-      expect(
-        workletHash("function foo() {\n  'worklet';\n  return 2;\n}\n")
-      ).not.toBe(before);
-      expect(
-        workletHash("function foo(x) {\n  'worklet';\n  return 1;\n}\n")
-      ).not.toBe(before);
-    });
-
-    test('keeps the hash when the worklet moves in the file', () => {
-      expect(workletHash('\n\n' + worklet)).toBe(workletHash(worklet));
-    });
-
-    test('changes the hash for the same code in another file', () => {
-      expect(workletHash(worklet, 'nested/test.js')).not.toBe(
-        workletHash(worklet)
-      );
-    });
-
-    test('separates identical text that captures different variables', () => {
-      const hashes = workletHashes(
-        "function a(value) {\n  return () => {\n    'worklet';\n    return value;\n  };\n}\nfunction b() {\n  return () => {\n    'worklet';\n    return value;\n  };\n}\n",
-        'test.js',
-        { strictGlobal: true }
-      );
-      expect(hashes).toHaveLength(2);
-      expect(hashes[0]).not.toBe(hashes[1]);
-    });
-
-    test('separates an expression body from a block body with the same text', () => {
-      const hashes = workletHashes(
-        "import { useDerivedValue } from 'react-native-reanimated';\nconst a = useDerivedValue(() => ({ value: 1 }));\nconst b = useDerivedValue(() => { value: 1 });\n"
-      );
-      expect(hashes).toHaveLength(2);
-      expect(hashes[0]).not.toBe(hashes[1]);
-    });
-
-    test('hashes the source text of autoworkletized concise arrows', () => {
-      expect(
-        workletHash(
-          "import { useDerivedValue } from 'react-native-reanimated';\nconst value = useDerivedValue(() => 1 + 2);\n"
-        )
-      ).toBe(16245832944540);
-    });
-
-    test('derives the hash from the relative path and the raw function text', () => {
-      expect(
-        workletHash(
-          "const text = 'zażółć';\nconst foo = () => {\n  'worklet';\n  return text;\n};\n"
-        )
-      ).toBe(6803356437101);
-    });
-
-    test('orders forwarded import names by UTF-16 code units', () => {
-      const hashes = workletHashes(
-        "import { \u{10400}, \uFF21 } from 'react-native-worklets';\nconst w = () => {\n  'worklet';\n  return [\u{10400}, \uFF21];\n};\n",
-        'test.js',
-        { bundleMode: true }
-      );
-      expect(hashes).toEqual([16370015007565]);
-    });
-
-    test('gives the same hash for LF and CRLF line endings', () => {
-      expect(workletHash(worklet.replace(/\n/g, '\r\n'))).toBe(
-        workletHash(worklet)
-      );
-    });
-
-    test('separates a self-reference from a forwarded import with the same name', () => {
-      const hashes = workletHashes(
-        "import { f } from 'react-native-worklets';\nconst a = function f(x) {\n  'worklet';\n  return f(x);\n};\nconst o = {\n  f(x) {\n    'worklet';\n    return f(x);\n  },\n};\n",
-        'test.js',
-        { bundleMode: true }
-      );
-      expect(hashes).toHaveLength(2);
-      expect(hashes[0]).not.toBe(hashes[1]);
-      expect(hashes[1]).toBe(2051137924098);
-    });
-
-    test('includes a TypeScript this parameter in the hash', () => {
-      const withThis = workletHash(
-        "function foo(this: { scale: number }, x: number) {\n  'worklet';\n  return x;\n}\n",
-        'test.ts'
-      );
-      expect(withThis).not.toBe(
-        workletHash(
-          "function foo(x: number) {\n  'worklet';\n  return x;\n}\n",
-          'test.ts'
-        )
-      );
-      expect(withThis).toBe(3617480941307);
-    });
-  });
-
   describe('without worklets', () => {
     test('leaves code untouched and emits no factory', () => {
       const input = html`<script>
@@ -949,7 +743,7 @@ describe.each([
       </script>`;
 
       const result = runPlugin(input, { bundleMode });
-      expect(result.files).toHaveLength(0);
+      expect(result.modules).toHaveLength(0);
       expect(result.code).toMatchSnapshot();
     });
   });
@@ -995,7 +789,7 @@ describe.each([
       );
 
       const notOutlinedFunction = '.map(() => null);';
-      const output = bundleMode ? result.files[0].content : result.code;
+      const output = bundleMode ? result.modules[0] : result.code;
 
       expect(output).toMatch(notOutlinedFunction);
       expect(output).toMatchSnapshot();

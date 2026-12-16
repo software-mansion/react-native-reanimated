@@ -6,6 +6,7 @@ import traverse from '@babel/traverse';
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import { strict as assert } from 'assert';
 import { html } from 'code-tag';
+import { join } from 'path';
 import type { PluginOptions } from 'react-native-worklets/plugin';
 import plugin from 'react-native-worklets/plugin';
 import { runInThisContext } from 'vm';
@@ -71,6 +72,158 @@ describe('babel plugin', () => {
   beforeEach(() => {
     process.env.WORKLETS_JEST_SHOULD_MOCK_SOURCE_MAP = '1';
     process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION = '1';
+  });
+
+  describe('worklet hash', () => {
+    function workletHashes(
+      input: string,
+      filename = 'test.js',
+      pluginOpts: PluginOptions = {}
+    ) {
+      const { code } = runPlugin(
+        input,
+        {
+          filename: join(__dirname, filename),
+          parserOpts: filename.endsWith('.ts')
+            ? { plugins: ['typescript'] }
+            : undefined,
+        },
+        pluginOpts
+      );
+      assert(code);
+      return [...code.matchAll(/__workletHash\s*=\s*(0x[\da-f]+|\d+)/gi)].map(
+        (match) => Number(match[1])
+      );
+    }
+
+    function workletHash(input: string, filename = 'test.js') {
+      const hashes = workletHashes(input, filename);
+      expect(hashes).toHaveLength(1);
+      return hashes[0];
+    }
+
+    const worklet = "function foo() {\n  'worklet';\n  return 1;\n}\n";
+
+    test('gives identical anonymous worklets in one file the same hash', () => {
+      const hashes = workletHashes(
+        "const foo = () => {\n  'worklet';\n  return 1;\n};\nconst bar = () => {\n  'worklet';\n  return 1;\n};\n"
+      );
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).toBe(hashes[1]);
+    });
+
+    test('separates named functions with the same body', () => {
+      const hashes = workletHashes(
+        "scheduleOnUI(function functionNameA() {\n  'worklet';\n  throw new Error();\n});\nscheduleOnUI(function functionNameB() {\n  'worklet';\n  throw new Error();\n});\nfunction functionNameC() {\n  'worklet';\n  throw new Error();\n}\n"
+      );
+      expect(hashes).toHaveLength(3);
+      expect(new Set(hashes).size).toBe(3);
+    });
+
+    test('separates object methods with the same body', () => {
+      const hashes = workletHashes(
+        "const obj = {\n  foo() {\n    'worklet';\n    return 1;\n  },\n  bar() {\n    'worklet';\n    return 1;\n  },\n};\n"
+      );
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).not.toBe(hashes[1]);
+    });
+
+    test('hashes an object method with a computed key', () => {
+      expect(
+        workletHash(
+          "const foo = 'k';\nconst o = {\n  [foo](x) {\n    'worklet';\n    return x;\n  },\n};\n"
+        )
+      ).toBe(10592212450029);
+    });
+
+    test('separates a recursive function from an object method calling a global of the same name', () => {
+      const hashes = workletHashes(
+        "const a = function parseInt(x) {\n  'worklet';\n  return x ? parseInt(x - 1) : 7;\n};\nconst o = {\n  parseInt(x) {\n    'worklet';\n    return x ? parseInt(x - 1) : 7;\n  },\n};\n"
+      );
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).not.toBe(hashes[1]);
+    });
+
+    test('hashes class method worklets', () => {
+      const hashes = workletHashes(
+        "const bar = 'k';\nclass C {\n  parseInt(x) {\n    'worklet';\n    return x ? parseInt(x - 1) : 7;\n  }\n  static foo(x) {\n    'worklet';\n    return x;\n  }\n  [bar](x) {\n    'worklet';\n    return x;\n  }\n}\n"
+      );
+      expect(hashes).toEqual([9907725056628, 10580324566725, 10592212450029]);
+    });
+
+    test('changes the hash when the body or a parameter changes', () => {
+      const before = workletHash(worklet);
+      expect(
+        workletHash("function foo() {\n  'worklet';\n  return 2;\n}\n")
+      ).not.toBe(before);
+      expect(
+        workletHash("function foo(x) {\n  'worklet';\n  return 1;\n}\n")
+      ).not.toBe(before);
+    });
+
+    test('keeps the hash when the worklet moves in the file', () => {
+      expect(workletHash('\n\n' + worklet)).toBe(workletHash(worklet));
+    });
+
+    test('changes the hash for the same code in another file', () => {
+      expect(workletHash(worklet, 'nested/test.js')).not.toBe(
+        workletHash(worklet)
+      );
+    });
+
+    test('separates identical text that captures different variables', () => {
+      const hashes = workletHashes(
+        "function a(value) {\n  return () => {\n    'worklet';\n    return value;\n  };\n}\nfunction b() {\n  return () => {\n    'worklet';\n    return value;\n  };\n}\n",
+        'test.js',
+        { strictGlobal: true }
+      );
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).not.toBe(hashes[1]);
+    });
+
+    test('separates an expression body from a block body with the same text', () => {
+      const hashes = workletHashes(
+        "import { useDerivedValue } from 'react-native-reanimated';\nconst a = useDerivedValue(() => ({ value: 1 }));\nconst b = useDerivedValue(() => { value: 1 });\n"
+      );
+      expect(hashes).toHaveLength(2);
+      expect(hashes[0]).not.toBe(hashes[1]);
+    });
+
+    test('hashes the source text of autoworkletized concise arrows', () => {
+      expect(
+        workletHash(
+          "import { useDerivedValue } from 'react-native-reanimated';\nconst value = useDerivedValue(() => 1 + 2);\n"
+        )
+      ).toBe(16245832944540);
+    });
+
+    test('derives the hash from the relative path and the raw function text', () => {
+      expect(
+        workletHash(
+          "const text = 'zażółć';\nconst foo = () => {\n  'worklet';\n  return text;\n};\n"
+        )
+      ).toBe(6803356437101);
+    });
+
+    test('gives the same hash for LF and CRLF line endings', () => {
+      expect(workletHash(worklet.replace(/\n/g, '\r\n'))).toBe(
+        workletHash(worklet)
+      );
+    });
+
+    test('includes a TypeScript this parameter in the hash', () => {
+      const withThis = workletHash(
+        "function foo(this: { scale: number }, x: number) {\n  'worklet';\n  return x;\n}\n",
+        'test.ts'
+      );
+      expect(withThis).not.toBe(
+        workletHash(
+          "function foo(x: number) {\n  'worklet';\n  return x;\n}\n",
+          'test.ts'
+        )
+      );
+      expect(withThis).toBe(3617480941307);
+    });
   });
 
   describe('generally', () => {
@@ -454,14 +607,18 @@ describe('babel plugin', () => {
   });
 
   describe('for closure capturing', () => {
-    function runWorkletCode(input: string, args: unknown[] = []) {
+    function runWorkletCode(
+      input: string,
+      args: unknown[] = [],
+      closure: unknown[] = [5]
+    ) {
       const { code } = runPlugin(input, {}, { disableSourceMaps: true });
       assert(code);
       const workletCode = code.match(/code: ("(?:[^"\\]|\\.)*")/)?.[1];
       assert(workletCode);
       const fun = runInThisContext(JSON.parse(workletCode));
       const self: { __closure: unknown[]; _recur?: unknown } = {
-        __closure: [5],
+        __closure: closure,
       };
       self._recur = fun.bind(self);
       return fun.apply(self, args);
@@ -532,6 +689,24 @@ describe('babel plugin', () => {
           [1]
         )
       ).toBe(1);
+    });
+
+    test('lets parameter defaults instantiate reconstructed worklet classes', () => {
+      class Box {
+        value = 42;
+      }
+      expect(
+        runWorkletCode(
+          html`<script>
+            const w = (x = new Box()) => {
+              'worklet';
+              return x.value;
+            };
+          </script>`,
+          [],
+          [() => Box]
+        )
+      ).toBe(42);
     });
 
     test('captures worklets environment', () => {

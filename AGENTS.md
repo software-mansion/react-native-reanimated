@@ -52,7 +52,7 @@ Committed build artifacts, rebuild them and never hand-edit: `packages/react-nat
 - Scheduling order: `scheduleOnUI` batches inside `queueMicrotask` (`src/threads.native.ts`). `runOnUISync`, `Synchronizable.getBlocking`/`setBlocking`, native `getViewProp` and worker-runtime writes bypass that batch. Most ordering bugs come from this.
 - Serialization: `Common/cpp/worklets/SharedItems/` and `src/memory/`. `Serializable::undefined()` is a shared singleton.
 - Runtime setup: `Common/cpp/worklets/NativeModules/WorkletsModuleProxy.cpp` creates the runtimes, decorators in `Common/cpp/worklets/WorkletRuntime/` install the globals.
-- Bundle Mode: Babel plugin option `bundleMode`, Metro helper `react-native-worklets/bundleMode`, Metro patches in `packages/react-native-worklets/bundleMode/patches/` (not published). `fabric-example` runs Bundle Mode by default. `yarn toggle-bundle-mode` (repo root) patches tracked files in `apps/` and `package.json`, so it pollutes the diff. Generated chunks live in `packages/react-native-worklets/.worklets/`. Keep `.worklets/dummy.md`.
+- Bundle Mode: Babel plugin option `bundleMode`, Metro helper `react-native-worklets/bundleMode`, Metro patches in `packages/react-native-worklets/bundleMode/patches/` (not published). `fabric-example` runs Bundle Mode by default. `yarn toggle-bundle-mode` (repo root) patches tracked files in `apps/` and `package.json`, so it pollutes the diff. Bundle Mode requires Metro 0.87.4 or newer and a transformer that supports virtual modules. Babel and Oxc emit `metro:inline` modules. The `metro-runtime` patch for Fast Refresh applies to 0.88.0 and 0.88.1 only.
 
 ## Where to look: reanimated
 
@@ -111,7 +111,7 @@ yarn workspace fabric-example runtime-tests --library worklets --platform ios --
 - The reporting port defaults to the Metro port plus one (8082 for Release, which embeds the bundle and runs no Metro). The driver hands the resulting `ws://127.0.0.1:<port>` to the app at launch as `RUNTIME_TESTS_WS_URL` (iOS process env, Android intent extra), so `--port` works for Release builds too. `--skip-build` installs whatever is already built for that configuration. iOS builds go to `apps/fabric-example/ios/build/DerivedData`, where a manual `xcodebuild -derivedDataPath` build in the same place is reused. A build for a simulator compiles only its architecture, and `--build-only` without `--udid` builds every simulator architecture. `--help` lists everything. Approximate durations: self-tests under a minute, worklets about 1 minute, reanimated about 2 minutes.
 - ReJest semantics: `mockAnimationTimer()` advances 16 ms per real frame, `mockAnimationTimer(false)` holds a nonzero time until `advanceAnimationTimer(ms)` adds it and waits 3 frames (a spring takes at most 64 ms per frame), `wait()` is real time, `waitForNotification` is the idiom for "animation finished", `toThrow` matches substrings, `toMatchNativeSnapshots` compares against pixel-grid-rounded native metrics with a 0.5 dp tolerance. Suites are `__DEV__`-gated inconsistently, so a `__DEV__`-only assertion can fail only in the Release nightly. Android emulators need GPU acceleration (`hw.gpu.mode=host`) or mocked-clock tests time out.
 - CI: `*-static-checks.yml`, `runtime-tests-{ios,android,nightly,sanitizers-nightly}.yml`, `{android,apple}-validation.yml`, `changelog-check.yml`, `yarn-validation.yml`, example build checks, docs build and publish, `npm-*-publish*.yml`.
-- Sanitizer nightly: a report whose `SUMMARY` line matches an entry of `apps/fabric-example/sanitizer-known-issues.json` is a warning, every other report fails the job (`apps/fabric-example/scripts/sanitizer-reports.mts`). List only findings that are fixed upstream but not yet released, with the upstream link; check the installed React Native source before adding one.
+- Sanitizer nightly: a report whose `SUMMARY` line matches an entry of `apps/fabric-example/sanitizer-known-issues.json` (and whose full text matches the entry's optional `text` pattern) is a warning, every other report fails the job (`apps/fabric-example/scripts/sanitizer-reports.mts`). List only findings that are fixed upstream but not yet released, with the upstream link; check the installed React Native source before adding one.
 
 ## Cross-cutting change checklist
 
@@ -127,7 +127,6 @@ yarn workspace fabric-example runtime-tests --library worklets --platform ios --
 
 1. `yarn` - a new worktree has no `node_modules`.
 1. `yarn build-packages` - fills `lib/` and rebuilds both plugins. `type:check` and `circular-dependency-check` fail without it.
-1. After merging across a version bump: `rm packages/react-native-worklets/.worklets/*.js` (keep `dummy.md`) and `yarn jest --clearCache`. Stale chunks trip the plugin version check.
 1. `cd apps/fabric-example/ios && bundle exec pod install` when native files changed.
 1. Metro `--reset-cache` after toggling Bundle Mode.
 

@@ -78,7 +78,16 @@ export function isWorkletizableObjectNode(
 
 export const workletClassFactorySuffix = '__classFactory';
 
-export const generatedWorkletsDir = '.worklets';
+export const workletModuleDirective = 'worklet-module';
+
+export const inlineModuleSpecifierPrefix = 'metro:inline;base64,';
+
+export const moduleScopeReservedNames = new Set([
+  'module',
+  'exports',
+  'require',
+  'global',
+]);
 
 type InitializedImportForwarding = Required<
   NonNullable<PluginOptions['importForwarding']>

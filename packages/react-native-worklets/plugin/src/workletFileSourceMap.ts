@@ -9,7 +9,6 @@ import {
 } from '@jridgewell/trace-mapping';
 
 const SOURCE_MAP_COMMENT_PREFIX = '# workletSourceMap=';
-const ORIGIN_COMMENT_PREFIX = ' __workletOrigin:';
 const restoredFiles = new WeakSet<BabelFile>();
 
 export function appendWorkletSourceMap(code: string, map: object): string {
@@ -37,15 +36,10 @@ export function restoreWorkletFileLocations(file: BabelFile) {
       'base64'
     ).toString('utf8')
   );
-  const lineOffset =
-    comments[0]?.value.startsWith(ORIGIN_COMMENT_PREFIX) &&
-    comments[0].loc?.start.line === 1
-      ? 1
-      : 0;
 
   const toOriginal = (position: SourceLocation['start']) => {
     const needle = {
-      line: position.line - lineOffset,
+      line: position.line,
       column: position.column,
     };
     const lower = originalPositionFor(map, {

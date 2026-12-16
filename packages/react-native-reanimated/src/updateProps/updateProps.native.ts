@@ -153,11 +153,16 @@ function createUpdatePropsManager() {
           });
         }
 
-        if (!flushPending && (nativePropUpdates || jsPropUpdates)) {
-          global.__requestMapperRunFinalizer(this.flush);
-          flushPending = true;
+        if (nativePropUpdates || jsPropUpdates) {
+          this.requestFlush();
         }
       });
+    },
+    requestFlush() {
+      if (!flushPending) {
+        global.__requestMapperRunFinalizer(this.flush);
+        flushPending = true;
+      }
     },
     flush(this: void) {
       if (nativeOperations.length) {

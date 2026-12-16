@@ -24,7 +24,6 @@ import {
   render,
   test,
   useTestRef,
-  wait,
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
@@ -220,16 +219,26 @@ async function expectBindingsOnCurrentHost() {
   controls.setOpacity?.(1);
 }
 
+async function readPresentedRedChannel() {
+  const presented = await getTestComponent('box').getPresentedViewProps();
+  return redChannel(presented?.backgroundColor ?? '');
+}
+
 // A CSS manager left on the previous view would let the colour change at once.
+// The first read is a few frames in, so a busy main thread cannot carry the
+// transition close to its end before it.
 async function expectTransitionOnCurrentHost(
   Host: HostComponent,
   hostKey?: number
 ) {
   await render(<Example Host={Host} hostKey={hostKey} highlighted />);
-  await wait(TRANSITION_MS / 2);
+  await waitForFrames(3);
 
-  const presented = await getTestComponent('box').getPresentedViewProps();
-  expect(redChannel(presented?.backgroundColor ?? '')).toBeWithinRange(40, 215);
+  expect(await readPresentedRedChannel()).toBeWithinRange(40, 255);
+  await expectEventually(
+    readPresentedRedChannel,
+    TRANSITION_MS + 1000
+  ).toBeWithinRange(0, 10);
 }
 
 describe('Host replacement', () => {

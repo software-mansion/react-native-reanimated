@@ -4,6 +4,32 @@ const rnJestPreset = require('@react-native/jest-preset');
 module.exports = {
   projects: [
     {
+      displayName: 'bundle-mode',
+      resolver: '<rootDir>/jest/resolver.js',
+      testEnvironment: 'node',
+      testMatch: ['<rootDir>/__tests__/bundleModeJest.test.js'],
+      transform: {
+        '^.+\\.js$': [
+          'babel-jest',
+          {
+            babelrc: false,
+            configFile: false,
+            plugins: [
+              '@babel/plugin-transform-modules-commonjs',
+              [
+                require.resolve(
+                  process.env.WORKLETS_PLUGIN === 'oxc'
+                    ? './plugin-oxc/babel'
+                    : './plugin'
+                ),
+                { bundleMode: true },
+              ],
+            ],
+          },
+        ],
+      },
+    },
+    {
       displayName: 'native',
       preset: '@react-native/jest-preset',
       testEnvironment: 'node',
