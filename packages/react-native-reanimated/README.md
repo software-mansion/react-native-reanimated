@@ -29,6 +29,21 @@ If your app still runs on the old architecture, please consider adopting the New
 
 Check out our dedicated documentation page for info about this library, API reference and more: [https://docs.swmansion.com/react-native-reanimated/](https://docs.swmansion.com/react-native-reanimated/)
 
+## Agent skills
+
+If you write code with an AI coding agent, install the [Software Mansion agent skills](https://github.com/software-mansion-labs/skills). They give the agent current guidance for Reanimated.
+
+```sh
+npx skills add software-mansion-labs/skills
+```
+
+In Claude Code, you can install them as a plugin:
+
+```
+/plugin marketplace add software-mansion-labs/skills
+/plugin install skills@swmansion
+```
+
 ## License
 
 Reanimated library is licensed under [The MIT License](LICENSE).

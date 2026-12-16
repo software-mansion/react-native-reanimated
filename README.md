@@ -50,6 +50,21 @@ You can find more information about Reanimated and Worklets, their API reference
 - Reanimated — [https://docs.swmansion.com/react-native-reanimated/](https://docs.swmansion.com/react-native-reanimated/)
 - Worklets — [https://docs.swmansion.com/react-native-worklets/](https://docs.swmansion.com/react-native-worklets/)
 
+## Agent skills
+
+If you write code with an AI coding agent, install the [Software Mansion agent skills](https://github.com/software-mansion-labs/skills). They give the agent current guidance for Reanimated and Worklets.
+
+```sh
+npx skills add software-mansion-labs/skills
+```
+
+In Claude Code, you can install them as a plugin:
+
+```
+/plugin marketplace add software-mansion-labs/skills
+/plugin install skills@swmansion
+```
+
 ## Examples
 
 The source code for the example (showcase) app is under the [`apps/common-app`](https://github.com/software-mansion/react-native-reanimated/blob/main/apps/common-app/) directory.
