@@ -53,6 +53,8 @@ auto traceValue(const T &value) {
 
 } // namespace detail
 
+// While recording, DevTools builds metadata for each section with properties.
+// Trace a whole batch instead of each view or prop so tracing doesn't dominate the work being measured.
 template <typename... Args>
 class ReanimatedTrace {
  public:
