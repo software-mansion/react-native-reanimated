@@ -12,6 +12,8 @@
  */
 'use strict';
 
+import { Platform } from 'react-native';
+
 import type { HostInstance } from './types';
 
 const HostRoot = 3;
@@ -112,13 +114,9 @@ function findCurrentFiberUsingSlowPath(fiber: Fiber): Fiber | null {
           '[Reanimated] Child was not found in either parent tree.'
         );
       }
-      if (childA === a || childB === b) {
-        a = parentA;
-        b = parentB;
-      } else {
-        a = parentB;
-        b = parentA;
-      }
+      const keepOrder = childA ? childA === a : childB !== a;
+      a = keepOrder ? parentA : parentB;
+      b = keepOrder ? parentB : parentA;
     }
 
     if (a.alternate !== b) {
@@ -135,7 +133,9 @@ function findCurrentFiberUsingSlowPath(fiber: Fiber): Fiber | null {
 function getNearestMountedFiber(fiber: Fiber): Fiber | null {
   let nearestMounted: Fiber | null = fiber;
   let node = fiber;
-  while (!node.alternate) {
+  const { major, minor } = Platform.constants.reactNativeVersion;
+  const scanToRoot = !fiber.alternate && major === 0 && minor < 88;
+  while (scanToRoot || !node.alternate) {
     if (node.flags & (Placement | Hydrating)) {
       nearestMounted = node.return;
     }

@@ -1,10 +1,15 @@
 import { Component } from 'react';
+import { findNodeHandle, Platform } from 'react-native';
 
 import type { IAnimatedComponentInternalBase } from '../src/createAnimatedComponent/commonTypes';
 import { findHostInstance } from '../src/platform-specific/findHostInstance';
 import type { Fiber } from '../src/platform-specific/findHostInstanceFromFiber.native';
 
 describe('findHostInstance', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   const view = {
     __internalInstanceHandle: {},
     __nativeTag: 42,
@@ -108,6 +113,25 @@ describe('findHostInstance', () => {
     expect(findHostInstance(ref)?.__nativeTag).toBe(12);
   });
 
+  test('matches Fabric when Suspense skips a parent with no alternate', () => {
+    const { previous, current } = mountedAlternates(view);
+    const oldRoot = previous.return;
+    const newRoot = current.return;
+    const fragment = fiber(7, current);
+    const suspense = fiber(13, fragment);
+    previous.return = current.return = fragment;
+    fragment.return = suspense;
+    suspense.return = oldRoot;
+    newRoot.child = suspense;
+    oldRoot.child = null;
+
+    const wrapper = Object.assign(new Component({}), {
+      _reactInternals: current,
+    });
+    expect(findNodeHandle(wrapper)).toBe(view.__nativeTag);
+    expect(findHostInstance(animated(wrapper))).toBe(view);
+  });
+
   test('finds the current alternate in a shared child list after a bailout', () => {
     const { previous, current, root } = mountedAlternates(view);
     const first = fiber(0);
@@ -130,6 +154,28 @@ describe('findHostInstance', () => {
     component.flags = flags;
     expect(findHostInstance(animated(null, component))).toBeNull();
   });
+
+  test.each([
+    [87, 2, null],
+    [87, 4096, null],
+    [88, 2, view],
+    [88, 4096, view],
+  ] as const)(
+    'checks a parent with an alternate on RN 0.%i with flag %i',
+    (minor, flags, expected) => {
+      jest.replaceProperty(Platform.constants, 'reactNativeVersion', {
+        ...Platform.constants.reactNativeVersion,
+        major: 0,
+        minor,
+      });
+      const { current: parent } = mountedAlternates(view);
+      const child = fiber(1, host(view));
+      child.return = parent;
+      parent.child = child;
+      parent.flags = flags;
+      expect(findHostInstance(animated(null, child))).toBe(expected);
+    }
+  );
 
   test('rejects a detached component', () => {
     expect(() =>
