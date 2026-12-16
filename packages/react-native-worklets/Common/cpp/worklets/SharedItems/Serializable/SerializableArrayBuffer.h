@@ -31,6 +31,8 @@ class SerializableArrayBuffer : public Serializable {
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
  protected:
+  SerializableArrayBuffer() : Serializable(ValueType::ArrayBufferType) {}
+
   std::optional<ArrayBufferMetadata> metadata_;
   std::vector<uint8_t> data_;
 };

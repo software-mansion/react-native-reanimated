@@ -662,10 +662,57 @@ describe('Test createSerializable', () => {
         cyclicArray.push(1);
         cyclicArray.push(cyclicArray);
 
-        await expect(() => {
-          createSerializable(cyclicArray);
-        }).toThrow('Trying to convert a cyclic object');
+        if (!globalThis.__workletsModuleProxy.createSerializableGraph) {
+          await expect(() => {
+            createSerializable(cyclicArray);
+          }).toThrow('Trying to convert a cyclic object');
+          return;
+        }
+
+        createSerializable({ cyclicArray });
+        scheduleOnTarget(() => {
+          'worklet';
+          scheduleOnRN(callbackPass, cyclicArray[1] === cyclicArray);
+        });
+        await waitForNotification(PASS_NOTIFICATION);
+        expect(result).toBe(true);
       });
+
+      if (globalThis.__workletsModuleProxy.createSerializableGraph) {
+        test('preserves aliases, backing buffers and nested native state', async () => {
+          const ref = createSerializable({ alive: true });
+          const marker =
+            globalThis.__workletsModuleProxy.makeWeakSerializableRef(ref);
+          const bytes = new Uint8Array([3, 5, 7]);
+          const graph = {
+            marker,
+            map: new Map([[marker, new Set([marker])]]),
+            bytes,
+            view: new DataView(bytes.buffer, 1),
+          };
+          scheduleOnTarget(() => {
+            'worklet';
+            const restored =
+              globalThis.__workletsModuleProxy.derefWeakSerializableRef(
+                graph.marker
+              );
+            const ok =
+              restored !== undefined &&
+              graph.map.get(graph.marker)?.has(graph.marker) === true &&
+              graph.view.buffer === graph.bytes.buffer &&
+              graph.view.getUint8(0) === 5;
+            scheduleOnRN(callbackPass, ok);
+          });
+          await waitForNotification(PASS_NOTIFICATION);
+          expect(
+            globalThis.__workletsModuleProxy.derefWeakSerializableRef(
+              marker
+            ) !== undefined
+          ).toBe(true);
+          expect(ref.__serializableRef).toBe(true);
+          expect(result).toBe(true);
+        });
+      }
 
       test('createSerializableRemoteNamedFunctionSyncCall', async () => {
         function fooFunction() {}
@@ -830,5 +877,8 @@ if (__DEV__) {
 
 declare global {
   var __reanimatedModuleProxy: Record<string, unknown>;
-  var __workletsModuleProxy: Record<string, unknown>;
+  var __workletsModuleProxy: Record<string, unknown> & {
+    makeWeakSerializableRef(ref: object): object;
+    derefWeakSerializableRef(marker: object): object | undefined;
+  };
 }

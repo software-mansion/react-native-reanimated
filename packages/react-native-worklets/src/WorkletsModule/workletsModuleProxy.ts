@@ -40,6 +40,12 @@ export interface WorkletsModuleProxy {
     remoteFunctionUnpackerBytecode: ArrayBuffer
   ): void;
 
+  createSerializableGraph?<T extends object>(
+    value: T,
+    kind: 'object' | 'array' | 'map' | 'set' | 'buffer' | 'regexp',
+    shouldRetainRemote: boolean
+  ): SerializableRef<T>;
+
   createSerializableImport<TValue>(
     source: number,
     imported: string
@@ -292,6 +298,7 @@ export interface WorkletsModuleProxy {
 type InternalMethods =
   | 'loadUnpackersWithCode'
   | 'loadUnpackersWithBytecode'
+  | 'createSerializableGraph'
   | 'forwardModuleUpdate'
   | 'createSerializableLEGACY';
 

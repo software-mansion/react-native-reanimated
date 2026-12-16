@@ -7,8 +7,11 @@
 #include <worklets/SharedItems/Serializable/SerializableBigInt.h>
 #include <worklets/SharedItems/Serializable/SerializableHostFunction.h>
 #include <worklets/SharedItems/Serializable/SerializableHostObject.h>
+#include <worklets/SharedItems/Serializable/SerializableMap.h>
 #include <worklets/SharedItems/Serializable/SerializableObject.h>
+#include <worklets/SharedItems/Serializable/SerializableRegExp.h>
 #include <worklets/SharedItems/Serializable/SerializableScalar.h>
+#include <worklets/SharedItems/Serializable/SerializableSet.h>
 #include <worklets/SharedItems/Serializable/SerializableString.h>
 #include <worklets/SharedItems/Serializable/SerializableWorklet.h>
 
@@ -17,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace facebook;
 
@@ -27,6 +31,79 @@ jsi::Function getValueUnpacker(jsi::Runtime &rt) {
   react_native_assert(valueUnpacker.isObject() && "valueUnpacker not found");
   return valueUnpacker.asObject(rt).asFunction(rt);
 }
+
+#ifdef WORKLETS_BOUND_HERMES
+
+static jsi::ISerialization &serialization(jsi::Runtime &rt) {
+  auto *api = jsi::castInterface<jsi::ISerialization>(&rt);
+  if (!api) {
+    throw std::runtime_error("[Worklets] Bound serialization requires the custom Hermes runtime.");
+  }
+  return *api;
+}
+
+template <typename Container>
+class SerializableGraph : public Container {
+ public:
+  SerializableGraph(jsi::Runtime &rt, const jsi::Value &value) : graph_(serialization(rt).serializeBound(value)) {}
+
+  jsi::Value toJSValue(jsi::Runtime &rt) override {
+    return serialization(rt).deserialize(graph_);
+  }
+
+ private:
+  const std::shared_ptr<jsi::Serialized> graph_;
+};
+
+class SerializableArrayGraph : public SerializableGraph<SerializableArray> {
+ public:
+  using SerializableGraph::SerializableGraph;
+
+  std::vector<jsi::Value> getJSIValueArr(jsi::Runtime &rt) override {
+    const auto array = toJSValue(rt).asObject(rt).asArray(rt);
+    const auto size = array.size(rt);
+    std::vector<jsi::Value> args;
+    args.reserve(size);
+    for (size_t i = 0; i < size; ++i) {
+      args.push_back(array.getValueAtIndex(rt, i));
+    }
+    return args;
+  }
+};
+
+jsi::Value
+makeSerializableGraph(jsi::Runtime &rt, const jsi::Value &value, const std::string &kind, bool shouldRetainRemote) {
+  auto make = [&]<typename Graph>() {
+    std::shared_ptr<Serializable> clone;
+    if (shouldRetainRemote) {
+      clone = std::make_shared<RetainingSerializable<Graph>>(rt, value);
+    } else {
+      clone = std::make_shared<Graph>(rt, value);
+    }
+    return SerializableJSRef::newNativeStateObject(rt, clone);
+  };
+  if (kind == "array") {
+    return make.operator()<SerializableArrayGraph>();
+  }
+  if (kind == "object") {
+    return make.operator()<SerializableGraph<SerializableObject>>();
+  }
+  if (kind == "map") {
+    return make.operator()<SerializableGraph<SerializableMap>>();
+  }
+  if (kind == "set") {
+    return make.operator()<SerializableGraph<SerializableSet>>();
+  }
+  if (kind == "buffer") {
+    return make.operator()<SerializableGraph<SerializableArrayBuffer>>();
+  }
+  if (kind == "regexp") {
+    return make.operator()<SerializableGraph<SerializableRegExp>>();
+  }
+  throw std::runtime_error("[Worklets] Unknown serializable graph kind.");
+}
+
+#endif
 
 jsi::Value makeSerializableClone(
     jsi::Runtime &rt,

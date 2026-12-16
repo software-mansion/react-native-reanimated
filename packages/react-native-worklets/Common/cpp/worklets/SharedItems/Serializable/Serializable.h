@@ -118,6 +118,15 @@ class WeakSerializableJSRef : public facebook::jsi::NativeState {
 
 facebook::jsi::Function getValueUnpacker(facebook::jsi::Runtime &rt);
 
+#ifdef WORKLETS_BOUND_HERMES
+[[nodiscard]]
+facebook::jsi::Value makeSerializableGraph(
+    facebook::jsi::Runtime &rt,
+    const facebook::jsi::Value &value,
+    const std::string &kind,
+    bool shouldRetainRemote);
+#endif
+
 [[nodiscard]]
 facebook::jsi::Value makeSerializableClone(
     facebook::jsi::Runtime &rt,

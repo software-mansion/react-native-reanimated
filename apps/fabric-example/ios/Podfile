@@ -17,6 +17,14 @@ ENV['IS_WORKLETS_PROFILING'] = '1'
 ENV['RCT_USE_PREBUILT_RNCORE'] ||= '1'
 ENV['RCT_USE_RN_DEP'] ||= '1'
 
+hermes = JSON.parse(Pod::Executable.execute_command('node', [
+  File.expand_path('../scripts/bound-hermes.cjs', __dir__),
+  'ios', File.join(Pod::Config.instance.sandbox.root, 'hermes-engine-artifacts')
+]))
+ENV['WORKLETS_HERMES_VERSION'] = hermes.fetch('version')
+ENV['WORKLETS_HERMES_URL'] = hermes.fetch('url')
+ENV['WORKLETS_HERMES_SHA256'] = hermes.fetch('sha256')
+
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
@@ -45,6 +53,12 @@ target 'FabricExample' do
       config[:reactNativePath],
       :mac_catalyst_enabled => false,
     )
+
+    worklets = installer.pods_project.targets.find { |target| target.name == 'RNWorklets' }
+    worklets.build_configurations.each do |config|
+      config.build_settings['HEADER_SEARCH_PATHS'] = ['"$(REACT_NATIVE_PATH)/ReactCommon/jsi"', '$(inherited)']
+      config.build_settings['OTHER_CPLUSPLUSFLAGS'] = ['$(inherited)', '-DJSI_UNSTABLE', '-DWORKLETS_BOUND_HERMES']
+    end
 
     if ENV['USE_CCACHE_LAUNCHER'] == '1'
       ccache_path = `command -v ccache`.strip
