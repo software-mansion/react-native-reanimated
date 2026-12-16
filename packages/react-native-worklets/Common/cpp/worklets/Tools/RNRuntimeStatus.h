@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <concepts>
 #include <mutex>
 #include <shared_mutex>
@@ -14,6 +15,10 @@ class RNRuntimeStatus {
     isDead_ = true;
   }
 
+  [[nodiscard]] bool isDead() const noexcept {
+    return isDead_;
+  }
+
   template <std::invocable<bool> TFn>
   void runWhileLocked(TFn &&fn) {
     std::shared_lock<std::shared_mutex> lock(mutex_);
@@ -22,7 +27,7 @@ class RNRuntimeStatus {
   }
 
  private:
-  bool isDead_ = false;
+  std::atomic_bool isDead_{false};
   std::shared_mutex mutex_;
 };
 
