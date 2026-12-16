@@ -309,6 +309,12 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'native layout still tracks',
+    importTest: () => {
+      require('./tests/layoutAnimations/nativeLayoutStillTracks.test');
+    },
+  },
+  {
     testSuiteName: 'native layout writers',
     importTest: () => {
       require('./tests/layoutAnimations/nativeLayoutWriters.test');

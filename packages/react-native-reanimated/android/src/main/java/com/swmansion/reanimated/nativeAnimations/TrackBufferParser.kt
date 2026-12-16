@@ -17,6 +17,16 @@ internal class TrackSpec(
 
     val operations: IntArray
         get() = timelines.map { it.operation }.toIntArray()
+
+    val keepsStartValue: Boolean
+        get() {
+            val timeline = timelines.singleOrNull() ?: return false
+            return startForm == TrackEncoding.START_VALUE &&
+                timeline.segments
+                    .singleOrNull()
+                    ?.endValue
+                    ?.contentEquals(timeline.startValue) == true
+        }
 }
 
 /** The timeline of one slot of the track value: the whole value, or one operation of a transform. */
