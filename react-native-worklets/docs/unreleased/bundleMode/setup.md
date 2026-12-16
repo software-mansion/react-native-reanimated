@@ -103,8 +103,17 @@ Apply `getBundleModeMetroConfig` after merging your Metro settings so Worklets u
 By default, Fast Refresh updates only the React Native Runtime.
 When a Worklet Runtime tries to load an updated worklet, it may throw `[Worklets] Unable to resolve worklet with hash ...`.
 
-With `metro-runtime` 0.88.0 or 0.88.1, you can forward updates to Worklet Runtimes by applying the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-On other versions, including 0.87.4, skip the patch and reload the app after editing a worklet.
+To forward updates to Worklet Runtimes, check your Metro version:
+
+Metro 0.87.4, 0.88.2 and newer
+
+No patch is needed. `metro-runtime` 0.87.4 and 0.88.2 have `HMRClient.addModuleUpdateListener` ([react/metro#2312](https://github.com/react/metro/pull/2312)), which Worklets uses to send Fast Refresh updates to Worklet Runtimes. React Native 0.89 depends on `metro-runtime` `^0.88.0`, so a fresh install already gets it.
+
+If you applied the `metro-runtime` patch on an older Metro, remove it when you upgrade. It does not apply to these versions, so your package manager reports a patch error until you remove it.
+
+Metro 0.88.0 and 0.88.1
+
+Apply the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). It does not require building React Native from source. Without the patch, reload the app after editing a worklet.
 
 ## Reduce development memory usage
 
