@@ -92,14 +92,13 @@ export function createAnimatedComponent<
 /**
  * `text` is the native prop backing `TextInput`'s value. It's not part of
  * `TextInputProps`, but Reanimated can update it directly, so the animated
- * `TextInput` accepts it as a shared value. Static strings are still
- * disallowed: use `value` or `defaultValue` for those. It's added only to the
- * inline props (not to the base component props) so that `useAnimatedProps`,
- * which supplies raw values, keeps accepting `{ text: string }`.
+ * `TextInput` accepts it as a shared value. Static strings are still disallowed
+ * - use `value` or `defaultValue` for those. It's added only to the inline
+ * props (not to the base component props) so that `useAnimatedProps`, which
+ * supplies raw values, keeps accepting `{ text: string }`.
  *
  * To show a shared value as text, pass it as a child of `Animated.Text`. An
- * animated `TextInput` is necessary only with the `USE_ANIMATION_BACKEND`
- * static feature flag on React Native older than 0.89.
+ * animated `TextInput` is not necessary.
  *
  * @see https://docs.swmansion.com/react-native-reanimated/docs/core/animatedText
  */

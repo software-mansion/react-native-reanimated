@@ -36,8 +36,7 @@ function useAnimatedPropsInternal<Props extends object>(
  * values.
  *
  * To show a shared value as text, pass it as a child of `Animated.Text`. An
- * animated `TextInput` with the `text` prop is necessary only with the
- * `USE_ANIMATION_BACKEND` static feature flag on React Native older than 0.89.
+ * animated `TextInput` with the `text` prop is not necessary.
  *
  * @param updater - A function returning an object with properties you want to
  *   animate.
