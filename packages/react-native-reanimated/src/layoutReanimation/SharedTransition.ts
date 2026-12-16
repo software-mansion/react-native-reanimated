@@ -483,8 +483,8 @@ function progressDrivenAnimations(
 /**
  * Sets how a shared view moves in a shared element transition. Pass it to the
  * `sharedTransitionStyle` prop. A transition uses the builder of the view that
- * it starts from. To get the same transition in both directions, give the same
- * builder to both views.
+ * it starts from. To use the same builder in both directions, give it to both
+ * views.
  *
  * A transition runs only between two `SharedTransitionBoundary` components.
  *
