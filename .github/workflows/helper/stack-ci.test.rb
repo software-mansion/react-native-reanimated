@@ -188,6 +188,17 @@ class StackCITest < Minitest::Test
     end
   end
 
+  def test_ready_tip_inherits_changes_from_a_draft_middle_layer
+    @stack['entries']['nodes'].fetch(1)['pullRequest']['isDraft'] = true
+    _, _, deferred_to = select_checks(pr(1), @stack, @filters) { |base, head| comparison(base, head) }
+    assert_equal 3, deferred_to
+
+    checks, = select_checks(pr(3), @stack, @filters) { |base, head| comparison(base, head) }
+    assert checks.fetch('android-validation')
+    assert checks.fetch('docs-build')
+    assert checks.fetch('apple-validation')
+  end
+
   def test_merged_prefix_is_excluded
     @stack['entries']['nodes'].last['pullRequest']['state'] = 'MERGED'
     @files.delete(1)
