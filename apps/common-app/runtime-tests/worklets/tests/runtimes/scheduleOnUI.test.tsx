@@ -1,5 +1,6 @@
 import {
   createSynchronizable,
+  runOnUIAsync,
   scheduleOnRN,
   scheduleOnRuntime,
   scheduleOnUI,
@@ -37,6 +38,45 @@ describe('scheduleOnUI', () => {
   beforeEach(() => {
     value = 0;
     reason = '';
+  });
+
+  test('preserves independent UI jobs when serializing proxies and throwing getters', async () => {
+    const array = new Proxy([42], {
+      has(target, key) {
+        if (key === '__workletHash') {
+          throw new Error('Unexpected marker lookup');
+        }
+        return Reflect.has(target, key);
+      },
+    });
+    const invalid = {
+      get value(): number {
+        throw new Error('Cannot read argument');
+      },
+    };
+    const flag = createSynchronizable(0);
+    scheduleOnUI(() => {
+      'worklet';
+      flag.setBlocking(1);
+    });
+    const first = runOnUIAsync((values: number[]) => {
+      'worklet';
+      return values[0];
+    }, array);
+    const failed = runOnUIAsync((arg: { value: number }) => {
+      'worklet';
+      return arg.value;
+    }, invalid).then(
+      () => false,
+      (error: unknown) => String(error).includes('Cannot read argument')
+    );
+    const last = runOnUIAsync(() => {
+      'worklet';
+      return flag.getBlocking();
+    });
+    expect(await first).toBe(42);
+    expect(await failed).toBe(true);
+    expect(await last).toBe(1);
   });
 
   test('schedules on RN Runtime to UI Runtime', async () => {

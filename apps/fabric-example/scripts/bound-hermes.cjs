@@ -5,13 +5,13 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const version = '260318099.0.9-bound.2';
+const version = '260318099.0.9-bound.3';
 const release =
-  'https://github.com/tjzel/hermes/releases/download/native-state-structured-clone-rn-0.89-2';
+  'https://github.com/tjzel/hermes/releases/download/native-state-structured-clone-rn-0.89-3';
 
 const iosDigests = {
-  Debug: 'fddbfd31dc8edbf8f27232b9de1a5e81e2dacf2accbfa7f3635179753be6939c',
-  Release: 'fb43cf788598cfa6d61ca40080d9a86ff2f9da4ab7546cb77b123d5a4e3ac843',
+  Debug: 'c451a3b11bd1fbb57e864964abef97abb095f062732ef9f394c160f262c8783e',
+  Release: 'f7def76fd4777237f8742b6412347c29c27737178be83cca1065567f60ac4dbc',
 };
 
 function main(platform, directory, configuration, installedVersion) {
@@ -39,24 +39,34 @@ function main(platform, directory, configuration, installedVersion) {
   if (platform !== 'android') {
     throw new Error(`Unknown Hermes platform ${platform}`);
   }
-  const repository = path.join(directory, version);
-  if (!validRepository(repository)) {
-    const { file } = download(
-      directory,
-      'hermes-android-maven.zip',
-      'f7dfb4b3b9e445c0097c1873bc230070907421afa86d3ee89a1291dc91300a2b'
-    );
-    const staging = fs.mkdtempSync(path.join(directory, 'maven-'));
-    try {
-      execFileSync('unzip', ['-q', file, '-d', staging]);
-      if (!validRepository(staging)) {
-        throw new Error('Invalid Hermes Maven repository');
-      }
-      fs.rmSync(repository, { recursive: true, force: true });
-      fs.renameSync(staging, repository);
-    } finally {
-      fs.rmSync(staging, { recursive: true, force: true });
+  let repository = path.join(directory, version);
+  let generation = 0;
+  while (fs.lstatSync(repository, { throwIfNoEntry: false })) {
+    if (validRepository(repository)) {
+      return { version, repository };
     }
+    repository = path.join(directory, `${version}-${++generation}`);
+  }
+  const { file } = download(
+    directory,
+    'hermes-android-maven.zip',
+    'b216b081929a720120bb82b1cfcb8b016917afcb57aca9d3d0bf8f122be907b5'
+  );
+  const staging = fs.mkdtempSync(path.join(directory, 'maven-'));
+  try {
+    execFileSync('unzip', ['-q', file, '-d', staging]);
+    if (!validRepository(staging)) {
+      throw new Error('Invalid Hermes Maven repository');
+    }
+    try {
+      fs.renameSync(staging, repository);
+    } catch (error) {
+      if (!validRepository(repository)) {
+        throw error;
+      }
+    }
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
   }
   return { version, repository };
 }
@@ -89,7 +99,7 @@ function validRepository(directory) {
   }
   return (
     hash.digest('hex') ===
-    '46f5c3618cf3ff0a8e9993ac62fe642e2fb973e2ebbbf16aa674d31ad2f055df'
+    '4a4b01be968ef76d171c46bd79ff623b45fd1efccc810a6d2090f7fc3bd35468'
   );
 }
 

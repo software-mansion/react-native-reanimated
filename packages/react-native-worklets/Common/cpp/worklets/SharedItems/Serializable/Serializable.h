@@ -120,6 +120,9 @@ facebook::jsi::Function getValueUnpacker(facebook::jsi::Runtime &rt);
 
 #ifdef WORKLETS_BOUND_HERMES
 [[nodiscard]]
+bool isHermesProxy(facebook::jsi::Runtime &rt, const facebook::jsi::Value &value);
+
+[[nodiscard]]
 facebook::jsi::Value makeSerializableGraph(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Value &value,

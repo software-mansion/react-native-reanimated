@@ -654,7 +654,7 @@ function cloneGraph<T extends object>(
   depth: number
 ): SerializableRef<T> | undefined {
   const proxy = globalThis.__workletsModuleProxy;
-  if (!proxy?.createSerializableGraph) {
+  if (!proxy?.createSerializableGraph || proxy.isHermesProxy?.(value)) {
     return undefined;
   }
   const kind = graphKind(value);
@@ -670,8 +670,12 @@ function cloneGraph<T extends object>(
     value,
     kind,
     shouldPersistRemote,
-    (item) => {
-      if (typeof item === 'object' && !serializableMappingEntries.has(item)) {
+    (item, isProxy) => {
+      if (
+        !isProxy &&
+        typeof item === 'object' &&
+        !serializableMappingEntries.has(item)
+      ) {
         const nestedKind = graphKind(item);
         if (nestedKind) {
           if (nestedKind !== 'buffer' && nestedKind !== 'regexp') {
@@ -752,7 +756,11 @@ function graphWarningPath(
 function childSegment(parent: object, child: object | symbol) {
   if (parent instanceof Map || parent instanceof Set) {
     let index = 0;
-    for (const [key, element] of parent.entries()) {
+    const entries =
+      parent instanceof Map
+        ? Map.prototype.entries.call(parent)
+        : Set.prototype.entries.call(parent);
+    for (const [key, element] of entries) {
       if (parent instanceof Map && key === child) {
         return `.keys()[${index}]`;
       }
@@ -1211,31 +1219,40 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
       (typeof value === 'object' && value !== null) ||
       typeof value === 'function'
     ) {
-      if (isHostObject(value)) {
+      const isArray = Array.isArray(value);
+      if (!isArray && isHostObject(value)) {
         // We call `_createSerializableClone` to wrap the provided HostObject
         // inside SerializableJSRef.
         return globalThis._createSerializableHostObject(
           value
         ) as FlatSerializableRef<TValue>;
       }
-      if ((value as Record<string, unknown>).__remoteFunction) {
+      if (!isArray && (value as Record<string, unknown>).__remoteFunction) {
         // RemoteFunctions are created by us therefore they are
         // a Serializable out of the box and there is no need to
         // call `_createSerializableClone`.
         return value as FlatSerializableRef<TValue>;
       }
       const proxy = globalThis.__workletsModuleProxy;
-      if (proxy?.createSerializableGraph && typeof value === 'object') {
+      if (
+        proxy?.createSerializableGraph &&
+        typeof value === 'object' &&
+        !proxy.isHermesProxy?.(value)
+      ) {
         const kind = graphKind(value);
         if (kind) {
-          return proxy.createSerializableGraph(value, kind, false, (item) =>
-            typeof item === 'object' && graphKind(item)
-              ? undefined
-              : (cloneRecursive(item as TValue) as SerializableRef)
+          return proxy.createSerializableGraph(
+            value,
+            kind,
+            false,
+            (item, isProxy) =>
+              !isProxy && typeof item === 'object' && graphKind(item)
+                ? undefined
+                : (cloneRecursive(item as TValue) as SerializableRef)
           ) as FlatSerializableRef<TValue>;
         }
       }
-      if (Array.isArray(value)) {
+      if (isArray) {
         return globalThis._createSerializableArray(
           value.map(cloneRecursive)
         ) as FlatSerializableRef<TValue>;
