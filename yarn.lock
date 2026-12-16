@@ -27723,7 +27723,7 @@ __metadata:
 
 "react-native@patch:react-native@npm%3A0.89.0#~/.yarn/patches/react-native-npm-0.89.0.patch":
   version: 0.89.0
-  resolution: "react-native@patch:react-native@npm%3A0.89.0#~/.yarn/patches/react-native-npm-0.89.0.patch::version=0.89.0&hash=a3a596"
+  resolution: "react-native@patch:react-native@npm%3A0.89.0#~/.yarn/patches/react-native-npm-0.89.0.patch::version=0.89.0&hash=79f0ae"
   dependencies:
     "@react-native/asset-utils": "npm:0.89.0"
     "@react-native/codegen": "npm:0.89.0"
@@ -27762,7 +27762,7 @@ __metadata:
       optional: true
   bin:
     react-native: cli.js
-  checksum: 10/fed15a09a50c3c2d4e79e6c8405f9f4c4331c1e22a44bcc07f5453ad4ac68e30be766497f877e5c8d978eb39d9542a747b5bfa55e419f87935db4f42e1a07305
+  checksum: 10/322e2dab894ff77bc48cd03c6c031464e385acf760f27ad8220fa410fbe9cbc63cc8284832710d61a50ea87d790b5c41fa7deb4c30bad29a8cc12effcdf6a905
   languageName: node
   linkType: hard
 
