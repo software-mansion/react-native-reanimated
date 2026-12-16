@@ -295,7 +295,7 @@ class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
     return enableLocking_;
   }
 
-  std::shared_ptr<WorkletRuntimeHandle> getOrCreateHandle();
+  std::shared_ptr<WorkletRuntimeHandle> getHandle();
 
   void abort();
 

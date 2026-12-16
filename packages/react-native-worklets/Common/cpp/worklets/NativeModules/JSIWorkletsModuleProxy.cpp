@@ -648,7 +648,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
         const auto workletRuntime = sourceProxy->getRuntimeManager()->createWorkletRuntime(
             sourceProxy, name, initializer, asyncQueue, enableEventLoop, enableLocking, enableNetworking, abortable);
-        return jsi::Object::createFromHostObject(rt, workletRuntime->getOrCreateHandle());
+        return jsi::Object::createFromHostObject(rt, workletRuntime->getHandle());
       });
 
   methods.addMethod(
