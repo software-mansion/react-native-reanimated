@@ -1,12 +1,12 @@
 ## Patches for Bundle Mode
 
-Bundle Mode uses Metro virtual modules in React Native 0.89 with Metro 0.88.
-Only Fast Refresh on Worklet Runtimes needs a patch. Development bytecode works without one.
+Bundle Mode uses virtual modules in Metro 0.87.4 or newer. Development bytecode works without a patch.
 The file indexing patches in this directory are for older Worklets releases linked from the versioned documentation.
 
 ## What to patch
 
-Apply the `metro-runtime` patch for Metro 0.88.0 to forward Fast Refresh updates to Worklet Runtimes.
+Only apply the `metro-runtime` 0.88.0 patch to 0.88.0 or 0.88.1 to forward Fast Refresh updates to Worklet Runtimes.
+On other versions, including 0.87.4, skip the patch and reload the app after editing a worklet.
 
 ## Using Yarn Modern (Yarn 2+)
 

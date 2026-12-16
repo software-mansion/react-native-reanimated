@@ -9,7 +9,8 @@ import ThemedImage from '@theme/ThemedImage';
 
 # Setup
 
-Bundle Mode requires React Native 0.89 with Metro 0.88 or newer and a transformer that supports virtual modules.
+Bundle Mode requires Metro 0.87.4 or newer and a transformer that supports virtual modules.
+You can use Metro 0.87.4 with React Native 0.87 or 0.88.
 Install `metro` as a direct dependency of your app at the version used by your CLI to satisfy the Worklets peer dependency.
 The Babel and Oxc plugins pass worklets directly to Metro through `metro:inline`.
 If you're upgrading from file-based Bundle Mode, remove the Metro file indexing patch and clear Metro's cache.
@@ -123,8 +124,8 @@ dark: useBaseUrl('/img/hot-dark.png'),
   alt="Bundle Mode Fast Refresh error logs"
 />
 
-To forward updates to Worklet Runtimes, apply the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-Without the patch, reload the app after editing a worklet.
+With `metro-runtime` 0.88.0 or 0.88.1, you can forward updates to Worklet Runtimes by applying the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
+On other versions, including 0.87.4, skip the patch and reload the app after editing a worklet.
 
 ## Reduce development memory usage
 
