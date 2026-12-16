@@ -103,6 +103,66 @@ function normalizeBackgroundImage(styles: PropUpdates) {
   }
 }
 
+/**
+ * Each update rewrites every key in `previousStyle`, so keys that React owns
+ * again must leave it, or later updates write stale values over React's.
+ */
+export const _releasePropsJS = (
+  keys: string[],
+  viewRef: (JSReanimatedComponent | ReanimatedHTMLElement) & {
+    getAnimatableRef?: () => JSReanimatedComponent | ReanimatedHTMLElement;
+  }
+): void => {
+  const component = viewRef?.getAnimatableRef
+    ? viewRef.getAnimatableRef()
+    : viewRef;
+  if (!component?.previousStyle) {
+    return;
+  }
+  for (const key of keys) {
+    delete component.previousStyle[key];
+  }
+};
+
+/**
+ * Writes the CSS properties of the keys React owns again, resolved the way
+ * React resolves the whole static style, so a static shorthand or longhand
+ * reaches them. The values Reanimated still drives, kept in `previousStyle`,
+ * take part in that resolution, so an animated longhand keeps its value.
+ */
+export const _writeStaticStyleJS = (
+  releasedKeys: string[],
+  replacements: PropUpdates,
+  staticStyle: PropUpdates,
+  viewRef: (JSReanimatedComponent | ReanimatedHTMLElement) & {
+    getAnimatableRef?: () => JSReanimatedComponent | ReanimatedHTMLElement;
+  }
+): void => {
+  const component = viewRef?.getAnimatableRef
+    ? viewRef.getAnimatableRef()
+    : viewRef;
+  if (createReactDOMStyle == null || !component || !('nodeType' in component)) {
+    _updatePropsJS(replacements, viewRef);
+    _releasePropsJS(Object.keys(replacements), viewRef);
+    return;
+  }
+  // `createReactDOMStyle` drops nullish values, so a placeholder keeps the CSS
+  // properties of every released key.
+  const releasedStyle: PropUpdates = {};
+  for (const key of releasedKeys) {
+    releasedStyle[key] = staticStyle[key] ?? 'initial';
+  }
+  const writingDirection = getWritingDirection(component);
+  const domStyle = createReactDOMStyle(
+    { ...staticStyle, ...component.previousStyle },
+    writingDirection
+  );
+  const style = component.style as unknown as StyleProps;
+  for (const key in createReactDOMStyle(releasedStyle, writingDirection)) {
+    style[key] = domStyle[key] ?? '';
+  }
+};
+
 const setNativeProps = (
   component: JSReanimatedComponent | ReanimatedHTMLElement,
   newProps: StyleProps,

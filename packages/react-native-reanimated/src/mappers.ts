@@ -251,6 +251,9 @@ export function startMapper(
 }
 
 export function stopMapper(mapperID: number): void {
+  // A started mapper stops right away, so it cannot write once more after its
+  // caller has moved on. A start that is still pending stops after it runs.
+  global.__mapperRegistry?.stop(mapperID);
   requestAnimationFrame(() => {
     global.__mapperRegistry?.stop(mapperID);
   });
