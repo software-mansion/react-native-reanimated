@@ -1,3 +1,15 @@
+/*
+ * @license
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Adapted from React Native 0.89's Fabric renderer under the MIT license
+ * in this package's LICENSE file.
+ * https://github.com/react/react-native/blob/v0.89.0/packages/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js#L1710-L1806
+ *
+ * WARNING — This traversal relies on private React and Fabric internals.
+ * When upgrading React Native, check the Fiber tags, mount flags, current
+ * branch selection and canonical host fields against the bundled renderer.
+ */
 'use strict';
 
 import type { HostInstance } from './types';
