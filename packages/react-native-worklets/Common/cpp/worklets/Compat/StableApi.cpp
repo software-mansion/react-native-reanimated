@@ -25,6 +25,7 @@
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/RuntimeHolder.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
+#include <worklets/WorkletRuntime/WorkletRuntimeHandle.h>
 
 #include <memory>
 
@@ -157,6 +158,12 @@ std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHandle(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Object &object) {
   return extractWorkletRuntime(rt, facebook::jsi::Value(rt, object));
+}
+
+facebook::jsi::Object getHandleFromWorkletRuntime(
+    facebook::jsi::Runtime &rt,
+    const std::shared_ptr<WorkletRuntime> &workletRuntime) {
+  return facebook::jsi::Object::createFromHostObject(rt, workletRuntime->getHandle());
 }
 
 std::shared_ptr<UIScheduler> getUISchedulerFromHolder(facebook::jsi::Runtime &rt, const facebook::jsi::Object &object) {

@@ -1,1 +1,1 @@
-Added `getWorkletRuntimeFromHandle` to the stable C++ API, which returns the C++ runtime of an object created with `createWorkletRuntime`.
+Added `getWorkletRuntimeFromHandle` and `getHandleFromWorkletRuntime` to the stable C++ API, which convert between a C++ `WorkletRuntime` and the JavaScript object that `createWorkletRuntime` returns.
