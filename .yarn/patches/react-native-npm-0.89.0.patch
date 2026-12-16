@@ -1,0 +1,50 @@
+diff --git a/ReactCommon/jsi/jsi/jsi.cpp b/ReactCommon/jsi/jsi/jsi.cpp
+--- a/ReactCommon/jsi/jsi/jsi.cpp
++++ b/ReactCommon/jsi/jsi/jsi.cpp
+@@ -289,7 +289,3 @@
+ NativeState::~NativeState() {}
+-
+-#ifdef JSI_UNSTABLE
+-Serialized::~Serialized() {}
+-#endif
+-
++
+ Runtime::~Runtime() {}
+diff --git a/ReactCommon/jsi/jsi/jsi.h b/ReactCommon/jsi/jsi/jsi.h
+--- a/ReactCommon/jsi/jsi/jsi.h
++++ b/ReactCommon/jsi/jsi/jsi.h
+@@ -272,3 +272,3 @@ class JSI_EXPORT Serialized {
+   virtual void* getPrivate(const void* secretAddr) = 0;
+-  virtual ~Serialized();
++  virtual ~Serialized() = default;
+ };
+@@ -326,3 +326,8 @@ class JSI_EXPORT ISerialization : public ICast {
++  virtual std::shared_ptr<Serialized> serializeBound(const Value& value) = 0;
++  virtual std::unique_ptr<Serialized> serializeBoundWithTransfer(
++      const Value& value,
++      const Array& transferList) = 0;
++
+  protected:
+   ~ISerialization() = default;
+ };
+diff --git a/sdks/hermes-engine/hermes-engine.podspec b/sdks/hermes-engine/hermes-engine.podspec
+--- a/sdks/hermes-engine/hermes-engine.podspec
++++ b/sdks/hermes-engine/hermes-engine.podspec
+@@ -26,6 +26,13 @@
+ version = versionProperties['HERMES_VERSION_NAME']
+-
+-source_type = hermes_source_type(version, react_native_path)
+-source = podspec_source(source_type, version, react_native_path)
+-
++
++if ENV['WORKLETS_HERMES_VERSION']
++  version = ENV.fetch('WORKLETS_HERMES_VERSION')
++  source_type = HermesEngineSourceType::DOWNLOAD_PREBUILD_RELEASE_TARBALL
++  source = { :http => ENV.fetch('WORKLETS_HERMES_URL'),
++             :sha256 => ENV.fetch('WORKLETS_HERMES_SHA256') }
++else
++  source_type = hermes_source_type(version, react_native_path)
++  source = podspec_source(source_type, version, react_native_path)
++end
++
+ Pod::Spec.new do |spec|

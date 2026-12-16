@@ -50,6 +50,13 @@ file(GLOB_RECURSE WORKLETS_ANDROID_CPP_SOURCES CONFIGURE_DEPENDS
 add_library(worklets SHARED ${WORKLETS_COMMON_CPP_SOURCES}
                             ${WORKLETS_ANDROID_CPP_SOURCES})
 
+if(WORKLETS_BOUND_HERMES)
+  target_compile_definitions(worklets PRIVATE JSI_UNSTABLE
+                                              WORKLETS_BOUND_HERMES)
+  target_include_directories(worklets BEFORE
+                             PRIVATE "${REACT_NATIVE_DIR}/ReactCommon/jsi")
+endif()
+
 include("${CMAKE_SOURCE_DIR}/cmake/pch-ccache.cmake")
 pch_ccache_precompile_headers(worklets "${ANDROID_CPP_DIR}/WorkletsPCH.h")
 

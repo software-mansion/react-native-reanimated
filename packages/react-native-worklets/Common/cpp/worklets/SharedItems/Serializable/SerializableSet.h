@@ -15,6 +15,8 @@ class SerializableSet : public Serializable {
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
  protected:
+  SerializableSet() : Serializable(ValueType::SetType) {}
+
   std::vector<std::shared_ptr<Serializable>> data_;
 };
 

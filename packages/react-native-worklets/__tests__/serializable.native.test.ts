@@ -184,3 +184,63 @@ describe('createWorkletRuntime initializer', () => {
     }
   );
 });
+
+describe('createSerializable with Hermes bound serialization', () => {
+  const globals = globalThis as unknown as {
+    __DEV__?: boolean;
+    __workletsModuleProxy?: object;
+  };
+  const proxy = globals.__workletsModuleProxy;
+  const serialize = jest.fn((value: object) => ({
+    __serializableRef: true,
+    value,
+  }));
+
+  beforeEach(() => {
+    globals.__DEV__ = false;
+    globals.__workletsModuleProxy = { createSerializableGraph: serialize };
+    serialize.mockClear();
+  });
+
+  afterEach(() => {
+    delete globals.__DEV__;
+    globals.__workletsModuleProxy = proxy;
+  });
+
+  test('sends one graph for cyclic data and reuses the cached ref', () => {
+    const data: unknown[] = [];
+    data.push(new Map([[data, new Set([data])]]));
+    const ref = createSerializable(data, true);
+    expect(createSerializable(data)).toBe(ref);
+    expect(serialize).toHaveBeenCalledTimes(1);
+    expect(serialize).toHaveBeenCalledWith(data, 'array', true);
+  });
+
+  test('leaves user getters to the recursive serializer and reads them once', () => {
+    const read = jest.fn(() => 5);
+    const input = Object.defineProperty({}, 'getter', {
+      get: read,
+      enumerable: true,
+    });
+    const output = createSerializable(input);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(serialize).not.toHaveBeenCalled();
+    expect(output).toHaveProperty('value.getter.value', 5);
+  });
+
+  test('respects existing mappings inside an object', () => {
+    const child = { x: 1 };
+    const ref = createSerializable(child);
+    const output = createSerializable({ child });
+    expect(serialize).toHaveBeenCalledTimes(1);
+    expect(output).toHaveProperty('value.child', ref);
+  });
+
+  test('serializes data subtrees alongside special values', () => {
+    const data = { value: 7 };
+    const output = createSerializable([data, Symbol('sample')]);
+    expect(serialize).toHaveBeenCalledTimes(1);
+    expect(serialize).toHaveBeenCalledWith(data, 'object', false);
+    expect(output).toHaveProperty('value.1.value', 'Symbol(sample)');
+  });
+});
