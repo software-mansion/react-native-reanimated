@@ -8,6 +8,7 @@ import {
   scheduleOnRN,
   scheduleOnRuntime,
   scheduleOnUI,
+  setSerializableMapping,
 } from 'react-native-worklets';
 
 import {
@@ -679,6 +680,35 @@ describe('Test createSerializable', () => {
       });
 
       if (globalThis.__workletsModuleProxy.createSerializableGraph) {
+        test('clones a cycle with a mapped value and a callback in one pass', async () => {
+          const flag = { current: false };
+          setSerializableMapping(flag, { current: true });
+          let reads = 0;
+          const graph = {
+            get value() {
+              return ++reads;
+            },
+            flag,
+            alias: flag,
+            callback: callbackPass,
+            self: undefined as unknown,
+          };
+          graph.self = graph;
+          scheduleOnTarget(() => {
+            'worklet';
+            scheduleOnRN(
+              graph.callback,
+              graph.flag.current &&
+                graph.flag === graph.alias &&
+                graph.value === 1 &&
+                graph.self === graph
+            );
+          });
+          await waitForNotification(PASS_NOTIFICATION);
+          expect(result).toBe(true);
+          expect(reads).toBe(1);
+        });
+
         test('preserves aliases, backing buffers and nested native state', async () => {
           const ref = createSerializable({ alive: true });
           const marker =

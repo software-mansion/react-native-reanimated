@@ -167,10 +167,18 @@ describe('createSerializable with Hermes bound serialization', () => {
     __workletsModuleProxy?: object;
   };
   const proxy = globals.__workletsModuleProxy;
-  const serialize = jest.fn((value: object) => ({
-    __serializableRef: true,
-    value,
-  }));
+  const serialize = jest.fn(
+    (
+      value: object,
+      _kind: string,
+      _persist: boolean,
+      delegate: (item: object | symbol) => unknown
+    ) => ({
+      delegate,
+      __serializableRef: true,
+      value,
+    })
+  );
 
   beforeEach(() => {
     globals.__DEV__ = false;
@@ -189,34 +197,46 @@ describe('createSerializable with Hermes bound serialization', () => {
     const ref = createSerializable(data, true);
     expect(createSerializable(data)).toBe(ref);
     expect(serialize).toHaveBeenCalledTimes(1);
-    expect(serialize).toHaveBeenCalledWith(data, 'array', true);
+    expect(serialize).toHaveBeenCalledWith(
+      data,
+      'array',
+      true,
+      expect.any(Function)
+    );
   });
 
-  test('leaves user getters to the recursive serializer and reads them once', () => {
+  test('hands the graph to Hermes without enumerating properties first', () => {
+    const ownKeys = jest.fn(() => ['x']);
     const read = jest.fn(() => 5);
-    const input = Object.defineProperty({}, 'getter', {
-      get: read,
-      enumerable: true,
-    });
-    const output = createSerializable(input);
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(serialize).not.toHaveBeenCalled();
-    expect(output).toHaveProperty('value.getter.value', 5);
+    const input = new Proxy(
+      {
+        get x() {
+          return read();
+        },
+      },
+      { ownKeys }
+    );
+    createSerializable(input);
+    expect(serialize).toHaveBeenCalledTimes(1);
+    expect(ownKeys).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
   });
 
-  test('respects existing mappings inside an object', () => {
+  test('returns references for mapped children only when Hermes requests them', () => {
     const child = { x: 1 };
     const ref = createSerializable(child);
-    const output = createSerializable({ child });
-    expect(serialize).toHaveBeenCalledTimes(1);
-    expect(output).toHaveProperty('value.child', ref);
+    createSerializable({ child });
+    expect(serialize).toHaveBeenCalledTimes(2);
+    expect(serialize.mock.calls[1][3](child)).toBe(ref);
   });
 
-  test('serializes data subtrees alongside special values', () => {
+  test('keeps data and symbols in one graph', () => {
     const data = { value: 7 };
-    const output = createSerializable([data, Symbol('sample')]);
+    const symbol = Symbol('sample');
+    createSerializable([data, symbol]);
+    const delegate = serialize.mock.calls[0][3];
+    expect(delegate(data)).toBeUndefined();
+    expect(delegate(symbol)).toHaveProperty('value', 'Symbol(sample)');
     expect(serialize).toHaveBeenCalledTimes(1);
-    expect(serialize).toHaveBeenCalledWith(data, 'object', false);
-    expect(output).toHaveProperty('value.1.value', 'Symbol(sample)');
   });
 });

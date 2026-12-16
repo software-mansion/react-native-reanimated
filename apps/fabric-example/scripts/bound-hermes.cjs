@@ -5,9 +5,9 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const version = '260318099.0.9-bound.1';
+const version = '260318099.0.9-bound.2';
 const release =
-  'https://github.com/tjzel/hermes/releases/download/native-state-structured-clone-rn-0.89-1';
+  'https://github.com/tjzel/hermes/releases/download/native-state-structured-clone-rn-0.89-2';
 
 function main(platform, directory) {
   fs.mkdirSync(directory, { recursive: true });
@@ -15,12 +15,12 @@ function main(platform, directory) {
     const debug = download(
       directory,
       `hermes-ios-${version}-debug.tar.gz`,
-      '7077887773bf29e605b3d5aa425505dd5665e37cf439d26c3587baea25321819'
+      'fddbfd31dc8edbf8f27232b9de1a5e81e2dacf2accbfa7f3635179753be6939c'
     );
     download(
       directory,
       `hermes-ios-${version}-release.tar.gz`,
-      '4972160bc92ba93f2021db827369d19bc010fb3744164ff6ce622d317511d1a6'
+      'fb43cf788598cfa6d61ca40080d9a86ff2f9da4ab7546cb77b123d5a4e3ac843'
     );
     return { version, ...debug };
   }
@@ -32,7 +32,7 @@ function main(platform, directory) {
     const { file } = download(
       directory,
       'hermes-android-maven.zip',
-      'a58f08a5a92869969ce0a5461bd0c8e9f207f8648b7a5750d2d56a09e602a642'
+      'f7dfb4b3b9e445c0097c1873bc230070907421afa86d3ee89a1291dc91300a2b'
     );
     const staging = fs.mkdtempSync(path.join(directory, 'maven-'));
     try {

@@ -1,4 +1,7 @@
 #include <jsi/jsi.h>
+#ifdef WORKLETS_BOUND_HERMES
+#include <jsi/SerializationDelegate.h>
+#endif
 #include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/SharedItems/Serializable/RetainingSerializable.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
@@ -19,6 +22,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -34,8 +38,8 @@ jsi::Function getValueUnpacker(jsi::Runtime &rt) {
 
 #ifdef WORKLETS_BOUND_HERMES
 
-static jsi::ISerialization &serialization(jsi::Runtime &rt) {
-  auto *api = jsi::castInterface<jsi::ISerialization>(&rt);
+static jsi::IDelegatedSerialization &serialization(jsi::Runtime &rt) {
+  auto *api = jsi::castInterface<jsi::IDelegatedSerialization>(&rt);
   if (!api) {
     throw std::runtime_error("[Worklets] Bound serialization requires the custom Hermes runtime.");
   }
@@ -45,13 +49,26 @@ static jsi::ISerialization &serialization(jsi::Runtime &rt) {
 template <typename Container>
 class SerializableGraph : public Container {
  public:
-  SerializableGraph(jsi::Runtime &rt, const jsi::Value &value) : graph_(serialization(rt).serializeBound(value)) {}
+  SerializableGraph(jsi::Runtime &rt, const jsi::Value &value, const jsi::Function &delegate)
+      : graph_(serialization(rt).serializeWithDelegate(value, [&](uint32_t id, const jsi::Value &item) {
+          if (id == 0) {
+            return false;
+          }
+          auto ref = delegate.call(rt, item);
+          if (ref.isUndefined()) {
+            return false;
+          }
+          external_.emplace(id, extractSerializableOrThrow(rt, ref));
+          return true;
+        })) {}
 
   jsi::Value toJSValue(jsi::Runtime &rt) override {
-    return serialization(rt).deserialize(graph_);
+    return serialization(rt).deserializeWithDelegate(
+        graph_, [&](uint32_t id) { return std::as_const(external_).at(id)->toJSValue(rt); });
   }
 
  private:
+  std::unordered_map<uint32_t, std::shared_ptr<Serializable>> external_;
   const std::shared_ptr<jsi::Serialized> graph_;
 };
 
@@ -71,14 +88,18 @@ class SerializableArrayGraph : public SerializableGraph<SerializableArray> {
   }
 };
 
-jsi::Value
-makeSerializableGraph(jsi::Runtime &rt, const jsi::Value &value, const std::string &kind, bool shouldRetainRemote) {
+jsi::Value makeSerializableGraph(
+    jsi::Runtime &rt,
+    const jsi::Value &value,
+    const std::string &kind,
+    bool shouldRetainRemote,
+    const jsi::Function &delegate) {
   auto make = [&]<typename Graph>() {
     std::shared_ptr<Serializable> clone;
     if (shouldRetainRemote) {
-      clone = std::make_shared<RetainingSerializable<Graph>>(rt, value);
+      clone = std::make_shared<RetainingSerializable<Graph>>(rt, value, delegate);
     } else {
-      clone = std::make_shared<Graph>(rt, value);
+      clone = std::make_shared<Graph>(rt, value, delegate);
     }
     return SerializableJSRef::newNativeStateObject(rt, clone);
   };

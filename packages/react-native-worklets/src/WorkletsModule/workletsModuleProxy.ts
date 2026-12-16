@@ -43,7 +43,8 @@ export interface WorkletsModuleProxy {
   createSerializableGraph?<T extends object>(
     value: T,
     kind: 'object' | 'array' | 'map' | 'set' | 'buffer' | 'regexp',
-    shouldRetainRemote: boolean
+    shouldRetainRemote: boolean,
+    delegate: (value: object | symbol) => SerializableRef | undefined
   ): SerializableRef<T>;
 
   createSerializableImport<TValue>(

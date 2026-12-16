@@ -124,7 +124,8 @@ facebook::jsi::Value makeSerializableGraph(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Value &value,
     const std::string &kind,
-    bool shouldRetainRemote);
+    bool shouldRetainRemote,
+    const facebook::jsi::Function &delegate);
 #endif
 
 [[nodiscard]]
