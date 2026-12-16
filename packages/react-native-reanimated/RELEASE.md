@@ -41,7 +41,7 @@ Reanimated follows [semver](https://semver.org/) whenever applicable.
 
    - The skill is in [software-mansion-labs/skills](https://github.com/software-mansion-labs/skills), in `skills/react-native-best-practices/references/animations/` and `skills/react-native-best-practices/references/migrate-to-css-animations/`.
    - For each changelog entry that adds, changes, deprecates or removes a public API, a default value, a feature flag or a version requirement, or that fixes a bug that the skill names, make sure that the skill agrees with it.
-   - If the skill needs a change, open a pull request in that repository. Merge it after the package is on npm.
+   - If the skill needs a change, open a pull request in that repository. Merge it after each release that it covers is on npm.
    - Write the result in the description of the release PR: a link to that pull request, "Public skill: no change" or "Public skill: not checked".
    - This step does not block the release. If you skip it for an urgent release, write "Public skill: not checked" and do the check after the release.
 
