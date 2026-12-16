@@ -323,9 +323,6 @@ const SUITES: RuntimeTestSuite[] = [
   },
   {
     testSuiteName: 'StrictMode',
-    // TODO: fix, StrictMode support is currently broken due to our use of `findHostInstance_DEPRECATED`
-    disabled: true,
-    skipByDefault: true,
     importTest: () => {
       require('./tests/StrictMode/StrictMode.test');
     },
