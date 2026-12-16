@@ -4,11 +4,11 @@ import type { InternalHostInstance, ShadowNodeWrapper } from './commonTypes';
 import { findHostInstance } from './platform-specific/findHostInstance';
 import type { HostInstance } from './platform-specific/types';
 
-type GetNodeFromPublicInstance = (
+type GetShadowNodeFromDOMNode = (
   publicInstance: HostInstance
 ) => ShadowNodeWrapper | null | undefined;
 
-function getNodeFromPublicInstanceFallback(publicInstance: HostInstance) {
+function getShadowNodeFromHandle(publicInstance: HostInstance) {
   return (
     publicInstance?.__internalInstanceHandle?.stateNode as
       | { node?: ShadowNodeWrapper }
@@ -16,22 +16,20 @@ function getNodeFromPublicInstanceFallback(publicInstance: HostInstance) {
   )?.node;
 }
 
-function resolveGetNodeFromPublicInstance(): GetNodeFromPublicInstance {
+function resolveGetShadowNodeFromDOMNode(): GetShadowNodeFromDOMNode {
   try {
-    const ReactFabricPublicInstance =
+    const { getShadowNodeFromDOMNode } =
       // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
-      require('react-native/Libraries/ReactNative/ReactFabricPublicInstance/ReactFabricPublicInstance');
-    return (
-      ReactFabricPublicInstance?.getNodeFromPublicInstance ??
-      ReactFabricPublicInstance?.default?.getNodeFromPublicInstance ??
-      getNodeFromPublicInstanceFallback
-    );
-  } catch (_e) {
-    return getNodeFromPublicInstanceFallback;
+      require('react-native/unstable-internals-do-not-use') as {
+        getShadowNodeFromDOMNode?: GetShadowNodeFromDOMNode;
+      };
+    return getShadowNodeFromDOMNode ?? getShadowNodeFromHandle;
+  } catch {
+    return getShadowNodeFromHandle;
   }
 }
 
-const getNodeFromPublicInstance = resolveGetNodeFromPublicInstance();
+const getShadowNodeFromDOMNode = resolveGetShadowNodeFromDOMNode();
 
 function resolvePublicInstance(
   ref: InternalHostInstance,
@@ -59,7 +57,7 @@ export function getShadowNodeWrapperFromRef(
   hostInstance?: HostInstance
 ): ShadowNodeWrapper {
   const publicInstance = resolvePublicInstance(ref, hostInstance);
-  const shadowNodeWrapper = getNodeFromPublicInstance(publicInstance);
+  const shadowNodeWrapper = getShadowNodeFromDOMNode(publicInstance);
 
   if (!shadowNodeWrapper) {
     throw new Error(`[Reanimated] Failed to find shadow node for a ref.`);

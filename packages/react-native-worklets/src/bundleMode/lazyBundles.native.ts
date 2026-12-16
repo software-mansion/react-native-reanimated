@@ -210,11 +210,15 @@ export function installLazyBundleRegistrar(
 }
 
 function registerLazyBundleOnRN(requestUrl: string) {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const HMRClient = require('react-native/Libraries/Utilities/HMRClient') as {
-    default: { registerBundle: (requestUrl: string) => void };
+  let internals: {
+    HMRClient: { registerBundle: (requestUrl: string) => void };
   };
-  HMRClient.default.registerBundle(requestUrl);
+  try {
+    internals = require('react-native/unstable-internals-do-not-use');
+  } catch {
+    return;
+  }
+  internals.HMRClient.registerBundle(requestUrl);
 }
 
 function loadBundleFromServer(bundlePathAndQuery: string): Promise<void> {

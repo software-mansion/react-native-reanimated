@@ -2,8 +2,7 @@
 import type { InternalHostInstance } from '../src/commonTypes';
 import type * as FabricUtils from '../src/fabricUtils.native';
 
-const REACT_FABRIC_PUBLIC_INSTANCE_PATH =
-  'react-native/Libraries/ReactNative/ReactFabricPublicInstance/ReactFabricPublicInstance';
+const INTERNALS_PATH = 'react-native/unstable-internals-do-not-use';
 
 const FABRIC_UTILS_PATH = '../src/fabricUtils.native';
 
@@ -25,15 +24,15 @@ function requireFabricUtils(): typeof FabricUtils {
 }
 
 describe('getShadowNodeWrapperFromRef', () => {
-  describe('when React Native exposes getNodeFromPublicInstance', () => {
-    let getNodeFromPublicInstance: jest.Mock;
+  describe('when React Native exposes getShadowNodeFromDOMNode', () => {
+    let getShadowNodeFromDOMNode: jest.Mock;
     let getShadowNodeWrapperFromRef: typeof FabricUtils.getShadowNodeWrapperFromRef;
 
     beforeEach(() => {
       jest.resetModules();
-      getNodeFromPublicInstance = jest.fn();
-      jest.doMock(REACT_FABRIC_PUBLIC_INSTANCE_PATH, () => ({
-        getNodeFromPublicInstance,
+      getShadowNodeFromDOMNode = jest.fn();
+      jest.doMock(INTERNALS_PATH, () => ({
+        getShadowNodeFromDOMNode,
       }));
       getShadowNodeWrapperFromRef =
         requireFabricUtils().getShadowNodeWrapperFromRef;
@@ -42,31 +41,31 @@ describe('getShadowNodeWrapperFromRef', () => {
     test('prefers the explicitly passed host instance', () => {
       const node = { shadowNode: true };
       const hostInstance = makeHostInstance(node);
-      getNodeFromPublicInstance.mockReturnValue(node);
+      getShadowNodeFromDOMNode.mockReturnValue(node);
 
       expect(
         getShadowNodeWrapperFromRef({} as InternalHostInstance, hostInstance)
       ).toBe(node);
-      expect(getNodeFromPublicInstance).toHaveBeenCalledWith(hostInstance);
+      expect(getShadowNodeFromDOMNode).toHaveBeenCalledWith(hostInstance);
     });
 
     test('resolves scrollable refs through getNativeScrollRef', () => {
       const node = { shadowNode: true };
       const hostInstance = makeHostInstance(node);
-      getNodeFromPublicInstance.mockReturnValue(node);
+      getShadowNodeFromDOMNode.mockReturnValue(node);
 
       const ref = {
         getNativeScrollRef: () => hostInstance,
       } as unknown as InternalHostInstance;
 
       expect(getShadowNodeWrapperFromRef(ref)).toBe(node);
-      expect(getNodeFromPublicInstance).toHaveBeenCalledWith(hostInstance);
+      expect(getShadowNodeFromDOMNode).toHaveBeenCalledWith(hostInstance);
     });
 
     test('falls back to _reactInternals when getNativeScrollRef returns null', () => {
       const node = { shadowNode: true };
       const hostInstance = makeHostInstance(node);
-      getNodeFromPublicInstance.mockReturnValue(node);
+      getShadowNodeFromDOMNode.mockReturnValue(node);
       requireReactFabric().findHostInstance_DEPRECATED.mockReturnValue(
         hostInstance
       );
@@ -77,16 +76,16 @@ describe('getShadowNodeWrapperFromRef', () => {
       } as unknown as InternalHostInstance;
 
       expect(getShadowNodeWrapperFromRef(ref)).toBe(node);
-      expect(getNodeFromPublicInstance).toHaveBeenCalledWith(hostInstance);
+      expect(getShadowNodeFromDOMNode).toHaveBeenCalledWith(hostInstance);
     });
 
     test('throws when no shadow node can be resolved', () => {
-      getNodeFromPublicInstance.mockReturnValue(null);
+      getShadowNodeFromDOMNode.mockReturnValue(null);
 
       expect(() =>
         getShadowNodeWrapperFromRef(
           {} as InternalHostInstance,
-          makeHostInstance(null)
+          makeHostInstance({ stale: true })
         )
       ).toThrow('[Reanimated] Failed to find shadow node for a ref.');
     });
@@ -98,41 +97,36 @@ describe('getShadowNodeWrapperFromRef', () => {
     });
   });
 
-  describe('when resolving against the installed React Native', () => {
-    test('uses the React Native implementation rather than the fallback', () => {
-      jest.resetModules();
-      jest.dontMock(REACT_FABRIC_PUBLIC_INSTANCE_PATH);
+  test('resolves a shadow node with the installed React Native', () => {
+    jest.resetModules();
+    jest.dontMock(INTERNALS_PATH);
+    jest.dontMock('react-native/Libraries/Renderer/shims/ReactFabric');
 
-      const ReactFabricPublicInstance: {
-        getNodeFromPublicInstance: (publicInstance: unknown) => unknown;
-        // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
-      } = require(REACT_FABRIC_PUBLIC_INSTANCE_PATH);
+    const node = { shadowNode: true };
+    const ref = makeHostInstance(node) as unknown as InternalHostInstance;
 
-      const node = { shadowNode: true };
-      const spy = jest
-        .spyOn(ReactFabricPublicInstance, 'getNodeFromPublicInstance')
-        .mockReturnValue(node);
-
-      const ref = makeHostInstance({
-        unreachableThroughReactNative: true,
-      }) as unknown as InternalHostInstance;
-
-      expect(requireFabricUtils().getShadowNodeWrapperFromRef(ref)).toBe(node);
-      expect(spy).toHaveBeenCalledWith(ref);
-
-      spy.mockRestore();
-    });
+    expect(requireFabricUtils().getShadowNodeWrapperFromRef(ref)).toBe(node);
   });
 
-  describe('when React Native does not expose getNodeFromPublicInstance', () => {
-    test('falls back to reading the internal instance handle', () => {
-      jest.resetModules();
-      jest.doMock(REACT_FABRIC_PUBLIC_INSTANCE_PATH, () => ({}));
+  test('reads the internal handle when the helper is missing', () => {
+    jest.resetModules();
+    jest.doMock(INTERNALS_PATH, () => ({}));
 
-      const node = { shadowNode: true };
-      const ref = makeHostInstance(node) as unknown as InternalHostInstance;
+    const node = { shadowNode: true };
+    const ref = makeHostInstance(node) as unknown as InternalHostInstance;
 
-      expect(requireFabricUtils().getShadowNodeWrapperFromRef(ref)).toBe(node);
+    expect(requireFabricUtils().getShadowNodeWrapperFromRef(ref)).toBe(node);
+  });
+
+  test('reads the internal handle when the entry point is missing', () => {
+    jest.resetModules();
+    jest.doMock(INTERNALS_PATH, () => {
+      throw new Error('[Reanimated] Module not found');
     });
+
+    const node = { shadowNode: true };
+    const ref = makeHostInstance(node) as unknown as InternalHostInstance;
+
+    expect(requireFabricUtils().getShadowNodeWrapperFromRef(ref)).toBe(node);
   });
 });
