@@ -7,13 +7,23 @@ To use Bundle Mode in `react-native-worklets` you need to apply several patches.
 - `metro` - allows for seamless bundling in Bundle Mode.
 - `metro-runtime` - enables Fast Refresh support in Bundle Mode.
 
+These patches are for Worklets 0.14 and older. Remove them when you upgrade to a newer version of Worklets and follow its [setup guide](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/setup) instead.
+
 ## Patching instructions
 
 Based on your package manager you should either use patches from `yarn` directory or `patch-package` directory.
 
 Find the version of `metro` and `metro-runtime` that are a closest match to the ones used in your project. You can find out which versions of packages you have by running `yarn why metro`, `npm why metro`, or `bun why metro --top`.
 
-This versions don't have to match exactly as the patches are usually compatible with multiple versions of the packages.
+The versions don't have to match exactly, as the patches are usually compatible with multiple versions of the packages. For Metro 0.87 and 0.88 use these patches:
+
+| Installed version | `metro` patch | `metro-runtime` patch |
+| ----------------- | ------------- | --------------------- |
+| 0.87.0            | 0.87.0        | 0.87.0                |
+| 0.87.1 - 0.87.3   | 0.87.1        | 0.87.1                |
+| 0.87.4            | 0.87.1        | 0.87.4                |
+| 0.88.0, 0.88.1    | 0.87.1        | 0.87.1                |
+| 0.88.2            | 0.87.1        | 0.88.2                |
 
 ## Using Yarn Modern (Yarn 2+)
 
@@ -73,11 +83,11 @@ Using bun for patching gives you the benefit of the bun runtime in your project 
 1. Replace metro version with your version of patch:
    (Change the numbers at the end (0.84.4) to the version of your choice (e.g. 0.82.4)
    ```terminal
-   curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro/metro%2B0.84.4.patch | git apply
+   curl -L https://github.com/software-mansion/react-native-reanimated/raw/worklets-0.14-stable/packages/react-native-worklets/bundleMode/patches/patch-package/metro/metro%2B0.84.4.patch | git apply
    ```
    AND
    ```terminal
-   curl -L https://github.com/software-mansion/react-native-reanimated/raw/main/packages/react-native-worklets/bundleMode/patches/patch-package/metro-runtime/metro-runtime%2B0.84.4.patch | git apply
+   curl -L https://github.com/software-mansion/react-native-reanimated/raw/worklets-0.14-stable/packages/react-native-worklets/bundleMode/patches/patch-package/metro-runtime/metro-runtime%2B0.84.4.patch | git apply
    ```
 1. Run `bun patch --commit` to commit patches to the repo:
    ```terminal
