@@ -256,6 +256,17 @@ class StackCITest < Minitest::Test
     assert_raises(RuntimeError) { select_checks(pr(1), @stack, @filters) }
   end
 
+  def test_dispatcher_filters_use_globs_supported_by_both_matchers
+    @filters.each do |name, patterns|
+      assert_kind_of Array, patterns, name
+      unsupported = patterns.reject do |pattern|
+        pattern.is_a?(String) && pattern.match?(%r{\A[\w./* -]+\z}) && pattern != '**' &&
+          pattern.split('/').all? { |part| part == '**' || !part.include?('**') }
+      end
+      assert_empty unsupported, "#{name} must use globs shared by paths-filter and File.fnmatch?"
+    end
+  end
+
   def test_every_dispatched_job_uses_a_stack_aware_filter
     @dispatched.each do |job|
       name = job.fetch('if')[/needs\.changes\.outputs\.([\w-]+) == 'true'/, 1]
