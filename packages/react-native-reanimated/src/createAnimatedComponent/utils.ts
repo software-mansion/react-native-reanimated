@@ -1,4 +1,5 @@
 'use strict';
+import { IS_IOS } from '../common';
 import type { StyleProps } from '../commonTypes';
 import type { CSSStyle } from '../css';
 import type { NestedArray } from './commonTypes';
@@ -8,10 +9,15 @@ export function normalizeTextProp(text: unknown): string {
   if (typeof text === 'number') {
     return String(text);
   }
-  if (typeof text === 'string' && text !== '') {
-    return text;
-  }
-  return '\u200b'; // use zero-width space when text is empty to prevent collapsing of the Text component
+  return typeof text === 'string' ? text : '';
+}
+
+// React creates no text node for '', so the first render needs a non-empty
+// placeholder, which the UI thread replaces on the next frame. iOS measures a
+// right-aligned line of only U+200B as 0pt tall, so it gets a hair space. See
+// https://github.com/software-mansion/react-native-reanimated/issues/11802.
+export function initialTextProp(text: unknown): string {
+  return normalizeTextProp(text) || (IS_IOS ? '\u200a' : '\u200b');
 }
 
 export function flattenArray<T>(array: NestedArray<T>): T[] {

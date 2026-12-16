@@ -17,7 +17,7 @@ import type {
 } from './commonTypes';
 import { getInlineStyle, hasInlineStyles } from './InlinePropManager';
 import { svgHitTestResponder } from './platform';
-import { flattenArray, has, normalizeTextProp } from './utils';
+import { flattenArray, has, initialTextProp } from './utils';
 
 function dummyListener() {
   // empty listener we use to assign to listener properties for which animated
@@ -115,7 +115,7 @@ export class PropsFilter implements IPropsFilter {
                 continue;
               }
               if (value === null) {
-                props.children = normalizeTextProp(value);
+                props.children = initialTextProp(value);
                 continue;
               }
             }
