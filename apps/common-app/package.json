@@ -59,7 +59,7 @@
     "@types/react": "19.2.18",
     "@types/react-test-renderer": "19.1.0",
     "madge": "8.0.0",
-    "metro": "0.88.0",
+    "metro": "0.88.2",
     "react-native": "0.89.0",
     "react-native-screens": "patch:react-native-screens@npm%3A4.30.1#~/.yarn/patches/react-native-screens-npm-4.30.1.patch",
     "react-test-renderer": "19.3.0",

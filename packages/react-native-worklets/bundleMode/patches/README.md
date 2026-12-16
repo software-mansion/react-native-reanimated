@@ -6,7 +6,7 @@ The file indexing patches in this directory are for older Worklets releases link
 ## What to patch
 
 Only apply the `metro-runtime` 0.88.0 patch to 0.88.0 or 0.88.1 to forward Fast Refresh updates to Worklet Runtimes.
-On other versions, including 0.87.4, skip the patch and reload the app after editing a worklet.
+Metro 0.87.4, 0.88.2 and newer ship `HMRClient.addModuleUpdateListener` ([react/metro#2312](https://github.com/react/metro/pull/2312)), which Worklets uses instead. Remove the `metro-runtime` patch when you upgrade to one of these versions.
 
 ## Using Yarn Modern (Yarn 2+)
 
