@@ -124,10 +124,16 @@ WorkletRuntime::~WorkletRuntime() {
   }
 }
 
-std::shared_ptr<WorkletRuntimeHandle> WorkletRuntime::createHandle() {
-  react_native_assert(handle_.expired() && "[Worklets] A Worklet Runtime can have only one handle.");
+std::shared_ptr<WorkletRuntimeHandle> WorkletRuntime::getOrCreateHandle() {
+  std::lock_guard lock(handleMutex_);
+  if (auto handle = handle_.lock()) {
+    return handle;
+  }
   auto handle = std::make_shared<WorkletRuntimeHandle>(shared_from_this());
   handle_ = handle;
+  if (aborted_) [[unlikely]] {
+    handle->strongRuntime_.reset();
+  }
   return handle;
 }
 
@@ -145,6 +151,10 @@ void WorkletRuntime::abort() {
   if (const auto networking = networking_.lock()) {
     networking->abortAllForRuntime(runtimeId_);
   }
+  if (const auto runtimeManager = findRuntimeIdentity(*runtime_)->lockRuntimeManager()) {
+    runtimeManager->onRuntimeAborted(runtimeId_, name_);
+  }
+  std::lock_guard lock(handleMutex_);
   if (const auto handle = handle_.lock()) {
     handle->strongRuntime_.reset();
   }
@@ -413,7 +423,7 @@ auto WorkletRuntime::runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
 /* #endregion */
 
 std::shared_ptr<WorkletRuntime> extractWorkletRuntime(jsi::Runtime &rt, const jsi::Value &value) {
-  auto workletRuntime = value.getObject(rt).getHostObject<WorkletRuntimeHandle>(rt)->getRuntime();
+  auto workletRuntime = value.asObject(rt).asHostObject<WorkletRuntimeHandle>(rt)->getRuntime();
   if (!workletRuntime) [[unlikely]] {
     throw jsi::JSError(rt, "[Worklets] Cannot extract an aborted Worklet Runtime.");
   }

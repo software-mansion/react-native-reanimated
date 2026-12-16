@@ -295,7 +295,7 @@ class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
     return enableLocking_;
   }
 
-  std::shared_ptr<WorkletRuntimeHandle> createHandle();
+  std::shared_ptr<WorkletRuntimeHandle> getOrCreateHandle();
 
   void abort();
 
@@ -585,6 +585,7 @@ class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
   std::atomic_bool aborted_{false};
   const std::shared_ptr<RuntimeTaskState> taskState_{std::make_shared<RuntimeTaskState>()};
   std::weak_ptr<Networking> networking_;
+  std::mutex handleMutex_;
   std::weak_ptr<WorkletRuntimeHandle> handle_;
 };
 

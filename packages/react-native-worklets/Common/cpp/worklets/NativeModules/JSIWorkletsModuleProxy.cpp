@@ -603,7 +603,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
           [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
-        if (!workletRuntime && !runtimeManager->getRuntimeHandle(runtimeId)) {
+        if (!workletRuntime && !runtimeManager->getAbortedRuntimeName(runtimeId)) {
           throw jsi::JSError(
               rt, "[Worklets] runOnRuntimeSyncWithId: no worklet runtime found for id " + std::to_string(runtimeId));
         }
@@ -646,9 +646,9 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           throw jsi::JSError(rt, "[Worklets] The Event Loop cannot be enabled on a runtime without a queue.");
         }
 
-        const auto handle = sourceProxy->getRuntimeManager()->createWorkletRuntime(
+        const auto workletRuntime = sourceProxy->getRuntimeManager()->createWorkletRuntime(
             sourceProxy, name, initializer, asyncQueue, enableEventLoop, enableLocking, enableNetworking, abortable);
-        return jsi::Object::createFromHostObject(rt, handle);
+        return jsi::Object::createFromHostObject(rt, workletRuntime->getOrCreateHandle());
       });
 
   methods.addMethod(
@@ -681,8 +681,8 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
-          if (const auto handle = runtimeManager->getRuntimeHandle(runtimeId)) [[unlikely]] {
-            dropSerializableWorklet(rt, handle->getRuntimeName(), resolve, reject);
+          if (const auto name = runtimeManager->getAbortedRuntimeName(runtimeId)) [[unlikely]] {
+            dropSerializableWorklet(rt, *name, resolve, reject);
             return;
           }
           throw jsi::JSError(
@@ -696,7 +696,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       "abortWorkletRuntime", [runtimeManager = runtimeManager_](jsi::Runtime &rt, RuntimeData::RuntimeId runtimeId) {
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
-          return runtimeManager->getRuntimeHandle(runtimeId) != nullptr;
+          return runtimeManager->getAbortedRuntimeName(runtimeId).has_value();
         }
         if (workletRuntime->getRuntimeKind() != RuntimeData::RuntimeKind::Worker) {
           throw jsi::JSError(rt, "[Worklets] abortWorkletRuntime: only Worker Runtimes can be aborted.");

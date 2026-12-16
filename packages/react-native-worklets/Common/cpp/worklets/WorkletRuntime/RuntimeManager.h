@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <string>
 #include <utility>
@@ -23,7 +24,6 @@ namespace worklets {
  */
 class JSIWorkletsModuleProxy;
 class WorkletRuntime;
-class WorkletRuntimeHandle;
 class SerializableWorklet;
 class AsyncQueue;
 
@@ -37,11 +37,11 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
   std::shared_ptr<WorkletRuntime> getUIRuntime();
 
-  std::shared_ptr<WorkletRuntimeHandle> getRuntimeHandle(RuntimeData::RuntimeId runtimeId);
+  std::optional<std::string> getAbortedRuntimeName(RuntimeData::RuntimeId runtimeId);
 
   bool isRuntimeAlive(RuntimeData::RuntimeId runtimeId);
 
-  std::shared_ptr<WorkletRuntimeHandle> createWorkletRuntime(
+  std::shared_ptr<WorkletRuntime> createWorkletRuntime(
       const std::shared_ptr<const JSIWorkletsModuleProxy> &sourceProxy,
       const std::string &name,
       const std::shared_ptr<SerializableWorklet> &initializer = nullptr,
@@ -71,8 +71,11 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
  private:
   friend class WorkletHermesRuntime;
+  friend class WorkletRuntime;
 
   void onRuntimeCreated(RuntimeData::RuntimeId runtimeId);
+
+  void onRuntimeAborted(RuntimeData::RuntimeId runtimeId, const std::string &name);
 
   void onRuntimeDestroyed(RuntimeData::RuntimeId runtimeId);
 
@@ -91,7 +94,7 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
 
   std::atomic_uint64_t nextRuntimeId_{RuntimeData::uiRuntimeId + 1};
   std::map<uint64_t, std::weak_ptr<WorkletRuntime>> weakRuntimes_;
-  std::map<uint64_t, std::weak_ptr<WorkletRuntimeHandle>> weakHandles_;
+  std::map<uint64_t, std::string> abortedRuntimeNames_;
   std::shared_mutex weakRuntimesMutex_;
   std::mutex runtimeReadyMutex_;
 #ifndef NDEBUG

@@ -1,7 +1,7 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
-#include <worklets/WorkletRuntime/WorkletRuntimeHandle.h>
+#include <worklets/WorkletRuntime/WorkletRuntime.h>
 
 #include <worklets/Compat/ReactNativeDebug.h>
 
@@ -10,6 +10,7 @@
 #endif // ANDROID
 
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -73,10 +74,10 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::getUIRuntime() {
   return getRuntime(RuntimeData::uiRuntimeId);
 }
 
-std::shared_ptr<WorkletRuntimeHandle> RuntimeManager::getRuntimeHandle(RuntimeData::RuntimeId runtimeId) {
+std::optional<std::string> RuntimeManager::getAbortedRuntimeName(RuntimeData::RuntimeId runtimeId) {
   std::shared_lock lock(weakRuntimesMutex_);
-  const auto it = weakHandles_.find(runtimeId);
-  return it != weakHandles_.end() ? it->second.lock() : nullptr;
+  const auto it = abortedRuntimeNames_.find(runtimeId);
+  return it != abortedRuntimeNames_.end() ? std::optional(it->second) : std::nullopt;
 }
 
 bool RuntimeManager::isRuntimeAlive(RuntimeData::RuntimeId runtimeId) {
@@ -84,7 +85,7 @@ bool RuntimeManager::isRuntimeAlive(RuntimeData::RuntimeId runtimeId) {
   return weakRuntimes_.contains(runtimeId);
 }
 
-std::shared_ptr<WorkletRuntimeHandle> RuntimeManager::createWorkletRuntime(
+std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
     const std::shared_ptr<const JSIWorkletsModuleProxy> &sourceProxy,
     const std::string &name,
     const std::shared_ptr<SerializableWorklet> &initializer,
@@ -112,7 +113,6 @@ std::shared_ptr<WorkletRuntimeHandle> RuntimeManager::createWorkletRuntime(
           deleteOnNewThread(std::move(owner));
         }
       });
-  const auto handle = workletRuntime->createHandle();
   const auto targetProxy = JSIWorkletsModuleProxy::createForNewRuntime(sourceProxy, runtimeId);
 
   workletRuntime->init(targetProxy);
@@ -137,11 +137,7 @@ std::shared_ptr<WorkletRuntimeHandle> RuntimeManager::createWorkletRuntime(
 
   onRuntimeReady(runtimeId, workletRuntime);
 
-  std::unique_lock lock(weakRuntimesMutex_);
-  std::erase_if(weakHandles_, [](const auto &entry) { return entry.second.expired(); });
-  weakHandles_.emplace(runtimeId, handle);
-
-  return handle;
+  return workletRuntime;
 }
 
 #ifndef NDEBUG
@@ -194,6 +190,11 @@ uint64_t RuntimeManager::getNextRuntimeId() {
 void RuntimeManager::onRuntimeCreated(RuntimeData::RuntimeId runtimeId) {
   std::unique_lock lock(weakRuntimesMutex_);
   weakRuntimes_.try_emplace(runtimeId);
+}
+
+void RuntimeManager::onRuntimeAborted(RuntimeData::RuntimeId runtimeId, const std::string &name) {
+  std::unique_lock lock(weakRuntimesMutex_);
+  abortedRuntimeNames_.emplace(runtimeId, name);
 }
 
 void RuntimeManager::onRuntimeDestroyed(RuntimeData::RuntimeId runtimeId) {

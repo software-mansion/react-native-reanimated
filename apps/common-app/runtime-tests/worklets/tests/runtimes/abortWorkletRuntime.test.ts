@@ -197,6 +197,27 @@ describe('abortWorkletRuntime', () => {
     await expectRefused();
   });
 
+  test('still reports the abort by id after the runtime object is collected', async () => {
+    // Arrange
+    const { runtimeId, runtimeRef } = createAbortedRuntime();
+
+    // Act
+    await expectEventually(() => {
+      globalThis.gc?.();
+      return runtimeRef.deref() === undefined;
+    }).toBe(true);
+    await expectEventually(() => isRuntimeAlive(runtimeId)).toBe(false);
+
+    // Assert
+    expect(abortWorkletRuntime(runtimeId)).toBe(true);
+    await expect(() =>
+      runOnRuntimeSyncWithId(runtimeId, () => {
+        'worklet';
+        return 1;
+      })
+    ).toThrow('aborted');
+  });
+
   test('drops work scheduled on an aborted runtime', async () => {
     // Arrange
     const runtime = createWorkletRuntime({
@@ -650,6 +671,15 @@ describe('abortWorkletRuntime', () => {
     ).not.toThrow();
   });
 });
+
+function createAbortedRuntime() {
+  const runtime = createWorkletRuntime({
+    name: 'abort-collected',
+    abortable: true,
+  });
+  abortWorkletRuntime(runtime.runtimeId);
+  return { runtimeId: runtime.runtimeId, runtimeRef: new WeakRef(runtime) };
+}
 
 function isRuntimeAlive(runtimeId: number) {
   const isAlive = globalThis.__workletsModuleProxy.isRuntimeAlive as (
