@@ -8,6 +8,18 @@ sidebar_label: Performance
 
 This guide covers recommended practices and tips to achieve the best performance with Reanimated.
 
+## Inspect an animation in React Native DevTools
+
+In a development build on Android or iOS, open the **Performance** panel in React Native DevTools. Start a recording, interact with the app, then stop the recording. Expand the **Reanimated** group to see work on the JS and UI threads alongside React Native's rendering work.
+
+For example, record a scroll gesture that drives an animated style. Select `handleEvent` to inspect the event name, target and payload. Look for `performOperations` and `commitUpdates` to see when Reanimated applied the updates. Select `cloneShadowTreeWithNewProps` to check how many views had prop updates.
+
+:::caution
+
+Recordings include full event payloads, which can contain sensitive data such as text entered in a form. Use test data and inspect the recording before sharing it.
+
+:::
+
 ## Performance regressions on the New Architecture
 
 After enabling the New Architecture in your app, you might notice some performance regressions of animations, especially when compared to the Legacy Architecture. This can also happen after upgrading to Expo SDK 53 (or newer) where the New Architecture is enabled by default.

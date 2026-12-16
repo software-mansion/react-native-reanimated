@@ -51,6 +51,17 @@ static inline std::shared_ptr<const ShadowNode> shadowNodeFromValue(
 
 namespace {
 
+std::string traceEventPayload(jsi::Runtime &rt, const jsi::Value &payload) {
+  try {
+    const auto json = rt.global().getPropertyAsObject(rt, "JSON");
+    const auto result = json.getPropertyAsFunction(rt, "stringify").call(rt, payload);
+    return result.isString() ? result.getString(rt).utf8(rt) : "undefined";
+  } catch (const jsi::JSIException &) {
+    // Serialization errors in the UI runtime must not interrupt event dispatch.
+    return "<unserializable>";
+  }
+}
+
 void mergeAnimatedProps(AnimatedProps &target, AnimatedProps &&source) {
   if (source.rawProps) {
     if (target.rawProps) {
@@ -279,7 +290,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
 }
 
 void ReanimatedModuleProxy::init(const PlatformDepMethodsHolder &platformDepMethodsHolder) {
-  reanimatedPerformanceTracerMarkCurrentThreadAsJs();
+  isReanimatedJSThread = true;
   requestNativeRender_ = platformDepMethodsHolder.requestRender;
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     // Backend path: callbacks are drained later inside runGrandCallback under
@@ -779,13 +790,8 @@ bool ReanimatedModuleProxy::handleEvent(
     const jsi::Value &payload,
     double currentTime) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::handleEvent");
-  reanimatedPerformanceTracerMarkCurrentThreadAsUi();
-  ReanimatedPerformanceTracerSection pts("handleEvent", [&](folly::dynamic &props) {
-    jsi::Runtime &rt = getJSIRuntimeFromWorkletRuntime(uiRuntime_);
-    props.push_back(folly::dynamic::array("eventName", eventName));
-    const auto json = rt.global().getPropertyAsObject(rt, "JSON");
-    const auto stringify = json.getPropertyAsFunction(rt, "stringify");
-    props.push_back(folly::dynamic::array("payload", stringify.call(rt, payload).asString(rt).utf8(rt)));
+  ReanimatedTrace trace("handleEvent", "eventName", eventName, "target", emitterReactTag, "payload", [&] {
+    return traceEventPayload(getJSIRuntimeFromWorkletRuntime(uiRuntime_), payload);
   });
 
   eventHandlerRegistry_->processEvent(uiRuntime_, currentTime, eventName, emitterReactTag, payload);
@@ -797,17 +803,6 @@ bool ReanimatedModuleProxy::handleEvent(
 
 bool ReanimatedModuleProxy::handleRawEvent(const RawEvent &rawEvent, double currentTime) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::handleRawEvent");
-  reanimatedPerformanceTracerMarkCurrentThreadAsUi();
-  ReanimatedPerformanceTracerSection pts("handleRawEvent", [&](folly::dynamic &props) {
-    jsi::Runtime &rt = getJSIRuntimeFromWorkletRuntime(uiRuntime_);
-    props.push_back(folly::dynamic::array("type", rawEvent.type));
-    if (rawEvent.eventPayload != nullptr) {
-      const jsi::Value v = rawEvent.eventPayload->asJSIValue(rt);
-      const auto json = rt.global().getPropertyAsObject(rt, "JSON");
-      const auto stringify = json.getPropertyAsFunction(rt, "stringify");
-      props.push_back(folly::dynamic::array("payload", stringify.call(rt, v).asString(rt).utf8(rt)));
-    }
-  });
 
   const EventTarget *eventTarget = rawEvent.eventTarget.get();
   if (eventTarget == nullptr) {
@@ -820,6 +815,8 @@ bool ReanimatedModuleProxy::handleRawEvent(const RawEvent &rawEvent, double curr
   }
 
   const auto tag = eventTarget->getTag();
+  // Reading a raw payload can consume an onLayout event. Only handleEvent traces the materialized payload.
+  ReanimatedTrace trace("handleRawEvent", "eventName", rawEvent.type, "target", tag);
 
   auto eventType = rawEvent.type;
   if (eventType.rfind("top", 0) == 0) {
@@ -888,8 +885,7 @@ void ReanimatedModuleProxy::performOperations() {
   }
 
   ReanimatedSystraceSection s("ReanimatedModuleProxy::performOperations");
-  reanimatedPerformanceTracerMarkCurrentThreadAsUi();
-  ReanimatedPerformanceTracerSection pts("performOperations");
+  ReanimatedTrace trace("performOperations");
 
   flushLayoutAnimationOperations();
   executeLayoutAnimationsRequests();
@@ -993,8 +989,7 @@ void ReanimatedModuleProxy::performOperations() {
 
 bool ReanimatedModuleProxy::performNonLayoutOperations() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::performNonLayoutOperations");
-  reanimatedPerformanceTracerMarkCurrentThreadAsUi();
-  ReanimatedPerformanceTracerSection pts("performNonLayoutOperations");
+  ReanimatedTrace trace("performNonLayoutOperations");
 
   UpdatesBatch updatesBatch;
   {
@@ -1131,6 +1126,7 @@ AnimationMutations ReanimatedModuleProxy::runGrandCallback(
     const AnimationTimestamp timestamp,
     const GrandCallbackSource source) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::runGrandCallback");
+  ReanimatedTrace trace("runGrandCallback");
 
   switch (source) {
     case GrandCallbackSource::AnimationLoop: {
@@ -1229,9 +1225,7 @@ void ReanimatedModuleProxy::applySynchronousUpdates(UpdatesBatch synchronousUpda
 }
 
 void ReanimatedModuleProxy::writeSynchronousPropsToViews(UpdatesBatch synchronousUpdatesBatch) {
-  ReanimatedPerformanceTracerSection pts("synchronous prop updates", [&](folly::dynamic &props) {
-    props.push_back(folly::dynamic::array("view count", std::to_string(synchronousUpdatesBatch.size())));
-  });
+  ReanimatedTrace trace("synchronous prop updates", "view count", synchronousUpdatesBatch.size());
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     if (layoutAnimationsProxyRegistry_) {
       layoutAnimationsProxyRegistry_->composeSynchronousProps(synchronousUpdatesBatch);
@@ -1267,19 +1261,17 @@ void ReanimatedModuleProxy::requestFlushRegistry() {
 
 void ReanimatedModuleProxy::commitUpdates(const std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::commitUpdates");
-  ReanimatedPerformanceTracerSection pts("commitUpdates");
+  ReanimatedTrace trace("commitUpdates");
   react_native_assert(uiManager_ != nullptr);
   const auto &shadowTreeRegistry = uiManager_->getShadowTreeRegistry();
 
   // No registry lock is held here - shadowTree.commit re-enters via ReanimatedCommitHook.
   for (auto const &[surfaceId, propsMap] : propsMapBySurface) {
     shadowTreeRegistry.visit(surfaceId, [&](ShadowTree const &shadowTree) {
-      ReanimatedSystraceSection s1("ShadowTree::commit");
-      ReanimatedPerformanceTracerSection pts1("ShadowTree::commit");
+      ReanimatedTrace commitTrace("ShadowTree::commit");
       const auto status = shadowTree.commit(
           [&](RootShadowNode const &oldRootShadowNode) -> RootShadowNode::Unshared {
-            ReanimatedSystraceSection s2("transaction");
-            ReanimatedPerformanceTracerSection pts2("transaction");
+            ReanimatedTrace transactionTrace("transaction");
             if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
               return nullptr;
             }

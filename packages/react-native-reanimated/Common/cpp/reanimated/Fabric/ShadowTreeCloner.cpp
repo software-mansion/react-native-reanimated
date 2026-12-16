@@ -65,10 +65,7 @@ Props::Shared mergeProps(
 
 RootShadowNode::Unshared cloneShadowTreeWithNewProps(const RootShadowNode &oldRootNode, const PropsMap &propsMap) {
   ReanimatedSystraceSection s("ShadowTreeCloner::cloneShadowTreeWithNewProps");
-  ReanimatedPerformanceTracerSection pts(
-      "ShadowTreeCloner::cloneShadowTreeWithNewProps", [&propsMap](folly::dynamic &props) {
-        props.push_back(folly::dynamic::array("propsMap.size()", std::to_string(propsMap.size())));
-      });
+  ReanimatedTrace trace("cloneShadowTreeWithNewProps", "view count", propsMap.size());
 
   std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> families;
   families.reserve(propsMap.size());

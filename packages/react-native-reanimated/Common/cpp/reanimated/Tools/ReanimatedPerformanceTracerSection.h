@@ -1,110 +1,94 @@
 #pragma once
 
-#include <cxxreact/ReactNativeVersion.h>
-#include <folly/dynamic.h>
 #include <jsinspector-modern/tracing/PerformanceTracer.h>
+#if __has_include(<jsinspector-modern/tracing/PerformanceTracerSection.h>)
+#include <jsinspector-modern/tracing/PerformanceTracerSection.h>
+#endif
 
-#include <functional>
+#ifdef __APPLE__
+#include <pthread.h>
+#elif defined(__ANDROID__)
+#include <unistd.h>
+#endif
+
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
-
-#if REACT_NATIVE_VERSION_MINOR < 82
-#include <jsinspector-modern/tracing/CdpTracing.h>
-#endif
 
 namespace reanimated {
 
+inline thread_local bool isReanimatedJSThread = false;
+
 namespace detail {
 
-inline const char *&performanceTracerThreadLabelSlot() {
-  thread_local const char *label = nullptr;
-  return label;
+inline const char *traceTrack() {
+  if (isReanimatedJSThread) {
+    return "JS thread";
+  }
+#ifdef __APPLE__
+  if (pthread_main_np()) {
+    return "UI thread";
+  }
+#elif defined(__ANDROID__)
+  static thread_local const bool isMainThread = gettid() == getpid();
+  if (isMainThread) {
+    return "UI thread";
+  }
+#endif
+  return "Other thread";
+}
+
+// DevTools expects string pairs. Evaluate expensive properties only while recording.
+template <typename T>
+auto traceValue(const T &value) {
+  if constexpr (std::is_invocable_v<const T &>) {
+    return value();
+  } else if constexpr (std::is_integral_v<T>) {
+    return std::to_string(value);
+  } else {
+    return value;
+  }
 }
 
 } // namespace detail
 
-inline constexpr char kReanimatedPerformanceTracerTrackGroup[] = "Reanimated";
-
-inline std::string reanimatedPerformanceTracerCurrentThreadLabel() {
-  const char *label = detail::performanceTracerThreadLabelSlot();
-  return std::string(label != nullptr ? label : "Unknown thread");
-}
-
-inline void reanimatedPerformanceTracerMarkCurrentThreadAsJs() {
-  auto &slot = detail::performanceTracerThreadLabelSlot();
-  if (slot == nullptr) {
-    slot = "JS thread";
-  }
-}
-
-inline void reanimatedPerformanceTracerMarkCurrentThreadAsUi() {
-  auto &slot = detail::performanceTracerThreadLabelSlot();
-  if (slot == nullptr) {
-    slot = "UI thread";
-  }
-}
-
-// NOTE: The destructor of this class is non-trivial (it allocates `folly::dynamic`
-// objects and calls into `PerformanceTracer`). Do not use it for hot paths or
-// frequently invoked operations — limit usage to coarse-grained sections.
-class ReanimatedPerformanceTracerSection {
+template <typename... Args>
+class ReanimatedTrace {
  public:
-  explicit ReanimatedPerformanceTracerSection(const char *name) : name_(name) {
-    if (facebook::react::jsinspector_modern::tracing::PerformanceTracer::getInstance().isTracing()) {
-      start_ = facebook::react::HighResTimeStamp::now();
-    }
-  }
-
-  ReanimatedPerformanceTracerSection(const char *name, std::function<void(folly::dynamic &)> propsFunc) : name_(name) {
-    if (facebook::react::jsinspector_modern::tracing::PerformanceTracer::getInstance().isTracing()) {
-      start_ = facebook::react::HighResTimeStamp::now();
-      propsFunc_ = std::move(propsFunc);
-    }
-  }
-
-  ~ReanimatedPerformanceTracerSection() {
-    if (!start_) {
+  explicit ReanimatedTrace(const char *name, const Args &...args) {
+    if (!facebook::react::jsinspector_modern::tracing::PerformanceTracer::getInstance().isTracing()) {
       return;
     }
-    using facebook::react::HighResTimeStamp;
-    using facebook::react::jsinspector_modern::tracing::PerformanceTracer;
-
-    const HighResTimeStamp end = HighResTimeStamp::now();
-#if REACT_NATIVE_VERSION_MINOR >= 82
-    // 0.82+ accepts a `folly::dynamic` detail. The 5th `stackTrace` parameter
-    // added in 0.84 is defaulted, so a 4-arg call works for 0.82-0.86.
-    folly::dynamic devtools = folly::dynamic::object("track", reanimatedPerformanceTracerCurrentThreadLabel())(
-        "trackGroup", std::string(kReanimatedPerformanceTracerTrackGroup));
-    if (propsFunc_) {
-      folly::dynamic props = folly::dynamic::array();
-      propsFunc_(props);
-      if (props.isArray()) {
-        devtools["properties"] = std::move(props);
-      }
-    }
-    folly::dynamic detail = folly::dynamic::object("devtools", std::move(devtools));
-
-    PerformanceTracer::getInstance().reportMeasure(std::string(name_), *start_, end - *start_, std::move(detail));
+#if __has_include(<jsinspector-modern/tracing/PerformanceTracerSection.h>)
+    section_.emplace(name, detail::traceTrack(), "Reanimated", nullptr, detail::traceValue(args)...);
 #else
-    // 0.81 only supports a single track name (no track group, no properties).
-    PerformanceTracer::getInstance().reportMeasure(
-        std::string(name_),
-        *start_,
-        end - *start_,
-        facebook::react::jsinspector_modern::DevToolsTrackEntryPayload{
-            std::string(kReanimatedPerformanceTracerTrackGroup) + " · " +
-            reanimatedPerformanceTracerCurrentThreadLabel()});
+    // React Native macOS 0.81 supports grouped timestamps but has no section helper.
+    name_ = name;
+    start_ = facebook::react::HighResTimeStamp::now();
 #endif
   }
 
-  ReanimatedPerformanceTracerSection(const ReanimatedPerformanceTracerSection &) = delete;
-  ReanimatedPerformanceTracerSection &operator=(const ReanimatedPerformanceTracerSection &) = delete;
+  ReanimatedTrace(const ReanimatedTrace &) = delete;
+  ReanimatedTrace &operator=(const ReanimatedTrace &) = delete;
+
+#if __has_include(<jsinspector-modern/tracing/PerformanceTracerSection.h>)
+ private:
+  std::optional<facebook::react::jsinspector_modern::tracing::PerformanceTracerSection<decltype(detail::traceValue(
+      std::declval<const Args &>()))...>>
+      section_;
+#else
+  ~ReanimatedTrace() {
+    if (start_) {
+      facebook::react::jsinspector_modern::tracing::PerformanceTracer::getInstance().reportTimeStamp(
+          name_, *start_, facebook::react::HighResTimeStamp::now(), detail::traceTrack(), "Reanimated");
+    }
+  }
 
  private:
-  const char *name_;
-  std::function<void(folly::dynamic &)> propsFunc_;
+  const char *name_ = nullptr;
   std::optional<facebook::react::HighResTimeStamp> start_;
+#endif
 };
 
 } // namespace reanimated

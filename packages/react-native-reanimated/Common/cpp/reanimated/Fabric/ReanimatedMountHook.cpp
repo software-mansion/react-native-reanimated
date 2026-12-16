@@ -35,7 +35,7 @@ void ReanimatedMountHook::shadowTreeDidMount(
     const RootShadowNode::Shared &rootShadowNode,
     HighResTimeStamp mountTime) noexcept {
   ReanimatedSystraceSection s("ReanimatedMountHook::shadowTreeDidMount");
-  ReanimatedPerformanceTracerSection pts("shadowTreeDidMount");
+  ReanimatedTrace trace("shadowTreeDidMount");
 
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     std::vector<Tag> removedTags;

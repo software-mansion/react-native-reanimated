@@ -51,7 +51,7 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     RootShadowNode::Unshared const &newRootShadowNode,
     const ShadowTreeCommitOptions &commitOptions) noexcept {
   ReanimatedSystraceSection s("ReanimatedCommitHook::shadowTreeWillCommit");
-  ReanimatedPerformanceTracerSection pts("ReanimatedCommitHook");
+  ReanimatedTrace trace("shadowTreeWillCommit");
 
   if (const auto proxy = registerLayoutAnimations(shadowTree)) {
     proxy->shadowTreeWillCommit(newRootShadowNode->getChildren().empty());
