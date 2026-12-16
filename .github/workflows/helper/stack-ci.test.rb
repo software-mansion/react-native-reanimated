@@ -115,6 +115,11 @@ class StackCITest < Minitest::Test
     refute_includes run_override('abc', 'other'), 'POST'
   end
 
+  def test_waiting_override_does_not_rerun_a_closed_or_draft_pr
+    refute_includes run_override('abc', state: 'closed'), 'POST'
+    refute_includes run_override('abc', draft: true), 'POST'
+  end
+
   def test_unlinked_feature_branch_runs_all_checks_before_stack_creation
     output = StringIO.new
     request = pr(2)
@@ -276,12 +281,12 @@ class StackCITest < Minitest::Test
     end
   end
 
-  def run_override(sha, label = 'full-ci-override')
+  def run_override(sha, label = 'full-ci-override', state: 'open', draft: false)
     script = @override.fetch('jobs').fetch('rerun').fetch('steps').first.fetch('run')
     fixture = <<~'BASH'
       gh() {
         case "$2" in
-          */pulls/*) echo '{"state":"open","draft":false,"head":{"sha":"abc"},"labels":[{"name":"'"$LABEL"'"}]}' ;;
+          */pulls/*) echo "$LIVE_PR" ;;
           */runs?event=pull_request\&head_sha=abc\&*)
             echo '{"workflow_runs":[{"id":42,"pull_requests":[{"number":1}]},{"id":43,"pull_requests":[{"number":2}]},{"id":41,"pull_requests":[{"number":1}]}]}' ;;
           --method) echo "$3 $4" ;;
@@ -289,7 +294,8 @@ class StackCITest < Minitest::Test
         esac
       }
     BASH
-    env = { 'GITHUB_REPOSITORY' => 'example/repo', 'PR' => '1', 'HEAD_SHA' => sha, 'LABEL' => label }
+    live = { state: state, draft: draft, head: { sha: 'abc' }, labels: [{ name: label }] }
+    env = { 'GITHUB_REPOSITORY' => 'example/repo', 'PR' => '1', 'HEAD_SHA' => sha, 'LIVE_PR' => JSON.generate(live) }
     output, status = Open3.capture2(env, 'bash', '-eo', 'pipefail', '-c', fixture + script)
     assert status.success?, output
     output
