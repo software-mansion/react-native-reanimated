@@ -8,25 +8,39 @@ import {
 } from '@babel/types';
 
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { generatedWorkletsDir } from './types';
+import { moduleScopeReservedNames } from './types';
 import { makeWorkletFactory } from './workletFactory';
 
 export function makeWorkletFactoryCall(
   path: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass
 ): CallExpression | MemberExpression {
-  const { factory, factoryCallParamPack, workletHash } = makeWorkletFactory(
-    path,
-    state
-  );
+  if (state.opts.bundleMode) {
+    const program = path.scope.getProgramParent();
+    for (const name of moduleScopeReservedNames) {
+      if (program.hasOwnBinding(name)) {
+        program.rename(name, program.generateUid(name));
+      }
+    }
+    for (
+      let scope = path.scope.parent;
+      scope !== program;
+      scope = scope.parent
+    ) {
+      if (scope.hasOwnBinding('require')) {
+        scope.rename('require', scope.generateUid('require'));
+      }
+    }
+  }
+
+  const { factory, factoryCallParamPack, workletModuleSpecifier } =
+    makeWorkletFactory(path, state);
 
   let factoryCall: CallExpression;
-  if (state.opts.bundleMode) {
+  if (workletModuleSpecifier !== undefined) {
     const workletModule = memberExpression(
       callExpression(identifier('require'), [
-        stringLiteral(
-          `react-native-worklets/${generatedWorkletsDir}/${workletHash}.js`
-        ),
+        stringLiteral(workletModuleSpecifier),
       ]),
       identifier('default')
     );

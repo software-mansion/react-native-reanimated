@@ -1,6 +1,7 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import test from 'node:test';
+
 import plugin from '../index.js';
 
 const { transform } = plugin;
@@ -24,23 +25,22 @@ test('transform returns the documented result shape', () => {
   );
   assert.deepEqual(
     Object.keys(result).sort(),
-    ['changed', 'code', 'files', 'map'].sort()
+    ['changed', 'code', 'map'].sort()
   );
   assert.equal(typeof result.code, 'string');
   assert.equal(typeof result.changed, 'boolean');
-  assert.ok(Array.isArray(result.files));
-  assert.deepEqual(Object.keys(result.files[0]).sort(), ['content', 'path']);
+  assert.match(result.code, /metro:inline;base64,/);
 });
 
 test('parse + codegen round-trips a file it does not touch', () => {
-  const { code, changed, files } = transform(
+  const { code, changed } = transform(
     'function foo(x) { return x + 2; }',
     'test.js',
     {}
   );
   assert.match(code, /function foo/);
   assert.equal(changed, false);
-  assert.equal(files.length, 0);
+  assert.doesNotMatch(code, /metro:inline/);
 });
 
 test('handles TSX', () => {
@@ -73,7 +73,6 @@ test('accepts every PluginOptions field without throwing', () => {
     importForwarding: { moduleNames: ['my-lib'], relativePaths: ['my-lib'] },
     envName: 'development',
     pluginVersion: '0.0.0',
-    workletsPackageDir: '/tmp',
   });
   assert.match(code, /const a = 1/);
 });
@@ -100,28 +99,30 @@ test('windows-style paths are normalised before use', () => {
   assert.match(code, /_WORKLETS_BUNDLE_MODE_ENABLED = true/);
 });
 
-function joinedFiles(files: { path: string; content: string }[]) {
-  return files.map((file) => file.content).join('\n');
+function workletSource(code: string) {
+  const match = code.match(/metro:inline;base64,([A-Za-z0-9+/=]+)/);
+  assert.ok(match);
+  return Buffer.from(match[1], 'base64').toString('utf8');
 }
 
 test('extraPlugins is accepted and ignored by the transform', () => {
   const input = `function foo() { 'worklet'; return 1; }`;
-  const { files } = transform(input, 'test.js', {
+  const { code } = transform(input, 'test.js', {
     extraPlugins: ['babel-plugin-foo'],
   });
-  assert.match(joinedFiles(files), /__workletHash/);
+  assert.match(workletSource(code), /__workletHash/);
 });
 
 test('__pluginVersion comes from opts', () => {
   const input = `function foo() { 'worklet'; return 1; }`;
-  const { files } = transform(input, 'test.js', { pluginVersion: '1.2.3' });
-  assert.match(joinedFiles(files), /__pluginVersion\s*=\s*"1\.2\.3"/);
+  const { code } = transform(input, 'test.js', { pluginVersion: '1.2.3' });
+  assert.match(workletSource(code), /__pluginVersion\s*=\s*"1\.2\.3"/);
 });
 
 test('__pluginVersion falls back to the baked version', () => {
   const input = `function foo() { 'worklet'; return 1; }`;
-  const { files } = transform(input, 'test.js', {});
-  assert.match(joinedFiles(files), /__pluginVersion\s*=\s*"[^"]+"/);
+  const { code } = transform(input, 'test.js', {});
+  assert.match(workletSource(code), /__pluginVersion\s*=\s*"[^"]+"/);
 });
 
 test('cjs file extension parses as plain JS (no TSX cast handling)', () => {
@@ -139,25 +140,25 @@ test('disableInlineStylesWarning suppresses the warning', () => {
 });
 
 test('to_identifier matches @babel/types on leading digits and unicode', () => {
-  const { files: a } = transform(
+  const { code: a } = transform(
     `const value = 1; const w = () => { 'worklet'; return value; };`,
     '/proj/2dExample.js',
     {}
   );
-  assert.match(a[0].content, /dExampleJs1Factory/);
-  const { files: b } = transform(
+  assert.match(workletSource(a), /dExampleJs1Factory/);
+  const { code: b } = transform(
     `const value = 1; const w = function ünïcode(){ 'worklet'; return value; };`,
     'test.js',
     {}
   );
-  assert.match(b[0].content, /ünïcode_testJs1Factory/);
+  assert.match(workletSource(b), /ünïcode_testJs1Factory/);
 });
 
 test('to_identifier rejects non-ID_Continue numerics', () => {
-  const { files } = transform(
+  const { code } = transform(
     `const value = 1; export const f = () => { 'worklet'; return value; };`,
     '/tmp/x².js',
     {}
   );
-  assert.match(files[0].content, /xJs1Factory/);
+  assert.match(workletSource(code), /xJs1Factory/);
 });

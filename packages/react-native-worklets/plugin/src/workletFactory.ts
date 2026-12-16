@@ -39,12 +39,11 @@ import { strict as assert } from 'assert';
 import { basename, dirname, relative, sep } from 'path';
 
 import { getClosure } from './closure';
-import { generateWorkletFile } from './generate';
+import { generateWorkletModule } from './generate';
 import { compileWorkletToHbc } from './hermesBytecode';
-import { updateRelativeRequires } from './imports';
 import { workletTransformSync } from './transform';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { workletClassFactorySuffix } from './types';
+import { moduleScopeReservedNames, workletClassFactorySuffix } from './types';
 import { isRelease } from './utils';
 import { buildWorkletString, shiftFirstLine } from './workletStringCode';
 
@@ -58,7 +57,7 @@ export function makeWorkletFactory(
 ): {
   factory: FunctionExpression;
   factoryCallParamPack: ArrayExpression;
-  workletHash: number;
+  workletModuleSpecifier: string | undefined;
 } {
   // Returns a new FunctionExpression which is a workletized version of provided
   // FunctionDeclaration, FunctionExpression, ArrowFunctionExpression or ObjectMethod.
@@ -144,6 +143,7 @@ export function makeWorkletFactory(
         )
       : []),
     ...outerReferenceNames(fun),
+    ...(state.opts.bundleMode ? moduleScopeReservedNames : []),
     ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
   ]);
   while (reservedNames.has(reactName)) {
@@ -177,16 +177,15 @@ export function makeWorkletFactory(
     codeObject.map
   );
   assert(funString, '`funString` is undefined.');
-  const workletHash = hash(
-    makeWorkletHashKey(
-      fun,
-      state,
-      closureVariables.map((variable) => variable.name),
-      [...moduleBindingsToImport, ...relativeBindingsToImport].map(
-        (binding) => binding.identifier.name
-      )
-    )
-  );
+  const workletHash = state.opts.bundleMode
+    ? undefined
+    : hash(
+        makeWorkletHashKey(
+          fun,
+          state,
+          closureVariables.map((variable) => variable.name)
+        )
+      );
 
   let lineOffset = 1;
   if (closureVariables.length > 0) {
@@ -208,15 +207,14 @@ export function makeWorkletFactory(
   );
 
   const initDataId =
-    pathForStringDefinitions.parentPath.scope.generateUidIdentifier(
-      `worklet_${workletHash}_init_data`
-    );
-
-  const shouldIncludeInitData =
-    !state.opts.omitNativeOnlyData && !state.opts.bundleMode;
+    workletHash !== undefined && !state.opts.omitNativeOnlyData
+      ? pathForStringDefinitions.parentPath.scope.generateUidIdentifier(
+          `worklet_${workletHash}_init_data`
+        )
+      : undefined;
 
   const shouldEmitBytecode =
-    !!state.opts.hermesBytecode && isRelease(state) && shouldIncludeInitData;
+    !!state.opts.hermesBytecode && isRelease(state) && initDataId !== undefined;
 
   const bytecode = shouldEmitBytecode
     ? compileWorkletToHbc(funString, state)
@@ -264,7 +262,7 @@ export function makeWorkletFactory(
     );
   }
 
-  if (shouldIncludeInitData) {
+  if (initDataId) {
     const initDataDeclaration = variableDeclaration('const', [
       variableDeclarator(initDataId, initDataObjectExpression),
     ]);
@@ -323,18 +321,22 @@ export function makeWorkletFactory(
           ),
         ]
       : []),
-    expressionStatement(
-      assignmentExpression(
-        '=',
-        memberExpression(
-          identifier(reactName),
-          identifier('__workletHash'),
-          false
-        ),
-        numericLiteral(workletHash)
-      )
-    ),
   ];
+  if (workletHash !== undefined) {
+    statements.push(
+      expressionStatement(
+        assignmentExpression(
+          '=',
+          memberExpression(
+            identifier(reactName),
+            identifier('__workletHash'),
+            false
+          ),
+          numericLiteral(workletHash)
+        )
+      )
+    );
+  }
 
   const shouldInjectVersion = !isRelease(state);
   if (shouldInjectVersion) {
@@ -352,7 +354,7 @@ export function makeWorkletFactory(
     );
   }
 
-  if (shouldIncludeInitData) {
+  if (initDataId) {
     statements.push(
       expressionStatement(
         assignmentExpression(
@@ -415,7 +417,7 @@ export function makeWorkletFactory(
     return clonedId;
   });
 
-  if (shouldIncludeInitData) {
+  if (initDataId) {
     factoryParams.unshift(cloneNode(initDataId, true));
   }
 
@@ -431,15 +433,16 @@ export function makeWorkletFactory(
 
   const factoryCallParamPack = arrayExpression(factoryCallArgs);
 
+  let workletModuleSpecifier: string | undefined;
   if (state.opts.bundleMode) {
-    updateRelativeRequires(factory, state);
-
-    generateWorkletFile(
+    funExpression.loc = fun.node.loc;
+    factory.loc = fun.node.loc;
+    workletModuleSpecifier = generateWorkletModule(
       moduleBindingsToImport,
       relativeBindingsToImport,
       factory,
-      workletHash,
-      state
+      state,
+      closureVariables.filter(({ name }) => moduleScopeReservedNames.has(name))
     );
   }
 
@@ -447,7 +450,7 @@ export function makeWorkletFactory(
   // to avoid further workletization inside the factory.
   factory.workletized = true;
 
-  return { factory, factoryCallParamPack, workletHash };
+  return { factory, factoryCallParamPack, workletModuleSpecifier };
 }
 
 function hasDirective(
@@ -497,8 +500,7 @@ function shouldMockVersion(): boolean {
 function makeWorkletHashKey(
   fun: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass,
-  closureNames: string[],
-  importNames: string[]
+  closureNames: string[]
 ): string {
   const filename = state.file.opts.filename;
   const root =
@@ -521,11 +523,7 @@ function makeWorkletHashKey(
     !isBlockStatement(fun.node.body) ||
     fun.node.body.extra?.workletsExpressionBody === true;
   const arrow = isExpressionBody ? '=>' : '';
-  const imports =
-    importNames.length > 0
-      ? `{${[...new Set(importNames)].sort().join(',')}}`
-      : '';
-  return `${source}:${workletSelfName(fun)}[${closureNames.join(',')}]${imports}${prefix}(${parts.join(',')})${arrow}${body}`.replace(
+  return `${source}:${workletSelfName(fun)}[${closureNames.join(',')}]${prefix}(${parts.join(',')})${arrow}${body}`.replace(
     /\r\n?/g,
     '\n'
   );

@@ -39,6 +39,10 @@ describe('Release of values cached for a destroyed Worker Runtime', () => {
     let completed = 0;
     for (let i = 0; i < ITERATIONS; i++) {
       const holders = [makeRemoteFunctionOnShortLivedRuntime(i)];
+      expect(
+        (holders[0] as unknown as { __remoteFunction?: boolean })
+          .__remoteFunction
+      ).toBe(true);
       await collectGarbage();
 
       const successors = [createSuccessorRuntime(i)];
@@ -79,7 +83,19 @@ function makeRemoteFunctionOnShortLivedRuntime(index: number) {
   return runOnRuntimeSync(runtime, () => {
     'worklet';
     const values = [index, index + 1, index + 2];
-    return () => values.length - 2;
+    const hostedFunction = () => values.length - 2;
+    if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+      return hostedFunction;
+    }
+    const createSerializableNonWorkletFunction = globalThis
+      .__workletsModuleProxy.createSerializableNonWorkletFunction as (
+      fun: () => number,
+      name: string
+    ) => () => number;
+    return createSerializableNonWorkletFunction(
+      hostedFunction,
+      'hostedFunction'
+    );
   });
 }
 

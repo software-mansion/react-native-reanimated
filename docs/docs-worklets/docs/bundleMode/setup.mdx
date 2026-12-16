@@ -9,7 +9,10 @@ import ThemedImage from '@theme/ThemedImage';
 
 # Setup
 
-To use `react-native-worklets`'s Bundle Mode feature, you need to make the following changes in your repository:
+Bundle Mode requires React Native 0.89 with Metro 0.88 or newer and a transformer that supports virtual modules.
+Install `metro` as a direct dependency of your app at the version used by your CLI to satisfy the Worklets peer dependency.
+The Babel and Oxc plugins pass worklets directly to Metro through `metro:inline`.
+If you're upgrading from file-based Bundle Mode, remove the Metro file indexing patch and clear Metro's cache.
 
 ## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
 
@@ -103,34 +106,14 @@ presets: [
   </TabItem>
 </Tabs>
 
-## Enable seamless Metro bundling
-
-_This step is optional but highly recommended._
-
-If you run the app after just executing the above steps, you will see an error "Failed to get the SHA-1 for ...":
-
-<ThemedImage
-  sources={{
-light: useBaseUrl('/img/sha-light.png'),
-dark: useBaseUrl('/img/sha-dark.png'),
-}}
-  alt="Bundle Mode Metro error logs"
-/>
-
-This is due to the fact that Bundle Mode isolates each worklet function in a separate module (file) on the fly and the Metro bundler doesn't index these isolated modules in time.
-
-To fix this issue you can do one of the following:
-
-1. Reload the app and Metro a couple of times until Metro picks up all the new modules. You will have to do it each time. Not recommended.
-1. Patch `metro` package for it to synchronously index new modules created by Bundle Mode. This is the recommended approach. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
-
-This patch is a temporary workaround until necessary changes are merged into Metro.
+Apply `getBundleModeMetroConfig` after merging your Metro settings so Worklets uses the final `projectRoot` and `server.unstable_serverRoot` for Fast Refresh.
 
 ## Enable fast refresh on Worklet Runtimes
 
 _This step is optional but highly recommended._
 
-React Native's Fast Refresh (hot reload) feature doesn't apply to Worklet Runtimes out of the box. Therefore, when you change a worklet function's code you will see an error "\[Worklets] Unable to resolve worklet with hash ...".
+By default, Fast Refresh updates only the React Native Runtime.
+When a Worklet Runtime tries to load an updated worklet, it may throw `[Worklets] Unable to resolve worklet with hash ...`.
 
 <ThemedImage
   sources={{
@@ -140,9 +123,7 @@ dark: useBaseUrl('/img/hot-dark.png'),
   alt="Bundle Mode Fast Refresh error logs"
 />
 
-This is due to the fact that the Fast Refresh update wasn't sent to the Worklet Runtime and it doesn't know that a new worklet function with the given hash exists.
-
-To fix this issue, send Fast Refresh updates to Worklet Runtimes. How depends on your Metro version:
+To forward updates to Worklet Runtimes, check your Metro version:
 
 <Tabs groupId="metro-version">
   <TabItem value="0.88.2" label="Metro 0.88.2 and newer">
@@ -151,12 +132,10 @@ To fix this issue, send Fast Refresh updates to Worklet Runtimes. How depends on
     If you applied the `metro-runtime` patch on an older Metro, remove it when you upgrade. It does not apply to `metro-runtime` 0.88.2, so your package manager reports a patch error until you remove it.
   </TabItem>
 
-  <TabItem value="0.88.1" label="Metro 0.88.1 and older">
-    Patch the `metro-runtime` package for it to send Fast Refresh updates to Worklet Runtimes. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
+  <TabItem value="0.88.1" label="Metro 0.88.0 and 0.88.1">
+    Apply the [`metro-runtime` patch](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches). It does not require building React Native from source. Without the patch, reload the app after editing a worklet.
   </TabItem>
 </Tabs>
-
-Without this, you have to reload the app on each worklet code change, which virtually defeats the purpose of Fast Refresh.
 
 ## Reduce development memory usage
 

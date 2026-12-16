@@ -88,7 +88,7 @@
     }
   },
   "resolutions": {
-    "metro": "patch:metro@npm%3A0.88.2#~/.yarn/patches/metro-npm-0.88.2-bundle-mode.patch",
+    "metro": "0.88.2",
     "metro-runtime": "0.88.2"
   }
 }

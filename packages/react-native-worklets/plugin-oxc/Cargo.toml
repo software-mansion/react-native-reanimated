@@ -8,6 +8,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+base64 = "0.22"
 oxc_allocator = "0.132"
 oxc_ast = "0.132"
 oxc_ast_visit = "0.132"

@@ -14006,6 +14006,7 @@ __metadata:
     d3-shape: "npm:3.2.0"
     fuse.js: "npm:7.5.0"
     madge: "npm:8.0.0"
+    metro: "npm:0.88.2"
     react: "npm:19.3.0"
     react-dom: "npm:19.3.0"
     react-native: "npm:0.89.0"
@@ -23131,56 +23132,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro@patch:metro@npm%3A0.88.2#~/.yarn/patches/metro-npm-0.88.2-bundle-mode.patch":
-  version: 0.88.2
-  resolution: "metro@patch:metro@npm%3A0.88.2#~/.yarn/patches/metro-npm-0.88.2-bundle-mode.patch::version=0.88.2&hash=f4ccda"
-  dependencies:
-    "@babel/code-frame": "npm:^7.29.0"
-    "@babel/core": "npm:^7.25.2"
-    "@babel/generator": "npm:^7.29.1"
-    "@babel/parser": "npm:^7.29.9"
-    "@babel/template": "npm:^7.28.6"
-    "@babel/traverse": "npm:^7.29.10"
-    "@babel/types": "npm:^7.29.8"
-    "@types/babel__core": "npm:^7.1.14"
-    "@types/babel__traverse": "npm:^7.0.6"
-    "@types/connect": "npm:^3.4.35"
-    "@types/ws": "npm:^7.4.7"
-    "@types/yargs": "npm:^17.0.35"
-    accepts: "npm:^2.0.0"
-    connect: "npm:^3.6.5"
-    debug: "npm:^4.4.0"
-    error-stack-parser: "npm:^2.0.6"
-    flow-enums-runtime: "npm:^0.0.6"
-    flow-parser: "npm:0.340.0"
-    invariant: "npm:^2.2.4"
-    jest-worker: "npm:^29.7.0"
-    jsc-safe-url: "npm:^0.2.2"
-    metro-babel-transformer: "npm:0.88.2"
-    metro-cache: "npm:0.88.2"
-    metro-cache-key: "npm:0.88.2"
-    metro-config: "npm:0.88.2"
-    metro-core: "npm:0.88.2"
-    metro-file-map: "npm:0.88.2"
-    metro-resolver: "npm:0.88.2"
-    metro-runtime: "npm:0.88.2"
-    metro-source-map: "npm:0.88.2"
-    metro-symbolicate: "npm:0.88.2"
-    metro-transform-plugins: "npm:0.88.2"
-    metro-transform-worker: "npm:0.88.2"
-    mime-types: "npm:^3.0.1"
-    nullthrows: "npm:^1.1.1"
-    serialize-error: "npm:^2.1.0"
-    source-map: "npm:^0.5.6"
-    throat: "npm:^5.0.0"
-    ws: "npm:^7.5.10"
-    yargs: "npm:^17.6.2"
-  bin:
-    metro: src/cli.js
-  checksum: 10/4639c5e51b52bf0a515beb8b5a78a770b1b3de5f1cce5e5109771ef1f30c54a207a3348eb07c7a3f868ffd2cf67ec644b1ed2efedb24faad9036b7abcb2f2ce6
-  languageName: node
-  linkType: hard
-
 "micromark-core-commonmark@npm:^2.0.0":
   version: 2.0.3
   resolution: "micromark-core-commonmark@npm:2.0.3"
@@ -27384,6 +27335,7 @@ __metadata:
     jest-expo: "npm:57.0.3"
     knip: "npm:5.61.3"
     madge: "npm:8.0.0"
+    metro: "npm:0.88.2"
     react: "npm:19.3.0"
     react-dom: "npm:19.3.0"
     react-native: "npm:0.89.0"
@@ -27562,6 +27514,7 @@ __metadata:
   peerDependencies:
     "@babel/core": "*"
     "@react-native/metro-config": "*"
+    metro: ">=0.88.0"
     metro-runtime: "*"
     react: "*"
     react-native: 0.87 - 0.89
