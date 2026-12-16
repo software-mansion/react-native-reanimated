@@ -11,15 +11,17 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import {
+  advanceAnimationTimer,
+  callTracker,
   describe,
   expect,
   getTestComponent,
-  notify,
+  getTrackerCallCount,
+  mockAnimationTimer,
   render,
   test,
   useTestRef,
-  wait,
-  waitForNotification,
+  waitForFrames,
 } from '../../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../../ReJest/types';
 
@@ -30,9 +32,7 @@ type TestCase = {
   animationNumber: number;
 };
 
-const START_NOTIFICATION_NAME = 'START_NOTIFICATION';
-const MIDDLE_NOTIFICATION_NAME = 'MIDDLE_NOTIFICATION';
-const FINAL_NOTIFICATION_NAME = 'FINAL_NOTIFICATION';
+const COMPLETED_SEGMENTS = 'completed segments';
 
 describe('WithSequence animation of number', () => {
   enum Component {
@@ -50,33 +50,30 @@ describe('WithSequence animation of number', () => {
     const ref = useTestRef(Component.ACTIVE);
 
     const animateValueFn = useCallback(
-      function animateValue(finalValue: number, sendNotification: boolean) {
+      function animateValue(finalValue: number) {
         'worklet';
+        const onFinish = (finished?: boolean) => {
+          if (finished) {
+            callTracker(COMPLETED_SEGMENTS);
+          }
+        };
         switch (animationNumber) {
           case 0:
             return withDelay(
               DELAY,
               withSequence(
-                withTiming(
-                  finalValue,
-                  { duration: 200 },
-                  () => sendNotification && notify(START_NOTIFICATION_NAME)
-                ),
+                withTiming(finalValue, { duration: 200 }, onFinish),
                 withDelay(
                   DELAY,
                   withTiming(
                     middleValue,
                     { duration: 300, easing: Easing.exp },
-                    () => sendNotification && notify(MIDDLE_NOTIFICATION_NAME)
+                    onFinish
                   )
                 ),
                 withDelay(
                   DELAY,
-                  withTiming(
-                    finalValue + 20,
-                    { duration: 200 },
-                    () => sendNotification && notify(FINAL_NOTIFICATION_NAME)
-                  )
+                  withTiming(finalValue + 20, { duration: 200 }, onFinish)
                 )
               )
             );
@@ -87,7 +84,7 @@ describe('WithSequence animation of number', () => {
                 withSpring(
                   finalValue,
                   { duration: 200, dampingRatio: 1 },
-                  () => sendNotification && notify(START_NOTIFICATION_NAME)
+                  onFinish
                 )
               ),
               withDelay(
@@ -95,7 +92,7 @@ describe('WithSequence animation of number', () => {
                 withSpring(
                   middleValue,
                   { duration: 300, dampingRatio: 1.5 },
-                  () => sendNotification && notify(MIDDLE_NOTIFICATION_NAME)
+                  onFinish
                 )
               ),
               withDelay(
@@ -103,7 +100,7 @@ describe('WithSequence animation of number', () => {
                 withSpring(
                   finalValue + 20,
                   { duration: 200, dampingRatio: 0.9 },
-                  () => sendNotification && notify(FINAL_NOTIFICATION_NAME)
+                  onFinish
                 )
               )
             );
@@ -114,26 +111,18 @@ describe('WithSequence animation of number', () => {
                 withSpring(
                   finalValue,
                   { duration: 1000, dampingRatio: 1 },
-                  () => {
-                    sendNotification && notify(START_NOTIFICATION_NAME);
-                  }
+                  onFinish
                 ),
                 withDelay(
                   DELAY,
-                  withSpring(
-                    middleValue,
-                    { duration: 1000 },
-                    () => sendNotification && notify(MIDDLE_NOTIFICATION_NAME)
-                  )
+                  withSpring(middleValue, { duration: 1000 }, onFinish)
                 ),
                 withDelay(
                   DELAY,
                   withSpring(
                     finalValue + 20,
                     { duration: 1000, dampingRatio: 1 },
-                    () => {
-                      sendNotification && notify(FINAL_NOTIFICATION_NAME);
-                    }
+                    onFinish
                   )
                 )
               )
@@ -141,12 +130,12 @@ describe('WithSequence animation of number', () => {
         }
         return 0;
       },
-      [animationNumber, leftActiveSV.value, middleValue]
+      [animationNumber, middleValue]
     );
 
     const styleActive = useAnimatedStyle(() => {
       return {
-        left: animateValueFn(leftActiveSV.value, true),
+        left: animateValueFn(leftActiveSV.value),
       };
     });
 
@@ -177,6 +166,7 @@ describe('WithSequence animation of number', () => {
   ])(
     'Animate ${0} → ${2} → ${1} → (${2} + 20), animation nr ${3}',
     async ([startValue, middleValue, finalValue, animationNumber]) => {
+      await mockAnimationTimer({ autoAdvance: false });
       await render(
         <WidthComponent
           startValue={startValue}
@@ -188,34 +178,32 @@ describe('WithSequence animation of number', () => {
       const activeComponent = getTestComponent(Component.ACTIVE);
 
       const margin = 30;
-      const stopValues = [
-        startValue,
-        finalValue,
-        middleValue,
-        finalValue + 20,
-      ].map((value) => value + margin);
-
-      await wait(DELAY / 2);
-      // TODO The condition below is not fulfilled, decide whether its bug or expected behavior
-      // expect(await activeComponent.getAnimatedStyle('left')).toBe(stopValues[0], ComparisonMode.DISTANCE);
-      await waitForNotification(START_NOTIFICATION_NAME);
-      expect(await activeComponent.getAnimatedStyle('left')).toBe(
-        stopValues[1],
-        ComparisonMode.PIXEL
-      );
-      await waitForNotification(MIDDLE_NOTIFICATION_NAME);
-      expect(await activeComponent.getAnimatedStyle('left')).toBe(
-        stopValues[2],
-        ComparisonMode.PIXEL
-      );
-      await waitForNotification(FINAL_NOTIFICATION_NAME);
-      expect(await activeComponent.getAnimatedStyle('left')).toBe(
-        stopValues[3],
-        ComparisonMode.PIXEL
-      );
+      const stopValues = [finalValue, middleValue, finalValue + 20];
+      await waitForFrames(3);
+      for (const [index, value] of stopValues.entries()) {
+        await advanceAnimationTimer(DELAY);
+        await advanceUntilSegmentEnds(index + 1);
+        expect(await activeComponent.getAnimatedStyle('left')).toBe(
+          value + margin,
+          ComparisonMode.PIXEL
+        );
+      }
     }
   );
 });
+
+async function advanceUntilSegmentEnds(segment: number) {
+  const step = 64;
+  for (let elapsed = 0; elapsed <= 5000; elapsed += step) {
+    const { onUI } = await getTrackerCallCount(COMPLETED_SEGMENTS);
+    if (onUI === segment) {
+      return;
+    }
+    await advanceAnimationTimer(step);
+  }
+  throw new Error(`Segment ${segment} did not finish in 5 seconds`);
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,

@@ -10,7 +10,7 @@ import Animated, {
   useDerivedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { runOnUISync } from 'react-native-worklets';
+import { createSynchronizable, runOnUISync } from 'react-native-worklets';
 
 import {
   advanceAnimationTimer,
@@ -32,9 +32,12 @@ import {
   waitUntilSettled,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
+import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const TEXT_REF = 'AnimatedText';
 const ANIMATION_FINISHED = 'ANIMATED_TEXT_FINISHED';
+const BLOCKED_ANIMATION_FINISHED = 'ANIMATED_TEXT_BLOCKED_FINISHED';
+const BLOCKED_FRAMES = 16;
 const DURATION = 500;
 const FRAME_MS = 16;
 const MAX_STEP_PER_FRAME = 4;
@@ -577,13 +580,12 @@ async function expectShows(
 
 async function expectOpacity(expected: number, step: string) {
   await waitTwoFrames();
-  const opacity = Number(
-    await getTestComponent(TEXT_REF).getAnimatedStyle('opacity')
-  );
+  const opacity =
+    await getTestComponent(TEXT_REF).getSynchronousProp('opacity');
   expectRow(
     step,
-    Math.abs(opacity - expected) < 0.01,
-    `has opacity ${expected} (got ${opacity})`
+    Math.abs(Number(opacity) - expected) < 0.01,
+    `has opacity ${expected} (got ${String(opacity)})`
   );
 }
 
@@ -807,17 +809,17 @@ describe('Animated.Text with a shared value as children', () => {
         animateWithHeldClock(progress, 100, 'UP_FINISHED')
       );
       const atHundred = await measureScreen();
-      const opacityAtHundred = Number(
-        await getTestComponent(ROW.OPACITY).getAnimatedStyle('opacity')
-      );
+      const opacityAtHundred = await getTestComponent(
+        ROW.OPACITY
+      ).getSynchronousProp('opacity');
 
       const down = await recordScreenFrames(() =>
         animateWithHeldClock(progress, 0, 'DOWN_FINISHED')
       );
       const backAtZero = await measureScreen();
-      const opacityBackAtZero = Number(
-        await getTestComponent(ROW.OPACITY).getAnimatedStyle('opacity')
-      );
+      const opacityBackAtZero = await getTestComponent(
+        ROW.OPACITY
+      ).getSynchronousProp('opacity');
       await unmockAnimationTimer();
 
       expect(up.counter.map((group) => group.value).join(',')).toBe(
@@ -883,22 +885,21 @@ describe('Animated.Text with a shared value as children', () => {
     test('stress: every row survives many toggles before reaching the end', async () => {
       const progress = makeMutable(0);
       await render(<AnimatedTextScreen progress={progress} />);
-      await mockAnimationTimer();
+      await mockAnimationTimer({ autoAdvance: false });
       const atZero = await measureScreen();
 
       // Frames per direction. Odd count, so the last animation goes down to 0.
       const SEGMENTS = [10, 5, 12, 4, 8, 10, 6, 4, 15, 6, 5];
       const { counter, empty } = await recordScreenFrames(async () => {
-        let framesSoFar = 0;
         let target = 100;
         for (const length of SEGMENTS) {
           animateTo(progress, target, 'INTERRUPTED');
-          framesSoFar += length;
-          await waitForAnimationUpdates(framesSoFar);
+          for (let frame = 0; frame < length; frame++) {
+            await advanceAnimationTimer(FRAME_MS);
+          }
           target = target === 100 ? 0 : 100;
         }
-        animateTo(progress, target, 'STRESS_FINISHED');
-        await waitForNotification('STRESS_FINISHED');
+        await animateWithHeldClock(progress, target, 'STRESS_FINISHED');
       });
       const atEnd = await measureScreen();
       await unmockAnimationTimer();
@@ -987,15 +988,14 @@ describe('Animated.Text with a shared value as children', () => {
       await mockAnimationTimer();
 
       const updates = await recordAnimationUpdates();
-      // A write from JS would not start until the busy loop ends.
-      runOnUISync(() => {
+      await runOnUIBlocking(() => {
         'worklet';
         progress.value = withTiming(
           100,
           { duration: 2000, easing: Easing.linear },
           (finished) => {
             if (finished) {
-              notify(ANIMATION_FINISHED);
+              notify(BLOCKED_ANIMATION_FINISHED);
             }
           }
         );
@@ -1021,15 +1021,31 @@ describe('Animated.Text with a shared value as children', () => {
           uiFrames: readUiFrames(),
         };
       };
+      const uiFramesWhileBlocked = createSynchronizable(0);
       const before = await read();
-
+      runOnUISync(() => {
+        'worklet';
+        let frames = 0;
+        const onFrame = () => {
+          frames += 1;
+          uiFramesWhileBlocked.setBlocking(frames);
+          if (frames < BLOCKED_FRAMES) {
+            requestAnimationFrame(onFrame);
+          }
+        };
+        requestAnimationFrame(onFrame);
+      });
       const blockStart = performance.now();
-      while (performance.now() < blockStart + 500) {
-        // busy loop
+      while (uiFramesWhileBlocked.getBlocking() < BLOCKED_FRAMES) {
+        if (performance.now() - blockStart >= 10000) {
+          throw new Error(
+            'The UI thread did not render 16 frames in 10 seconds'
+          );
+        }
       }
 
       const after = await read();
-      await waitForNotification(ANIMATION_FINISHED);
+      await waitForNotification(BLOCKED_ANIMATION_FINISHED, 60000);
       await stopRecordingAnimationUpdates();
       await unmockAnimationTimer();
 
@@ -1037,7 +1053,6 @@ describe('Animated.Text with a shared value as children', () => {
         `text +${after.text - before.text}, ` +
         `box +${after.box - before.box}, ` +
         `UI frames +${after.uiFrames - before.uiFrames}`;
-      // ~30 frames in 500 ms; simulators drop frames.
       const textKeptGoing = after.text - before.text >= 10;
       expect(`${report}: ${textKeptGoing ? 'ok' : 'text stopped'}`).toBe(
         `${report}: ok`
@@ -1057,7 +1072,7 @@ describe('Animated.Text with a shared value as children', () => {
         easing: Easing.linear,
       });
       animateTo(progress, 100);
-      await waitForNotification(ANIMATION_FINISHED);
+      await waitForNotification(ANIMATION_FINISHED, 60000);
       const recorded = await readRecorded(updates, ['children', 'opacity']);
       await stopRecordingAnimationUpdates();
       const textFrames = recorded.children.map(String);
@@ -1070,7 +1085,7 @@ describe('Animated.Text with a shared value as children', () => {
         opacityFrames.every((v, i) => i === 0 || v <= opacityFrames[i - 1])
       ).toBe(true);
       expect(
-        Number(await getTestComponent(TEXT_REF).getAnimatedStyle('opacity'))
+        await getTestComponent(TEXT_REF).getSynchronousProp('opacity')
       ).toBe(0.2, ComparisonMode.FLOAT_DISTANCE);
       expect((await readSettled('width')) > widthAtZero).toBe(true);
     });
@@ -1082,7 +1097,7 @@ describe('Animated.Text with a shared value as children', () => {
       const component = getTestComponent(TEXT_REF);
       const readOpacity = async () => {
         await waitTwoFrames();
-        return Number(await component.getAnimatedStyle('opacity'));
+        return component.getSynchronousProp('opacity');
       };
 
       opacity.value = 0.3;

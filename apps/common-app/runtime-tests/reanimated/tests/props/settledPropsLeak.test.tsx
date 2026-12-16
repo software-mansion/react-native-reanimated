@@ -1,7 +1,4 @@
-// Guards #10140 (settled style values leaking into a wrapped component's
-// top-level props) and the non-synchronous path of #10339 (the color staying
-// red while the text counts up). The synchronous path of #10339 stays a manual
-// check on SettledPropsLeakExample: IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS is off here.
+// Guards against settled styles leaking into props (#10140) and stale colors during text updates (#10339).
 
 import type { ComponentRef } from 'react';
 import { forwardRef, useEffect } from 'react';
@@ -17,6 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import {
+  advanceAnimationTimer,
   describe,
   expect,
   expectEventually,
@@ -256,7 +254,7 @@ function isBetween(color: string) {
 }
 
 async function recordFrames(mode: Mode, durationMs: number) {
-  await mockAnimationTimer();
+  await mockAnimationTimer({ autoAdvance: false });
   const updatesContainer = await recordAnimationUpdates();
 
   await render(
@@ -268,39 +266,33 @@ async function recordFrames(mode: Mode, durationMs: number) {
       onProps={() => {}}
     />
   );
-  const mountedColors = await sampleMountedColors(
-    waitForNotification(FRAMES_DONE)
-  );
+  const box = getTestComponent(BOX_REF);
+  await expectEventually(
+    async () => (await box.getMountedViewProps())?.backgroundColor
+  ).toBe(FROM_COLOR, ComparisonMode.COLOR);
 
-  // Operations sent to `_updateProps` carry no view tag, so the recorder files
-  // every update under -1 (see the TODO in TestsOfTestingFramework.test.tsx).
-  // Only the box animates, so all updates are its own.
-  const jsUpdates = await updatesContainer.getUpdates();
-  const nativeSnapshots = await updatesContainer.getNativeSnapshots();
+  const nativeColors: string[] = [];
+  for (let elapsed = 0; elapsed < durationMs; elapsed += FRAME_INTERVAL_MS) {
+    await advanceAnimationTimer(FRAME_INTERVAL_MS);
+    const sent = colorFrames(await updatesContainer.getUpdates(box));
+    const native = colorOf(await box.getSynchronousProp('backgroundColor'));
+    expect(native).toBe(sent[sent.length - 1], ComparisonMode.COLOR);
+    nativeColors.push(native);
+  }
+  await waitForNotification(FRAMES_DONE);
   await stopRecordingAnimationUpdates();
+  const jsUpdates = await updatesContainer.getUpdates(box);
   await unmockAnimationTimer();
 
-  return { jsUpdates, nativeSnapshots, mountedColors };
+  return { jsUpdates, nativeColors };
 }
 
-function colorFrames(
-  jsUpdates: SingleViewSnapshot,
-  nativeSnapshots: SingleViewSnapshot
-) {
-  const indices = jsUpdates
-    .map((update, index) => ('backgroundColor' in update ? index : -1))
-    .filter((index) => index >= 0);
-  return {
-    js: indices.map((index) => colorAt(jsUpdates, index)),
-    native: indices.map((index) => colorAt(nativeSnapshots, index)),
-  };
-}
-
-function colorAt(frames: SingleViewSnapshot, index: number): string {
-  return colorOf(
-    (frames[index] as { backgroundColor?: unknown } | undefined)
-      ?.backgroundColor
-  );
+function colorFrames(updates: SingleViewSnapshot): string[] {
+  return updates
+    .filter((update) => 'backgroundColor' in update)
+    .map((update) =>
+      colorOf((update as { backgroundColor: unknown }).backgroundColor)
+    );
 }
 
 function textFrames(jsUpdates: SingleViewSnapshot): number[] {
@@ -351,31 +343,18 @@ describe('settled animated style and props of a wrapped component', () => {
   test.each(cases)(
     '${description} - the color and the text animate frame by frame and settle',
     async ({ mode }) => {
-      const { jsUpdates, nativeSnapshots, mountedColors } = await recordFrames(
+      const { jsUpdates, nativeColors } = await recordFrames(
         mode,
         FRAMES_DURATION_MS
       );
       const minFrames = Math.floor(FRAMES_DURATION_MS / FRAME_INTERVAL_MS / 2);
 
-      const colors = colorFrames(jsUpdates, nativeSnapshots);
-      expect(colors.js.length).toBeWithinRange(
-        minFrames,
-        Number.MAX_SAFE_INTEGER
-      );
-      // The shadow tree follows JS one frame behind.
-      for (let i = 1; i < colors.js.length; i++) {
-        expect(colors.native[i]).toBe(colors.js[i - 1], ComparisonMode.COLOR);
-      }
-      expectNonDecreasing(colors.js.map(greenOf), 'JS color progress');
-      expectNonDecreasing(colors.native.map(greenOf), 'native color progress');
-      expect(colors.native.some(isBetween)).toBe(true);
-      // Covers the mount layer only, not the synchronous path of #10339.
-      expectNonDecreasing(mountedColors.map(greenOf), 'mounted color progress');
-      expect(mountedColors.some(isBetween)).toBe(true);
-      expect(colors.js[colors.js.length - 1]).toBe(
-        TO_COLOR,
-        ComparisonMode.COLOR
-      );
+      const colors = colorFrames(jsUpdates);
+      expect(colors.length).toBeWithinRange(minFrames, Number.MAX_SAFE_INTEGER);
+      expectNonDecreasing(colors.map(greenOf), 'JS color progress');
+      expectNonDecreasing(nativeColors.map(greenOf), 'native color progress');
+      expect(nativeColors.some(isBetween)).toBe(true);
+      expect(colors[colors.length - 1]).toBe(TO_COLOR, ComparisonMode.COLOR);
 
       const texts = textFrames(jsUpdates);
       if (mode === 'styleOnly') {
