@@ -9,14 +9,13 @@ def main
   return if stack.nil? && !pr['stack']
   raise 'Stack disappeared during CI' unless stack
 
-  checks, message = select_checks(pr, stack, filters) do |base, head|
-    api("repos/{owner}/{repo}/compare/#{base}...#{head}?per_page=1")
+  message = File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') do |output|
+    write_stack_outputs(pr, stack, filters, output) do |base, head|
+      api("repos/{owner}/{repo}/compare/#{base}...#{head}?per_page=1")
+    end
   end
   File.open(ENV.fetch('GITHUB_STEP_SUMMARY'), 'a') do |summary|
     summary.puts message, ''
-  end
-  File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') do |output|
-    checks.each { |name, run| output.puts "#{name}=#{run}" }
   end
 end
 
@@ -26,6 +25,7 @@ def fetch_stack(number)
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
           stack {
+            baseRefName
             size
             entries(first: 100) {
               nodes { position pullRequest { number state isDraft baseRefOid headRefOid changedFiles } }
@@ -38,6 +38,13 @@ def fetch_stack(number)
   result = api('graphql', '-f', "query=#{query}", '-F', 'owner={owner}', '-F', 'name={repo}',
                '-F', "number=#{number}")
   result.fetch('data').fetch('repository').fetch('pullRequest').fetch('stack')
+end
+
+def write_stack_outputs(pr, stack, filters, output, &compare)
+  output.puts "target-branch=#{stack.fetch('baseRefName')}"
+  checks, message = select_checks(pr, stack, filters, &compare)
+  checks.each { |name, run| output.puts "#{name}=#{run}" }
+  message
 end
 
 def select_checks(pr, stack, filters)

@@ -1,4 +1,5 @@
 require 'minitest/autorun'
+require 'stringio'
 require_relative 'stack-ci'
 
 class StackCITest < Minitest::Test
@@ -6,6 +7,7 @@ class StackCITest < Minitest::Test
     workflow = File.read(File.join(__dir__, '..', 'ci.yml'))
     jobs = YAML.safe_load(workflow, aliases: true).fetch('jobs')
     @changes = jobs.fetch('changes')
+    @docs = jobs.fetch('docs-build')
     @dispatched = jobs.values.select { |job| job.key?('uses') }
     @env = @changes.fetch('steps').find { |step| step['id'] == 'stack' }.fetch('env')
     @filters = YAML.safe_load(@env.fetch('FILTERS'))
@@ -16,7 +18,7 @@ class StackCITest < Minitest::Test
       }
       { 'position' => position, 'pullRequest' => member }
     end
-    @stack = { 'size' => 3, 'entries' => { 'nodes' => nodes.reverse } }
+    @stack = { 'baseRefName' => 'main', 'size' => 3, 'entries' => { 'nodes' => nodes.reverse } }
     @files = {
       1 => [{ 'filename' => 'packages/react-native-worklets/android/src/a.kt' }],
       2 => [{ 'filename' => 'gone', 'previous_filename' => 'docs/docs-reanimated/.hidden/a.md' }],
@@ -92,11 +94,40 @@ class StackCITest < Minitest::Test
     end
   end
 
+  def test_opened_event_without_stack_uses_live_target_for_inherited_docs
+    request = pr(3)
+    request.fetch('base')['ref'] = 'parent'
+    output = StringIO.new
+    write_stack_outputs(request, @stack, @filters, output) { |base, head| comparison(base, head) }
+    assert_includes output.string.lines, "target-branch=main\n"
+    assert_includes output.string.lines, "docs-build=true\n"
+  end
+
+  def test_comparison_failure_preserves_the_live_target_for_fallback
+    output = StringIO.new
+    assert_raises(RuntimeError) { write_stack_outputs(pr(3), @stack, @filters, output) { raise 'failure' } }
+    assert_equal "target-branch=main\n", output.string
+  end
+
   def test_docs_safeguards_use_the_stack_target
+    outputs = @changes.fetch('outputs')
+    target = 'steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref || github.base_ref'
+    assert_includes outputs.fetch('target-branch'), target
+    assert_includes outputs.fetch('docs-build'), target
+    assert_includes @docs.fetch('if'), 'needs.changes.outputs.target-branch'
+    assert_includes @docs.fetch('with').fetch('target-branch'), 'needs.changes.outputs.target-branch'
+
+    workflow = YAML.safe_load(File.read(File.join(__dir__, '../docs-build.yml')))
+    steps = workflow.fetch('jobs').fetch('docs-build').fetch('steps')
+    build = steps.find { |step| step.fetch('uses', '').end_with?('/actions/docs-build') }
+    assert_includes build.fetch('with').fetch('TARGET_BRANCH'), 'inputs.target-branch'
     action = YAML.safe_load(File.read(File.join(__dir__, '../../actions/docs-build/action.yml')))
     targets = action.fetch('runs').fetch('steps').filter_map { |step| step.dig('env', 'TARGET_BRANCH') }
     assert_equal 2, targets.size
-    targets.each { |target| assert_includes target, 'github.event.pull_request.stack.base.ref || github.base_ref' }
+    targets.each do |expression|
+      assert_includes expression, 'inputs.TARGET_BRANCH || github.event.pull_request.stack.base.ref || github.base_ref'
+      assert_includes expression, 'github.event.merge_group.base_ref || github.ref_name'
+    end
   end
 
   def test_tip_exceeding_github_file_limit_fails_the_gate
@@ -115,7 +146,7 @@ class StackCITest < Minitest::Test
 
   def test_every_dispatched_job_uses_a_stack_aware_filter
     @dispatched.each do |job|
-      name = job.fetch('if')[/needs\.changes\.outputs\.([\w-]+)/, 1]
+      name = job.fetch('if')[/needs\.changes\.outputs\.([\w-]+) == 'true'/, 1]
       assert @filters.key?(name), job.fetch('uses')
       expression = @changes.fetch('outputs').fetch(name)
       assert_includes expression, "steps.stack.outputs.#{name} || steps.filter.outputs.#{name}"
