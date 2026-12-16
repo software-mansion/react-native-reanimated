@@ -239,9 +239,12 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
 #ifdef WORKLETS_BOUND_HERMES
   methods.addMethod(
-      "createSerializableGraph", [](jsi::Runtime &rt, const jsi::Value &value, const std::string &kind, bool retain) {
-        return makeSerializableGraph(rt, value, kind, retain);
-      });
+      "createSerializableGraph",
+      [](jsi::Runtime &rt,
+         const jsi::Value &value,
+         const std::string &kind,
+         bool retain,
+         const jsi::Function &delegate) { return makeSerializableGraph(rt, value, kind, retain, delegate); });
 #endif
 
   methods.addMethod("createSerializableBigInt", [](jsi::Runtime &rt, const jsi::BigInt &bigInt) {

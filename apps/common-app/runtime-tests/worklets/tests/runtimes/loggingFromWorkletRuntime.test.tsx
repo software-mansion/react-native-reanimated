@@ -264,8 +264,9 @@ const testCases: Record<string, TestCase> = {
   },
   circularReference: {
     expected: '[Circular',
-    checkIncludes: { bundleMode: true, noBundleMode: false },
-    errorsOnNoBundleMode: true,
+    checkIncludes: true,
+    errorsOnNoBundleMode:
+      !globalThis.__workletsModuleProxy.createSerializableGraph,
     factory: () => {
       'worklet';
       const circular: Record<string, unknown> = { x: null };

@@ -187,9 +187,13 @@ const DETECT_CYCLIC_OBJECT_DEPTH_THRESHOLD = 30;
 // We use it to check if later on the function reenters with the same object
 let processedObjectAtThresholdDepth: unknown;
 
-const serializationPathStack: string[] = [];
+type PathSegment = string | (() => string);
+const serializationPathStack: PathSegment[] = [];
 
-function withPathSegment<TValue>(segment: string, serialize: () => TValue) {
+function withPathSegment<TValue>(
+  segment: PathSegment,
+  serialize: () => TValue
+) {
   serializationPathStack.push(segment);
   try {
     return serialize();
@@ -199,7 +203,9 @@ function withPathSegment<TValue>(segment: string, serialize: () => TValue) {
 }
 
 function formatSerializationPath(): string {
-  return serializationPathStack.join('');
+  return serializationPathStack
+    .map((segment) => (typeof segment === 'string' ? segment : segment()))
+    .join('');
 }
 
 export function createSerializable<TValue>(
@@ -245,7 +251,7 @@ export function createSerializable<TValue>(
   }
 
   if (!isFunction) {
-    const graph = cloneGraph(value, shouldPersistRemote);
+    const graph = cloneGraph(value, shouldPersistRemote, depth);
     if (graph) {
       return graph;
     }
@@ -642,137 +648,127 @@ function detectCyclicObject(value: unknown, depth: number) {
   }
 }
 
-const frozenGetters = new WeakSet<() => unknown>();
-
 function cloneGraph<T extends object>(
   value: T,
-  shouldPersistRemote: boolean
+  shouldPersistRemote: boolean,
+  depth: number
 ): SerializableRef<T> | undefined {
   const proxy = globalThis.__workletsModuleProxy;
   if (!proxy?.createSerializableGraph) {
     return undefined;
   }
-  const graph = collectGraph(
-    value,
-    serializableMappingEntries,
-    __DEV__ ? frozenGetters : undefined
-  );
-  if (!graph) {
+  const kind = graphKind(value);
+  if (!kind) {
     return undefined;
   }
+  const seen = functionsSeen;
+  const containers =
+    __DEV__ && kind !== 'buffer' && kind !== 'regexp'
+      ? [value as object]
+      : undefined;
   const clone = proxy.createSerializableGraph(
     value,
-    graph.kind,
-    shouldPersistRemote
+    kind,
+    shouldPersistRemote,
+    (item) => {
+      if (typeof item === 'object' && !serializableMappingEntries.has(item)) {
+        const nestedKind = graphKind(item);
+        if (nestedKind) {
+          if (nestedKind !== 'buffer' && nestedKind !== 'regexp') {
+            containers?.push(item);
+          }
+          return undefined;
+        }
+      }
+      return containers
+        ? withPathSegment(
+            () => graphWarningPath(containers, item),
+            () => createSerializable(item, shouldPersistRemote, depth + 1)
+          )
+        : createSerializable(item, shouldPersistRemote, depth + 1);
+    }
   );
-  cacheClone(value, clone, false, shouldPersistRemote);
-  if (__DEV__) {
-    for (const item of graph.containers) {
+  cacheClone(value, clone, functionsSeen !== seen, shouldPersistRemote);
+  if (containers) {
+    for (const item of containers) {
       freezeObjectInDev(item);
     }
   }
   return clone;
 }
 
-function collectGraph(
-  root: object,
-  cache?: Pick<WeakMap<object, unknown>, 'has'>,
-  getters?: WeakSet<() => unknown>
-) {
+function graphKind(value: object) {
   'worklet';
-  function graphKind(value: object) {
-    if (
-      isHostObject(value) ||
-      '__serializableRef' in value ||
-      '__synchronizableRef' in value ||
-      '__remoteFunction' in value ||
-      '__workletHash' in value
-    ) {
-      return undefined;
-    }
-    if (Array.isArray(value)) {
-      return 'array' as const;
-    }
-    if (isPlainJSObject(value)) {
-      return 'object' as const;
-    }
-    if (value instanceof Map) {
-      return 'map' as const;
-    }
-    if (value instanceof Set) {
-      return 'set' as const;
-    }
-    if (value instanceof RegExp) {
-      return 'regexp' as const;
-    }
-    if (
-      value instanceof ArrayBuffer ||
-      (ArrayBuffer.isView(value) &&
-        VALID_ARRAY_VIEWS_NAMES.includes(value.constructor.name))
-    ) {
-      return 'buffer' as const;
-    }
+  if (
+    isHostObject(value) ||
+    '__serializableRef' in value ||
+    '__synchronizableRef' in value ||
+    '__remoteFunction' in value ||
+    '__workletHash' in value
+  ) {
     return undefined;
   }
+  if (Array.isArray(value)) {
+    return 'array' as const;
+  }
+  if (isPlainJSObject(value)) {
+    return 'object' as const;
+  }
+  if (value instanceof Map) {
+    return 'map' as const;
+  }
+  if (value instanceof Set) {
+    return 'set' as const;
+  }
+  if (value instanceof RegExp) {
+    return 'regexp' as const;
+  }
+  if (
+    value instanceof ArrayBuffer ||
+    (ArrayBuffer.isView(value) &&
+      VALID_ARRAY_VIEWS_NAMES.includes(value.constructor.name))
+  ) {
+    return 'buffer' as const;
+  }
+  return undefined;
+}
 
-  const kind = graphKind(root);
-  if (!kind) {
-    return undefined;
+function graphWarningPath(
+  containers: object[],
+  child: object | symbol
+): string {
+  let path = '';
+  for (let i = containers.length - 1; i >= 0; i--) {
+    const parent = containers[i];
+    const segment = childSegment(parent, child);
+    if (segment !== undefined) {
+      path = segment + path;
+      child = parent;
+    }
   }
-  const containers = new Set<object>();
-  function visit(value: unknown): boolean {
-    if (typeof value !== 'object' || value === null) {
-      return typeof value !== 'function' && typeof value !== 'symbol';
-    }
-    if (containers.has(value)) {
-      return true;
-    }
-    if (cache?.has(value)) {
-      return false;
-    }
-    const type = value === root ? kind : graphKind(value);
-    if (!type) {
-      return false;
-    }
-    if (type === 'buffer' || type === 'regexp') {
-      return true;
-    }
-    containers.add(value);
-    if (value instanceof Map) {
-      for (const [key, element] of value) {
-        if (!visit(key) || !visit(element)) {
-          return false;
-        }
+  return child === containers[0] ? path : '';
+}
+
+function childSegment(parent: object, child: object | symbol) {
+  if (parent instanceof Map || parent instanceof Set) {
+    let index = 0;
+    for (const [key, element] of parent.entries()) {
+      if (parent instanceof Map && key === child) {
+        return `.keys()[${index}]`;
       }
-    } else if (value instanceof Set) {
-      for (const element of value) {
-        if (!visit(element)) {
-          return false;
-        }
+      if (element === child) {
+        return `.values()[${index}]`;
       }
-    } else {
-      for (const key of Object.keys(value)) {
-        const descriptor: { value?: unknown; get?: () => unknown } | undefined =
-          Object.getOwnPropertyDescriptor(value, key);
-        if (!descriptor) {
-          return false;
-        }
-        if ('value' in descriptor) {
-          if (!visit(descriptor.value)) {
-            return false;
-          }
-        } else if (
-          !descriptor.get ||
-          !getters?.has(descriptor.get) ||
-          !visit(descriptor.get())
-        ) {
-          return false;
-        }
+      index++;
+    }
+  } else {
+    for (const key of Object.keys(parent)) {
+      if (Object.getOwnPropertyDescriptor(parent, key)?.value === child) {
+        return Array.isArray(parent) ? `[${key}]` : `[${JSON.stringify(key)}]`;
       }
     }
-    return true;
   }
-  return visit(root) ? { kind, containers } : undefined;
+  return undefined;
 }
 
 function cloneString(value: string): SerializableRef<string> {
@@ -1186,15 +1182,13 @@ function freezeObjectInDev<TValue extends object>(value: TValue) {
   if (!__DEV__ || globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
     return;
   }
-  Object.entries(value).forEach(([key, element]) => {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-    if (!descriptor.configurable) {
+  Object.keys(value).forEach((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor?.configurable || !('value' in descriptor)) {
       return;
     }
-    const get = () => element;
-    frozenGetters.add(get);
     Object.defineProperty(value, key, {
-      get,
+      get: () => descriptor.value as unknown,
       set() {
         logger.warn(
           `Tried to modify key \`${key}\` of an object which has been already passed to a worklet. See
@@ -1232,12 +1226,12 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
       }
       const proxy = globalThis.__workletsModuleProxy;
       if (proxy?.createSerializableGraph && typeof value === 'object') {
-        const graph = collectGraph(value);
-        if (graph) {
-          return proxy.createSerializableGraph(
-            value,
-            graph.kind,
-            false
+        const kind = graphKind(value);
+        if (kind) {
+          return proxy.createSerializableGraph(value, kind, false, (item) =>
+            typeof item === 'object' && graphKind(item)
+              ? undefined
+              : (cloneRecursive(item as TValue) as SerializableRef)
           ) as FlatSerializableRef<TValue>;
         }
       }
