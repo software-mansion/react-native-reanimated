@@ -5,12 +5,13 @@ require 'yaml'
 def main
   pr = JSON.parse(File.read(ENV.fetch('GITHUB_EVENT_PATH'))).fetch('pull_request')
   filters = YAML.safe_load(ENV.fetch('FILTERS'))
-  local = JSON.parse(ENV.fetch('LOCAL_CHECKS'))
   stack = fetch_stack(pr.fetch('number'))
   return if stack.nil? && !pr['stack']
   raise 'Stack disappeared during CI' unless stack
 
-  checks, message = select_checks(pr, stack, filters, local) { |number| changed_files(number) }
+  checks, message = select_checks(pr, stack, filters) do |base, head|
+    api("repos/{owner}/{repo}/compare/#{base}...#{head}?per_page=1")
+  end
   File.open(ENV.fetch('GITHUB_STEP_SUMMARY'), 'a') do |summary|
     summary.puts message, ''
   end
@@ -27,7 +28,7 @@ def fetch_stack(number)
           stack {
             size
             entries(first: 100) {
-              nodes { position pullRequest { number headRefOid changedFiles } }
+              nodes { position pullRequest { number state isDraft baseRefOid headRefOid changedFiles } }
             }
           }
         }
@@ -39,48 +40,62 @@ def fetch_stack(number)
   result.fetch('data').fetch('repository').fetch('pullRequest').fetch('stack')
 end
 
-def select_checks(pr, stack, filters, local)
+def select_checks(pr, stack, filters)
   entries = stack.fetch('entries').fetch('nodes').sort_by { |entry| entry.fetch('position') }
   raise 'Incomplete stack' unless entries.map { |e| e.fetch('position') } == (1..stack.fetch('size')).to_a
 
   members = entries.map { |entry| entry.fetch('pullRequest') }
+  members = members.drop_while { |member| member.fetch('state') == 'MERGED' }
   index = members.index { |member| member.fetch('number') == pr.fetch('number') }
-  raise 'Stack changed during CI' unless index && members[index].fetch('headRefOid') == pr.fetch('head').fetch('sha')
+  current = index && members[index]
+  unless current && current.fetch('headRefOid') == pr.fetch('head').fetch('sha') &&
+         current.fetch('baseRefOid') == pr.fetch('base').fetch('sha')
+    raise 'Stack changed during CI'
+  end
 
-  raise 'PR exceeds the file listing limit' if members[index].fetch('changedFiles') > 3000
-
-  tip = index == members.length - 1
+  target = members.drop(index + 1).reverse_each.find do |member|
+    member.fetch('state') == 'OPEN' && !member.fetch('isDraft')
+  end
   override = pr.fetch('labels').any? { |label| label.fetch('name').casecmp?('full-ci-override') }
-  unless tip || override
-    message = "Deferring all path-filtered checks to PR #{members.last.fetch('number')}. Add `full-ci-override` to run them here."
+  if target && !override
+    message = "Deferring all path-filtered checks to PR #{target.fetch('number')}. Add `full-ci-override` to run them here."
     return [filters.transform_values { false }, message]
   end
 
-  paths = members.take(index).flat_map do |member|
-    files = yield member.fetch('number')
+  layers = members.take(index + 1)
+  layers.each_cons(2) do |parent, child|
+    raise 'Stack branches changed' unless parent.fetch('headRefOid') == child.fetch('baseRefOid')
+  end
+
+  paths = layers.each_with_index.flat_map do |member, position|
+    base = member.fetch('baseRefOid')
+    raise 'PR exceeds the comparison file limit' if member.fetch('changedFiles') > 300
+
+    comparison = yield base, member.fetch('headRefOid')
+    if position.positive? && comparison.fetch('merge_base_commit').fetch('sha') != base
+      raise 'Stack branches are out of sync'
+    end
+
+    files = comparison.fetch('files')
     raise 'Incomplete file list' unless files.size == member.fetch('changedFiles')
 
     files.flat_map { |file| [file.fetch('filename'), file['previous_filename']].compact }
   end.uniq
 
   checks = filters.to_h do |name, patterns|
-    run = local.fetch(name) == 'true' || patterns.any? do |pattern|
+    run = patterns.any? do |pattern|
       glob = pattern.sub(%r{/\*\*\z}, '/**/*')
       paths.any? { |path| File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_DOTMATCH) }
     end
     [name, run]
   end
 
-  message = if tip
+  message = if target.nil?
               'Running checks selected across the stack.'
             else
               'The `full-ci-override` label enables checks selected up to this PR.'
             end
   [checks, message]
-end
-
-def changed_files(number)
-  api('--paginate', '--slurp', "repos/{owner}/{repo}/pulls/#{number}/files?per_page=100").flatten(1)
 end
 
 def api(*args)

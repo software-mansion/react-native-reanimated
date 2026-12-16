@@ -9,29 +9,29 @@ class StackCITest < Minitest::Test
     @dispatched = jobs.values.select { |job| job.key?('uses') }
     @env = @changes.fetch('steps').find { |step| step['id'] == 'stack' }.fetch('env')
     @filters = YAML.safe_load(@env.fetch('FILTERS'))
-    @local = @filters.to_h { |name, _| [name, 'false'] }
     nodes = (1..3).map do |position|
-      member = { 'number' => position, 'headRefOid' => "sha#{position}", 'changedFiles' => 1 }
+      member = {
+        'number' => position, 'state' => 'OPEN', 'isDraft' => false,
+        'baseRefOid' => "sha#{position - 1}", 'headRefOid' => "sha#{position}", 'changedFiles' => 1
+      }
       { 'position' => position, 'pullRequest' => member }
     end
     @stack = { 'size' => 3, 'entries' => { 'nodes' => nodes.reverse } }
     @files = {
       1 => [{ 'filename' => 'packages/react-native-worklets/android/src/a.kt' }],
-      2 => [{ 'filename' => 'gone', 'previous_filename' => 'docs/docs-reanimated/.hidden/a.md' }]
+      2 => [{ 'filename' => 'gone', 'previous_filename' => 'docs/docs-reanimated/.hidden/a.md' }],
+      3 => [{ 'filename' => '.github/workflows/apple-validation.yml' }]
     }
   end
 
   def test_tip_combines_all_layers_once
-    @local['apple-validation'] = 'true'
-    @local['android-validation'] = 'true'
-    checks, = select_checks(pr(3), @stack, @filters, @local) { |n| @files.fetch(n) }
+    checks, = select_checks(pr(3), @stack, @filters) { |base, head| comparison(base, head) }
     assert_equal %w[android-validation apple-validation docs-build example-android-build-check runtime-tests-android],
                  checks.select { |_, run| run }.keys.sort
   end
 
   def test_intermediate_defers_every_dispatcher_check
-    @local.transform_values! { 'true' }
-    checks, message = select_checks(pr(2), @stack, @filters, @local)
+    checks, message = select_checks(pr(2), @stack, @filters)
     assert_equal @filters.transform_values { false }, checks
     assert_includes message, 'full-ci-override'
   end
@@ -39,15 +39,15 @@ class StackCITest < Minitest::Test
   def test_tip_and_override_inherit_every_dispatcher_check
     @files[1] = [{ 'filename' => '.github/workflows/ci.yml' }]
     [pr(3), pr(2, 'full-ci-override')].each do |request|
-      checks, = select_checks(request, @stack, @filters, @local) { |n| @files.fetch(n) }
+      checks, = select_checks(request, @stack, @filters) { |base, head| comparison(base, head) }
       assert_equal @filters.transform_values { true }, checks
     end
   end
 
   def test_override_includes_ancestors_but_no_later_layers
-    @local['example-ios-build-check'] = 'true'
-    @files.delete(2)
-    checks, = select_checks(pr(2, 'Full-CI-Override'), @stack, @filters, @local) { |n| @files.fetch(n) }
+    @files[2] = [{ 'filename' => '.github/workflows/example-ios-build-check.yml' }]
+    @files.delete(3)
+    checks, = select_checks(pr(2, 'Full-CI-Override'), @stack, @filters) { |base, head| comparison(base, head) }
     assert checks.fetch('example-ios-build-check')
     assert checks.fetch('android-validation')
     refute checks.fetch('docs-build')
@@ -55,20 +55,62 @@ class StackCITest < Minitest::Test
 
   def test_reverted_paths_still_count
     @files[2] = @files.fetch(1)
-    checks, = select_checks(pr(3), @stack, @filters, @local) { |n| @files.fetch(n) }
+    @files[3] = [{ 'filename' => 'unrelated' }]
+    checks, = select_checks(pr(3), @stack, @filters) { |base, head| comparison(base, head) }
     assert checks.fetch('android-validation')
   end
 
+  def test_ineligible_tip_does_not_receive_deferred_checks
+    [{ 'state' => 'CLOSED' }, { 'isDraft' => true }].each do |change|
+      @stack['entries']['nodes'].first['pullRequest'].merge!({ 'state' => 'OPEN' }, change)
+      checks, = select_checks(pr(2), @stack, @filters) { |base, head| comparison(base, head) }
+      assert checks.fetch('android-validation')
+      assert checks.fetch('docs-build')
+      _, message = select_checks(pr(1), @stack, @filters)
+      assert_includes message, 'PR 2'
+    end
+  end
+
+  def test_merged_prefix_is_excluded
+    @stack['entries']['nodes'].last['pullRequest']['state'] = 'MERGED'
+    @files.delete(1)
+    checks, = select_checks(pr(3), @stack, @filters) { |base, head| comparison(base, head) }
+    refute checks.fetch('android-validation')
+    assert checks.fetch('docs-build')
+  end
+
+  def test_ancestor_changed_without_changing_file_count
+    @stack['entries']['nodes'].last['pullRequest']['headRefOid'] = 'replacement'
+    assert_raises(RuntimeError) { select_checks(pr(3), @stack, @filters) { |base, head| comparison(base, head) } }
+  end
+
+  def test_unsynchronized_layers_fail_even_if_live_refs_agree
+    assert_raises(RuntimeError) do
+      select_checks(pr(3), @stack, @filters) do |base, head|
+        comparison(base, head).merge('merge_base_commit' => { 'sha' => 'older' })
+      end
+    end
+  end
+
+  def test_docs_safeguards_use_the_stack_target
+    action = YAML.safe_load(File.read(File.join(__dir__, '../../actions/docs-build/action.yml')))
+    targets = action.fetch('runs').fetch('steps').filter_map { |step| step.dig('env', 'TARGET_BRANCH') }
+    assert_equal 2, targets.size
+    targets.each { |target| assert_includes target, 'github.event.pull_request.stack.base.ref || github.base_ref' }
+  end
+
   def test_tip_exceeding_github_file_limit_fails_the_gate
-    @stack['entries']['nodes'].first['pullRequest']['changedFiles'] = 3001
-    assert_raises(RuntimeError) { select_checks(pr(3), @stack, @filters, @local) { |n| @files.fetch(n) } }
+    @stack['entries']['nodes'].first['pullRequest']['changedFiles'] = 301
+    assert_raises(RuntimeError) { select_checks(pr(3), @stack, @filters) { |base, head| comparison(base, head) } }
   end
 
   def test_incomplete_or_stale_data_fails_the_gate
-    assert_raises(RuntimeError) { select_checks(pr(3), @stack, @filters, @local) { [] } }
-    assert_raises(RuntimeError) { select_checks(pr(2).merge('head' => { 'sha' => 'old' }), @stack, @filters, @local) }
+    assert_raises(RuntimeError) { select_checks(pr(3), @stack, @filters) { { 'files' => [] } } }
+    assert_raises(RuntimeError) { select_checks(pr(2).merge('head' => { 'sha' => 'old' }), @stack, @filters) }
+    stale_base = pr(3).merge('base' => { 'sha' => 'old' })
+    assert_raises(RuntimeError) { select_checks(stale_base, @stack, @filters) }
     @stack['size'] = 4
-    assert_raises(RuntimeError) { select_checks(pr(1), @stack, @filters, @local) }
+    assert_raises(RuntimeError) { select_checks(pr(1), @stack, @filters) }
   end
 
   def test_every_dispatched_job_uses_a_stack_aware_filter
@@ -81,6 +123,15 @@ class StackCITest < Minitest::Test
   end
 
   def pr(number, label = 'other')
-    { 'number' => number, 'labels' => [{ 'name' => label }], 'head' => { 'sha' => "sha#{number}" } }
+    {
+      'number' => number, 'labels' => [{ 'name' => label }],
+      'head' => { 'sha' => "sha#{number}" }, 'base' => { 'sha' => "sha#{number - 1}" }
+    }
+  end
+
+  def comparison(base, head)
+    number = head.delete_prefix('sha').to_i
+    assert_equal "sha#{number - 1}", base
+    { 'merge_base_commit' => { 'sha' => base }, 'files' => @files.fetch(number) }
   end
 end

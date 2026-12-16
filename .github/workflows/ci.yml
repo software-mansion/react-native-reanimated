@@ -300,7 +300,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           FILTERS: *filters
-          LOCAL_CHECKS: ${{ toJSON(steps.filter.outputs) }}
         run: ruby .github/workflows/helper/stack-ci.rb
 
       - name: Summarize what runs

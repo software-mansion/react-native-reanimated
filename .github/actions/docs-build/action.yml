@@ -19,7 +19,7 @@ runs:
     - name: Check released versions have docs versions
       shell: bash
       env:
-        TARGET_BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+        TARGET_BRANCH: ${{ github.event.pull_request.stack.base.ref || github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
       run: |
         if [ "${TARGET_BRANCH#refs/heads/}" != main ]; then
           echo "Skipped: the docs are published from main, and $TARGET_BRANCH is not main."
@@ -29,7 +29,7 @@ runs:
     - name: Check old docs URLs keep working after the next docs version
       shell: bash
       env:
-        TARGET_BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+        TARGET_BRANCH: ${{ github.event.pull_request.stack.base.ref || github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
       run: |
         if [ "${TARGET_BRANCH#refs/heads/}" != main ]; then
           echo "Skipped: the docs are published from main, and $TARGET_BRANCH is not main."
