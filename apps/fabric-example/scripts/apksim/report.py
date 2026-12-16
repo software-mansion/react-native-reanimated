@@ -183,7 +183,7 @@ def compare(directory):
     for path in sorted(glob.glob(f'{directory}/**/result.json', recursive=True)):
         result = json.load(open(path))
         results[result['job']] = result
-    jobs = [job for job in ('emulator', 'apksim', 'apksim-fast') if job in results]
+    jobs = [job for job in ('emulator', 'apksim', 'apksim-fast', 'apksim-skip') if job in results]
     lines = [
         '### apksim vs emulator on CI (laptop numbers in brackets: Bundle Mode short runs, 1080x2400 emulator)',
         '',

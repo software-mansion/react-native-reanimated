@@ -159,10 +159,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [real-clock, fast]
+        variant: [real-clock, fast, skip]
     env:
       OUT: ${{ github.workspace }}/apksim-proto-out
-      JOB: ${{ matrix.variant == 'fast' && 'apksim-fast' || 'apksim' }}
+      JOB: ${{ matrix.variant == 'real-clock' && 'apksim' || format('apksim-{0}', matrix.variant) }}
       ANDROID_CLI_VERSION: 1.1.17205650
       ADB_MDNS: 0
       ADB_MDNS_OPENSCREEN: 0
@@ -215,14 +215,14 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build the virtual clock and the no-draw canvas
-        if: matrix.variant == 'fast'
+        if: matrix.variant != 'real-clock'
         working-directory: apps/fabric-example
         run: |
           scripts/apksim/build-fast.sh "$RUNNER_TEMP/fast"
           mkdir -p "$OUT/vclock"
           {
             echo "APKSIM_PRELOAD=$RUNNER_TEMP/fast/vclock.so:$RUNNER_TEMP/fast/nodraw-inject.so"
-            echo "VCLOCK_MODE=max"
+            echo "VCLOCK_MODE=${{ matrix.variant == 'skip' && 'skip' || 'max' }}"
             echo "VCLOCK_LOG_DIR=$OUT/vclock"
             echo "NODRAW_JAR=$RUNNER_TEMP/fast/nodraw.jar"
           } >> "$GITHUB_ENV"
@@ -239,11 +239,11 @@ jobs:
           exit $status
 
       - name: Check that the fast mode was active
-        if: always() && matrix.variant == 'fast'
+        if: always() && matrix.variant != 'real-clock'
         run: |
           installs=$(grep -rh 'rea-nodraw: installed' ~/.apksim/logs | wc -l || true)
-          engines=$(grep -l 'max mode:' "$OUT"/vclock/*.log | wc -l || true)
-          echo "No-draw installed in $installs app processes, vclock max mode in $engines engines." | tee -a "$GITHUB_STEP_SUMMARY"
+          engines=$(grep -l "$VCLOCK_MODE mode:" "$OUT"/vclock/*.log | wc -l || true)
+          echo "No-draw installed in $installs app processes, vclock $VCLOCK_MODE mode in $engines engines." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Summarize
         if: always()

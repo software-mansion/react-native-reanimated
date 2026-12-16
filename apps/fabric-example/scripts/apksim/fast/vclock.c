@@ -10,6 +10,11 @@
 // through this library is recorded, and the calls that can end one (futex and condition variable
 // wakes, writes to eventfds, pipes and socket pairs) mark its waiter woken. The controller jumps to
 // the earliest deadline when no thread can run (see quiescent_target).
+//
+// Skip mode (VCLOCK_MODE=skip): the same waits and bookkeeping, but virtual time is real
+// CLOCK_MONOTONIC plus an offset, so it runs at real speed while any thread works. The controller
+// ends timed waits as their deadlines arrive in real time, and when no thread can run it raises the
+// offset so that the earliest deadline arrives now.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
@@ -30,6 +35,7 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -205,6 +211,8 @@ enum { MODE_OFF, MODE_PAGE, MODE_MAX };
 static int mode;
 
 static _Atomic int64_t vnow;           // max mode: virtual CLOCK_MONOTONIC
+static int skip;                       // skip mode (a variant of MODE_MAX)
+static _Atomic int64_t skipped;        // skip mode: virtual - real CLOCK_MONOTONIC, only grows
 static int64_t off_boot, off_real, off_tai;  // clock - CLOCK_MONOTONIC at start
 
 static int is_mono(clockid_t c) {
@@ -223,16 +231,18 @@ static int64_t clock_offset(clockid_t c) {
 }
 // Converts an absolute time on clock c to virtual CLOCK_MONOTONIC.
 static int64_t to_vmono(clockid_t c, int64_t t) { return t - clock_offset(c); }
-static int64_t vtime(void) { return atomic_load(&vnow); }
+static int64_t vtime(void) { return skip ? real_now(CLOCK_MONOTONIC) + atomic_load(&skipped) : atomic_load(&vnow); }
 
-// Clock reads return strictly increasing values: each read observes at least read_step past the
-// previous one (any thread), so work queued in sequence gets distinct timestamps even while the
+// Max mode: clock reads return strictly increasing values: each read observes at least read_step past
+// the previous one (any thread), so work queued in sequence gets distinct timestamps even while the
 // cursor stands still (React Native's RuntimeScheduler orders equal expiration times arbitrarily).
-// The lead over the cursor is capped so reads alone cannot stand in for polling credit.
+// The lead over the cursor is capped so reads alone cannot stand in for polling credit. In skip mode
+// the real clock already moves between sequential reads.
 static _Atomic int64_t observed;
 static int64_t read_step = 1, read_lead_cap = MS;
 static int64_t read_virtual(void) {
   int64_t v = vtime();
+  if (skip) return v;
   int64_t o = atomic_load_explicit(&observed, memory_order_relaxed);
   for (;;) {
     int64_t n = o + read_step;
@@ -285,6 +295,7 @@ static pthread_mutex_t cond_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static _Atomic uint32_t hint;  // futex word the controller sleeps on
 static _Atomic int controller_sleeping;
+static _Atomic int64_t wake_at = NONE;  // skip mode: virtual time the sleeping controller wakes at
 static int controller_tid;
 
 // Bumped by every waiter state change. Unchanged over a controller scan means that every waiter
@@ -433,10 +444,16 @@ static void leave_wait(struct slot *s) {
   atomic_fetch_add(&epoch, 1);
 }
 
+// Skip mode: the controller must wake for a deadline earlier than the one it sleeps until.
+static void new_deadline(int64_t deadline) {
+  if (skip && deadline < atomic_load(&wake_at)) kick_controller();
+}
+
 static void begin_wait(struct slot *s, int64_t deadline, int kind, int on, uintptr_t object, const struct pollfd *pfds,
                        int nfds) {
   atomic_store(&s->kind, kind);
   atomic_store(&s->deadline, deadline);
+  new_deadline(deadline);
   enter_wait(s, on, object, pfds, nfds);
 }
 
@@ -755,6 +772,7 @@ int timerfd_settime(int fd, int flags, const struct itimerspec *value, struct it
     timers[fd].interval = interval;
     r = REAL(timerfd_settime)(fd, 0, &off, NULL);
     if (r == 0 && deadline <= vtime()) max_fire(fd);
+    else new_deadline(deadline);
   }
   pthread_mutex_unlock(&timers_lock);
   return r;
@@ -1358,11 +1376,18 @@ static struct {
   int trace;              // write every advance to vclock-<pid>.trace
 } cfg;
 
+// Lateness of deliveries, upper bounds in us; the last bucket is open.
+static const int64_t late_bounds_us[] = {25, 50, 100, 250, 500, 1000, 2000, 5000};
+#define LATE_BUCKETS (sizeof late_bounds_us / sizeof *late_bounds_us + 1)
+
 static struct {
   uint64_t idle_advances, poll_advances, escapes, checks, quiescent_checks, past_due_advances, watchdogs;
   uint64_t state_reads, sched_reads, gaps, verify_misses, uncovered_threads, external_threads;
   uint64_t sleeps, timeouts, settles, timeout_advances;
   int64_t idle_ns, poll_ns, escape_ns, gap_ns;
+  uint64_t late_waits[LATE_BUCKETS], late_timers[LATE_BUCKETS];  // skip mode: deadlines reached in real time
+  int64_t late_max;
+  uint64_t late_logged;
 } stats;
 
 struct task {
@@ -1496,6 +1521,7 @@ static void list_tasks(void) {
 }
 
 static int is_poller(struct slot *s) {
+  if (skip) return 0;
   return atomic_load(&s->reads) - atomic_load(&s->reads_at_wait) >= cfg.poll_min ||
          atomic_load(&s->signals) - atomic_load(&s->signals_at_wait) >= cfg.signal_min;
 }
@@ -1685,9 +1711,22 @@ static int blocked_in(struct slot *s, uint32_t seq) {
          atomic_load(&w->seq) == seq;
 }
 
+static int64_t swept_until;  // virtual time of the last wake_due
+static int64_t skipped_to;   // skip mode: target of the last skip
+
+static void note_lateness(uint64_t *buckets, int64_t deadline, int64_t now, const char *what, int id) {
+  if (!skip || deadline <= skipped_to) return;
+  int64_t late = now - deadline;
+  size_t b = 0;
+  while (b < LATE_BUCKETS - 1 && late >= late_bounds_us[b] * 1000) b++;
+  buckets[b]++;
+  if (late > stats.late_max) stats.late_max = late;
+  if (late >= 2 * MS && ++stats.late_logged <= 20) logf_("late delivery: %s %d, %.3f ms after its deadline", what, id, late / 1e6);
+}
+
 // Ends every wait whose deadline has passed, once per wait.
 static void wake_due(void) {
-  int64_t now = vtime();
+  int64_t now = swept_until = vtime();
   int n = atomic_load(&slot_count);
   for (int i = 0; i < n; i++) {
     struct slot *s = &slots[i];
@@ -1721,13 +1760,16 @@ static void wake_due(void) {
         break;
     }
     if (!done) continue;
+    note_lateness(stats.late_waits, atomic_load(&s->deadline), now, "thread", atomic_load(&s->tid));
     atomic_store(&s->delivered, seq);
     if (atomic_load(&waiters[i].seq) == seq) mark_woken(&waiters[i]);
   }
   pthread_mutex_lock(&timers_lock);
   int hwm = atomic_load(&timer_hwm);
   for (int fd = 0; fd < hwm; fd++) {
-    if (timers[fd].armed && timers[fd].deadline <= now) max_fire(fd);
+    if (!timers[fd].armed || timers[fd].deadline > now) continue;
+    note_lateness(stats.late_timers, timers[fd].deadline, now, "timerfd", fd);
+    max_fire(fd);
   }
   pthread_mutex_unlock(&timers_lock);
 }
@@ -1751,6 +1793,19 @@ static void verify_waiting(void) {
     logf_("verify: %d %s waits on %s %#lx but is runnable", t->tid, task_name(t->tid), on_names[atomic_load(&w->on)],
           (unsigned long)atomic_load(&w->object));
   }
+}
+
+// Skip mode: sleeps until the earliest pending deadline arrives in real time, a kick, or the fallback
+// timeout. Returns whether the sleep timed out.
+static int sleep_until_deadline(uint32_t seen, int64_t fallback) {
+  int64_t wake = vtime() + fallback;
+  int64_t d = next_deadline(swept_until);
+  if (d < wake) wake = d;
+  atomic_store(&wake_at, wake);
+  struct timespec at = ts(wake - atomic_load(&skipped));
+  return atomic_load(&hint) == seen &&
+         REAL(syscall)(SYS_futex, &hint, FUTEX_WAIT_BITSET_PRIVATE, seen, &at, NULL, FUTEX_BITSET_MATCH_ANY) == -1 &&
+         errno == ETIMEDOUT;
 }
 
 // Returns the virtual time to advance to, or NONE. Every thread must be idle or polling (scan), and
@@ -1782,7 +1837,13 @@ static int64_t quiescent_target(int *pollers_out, int *past_due_out) {
     }
     stats.gaps++;
     stats.gap_ns += gap;
-    real_sleep_ns(gap);
+    if (skip) {
+      atomic_store(&controller_sleeping, 1);
+      sleep_until_deadline(atomic_load(&hint), gap);
+      atomic_store(&controller_sleeping, 0);
+    } else {
+      real_sleep_ns(gap);
+    }
     check_external = target - now > cfg.short_jump;
     int idle = scan(&pollers);
     check_external = 0;
@@ -1795,6 +1856,11 @@ static int64_t quiescent_target(int *pollers_out, int *past_due_out) {
         return NONE;
       }
     }
+  }
+  // Skip mode: deadlines that arrived during the scans are delivered before skipping past them.
+  if (skip) {
+    wake_due();
+    past_due = next_deadline(INT64_MIN) <= swept_until;
   }
   if (atomic_load(&epoch) != e) return NONE;
   if (cfg.verify) verify_waiting();
@@ -1913,6 +1979,14 @@ static void write_stats(void) {
                     (unsigned long long)t->uncovered_samples);
     }
   }
+  if (skip) {
+    n += snprintf(buf + n, sizeof buf - n, "skipped_s %.6f\nlate_max_us %.1f\nlate_waits", atomic_load(&skipped) / 1e9,
+                  stats.late_max / 1e3);
+    for (size_t b = 0; b < LATE_BUCKETS; b++) n += snprintf(buf + n, sizeof buf - n, " %llu", (unsigned long long)stats.late_waits[b]);
+    n += snprintf(buf + n, sizeof buf - n, "\nlate_timers");
+    for (size_t b = 0; b < LATE_BUCKETS; b++) n += snprintf(buf + n, sizeof buf - n, " %llu", (unsigned long long)stats.late_timers[b]);
+    n += snprintf(buf + n, sizeof buf - n, "\n");
+  }
   n += snprintf(buf + n, sizeof buf - n, "vnow_ns %lld\n", (long long)vtime());
   pwrite(stats_fd, buf, n, 0);
   ftruncate(stats_fd, n);
@@ -1932,6 +2006,7 @@ static void wait_for_settling(void) {
 static void *controller(void *unused) {
   (void)unused;
   controller_tid = gettid();
+  if (skip) prctl(PR_SET_TIMERSLACK, 1);
   sigset_t all;
   sigfillset(&all);
   pthread_sigmask(SIG_BLOCK, &all, NULL);
@@ -1940,6 +2015,7 @@ static void *controller(void *unused) {
   int timed_out = 0;
   for (;;) {
     uint32_t seen = atomic_load(&hint);
+    atomic_store(&wake_at, NONE);
     wake_due();
     int pollers = 0, past_due = 0;
     last_blocker_kind = 0;
@@ -1948,7 +2024,12 @@ static void *controller(void *unused) {
     int64_t now = vtime();
     if (target != NONE && target > now) {
       if (past_due && ++stats.past_due_advances <= 20) log_past_due(now, target);
-      atomic_store(&vnow, target);
+      if (skip) {
+        atomic_fetch_add(&skipped, target - now);
+        skipped_to = target;
+      } else {
+        atomic_store(&vnow, target);
+      }
       if (pollers) {
         stats.poll_advances++;
         stats.poll_ns += target - now;
@@ -1963,7 +2044,7 @@ static void *controller(void *unused) {
       last_advance = real;
       continue;
     }
-    if (real - last_advance > cfg.escape_after) {
+    if (!skip && real - last_advance > cfg.escape_after) {
       int64_t d = next_deadline(now);
       if (d != NONE) {
         int64_t step = d - now < cfg.escape_step ? d - now : cfg.escape_step;
@@ -1995,10 +2076,15 @@ static void *controller(void *unused) {
       wait_for_settling();
       continue;
     }
-    struct timespec t = ts(next_deadline(INT64_MIN) == NONE ? 5 * MS : 2 * MS);
+    int64_t fallback = next_deadline(INT64_MIN) == NONE ? 5 * MS : 2 * MS;
     atomic_store(&controller_sleeping, 1);
     stats.sleeps++;
-    timed_out = atomic_load(&hint) == seen && raw_futex(&hint, FUTEX_WAIT_PRIVATE, seen, &t) == -1 && errno == ETIMEDOUT;
+    if (skip) {
+      timed_out = sleep_until_deadline(seen, fallback);
+    } else {
+      struct timespec t = ts(fallback);
+      timed_out = atomic_load(&hint) == seen && raw_futex(&hint, FUTEX_WAIT_PRIVATE, seen, &t) == -1 && errno == ETIMEDOUT;
+    }
     stats.timeouts += timed_out;
     atomic_store(&controller_sleeping, 0);
   }
@@ -2012,7 +2098,8 @@ static int64_t env_int(const char *name, int64_t def) {
 
 static void child_after_fork(void) { mode = MODE_OFF; }
 
-static void start_max_mode(void) {
+static void start_max_mode(int skip_idle) {
+  skip = skip_idle;
   cfg.idle_ratio = env_int("VCLOCK_IDLE_RATIO", 100);
   cfg.grace_cap = env_int("VCLOCK_GRACE_CAP_US", 20000) * 1000;
   cfg.short_jump = env_int("VCLOCK_SHORT_JUMP_US", 20000) * 1000;
@@ -2053,8 +2140,8 @@ static void start_max_mode(void) {
   start_real = mono;
   start_v = mono;
   mode = MODE_MAX;
-  logf_("max mode: idle_ratio=%lld grace_cap=%lldus poll_min=%llu poll_step=%lldus escape=%lldms cond clock word %d bit %x",
-        (long long)cfg.idle_ratio, (long long)cfg.grace_cap / 1000, (unsigned long long)cfg.poll_min,
+  logf_("%s mode: idle_ratio=%lld grace_cap=%lldus poll_min=%llu poll_step=%lldus escape=%lldms cond clock word %d bit %x",
+        skip ? "skip" : "max", (long long)cfg.idle_ratio, (long long)cfg.grace_cap / 1000, (unsigned long long)cfg.poll_min,
         (long long)cfg.poll_step / 1000, (long long)cfg.escape_after / MS, cond_clock_word, cond_clock_bit);
   pthread_t t;
   pthread_attr_t a;
@@ -2165,8 +2252,8 @@ static int is_final_engine(void) {
 __attribute__((constructor)) static void init(void) {
   resolve_reals();
   const char *m = getenv("VCLOCK_MODE");
-  if (m && !strcmp(m, "max")) {
-    if (is_final_engine() || getenv("VCLOCK_ANY_PROCESS")) start_max_mode();
+  if (m && (!strcmp(m, "max") || !strcmp(m, "skip"))) {
+    if (is_final_engine() || getenv("VCLOCK_ANY_PROCESS")) start_max_mode(!strcmp(m, "skip"));
     return;
   }
   const char *path = getenv("VCLOCK_FILE");

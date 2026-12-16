@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build-fast.sh <out dir>
-# Builds the virtual clock (vclock.so, max mode) and the no-draw canvas (nodraw-inject.so + nodraw.jar) from
+# Builds the virtual clock (vclock.so, max and skip modes) and the no-draw canvas (nodraw-inject.so + nodraw.jar) from
 # fast/. vclock.c needs clang for __attribute__((musttail)).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
