@@ -210,13 +210,18 @@ export function installLazyBundleRegistrar(
 }
 
 function registerLazyBundleOnRN(requestUrl: string) {
-  let HMRClient: { registerBundle: LazyBundleRegistrar };
+  const { HMRClient } = loadReactNativeInternals();
+  HMRClient?.registerBundle?.(requestUrl);
+}
+
+function loadReactNativeInternals(): {
+  HMRClient?: { registerBundle?: LazyBundleRegistrar };
+} {
   try {
-    ({ HMRClient } = require('react-native/unstable-internals-do-not-use'));
+    return require('react-native/unstable-internals-do-not-use');
   } catch {
-    return;
+    return {};
   }
-  HMRClient.registerBundle(requestUrl);
 }
 
 function loadBundleFromServer(bundlePathAndQuery: string): Promise<void> {

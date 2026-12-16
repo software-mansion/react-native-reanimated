@@ -38,6 +38,30 @@ test('skips registration when the entry point is unavailable', () => {
   expect(() => makeLazyBundleRegistrar()!('example.bundle')).not.toThrow();
 });
 
+test('skips registration when the HMR client is missing', () => {
+  jest.doMock(INTERNALS_PATH, () => ({}));
+
+  expect(() => makeLazyBundleRegistrar()!('example.bundle')).not.toThrow();
+});
+
+test('skips registration when the HMR client lacks registerBundle', () => {
+  jest.doMock(INTERNALS_PATH, () => ({ HMRClient: {} }));
+
+  expect(() => makeLazyBundleRegistrar()!('example.bundle')).not.toThrow();
+});
+
+test('propagates errors when React Native initializes the HMR client', () => {
+  jest.doMock(INTERNALS_PATH, () => ({
+    get HMRClient() {
+      throw new Error('Initialization failed');
+    },
+  }));
+
+  expect(() => makeLazyBundleRegistrar()!('example.bundle')).toThrow(
+    'Initialization failed'
+  );
+});
+
 test('propagates errors from the HMR client', () => {
   jest.doMock(INTERNALS_PATH, () => ({
     HMRClient: {

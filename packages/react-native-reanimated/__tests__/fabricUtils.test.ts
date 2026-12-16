@@ -107,15 +107,32 @@ describe('getShadowNodeWrapperFromRef', () => {
     });
   });
 
-  test('resolves a shadow node with the installed React Native', () => {
+  test('uses the shadow node helper from the installed React Native', () => {
     jest.dontMock(INTERNALS_PATH);
     jest.dontMock(REACT_FABRIC_PUBLIC_INSTANCE_PATH);
     jest.dontMock('react-native/Libraries/Renderer/shims/ReactFabric');
 
-    const node = { shadowNode: true };
-    const ref = makeHostInstance(node) as unknown as InternalHostInstance;
+    type GetNode = (ref: InternalHostInstance) => unknown;
+    const internals = jest.requireActual<{
+      getShadowNodeFromDOMNode?: GetNode;
+    }>(INTERNALS_PATH);
+    const getNode = internals.getShadowNodeFromDOMNode
+      ? jest.spyOn(internals, 'getShadowNodeFromDOMNode')
+      : jest.spyOn(
+          jest.requireActual<{ getNodeFromPublicInstance: GetNode }>(
+            REACT_FABRIC_PUBLIC_INSTANCE_PATH
+          ),
+          'getNodeFromPublicInstance'
+        );
+    try {
+      const node = { shadowNode: true };
+      const ref = makeHostInstance(node) as unknown as InternalHostInstance;
 
-    expect(requireFabricUtils().getShadowNodeWrapperFromRef(ref)).toBe(node);
+      expect(requireFabricUtils().getShadowNodeWrapperFromRef(ref)).toBe(node);
+      expect(getNode).toHaveBeenCalledWith(ref);
+    } finally {
+      getNode.mockRestore();
+    }
   });
 
   test('uses the previous React Native helper when the new export is missing', () => {
