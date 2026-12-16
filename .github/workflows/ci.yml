@@ -6,9 +6,6 @@ name: CI
 # (https://github.com/orgs/community/discussions/13690), so the filtering
 # happens in `changes` and each check skips through a job-level `if:`.
 #
-# Only `Required checks` is marked required in branch protection: a skipped
-# `uses:` job and a running one report under different check names.
-#
 # A failed gate runs everything rather than skipping it into green, except
 # docs-build, which runs only for pull requests into main.
 on:
@@ -17,7 +14,6 @@ on:
       - opened
       - synchronize
       - reopened
-      - labeled
       - ready_for_review
       - converted_to_draft
   merge_group:
@@ -29,8 +25,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') && github.run_id || github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.run_attempt == 1 && github.event.action != 'labeled' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
 
 permissions:
   contents: read
@@ -38,7 +34,7 @@ permissions:
 jobs:
   changes:
     name: Changed paths
-    if: ${{ !github.event.pull_request.draft && !(github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -48,7 +44,7 @@ jobs:
       deferred-to: ${{ steps.stack.outputs.deferred-to }}
       target-branch: &target-branch >-
         ${{ steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref ||
-            (steps.stack.outcome == 'success' && github.base_ref) ||
+            ((steps.stack.outcome == 'success' || endsWith(github.base_ref, '-stable')) && github.base_ref) ||
             (github.event_name == 'pull_request' && 'main') || '' }}
       android-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.android-validation || steps.filter.outputs.android-validation) == 'true' }}
       apple-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.apple-validation || steps.filter.outputs.apple-validation) == 'true' }}
@@ -448,10 +444,8 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.yarn-validation == 'true') }}
     uses: $/.github/workflows/yarn-validation.yml
 
-  # The only required status. `always()`, not `!cancelled()`: a skipped
-  # required check counts as passing.
   required:
-    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci-override' && 'Unrelated label' || 'Required checks' }}
+    name: Required checks
     needs:
       - changes
       - android-validation
@@ -470,7 +464,6 @@ jobs:
       - yarn-validation
     if: >-
       always() && !github.event.pull_request.draft &&
-      !(github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') &&
       !(needs.changes.result == 'success' && needs.changes.outputs.deferred-to)
     runs-on: ubuntu-latest
     timeout-minutes: 5

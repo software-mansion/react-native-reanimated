@@ -6,6 +6,8 @@ class StackCITest < Minitest::Test
   def setup
     workflow = File.read(File.join(__dir__, '..', 'ci.yml'))
     config = YAML.safe_load(workflow, aliases: true)
+    @dispatcher = config
+    @override = YAML.safe_load(File.read(File.join(__dir__, '..', 'ci-override.yml')))
     @concurrency = config.fetch('concurrency')
     jobs = config.fetch('jobs')
     @changes = jobs.fetch('changes')
@@ -95,8 +97,51 @@ class StackCITest < Minitest::Test
     assert_includes @concurrency.fetch('cancel-in-progress'), 'github.run_attempt == 1'
   end
 
-  def test_late_label_event_cannot_cancel_active_validation
-    assert_includes @concurrency.fetch('cancel-in-progress'), "github.run_attempt == 1 && github.event.action != 'labeled'"
+  def test_skipped_aggregate_has_a_static_name_and_isolated_label_events
+    assert_equal 'Required checks', @required.fetch('name')
+    refute_includes @dispatcher.fetch(true).fetch('pull_request').fetch('types'), 'labeled'
+    assert_equal ['labeled'], @override.fetch(true).fetch('pull_request').fetch('types')
+    rerun = @override.fetch('jobs').fetch('rerun')
+    assert_equal false, rerun.fetch('concurrency').fetch('cancel-in-progress')
+    assert_equal @dispatcher.fetch('name') + '-${{ github.event.pull_request.number }}',
+                 rerun.fetch('concurrency').fetch('group')
+    assert_includes rerun.fetch('if'), "github.event.label.name == 'full-ci-override'"
+  end
+
+  def test_override_reruns_only_the_latest_matching_pr_and_revision
+    result = run_override('abc')
+    assert_includes result, 'POST repos/example/repo/actions/runs/42/rerun'
+    refute_includes run_override('stale'), 'POST'
+    refute_includes run_override('abc', 'other'), 'POST'
+  end
+
+  def test_unlinked_feature_branch_runs_all_checks_before_stack_creation
+    output = StringIO.new
+    request = pr(2)
+    request.fetch('base')['ref'] = 'another-pr'
+    write_stack_outputs(request, { 'stack' => nil }, @filters, output)
+    assert_includes output.string.lines, "target-branch=main\n"
+    @filters.each_key { |name| assert_includes output.string.lines, "#{name}=true\n" }
+  end
+
+  def test_standalone_pr_preserves_ordinary_path_filtering
+    %w[main 4.7-stable worklets-0.13-stable].each do |base|
+      output = StringIO.new
+      request = pr(1)
+      request.fetch('base')['ref'] = base
+      write_stack_outputs(request, { 'stack' => nil }, @filters, output)
+      assert_empty output.string
+    end
+  end
+
+  def test_api_retries_once_after_a_transient_error
+    responses = [['', false], ['{}', true]]
+    capture = lambda do |*|
+      body, success = responses.shift
+      [body, Struct.new(:success?).new(success)]
+    end
+    assert_equal({}, api('graphql', capture: capture))
+    assert_empty responses
   end
 
   def test_rerun_honors_override_added_after_the_event
@@ -177,7 +222,7 @@ class StackCITest < Minitest::Test
   def test_unknown_target_enables_docs_safeguards
     target = @changes.fetch('outputs').fetch('target-branch').split.join(' ')
     assert_includes target, "steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref || " \
-                            "(steps.stack.outcome == 'success' && github.base_ref) || " \
+                            "((steps.stack.outcome == 'success' || endsWith(github.base_ref, '-stable')) && github.base_ref) || " \
                             "(github.event_name == 'pull_request' && 'main')"
     assert_includes @docs.fetch('if'), "(needs.changes.outputs.target-branch || github.event.pull_request.stack.base.ref || 'main') == 'main'"
     assert_includes @docs.fetch('with').fetch('target-branch'), "needs.changes.outputs.target-branch || (github.event_name == 'pull_request' && 'main')"
@@ -218,6 +263,25 @@ class StackCITest < Minitest::Test
       expression = @changes.fetch('outputs').fetch(name)
       assert_includes expression, "steps.stack.outputs.#{name} || steps.filter.outputs.#{name}"
     end
+  end
+
+  def run_override(sha, label = 'full-ci-override')
+    script = @override.fetch('jobs').fetch('rerun').fetch('steps').first.fetch('run')
+    fixture = <<~'BASH'
+      gh() {
+        case "$2" in
+          */pulls/*) echo '{"state":"open","draft":false,"head":{"sha":"abc"},"labels":[{"name":"'"$LABEL"'"}]}' ;;
+          */runs?event=pull_request\&head_sha=abc\&*)
+            echo '{"workflow_runs":[{"id":42,"pull_requests":[{"number":1}]},{"id":43,"pull_requests":[{"number":2}]},{"id":41,"pull_requests":[{"number":1}]}]}' ;;
+          --method) echo "$3 $4" ;;
+          *) return 1 ;;
+        esac
+      }
+    BASH
+    env = { 'GITHUB_REPOSITORY' => 'example/repo', 'PR' => '1', 'HEAD_SHA' => sha, 'LABEL' => label }
+    output, status = Open3.capture2(env, 'bash', '-eo', 'pipefail', '-c', fixture + script)
+    assert status.success?, output
+    output
   end
 
   def pr(number, label = 'other')

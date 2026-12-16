@@ -1,0 +1,42 @@
+name: CI override
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+jobs:
+  rerun:
+    if: >-
+      github.event.label.name == 'full-ci-override' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: CI-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun CI for the labeled revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          current=$(gh api "$repo/pulls/$PR")
+          if ! jq -e --arg sha "$HEAD_SHA" '
+            .state == "open" and (.draft | not) and .head.sha == $sha and
+            any(.labels[]; (.name | ascii_downcase) == "full-ci-override")
+          ' <<< "$current" > /dev/null; then
+            echo "The override no longer applies to this revision."
+            exit 0
+          fi
+          run_id=$(gh api "$repo/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100" |
+            jq -er --argjson pr "$PR" '
+              [.workflow_runs[] | select(any(.pull_requests[]; .number == $pr))] |
+              max_by(.id) | .id
+            ')
+          gh api --method POST "$repo/actions/runs/$run_id/rerun"

@@ -6,10 +6,6 @@ def main
   pr = JSON.parse(File.read(ENV.fetch('GITHUB_EVENT_PATH'))).fetch('pull_request')
   filters = YAML.safe_load(ENV.fetch('FILTERS'))
   live = fetch_pull_request(pr.fetch('number'))
-  stack = live.fetch('stack')
-  return if stack.nil? && !pr['stack']
-  raise 'Stack disappeared during CI' unless stack
-
   message = File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') do |output|
     write_stack_outputs(pr, live, filters, output) do |base, head|
       api("repos/{owner}/{repo}/compare/#{base}...#{head}?per_page=1")
@@ -47,6 +43,17 @@ end
 
 def write_stack_outputs(pr, live, filters, output, &compare)
   stack = live.fetch('stack')
+  unless stack
+    raise 'Stack disappeared during CI' if pr['stack']
+
+    base = pr.fetch('base').fetch('ref')
+    return 'Using the PR diff.' if base == 'main' || base.end_with?('-stable')
+
+    output.puts 'target-branch=main'
+    filters.each_key { |name| output.puts "#{name}=true" }
+    return 'This PR may be waiting to join a stack. Running all checks.'
+  end
+
   output.puts "target-branch=#{stack.fetch('baseRefName')}"
   labels = live.fetch('labels')
   raise 'Incomplete label list' if labels.fetch('pageInfo').fetch('hasNextPage')
@@ -130,11 +137,13 @@ def synchronized?(layers)
   end
 end
 
-def api(*args)
-  stdout, status = Open3.capture2('gh', 'api', *args)
-  raise 'GitHub API request failed' unless status.success?
-
-  JSON.parse(stdout)
+def api(*args, capture: Open3.method(:capture2))
+  2.times do |attempt|
+    sleep 1 if attempt.positive?
+    stdout, status = capture.call('gh', 'api', *args)
+    return JSON.parse(stdout) if status.success?
+  end
+  raise 'GitHub API request failed'
 end
 
 main if __FILE__ == $PROGRAM_NAME
