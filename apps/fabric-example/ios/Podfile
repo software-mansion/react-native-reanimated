@@ -17,8 +17,7 @@ ENV['IS_WORKLETS_PROFILING'] = '1'
 ENV['RCT_USE_PREBUILT_RNCORE'] ||= '1'
 ENV['RCT_USE_RN_DEP'] ||= '1'
 
-use_bound_hermes = use_hermes() &&
-  ENV['RCT_BUILD_HERMES_FROM_SOURCE'] != 'true' &&
+use_bound_hermes = ENV['RCT_BUILD_HERMES_FROM_SOURCE'] != 'true' &&
   %w[REACT_NATIVE_OVERRIDE_HERMES_DIR HERMES_ENGINE_TARBALL_PATH HERMES_COMMIT].none? { |key| ENV.key?(key) }
 
 if use_bound_hermes
