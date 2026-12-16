@@ -27514,7 +27514,7 @@ __metadata:
   peerDependencies:
     "@babel/core": "*"
     "@react-native/metro-config": "*"
-    metro: ">=0.88.0"
+    metro: ">=0.87.4"
     metro-runtime: "*"
     react: "*"
     react-native: 0.87 - 0.89

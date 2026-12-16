@@ -57,14 +57,3 @@ index 602ffef55a..00e4725ee9 100644
 +      unstable_hermesCompilerPath: '/path/to/hermesc',
      },
    };
-diff --git a/src/types.d.ts b/src/types.d.ts
---- a/src/types.d.ts
-+++ b/src/types.d.ts
-@@ -115,6 +115,7 @@
-   polyfillModuleNames: ReadonlyArray<string>;
-   processModuleFilter: (modules: Module) => boolean;
-   isThirdPartyModule: (module: Readonly<{path: string}>) => boolean;
-+  unstable_hermesCompilerPath: string | null | undefined;
-   unstable_inlineDependencyMap: boolean;
-   unstable_lazilyDefineModules: boolean;
- };
