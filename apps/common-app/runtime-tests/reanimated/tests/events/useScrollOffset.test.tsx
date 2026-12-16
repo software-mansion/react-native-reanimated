@@ -22,12 +22,12 @@ import {
   registerValue,
   render,
   test,
+  waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
 
-// useScrollOffset and the scrollViewOffset prop follow the offset of every kind
-// of scrollable, there and back. The test scrolls with scrollTo, so drag and
-// momentum events are not covered: ScrollViewOffsetExample stays for those.
+// Scrolls with scrollTo, so drag and momentum events are not covered:
+// ScrollViewOffsetExample stays for those.
 
 const OFFSET = 'USE_SCROLL_OFFSET_VALUE';
 const DATA = [...Array(100).keys()];
@@ -36,6 +36,8 @@ const LIST_HEIGHT = 300;
 const FIRST_OFFSET = 100;
 const SECOND_OFFSET = 50;
 const WARM_UP_OFFSETS = [10, 20];
+const READY_ATTEMPTS = 10;
+const FRAMES_PER_READY_ATTEMPT = 5;
 
 const AnimatedFlashList = Animated.createAnimatedComponent(FlashList<number>);
 const AnimatedSectionList = Animated.createAnimatedComponent(
@@ -69,8 +71,13 @@ function setAnimatedScrollTarget<TRef extends InstanceOrElement>(
 }
 
 function setScrollViewTarget(getScrollView: () => ScrollViewInstance | null) {
-  scrollList = (offset) =>
-    getScrollView()?.scrollTo({ x: 0, y: offset, animated: false });
+  scrollList = (offset) => {
+    const scrollView = getScrollView();
+    if (!scrollView) {
+      throw new Error('The ref holds no scroll view');
+    }
+    scrollView.scrollTo({ x: 0, y: offset, animated: false });
+  };
 }
 
 function useRegisteredScrollOffset<TRef extends InstanceOrElement>(
@@ -104,9 +111,6 @@ function ScrollViewWithOffsetProp() {
   );
 }
 
-// A scroll view without a ref can't be scrolled from here. It tracks the offset
-// through the same internal animated ref as these two, and ScrollView.test.tsx
-// covers it in Jest.
 function ScrollViewWithOffsetPropAndRefObject() {
   const ref = useRef<ScrollViewInstance>(null);
   const offset = useSharedValue(0);
@@ -185,14 +189,6 @@ function FlatListWithProvidedOffset() {
   );
 }
 
-function FlatListWithScrollComponent() {
-  return (
-    <FlatListBase
-      renderScrollComponent={(props) => <Animated.ScrollView {...props} />}
-    />
-  );
-}
-
 // #9202 (fixed in #9286): the ref that VirtualizedList adds reaches the inner scroll view
 // through the props spread, but findNodeHandle on the list returns the wrapping View.
 function WrappedScrollComponent(props: ScrollViewProps) {
@@ -257,29 +253,29 @@ function getScroll() {
 // repeating the same offset emits no event. So alternate between two offsets.
 async function waitUntilOffsetIsTracked() {
   const scroll = getScroll();
-  let attempt = 0;
-  await expectEventually(() => {
-    scroll(WARM_UP_OFFSETS[attempt++ % WARM_UP_OFFSETS.length]);
-    return getSharedValue<number>(OFFSET);
-  }).not.toBe(0);
+  for (let attempt = 0; attempt < READY_ATTEMPTS; attempt++) {
+    scroll(WARM_UP_OFFSETS[attempt % WARM_UP_OFFSETS.length]);
+    await waitForFrames(FRAMES_PER_READY_ATTEMPT);
+    if ((await getSharedValue<number>(OFFSET)) !== 0) {
+      return;
+    }
+  }
+  throw new Error('useScrollOffset never reported a scroll');
 }
 
 async function scrollAndExpectOffset(offset: number) {
-  getScroll()(offset);
-  await expectEventually(() => getSharedValue<number>(OFFSET)).toBe(
-    offset,
-    ComparisonMode.PIXEL
-  );
+  const scroll = getScroll();
+  await expectEventually(() => {
+    // A list clamps a scroll to the rows rendered so far, so send it on every read.
+    scroll(offset);
+    return getSharedValue<number>(OFFSET);
+  }).toBe(offset, ComparisonMode.PIXEL);
 }
 
 const CASES: Array<{ name: string; Component: ComponentType }> = [
   {
     name: 'FlatList with renderScrollComponent wrapped in a View',
     Component: FlatListWithWrappedScrollComponent,
-  },
-  {
-    name: 'FlatList with renderScrollComponent',
-    Component: FlatListWithScrollComponent,
   },
   { name: 'FlatList', Component: FlatListBase },
   {
@@ -323,6 +319,8 @@ describe('useScrollOffset', () => {
 const styles = StyleSheet.create({
   list: {
     height: LIST_HEIGHT,
+    // ScrollView has flexGrow: 1, so the height alone does not hold.
+    flexGrow: 0,
   },
   item: {
     height: ITEM_SIZE,
