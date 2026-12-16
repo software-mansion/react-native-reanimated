@@ -795,8 +795,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
 #ifndef NDEBUG
   methods.addMethod(
-      "forwardModuleUpdate",
-      [runtimeManager = runtimeManager_](const std::string &code, const std::string &sourceUrl) {
+      "forwardModuleUpdate", [runtimeManager = runtimeManager_](const std::string &code, const std::string &sourceUrl) {
         runtimeManager->forwardModuleUpdate(code, sourceUrl);
       });
 #endif // NDEBUG
