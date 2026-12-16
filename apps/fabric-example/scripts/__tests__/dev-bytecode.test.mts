@@ -12,7 +12,19 @@ const url = '/index.bundle?platform=android&dev=true';
 
 it('keeps development bytecode opt-in', () => {
   const config = getBundleModeMetroConfig({ serializer: {}, resolver: {} });
-  assert.equal(config.server, undefined);
+  assert.equal(config.server.enhanceMiddleware, undefined);
+});
+
+it('preserves virtual module Fast Refresh when development bytecode is enabled', () => {
+  const config = getBundleModeMetroConfig(
+    { serializer: {}, resolver: {} },
+    { devBytecode: true }
+  );
+  const frame =
+    'http://localhost/App.inline-0123456789abcdef.tsx.bundle?virtual=true&modulesOnly=true';
+  assert.equal(config.resolver.unstable_allowVirtualModules, true);
+  assert.equal(typeof config.server.enhanceMiddleware, 'function');
+  assert.equal(config.server.rewriteRequestUrl(frame), 'worklets-hmr:' + frame);
 });
 
 it('serves the compiler input and matching map to DevTools until eviction', async () => {
