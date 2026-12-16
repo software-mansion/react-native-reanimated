@@ -111,7 +111,6 @@ void callOnRN(
 void dropSerializableWorklet(
     jsi::Runtime &rt,
     [[maybe_unused]] const std::string &runtimeName,
-    const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &resolve,
     const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &reject) {
 #ifndef NDEBUG
   rt.global()
@@ -120,7 +119,7 @@ void dropSerializableWorklet(
       .call(rt, "[Worklets] Dropped work scheduled on the aborted Worklet Runtime \"" + runtimeName + "\".");
 #endif // NDEBUG
   if (reject.hasValue()) {
-    const PromiseDropGuard dropGuard(resolve.value(rt), reject.value(rt));
+    throw jsi::JSError(rt, "[Worklets] The Worklet Runtime was aborted or destroyed before the worklet finished.");
   }
 }
 
@@ -133,7 +132,7 @@ void scheduleSerializableWorklet(
     const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &reject,
     [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
   if (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime()) [[unlikely]] {
-    dropSerializableWorklet(rt, workletRuntime->getRuntimeName(), resolve, reject);
+    dropSerializableWorklet(rt, workletRuntime->getRuntimeName(), reject);
     return;
   }
   std::shared_ptr<void> dropGuard;
@@ -662,7 +661,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
         const auto workletRuntime = handle->getRuntime();
         if (!workletRuntime) [[unlikely]] {
-          dropSerializableWorklet(rt, handle->getRuntimeName(), resolve, reject);
+          dropSerializableWorklet(rt, handle->getRuntimeName(), reject);
           return;
         }
         scheduleSerializableWorklet(
@@ -682,7 +681,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
           if (const auto name = runtimeManager->getAbortedRuntimeName(runtimeId)) [[unlikely]] {
-            dropSerializableWorklet(rt, *name, resolve, reject);
+            dropSerializableWorklet(rt, *name, reject);
             return;
           }
           throw jsi::JSError(
