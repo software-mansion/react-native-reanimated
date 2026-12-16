@@ -280,7 +280,7 @@ export interface WorkletsModuleProxy {
 
   getUISchedulerHolder(): object;
 
-  propagateModuleUpdate?(code: string, sourceUrl: string): void;
+  forwardModuleUpdate?(code: string, sourceUrl: string): void;
 
   /** @deprecated Don't use unless you have to. */
   createSerializableLEGACY<TValue>(
@@ -292,7 +292,7 @@ export interface WorkletsModuleProxy {
 type InternalMethods =
   | 'loadUnpackersWithCode'
   | 'loadUnpackersWithBytecode'
-  | 'propagateModuleUpdate'
+  | 'forwardModuleUpdate'
   | 'createSerializableLEGACY';
 
 type TurboModulePublic = {

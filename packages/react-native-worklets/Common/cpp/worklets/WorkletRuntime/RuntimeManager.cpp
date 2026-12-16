@@ -110,7 +110,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
 }
 
 #ifndef NDEBUG
-void RuntimeManager::propagateModuleUpdate(const std::string &code, const std::string &sourceUrl) {
+void RuntimeManager::forwardModuleUpdate(const std::string &code, const std::string &sourceUrl) {
   std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
 
   moduleUpdates_.push_back(ModuleUpdate{.sourceUrl = sourceUrl, .code = code});
