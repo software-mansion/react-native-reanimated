@@ -17,6 +17,7 @@ on:
       - opened
       - synchronize
       - reopened
+      - labeled
       - ready_for_review
       - converted_to_draft
   merge_group:
@@ -28,7 +29,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') && github.run_id || github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -37,29 +38,28 @@ permissions:
 jobs:
   changes:
     name: Changed paths
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft && !(github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      android-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.android-validation == 'true' }}
-      apple-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.apple-validation == 'true' }}
+      android-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.android-validation || steps.filter.outputs.android-validation) == 'true' }}
+      apple-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.apple-validation || steps.filter.outputs.apple-validation) == 'true' }}
       check-ruby-pods-versions: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.check-ruby-pods-versions == 'true' }}
-      docs-build: ${{ (github.event_name != 'pull_request' || github.base_ref == 'main') && (!contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.docs-build == 'true') }}
-      example-android-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-android-build-check == 'true' }}
-      example-ios-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-ios-build-check == 'true' }}
-      example-next-build-check-and-test: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-next-build-check-and-test == 'true' }}
+      docs-build: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.stack.base.ref || github.base_ref) == 'main') && (!contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.docs-build || steps.filter.outputs.docs-build) == 'true') }}
+      example-android-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-android-build-check || steps.filter.outputs.example-android-build-check) == 'true' }}
+      example-ios-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-ios-build-check || steps.filter.outputs.example-ios-build-check) == 'true' }}
+      example-next-build-check-and-test: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-next-build-check-and-test || steps.filter.outputs.example-next-build-check-and-test) == 'true' }}
       example-typescript-check-and-lint: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-typescript-check-and-lint == 'true' }}
-      runtime-tests-android: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.runtime-tests-android == 'true' }}
-      runtime-tests-ios-argent: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.runtime-tests-ios-argent == 'true' }}
+      runtime-tests-android: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.runtime-tests-android || steps.filter.outputs.runtime-tests-android) == 'true' }}
+      runtime-tests-ios-argent: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.runtime-tests-ios-argent || steps.filter.outputs.runtime-tests-ios-argent) == 'true' }}
       worklets-plugin-static-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.worklets-plugin-static-check == 'true' }}
       yarn-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.yarn-validation == 'true' }}
     steps:
-      # paths-filter needs the repository only for push events.
       - name: Check out Git repository
-        if: github.event_name == 'push'
+        if: contains(fromJSON('["pull_request", "push"]'), github.event_name)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Match changed paths
         id: filter
@@ -67,9 +67,10 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
         with:
           # Every filter lists this file: a change to the gate reruns everything.
-          filters: |
+          filters: &filters |
             android-validation:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/android-validation.yml'
               - '.github/actions/android-validation/**'
               - '.github/actions/install-android-ndk/**'
@@ -88,6 +89,7 @@ jobs:
               - 'packages/react-native-worklets/Common/**'
             apple-validation:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/apple-validation.yml'
               - '.github/actions/apple-validation/**'
               - 'packages/react-native-reanimated/apple/**'
@@ -101,12 +103,14 @@ jobs:
               - 'packages/react-native-worklets/Common/**'
             check-ruby-pods-versions:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/check-ruby-pods-versions.yml'
               - '.github/workflows/helper/check-ruby-pods.sh'
               - 'apps/**/Gemfile.lock'
               - 'apps/**/**/Podfile.lock'
             docs-build:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/docs-build.yml'
               - '.github/workflows/docs-publish.yml'
               - '.github/actions/docs-build/**'
@@ -119,6 +123,7 @@ jobs:
               - 'packages/react-native-worklets/compatibility.json'
             example-android-build-check:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/example-android-build-check.yml'
               - '.github/actions/install-android-ndk/**'
               - '.clang-tidy'
@@ -136,6 +141,7 @@ jobs:
               - 'apps/fabric-example/android/**'
             example-ios-build-check:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/example-ios-build-check.yml'
               - '.github/actions/install-pods/**'
               - '.github/actions/save-pods/**'
@@ -160,6 +166,7 @@ jobs:
               - 'apps/common-app/package.json'
             example-next-build-check-and-test:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/example-next-build-check-and-test.yml'
               - '.github/actions/setup-node-yarn/**'
               - '.github/actions/save-yarn-cache/**'
@@ -168,6 +175,7 @@ jobs:
               - 'apps/next-example/**'
             example-typescript-check-and-lint:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/example-typescript-check-and-lint.yml'
               - '.github/actions/setup-node-yarn/**'
               - '.github/actions/save-yarn-cache/**'
@@ -192,6 +200,7 @@ jobs:
               # - 'apps/next-example/**'
             runtime-tests-android:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/runtime-tests-android.yml'
               - '.github/actions/install-android-emulator/**'
               - '.github/actions/install-android-ndk/**'
@@ -222,6 +231,7 @@ jobs:
               - '.yarn/patches/metro-*.patch'
             runtime-tests-ios-argent:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/runtime-tests-ios-argent.yml'
               - '.github/actions/install-sim-remote/**'
               - '.github/actions/install-pods/**'
@@ -262,6 +272,7 @@ jobs:
               - '.yarn/patches/metro-*.patch'
             worklets-plugin-static-check:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/worklets-plugin-static-check.yml'
               - '.github/actions/setup-node-yarn/**'
               - '.github/actions/save-yarn-cache/**'
@@ -276,32 +287,45 @@ jobs:
               - 'apps/fabric-example/**'
             yarn-validation:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/helper/stack-ci.rb'
               - '.github/workflows/yarn-validation.yml'
               - 'scripts/disallow-non-exact.js'
               - '**/package.json'
               - '**/yarn.lock'
 
+      - name: Select stack checks
+        id: stack
+        if: github.event_name == 'pull_request'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          FILTERS: *filters
+          LOCAL_CHECKS: ${{ toJSON(steps.filter.outputs) }}
+        run: ruby .github/workflows/helper/stack-ci.rb
+
       - name: Summarize what runs
         if: ${{ !cancelled() }}
         env:
           EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ (github.event.pull_request.stack.base.ref || github.base_ref) }}
+          STACK_OUTCOME: ${{ steps.stack.outcome }}
+          STACK_CHECKS: ${{ toJSON(steps.stack.outputs) }}
           FILTER_OUTCOME: ${{ steps.filter.outcome }}
           OUTPUTS: ${{ toJSON(steps.filter.outputs) }}
         run: |
           {
             if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "push" ]; then
               echo "Not a pull request or push (\`$EVENT\`): every check runs."
-            elif [ "$FILTER_OUTCOME" != "success" ]; then
+            elif [ "$STACK_OUTCOME" = "failure" ] || [ "$FILTER_OUTCOME" != "success" ]; then
               if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "main" ]; then
-                echo "The changed-paths filter did not succeed (\`$FILTER_OUTCOME\`): every check runs except docs-build, which runs only for pull requests into main."
+                echo "Check selection failed. Every check runs except docs-build, which runs only for pull requests into main."
               else
-                echo "The changed-paths filter did not succeed (\`$FILTER_OUTCOME\`): every check runs."
+                echo "Check selection failed. Every check runs."
               fi
             else
               echo "| Check | Runs |"
               echo "| --- | --- |"
-              echo "$OUTPUTS" | jq -r --arg event "$EVENT" --arg base "$BASE_REF" 'to_entries | map(select(.key != "changes" and (.key | endswith("_count") | not))) | sort_by(.key) | .[] | "| \(.key) | \(if $event == "push" and (.key | startswith("runtime-tests")) then "skipped, not run on pushes" elif $event == "pull_request" and .key == "docs-build" and $base != "main" then "skipped, docs are built only for pull requests into main" elif .value == "true" then "yes" else "skipped, no matching changes" end) |"'
+              echo "$OUTPUTS" | jq -r --arg event "$EVENT" --arg base "$BASE_REF" --argjson stack "$STACK_CHECKS" '. + $stack | to_entries | map(select(.key != "changes" and (.key | endswith("_count") | not))) | sort_by(.key) | .[] | "| \(.key) | \(if $event == "push" and (.key | startswith("runtime-tests")) then "skipped, not run on pushes" elif $event == "pull_request" and .key == "docs-build" and $base != "main" then "skipped, docs are built only for pull requests into main" elif .value == "true" then "yes" else "skipped" end) |"'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -326,7 +350,7 @@ jobs:
   docs-build:
     name: Docs build
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main') && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.stack.base.ref || github.base_ref) == 'main') && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
     uses: $/.github/workflows/docs-build.yml
 
   example-android-build-check:
@@ -421,7 +445,7 @@ jobs:
   # The only required status. `always()`, not `!cancelled()`: a skipped
   # required check counts as passing.
   required:
-    name: Required checks
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci-override' && 'Unrelated label' || 'Required checks' }}
     needs:
       - changes
       - android-validation
@@ -438,7 +462,7 @@ jobs:
       - runtime-tests-ios-bundle-mode
       - worklets-plugin-static-check
       - yarn-validation
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() && !github.event.pull_request.draft && !(github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

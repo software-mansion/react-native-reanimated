@@ -50,6 +50,9 @@ jobs:
       # Checks
       - name: Lint
         run: yarn lint:root
+      - uses: ruby/setup-ruby@6aaa311d81eba98ae12eaffbcb63296ace0efcde
+      - name: Test stack CI selection
+        run: ruby .github/workflows/helper/stack-ci.test.rb
       - name: Test scripts
         run: yarn test:scripts
       - name: Type check scripts
