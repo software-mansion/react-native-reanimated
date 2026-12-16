@@ -46,6 +46,10 @@ static jsi::IDelegatedSerialization &serialization(jsi::Runtime &rt) {
   return *api;
 }
 
+bool isHermesProxy(jsi::Runtime &rt, const jsi::Value &value) {
+  return serialization(rt).isProxy(value);
+}
+
 template <typename Container>
 class SerializableGraph : public Container {
  public:
@@ -54,7 +58,7 @@ class SerializableGraph : public Container {
           if (id == 0) {
             return false;
           }
-          auto ref = delegate.call(rt, item);
+          auto ref = delegate.call(rt, item, isHermesProxy(rt, item));
           if (ref.isUndefined()) {
             return false;
           }

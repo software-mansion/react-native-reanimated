@@ -239,6 +239,8 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
 #ifdef WORKLETS_BOUND_HERMES
   methods.addMethod(
+      "isHermesProxy", [](jsi::Runtime &rt, const jsi::Value &value) { return isHermesProxy(rt, value); });
+  methods.addMethod(
       "createSerializableGraph",
       [](jsi::Runtime &rt,
          const jsi::Value &value,

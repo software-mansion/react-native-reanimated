@@ -836,6 +836,26 @@ if (__DEV__) {
       }).toThrow('Cannot copy value of type');
     });
 
+    if (globalThis.__workletsModuleProxy.createSerializableGraph) {
+      test('does not read overridden entries when locating unsupported values', async () => {
+        class Clazz {}
+        const set = new Set([new Clazz()]);
+        const map = new Map([[0, set]]);
+        for (const collection of [map, set]) {
+          Object.defineProperty(collection, 'entries', {
+            get() {
+              throw new Error('Unexpected entries lookup');
+            },
+          });
+        }
+        await expect(() => {
+          createSerializable(map);
+        }).toThrow(
+          'Cannot copy value of type `Clazz`. It was located at `.values()[0].values()[0]`.'
+        );
+      });
+    }
+
     test('warns when passing an unserializable value to a worklet', async () => {
       class Clazz {}
       const nestedMap = new Map([[0, [{ someKey: new Clazz() }]]]);

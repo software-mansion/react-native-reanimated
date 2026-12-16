@@ -40,11 +40,16 @@ export interface WorkletsModuleProxy {
     remoteFunctionUnpackerBytecode: ArrayBuffer
   ): void;
 
+  isHermesProxy?(value: object): boolean;
+
   createSerializableGraph?<T extends object>(
     value: T,
     kind: 'object' | 'array' | 'map' | 'set' | 'buffer' | 'regexp',
     shouldRetainRemote: boolean,
-    delegate: (value: object | symbol) => SerializableRef | undefined
+    delegate: (
+      value: object | symbol,
+      isProxy: boolean
+    ) => SerializableRef | undefined
   ): SerializableRef<T>;
 
   createSerializableImport<TValue>(
@@ -299,6 +304,7 @@ export interface WorkletsModuleProxy {
 type InternalMethods =
   | 'loadUnpackersWithCode'
   | 'loadUnpackersWithBytecode'
+  | 'isHermesProxy'
   | 'createSerializableGraph'
   | 'forwardModuleUpdate'
   | 'createSerializableLEGACY';
