@@ -85,7 +85,7 @@ This is due to fact that Bundle Mode isolates each worklet function in a separat
 To fix this issue you can do one of the following:
 
 1. Reload the app and Metro a couple of times until Metro picks up all the new modules. You will have to do it each time. Not recommended.
-2. Patch `metro` package for it to synchronously index new modules created by Bundle Mode. This is the recommended approach. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
+2. Patch `metro` package for it to synchronously index new modules created by Bundle Mode. This is the recommended approach. **This patch does not require building React Native from source**. You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/worklets-0.14-stable/packages/react-native-worklets/bundleMode/patches).
 
 This patch is a temporary workaround until necessary changes are merged into Metro.
 
@@ -100,7 +100,7 @@ This is due to fact that the Fast Refresh update wasn't sent to the Worklet Runt
 To fix this issue you can do one of two thing:
 
 1. Reload the app on each worklet code change. This virtually defeats the purpose of Fast Refresh. Not recommended.
-2. Patch `metro-runtime` package for it to send Fast Refresh updates to Worklet Runtimes. This is the recommended approach. **This patch does not require building React Native from source** You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches).
+2. Patch `metro-runtime` package for it to send Fast Refresh updates to Worklet Runtimes. This is the recommended approach. **This patch does not require building React Native from source** You can find patching instructions in the [Worklets repository](https://github.com/software-mansion/react-native-reanimated/tree/worklets-0.14-stable/packages/react-native-worklets/bundleMode/patches).
 
 This patch is a temporary workaround until necessary changes are merged into Metro.
 

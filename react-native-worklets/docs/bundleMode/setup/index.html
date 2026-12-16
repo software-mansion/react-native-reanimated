@@ -16,7 +16,7 @@
 
 <script>!function(){try{var e=location.pathname;if(["/react-native-worklets/docs","/react-native-worklets/search"].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.react-native-worklets-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var a=document.documentElement;a.style.setProperty("--banner-height-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&a.style.setProperty("--banner-bg-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://swmansion.com/#organization","name":"Software Mansion","url":"https://swmansion.com","sameAs":["https://github.com/software-mansion","https://www.linkedin.com/company/software-mansion/","https://twitter.com/swmansion","https://www.youtube.com/c/SoftwareMansion"]},{"@type":"SoftwareSourceCode","name":"React Native Worklets","description":"Multithreading engine for React Native apps and libraries.","codeRepository":"https://github.com/software-mansion/react-native-reanimated","programmingLanguage":["TypeScript","C++"],"runtimePlatform":"React Native","author":{"@id":"https://swmansion.com/#organization"},"maintainer":{"@id":"https://swmansion.com/#organization"}}]}</script><link rel="stylesheet" href="/react-native-worklets/assets/css/styles.aff780ea.css">
-<script src="/react-native-worklets/assets/js/runtime~main.22b5076d.js" defer="defer"></script>
+<script src="/react-native-worklets/assets/js/runtime~main.8f0b76c9.js" defer="defer"></script>
 <script src="/react-native-worklets/assets/js/main.f5c222c4.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
@@ -52,7 +52,7 @@
 <p>To fix this issue you can do one of the following:</p>
 <ol>
 <li>Reload the app and Metro a couple of times until Metro picks up all the new modules. You will have to do it each time. Not recommended.</li>
-<li>Patch <code>metro</code> package for it to synchronously index new modules created by Bundle Mode. This is the recommended approach. <strong>This patch does not require building React Native from source</strong>. You can find patching instructions in the <a href="https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches" target="_blank" rel="noopener noreferrer">Worklets repository</a>.</li>
+<li>Patch <code>metro</code> package for it to synchronously index new modules created by Bundle Mode. This is the recommended approach. <strong>This patch does not require building React Native from source</strong>. You can find patching instructions in the <a href="https://github.com/software-mansion/react-native-reanimated/tree/worklets-0.14-stable/packages/react-native-worklets/bundleMode/patches" target="_blank" rel="noopener noreferrer">Worklets repository</a>.</li>
 </ol>
 <p>This patch is a temporary workaround until necessary changes are merged into Metro.</p>
 <h2 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="enable-fast-refresh-on-worklet-runtimes">Enable fast refresh on Worklet Runtimes<a href="#enable-fast-refresh-on-worklet-runtimes" class="hash-link" aria-label="Direct link to Enable fast refresh on Worklet Runtimes" title="Direct link to Enable fast refresh on Worklet Runtimes">​</a></h2>
@@ -63,7 +63,7 @@
 <p>To fix this issue you can do one of the following:</p>
 <ol>
 <li>Reload the app on each worklet code change. This virtually defeats the purpose of Fast Refresh. Not recommended.</li>
-<li>Patch <code>metro-runtime</code> package for it to send Fast Refresh updates to Worklet Runtimes. This is the recommended approach. <strong>This patch does not require building React Native from source</strong>. You can find patching instructions in the <a href="https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches" target="_blank" rel="noopener noreferrer">Worklets repository</a>.</li>
+<li>Patch <code>metro-runtime</code> package for it to send Fast Refresh updates to Worklet Runtimes. This is the recommended approach. <strong>This patch does not require building React Native from source</strong>. You can find patching instructions in the <a href="https://github.com/software-mansion/react-native-reanimated/tree/worklets-0.14-stable/packages/react-native-worklets/bundleMode/patches" target="_blank" rel="noopener noreferrer">Worklets repository</a>.</li>
 </ol>
 <p>This patch is a temporary workaround until necessary changes are merged into Metro.</p>
 <h2 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="final-steps">Final steps<a href="#final-steps" class="hash-link" aria-label="Direct link to Final steps" title="Direct link to Final steps">​</a></h2>
