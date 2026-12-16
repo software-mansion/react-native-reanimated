@@ -6,7 +6,9 @@
 //
 // Max mode (VCLOCK_MODE=max, only in the re-executed apksim_engine): virtual time is frozen and only
 // a controller thread inside the process moves it. Every timed wait of the app is turned into a
-// virtual deadline plus an untimed kernel wait that the controller can end. The controller jumps to
+// virtual deadline plus an untimed kernel wait that the controller can end. Every wait entered
+// through this library is recorded, and the calls that can end one (futex and condition variable
+// wakes, writes to eventfds, pipes and socket pairs) mark its waiter woken. The controller jumps to
 // the earliest deadline when no thread can run (see quiescent_target).
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -16,6 +18,7 @@
 #include <linux/futex.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <semaphore.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -28,9 +31,12 @@
 #include <sys/eventfd.h>
 #include <sys/mman.h>
 #include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/timerfd.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -70,6 +76,27 @@ static int (*real_mutex_timedlock)(pthread_mutex_t *, const struct timespec *);
 static int (*real_mutex_clocklock)(pthread_mutex_t *, clockid_t, const struct timespec *);
 static int (*real_select)(int, fd_set *, fd_set *, fd_set *, struct timeval *);
 static int (*real_pselect)(int, fd_set *, fd_set *, fd_set *, const struct timespec *, const sigset_t *);
+static int (*real_epoll_ctl)(int, int, int, struct epoll_event *);
+static int (*real_epoll_create1)(int);
+static int (*real_eventfd)(unsigned, int);
+static int (*real_pipe2)(int[2], int);
+static int (*real_socketpair)(int, int, int, int[2]);
+static int (*real_socket)(int, int, int);
+static int (*real_accept4)(int, struct sockaddr *, socklen_t *, int);
+static int (*real_dup)(int);
+static int (*real_dup3)(int, int, int);
+static int (*real_fcntl)(int, int, ...);
+static int (*real_close)(int);
+static int (*real_shutdown)(int, int);
+static ssize_t (*real_write)(int, const void *, size_t);
+static ssize_t (*real_writev)(int, const struct iovec *, int);
+static ssize_t (*real_sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
+static ssize_t (*real_sendmsg)(int, const struct msghdr *, int);
+static ssize_t (*real_read)(int, void *, size_t);
+static ssize_t (*real_recvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
+static ssize_t (*real_recvmsg)(int, struct msghdr *, int);
+static int (*real_sigtimedwait)(const sigset_t *, siginfo_t *, const struct timespec *);
+static int (*real_sigwait)(const sigset_t *, int *);
 
 static void *(*real_dlsym)(void *, const char *);
 
@@ -104,6 +131,27 @@ static void resolve_reals(void) {
   R(real_mutex_clocklock, "pthread_mutex_clocklock");
   R(real_select, "select");
   R(real_pselect, "pselect");
+  R(real_epoll_ctl, "epoll_ctl");
+  R(real_epoll_create1, "epoll_create1");
+  R(real_eventfd, "eventfd");
+  R(real_pipe2, "pipe2");
+  R(real_socketpair, "socketpair");
+  R(real_socket, "socket");
+  R(real_accept4, "accept4");
+  R(real_dup, "dup");
+  R(real_dup3, "dup3");
+  R(real_fcntl, "fcntl");
+  R(real_close, "close");
+  R(real_shutdown, "shutdown");
+  R(real_write, "write");
+  R(real_writev, "writev");
+  R(real_sendto, "sendto");
+  R(real_sendmsg, "sendmsg");
+  R(real_read, "read");
+  R(real_recvfrom, "recvfrom");
+  R(real_recvmsg, "recvmsg");
+  R(real_sigtimedwait, "sigtimedwait");
+  R(real_sigwait, "sigwait");
   R(real_clock_gettime, "clock_gettime");
 #undef R
 }
@@ -197,14 +245,16 @@ static int64_t read_virtual(void) {
 // ---------------------------------------------------------------------------------------------
 // Per-thread slots (max mode)
 
-enum { WAIT_WORD = 1, WAIT_EVENTFD = 2, WAIT_COND = 3 };
+enum { WAIT_WORD = 1, WAIT_EVENTFD = 2, WAIT_COND = 3 };  // how the controller ends a timed wait
+enum { RUNNING, WAITING, WOKEN };                          // waiter state
+enum { ON_NOTHING, ON_FUTEX, ON_COND, ON_EPOLL, ON_POLL, ON_SIGNAL };  // what else can end a wait
 
 struct slot {
   _Atomic int tid;                // 0 = free
   _Atomic uint32_t word;          // bumped by the controller to end a WAIT_WORD wait
   _Atomic int64_t deadline;       // virtual CLOCK_MONOTONIC, NONE outside timed waits
   _Atomic int kind;
-  _Atomic int woken;              // controller already ended this wait
+  _Atomic uint32_t delivered;     // seq of the last wait whose deadline the controller ended
   pthread_cond_t *cond;           // WAIT_COND, guarded by cond_lock
   pthread_mutex_t *mutex;
   int eventfd, epoll;             // lazily created, kept with the slot (the controller may still write eventfd)
@@ -213,22 +263,51 @@ struct slot {
   _Atomic uint64_t signals, signals_at_wait;  // condition signals
 };
 
+// What a slot's thread waits on, apart from the slots so that wakers scan a dense array.
+#define POLL_FDS 8
+struct waiter {
+  _Atomic int state;
+  _Atomic int on;
+  _Atomic uintptr_t object;  // futex word, condition variable or epoll fd
+  _Atomic int nfds;          // ON_POLL: entries of fds, -1 when the set did not fit
+  _Atomic int fds[POLL_FDS];
+  _Atomic int external;      // the wait can be ended from outside the process
+  _Atomic uint32_t seq;      // bumped on every wait entry
+};
+
 #define MAX_SLOTS 4096
 static struct slot slots[MAX_SLOTS];
+static struct waiter waiters[MAX_SLOTS];
 static _Atomic int slot_count;  // high-water mark
 static __thread struct slot *me __attribute__((tls_model("initial-exec")));
 static pthread_key_t slot_key;
 static pthread_mutex_t cond_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static _Atomic uint32_t hint;  // futex word the controller sleeps on
+static _Atomic int controller_sleeping;
 static int controller_tid;
+
+// Bumped by every waiter state change. Unchanged over a controller scan means that every waiter
+// state the scan read held for the whole scan.
+static _Atomic uint64_t epoch;
+static _Atomic int running;  // slots in state RUNNING
+static _Atomic int parked;   // RUNNING slots the controller last found blocked outside the library, plus pollers
+
+static struct waiter *waiter_of(struct slot *s) { return &waiters[s - slots]; }
+
+static void kick_controller(void) {
+  atomic_fetch_add(&hint, 1);
+  if (atomic_load(&controller_sleeping)) raw_futex(&hint, FUTEX_WAKE_PRIVATE, 1, NULL);
+}
 
 static void free_slot(void *p) {
   struct slot *s = p;
-  if (s->epoll > 0 && s->epoll_target >= 0) epoll_ctl(s->epoll, EPOLL_CTL_DEL, s->epoll_target, NULL);
+  if (s->epoll > 0 && s->epoll_target >= 0) REAL(epoll_ctl)(s->epoll, EPOLL_CTL_DEL, s->epoll_target, NULL);
   s->epoll_target = -1;
   atomic_store(&s->deadline, NONE);
   atomic_store(&s->tid, 0);
+  atomic_fetch_sub(&running, 1);
+  atomic_fetch_add(&epoch, 1);
   me = NULL;
 }
 
@@ -245,6 +324,9 @@ static struct slot *get_slot(void) {
       s->epoll_target = -1;
       atomic_store(&s->reads_at_wait, atomic_load(&s->reads));
       atomic_store(&s->signals_at_wait, atomic_load(&s->signals));
+      atomic_store(&waiters[i].state, RUNNING);
+      atomic_fetch_add(&running, 1);
+      atomic_fetch_add(&epoch, 1);
       while (i >= n && !atomic_compare_exchange_weak(&slot_count, &n, i + 1)) {}
       me = s;
       pthread_setspecific(slot_key, s);
@@ -258,31 +340,162 @@ static inline void bump(_Atomic uint64_t *c) {
   atomic_store_explicit(c, atomic_load_explicit(c, memory_order_relaxed) + 1, memory_order_relaxed);
 }
 
-static void kick_controller(void) {
-  atomic_fetch_add(&hint, 1);
-  raw_futex(&hint, FUTEX_WAKE_PRIVATE, 1, NULL);
+// ---------------------------------------------------------------------------------------------
+// fd table (max mode): which writes can end which waits
+
+// FD_UNKNOWN fds were opened outside the tracked calls; fd_kind looks them up once. FD_STREAM is a pipe,
+// FIFO or device that was not created by a tracked call, so the other end may be outside the process.
+enum { FD_UNKNOWN, FD_EVENTFD, FD_PIPE, FD_PAIR, FD_SOCKET, FD_TIMER, FD_EPOLL, FD_FILE, FD_STREAM };
+#define MAX_FDS 65536
+static struct fdinfo {
+  _Atomic uint8_t kind;
+  _Atomic uint8_t external;  // FD_EPOLL: watches an fd that something outside the process can make ready
+  _Atomic uint8_t nonblock;
+  _Atomic int peer;          // FD_PIPE write end or FD_PAIR end: fd + 1 of the end that becomes readable
+  _Atomic int set;           // epoll fd + 1 watching this fd, -1 when several do
+} fds[MAX_FDS];
+
+static int fd_ok(int fd) { return fd >= 0 && fd < MAX_FDS; }
+
+static int fd_kind(int fd) {
+  int kind = atomic_load(&fds[fd].kind);
+  if (kind != FD_UNKNOWN) return kind;
+  struct stat st;
+  if (fstat(fd, &st) != 0) return FD_UNKNOWN;
+  kind = S_ISSOCK(st.st_mode) ? FD_SOCKET : S_ISFIFO(st.st_mode) || S_ISCHR(st.st_mode) ? FD_STREAM : FD_FILE;
+  atomic_store(&fds[fd].nonblock, (REAL(fcntl)(fd, F_GETFL) & O_NONBLOCK) != 0);
+  atomic_store(&fds[fd].kind, kind);
+  return kind;
 }
 
-static void note_untimed_wait(void) {
-  struct slot *s = get_slot();
-  if (!s) return;
+static int readable_from_outside(int fd) {
+  int kind = fd_kind(fd);
+  return kind == FD_UNKNOWN || kind == FD_SOCKET || kind == FD_STREAM || (kind == FD_EPOLL && atomic_load(&fds[fd].external));
+}
+
+static void track(int fd, int kind, int peer, int nonblock) {
+  if (mode != MODE_MAX || !fd_ok(fd)) return;
+  atomic_store(&fds[fd].kind, kind);
+  atomic_store(&fds[fd].external, 0);
+  atomic_store(&fds[fd].nonblock, nonblock != 0);
+  atomic_store(&fds[fd].peer, peer + 1);
+  atomic_store(&fds[fd].set, 0);
+}
+
+static void untrack(int fd) {
+  if (mode != MODE_MAX || !fd_ok(fd)) return;
+  int peer = atomic_exchange(&fds[fd].peer, 0) - 1;
+  if (fd_ok(peer) && atomic_load(&fds[peer].peer) == fd + 1) atomic_store(&fds[peer].peer, 0);
+  atomic_store(&fds[fd].kind, FD_UNKNOWN);
+  atomic_store(&fds[fd].set, 0);
+}
+
+// Whether a read of fd can block for data another thread or process writes.
+static int read_may_block(int fd) {
+  if (mode != MODE_MAX || !fd_ok(fd)) return 0;
+  int kind = fd_kind(fd);
+  return kind != FD_FILE && kind != FD_TIMER && kind != FD_EPOLL && kind != FD_UNKNOWN && !atomic_load(&fds[fd].nonblock);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Waits (max mode). A thread is RUNNING outside waits, WAITING inside a wait entered through this
+// library, and WOKEN once something ended its wait but it has not returned yet.
+
+static void reset_poll_credit(struct slot *s) {
   atomic_store_explicit(&s->reads_at_wait, atomic_load_explicit(&s->reads, memory_order_relaxed), memory_order_relaxed);
   atomic_store_explicit(&s->signals_at_wait, atomic_load_explicit(&s->signals, memory_order_relaxed), memory_order_relaxed);
-  kick_controller();
 }
 
-static void begin_wait(struct slot *s, int64_t deadline, int kind) {
-  atomic_store(&s->woken, 0);
+static void enter_wait(struct slot *s, int on, uintptr_t object, const struct pollfd *pfds, int nfds) {
+  struct waiter *w = waiter_of(s);
+  reset_poll_credit(s);
+  int external = on == ON_SIGNAL || (on == ON_EPOLL && fd_ok((int)object) && readable_from_outside((int)object));
+  if (on == ON_POLL) {
+    for (int i = 0; i < nfds && i < POLL_FDS; i++) {
+      atomic_store(&w->fds[i], pfds[i].fd);
+      external |= fd_ok(pfds[i].fd) && readable_from_outside(pfds[i].fd);
+    }
+    if (nfds > POLL_FDS) nfds = -1;
+  }
+  atomic_store(&w->on, on);
+  atomic_store(&w->object, object);
+  atomic_store(&w->nfds, nfds);
+  atomic_store(&w->external, external);
+  atomic_fetch_add(&w->seq, 1);
+  atomic_store(&w->state, WAITING);
+  atomic_fetch_add(&epoch, 1);
+  if (atomic_fetch_sub(&running, 1) - 1 <= atomic_load(&parked)) kick_controller();
+}
+
+static void leave_wait(struct slot *s) {
+  atomic_store(&waiter_of(s)->state, RUNNING);
+  atomic_fetch_add(&running, 1);
+  atomic_fetch_add(&epoch, 1);
+}
+
+static void begin_wait(struct slot *s, int64_t deadline, int kind, int on, uintptr_t object, const struct pollfd *pfds,
+                       int nfds) {
   atomic_store(&s->kind, kind);
-  atomic_store_explicit(&s->reads_at_wait, atomic_load_explicit(&s->reads, memory_order_relaxed), memory_order_relaxed);
-  atomic_store_explicit(&s->signals_at_wait, atomic_load_explicit(&s->signals, memory_order_relaxed), memory_order_relaxed);
   atomic_store(&s->deadline, deadline);
-  kick_controller();
+  enter_wait(s, on, object, pfds, nfds);
 }
 
 static void end_wait(struct slot *s) {
   atomic_store(&s->deadline, NONE);
   atomic_store(&s->kind, 0);
+  leave_wait(s);
+}
+
+static void mark_woken(struct waiter *w) {
+  int expect = WAITING;
+  if (atomic_compare_exchange_strong(&w->state, &expect, WOKEN)) atomic_fetch_add(&epoch, 1);
+}
+
+// Called after a wake on object: every thread waiting on it may now be runnable.
+static void wake_waiters(int on, uintptr_t object) {
+  int n = atomic_load(&slot_count);
+  for (int i = 0; i < n; i++) {
+    struct waiter *w = &waiters[i];
+    if (atomic_load(&w->state) == WAITING && atomic_load(&w->on) == on && atomic_load(&w->object) == object) mark_woken(w);
+  }
+}
+
+static void wake_pollers(int fd) {
+  int n = atomic_load(&slot_count);
+  for (int i = 0; i < n; i++) {
+    struct waiter *w = &waiters[i];
+    if (atomic_load(&w->state) != WAITING || atomic_load(&w->on) != ON_POLL) continue;
+    int k = atomic_load(&w->nfds);
+    int hit = k < 0;
+    for (int j = 0; j < k && !hit; j++) hit = atomic_load(&w->fds[j]) == fd;
+    if (hit) mark_woken(w);
+  }
+}
+
+// fd may have become readable: wakes its pollers and the waiters of the epoll sets that watch it.
+static void wake_fd(int fd) {
+  for (int depth = 0; depth < 4 && fd_ok(fd); depth++) {
+    wake_pollers(fd);
+    int set = atomic_load(&fds[fd].set);
+    if (set < 0) {
+      int n = atomic_load(&slot_count);
+      for (int i = 0; i < n; i++) {
+        if (atomic_load(&waiters[i].on) == ON_EPOLL) mark_woken(&waiters[i]);
+      }
+      return;
+    }
+    if (!set) return;
+    wake_waiters(ON_EPOLL, set - 1);
+    fd = set - 1;
+  }
+}
+
+// After data was written to fd.
+static void wrote(int fd) {
+  if (mode != MODE_MAX || !fd_ok(fd)) return;
+  int peer = atomic_load(&fds[fd].peer) - 1;
+  if (peer >= 0) wake_fd(peer);
+  else if (atomic_load(&fds[fd].kind) == FD_EVENTFD) wake_fd(fd);
 }
 
 static int ensure_eventfd(struct slot *s) {
@@ -292,7 +505,7 @@ static int ensure_eventfd(struct slot *s) {
 
 static void drain_eventfd(struct slot *s) {
   uint64_t v;
-  while (read(s->eventfd, &v, sizeof v) == sizeof v) {}
+  while (REAL(read)(s->eventfd, &v, sizeof v) == sizeof v) {}
 }
 
 // Timed waits longer than this are treated as untimed (Looper waits ~6.9 days between timerfd
@@ -303,7 +516,7 @@ static int64_t huge_timeout = 86400 * SEC;
 static int wait_word(int64_t deadline) {
   struct slot *s = get_slot();
   if (!s) return EAGAIN;
-  begin_wait(s, deadline, WAIT_WORD);
+  begin_wait(s, deadline, WAIT_WORD, ON_NOTHING, 0, NULL, 0);
   int r = 0;
   for (;;) {
     uint32_t seen = atomic_load(&s->word);
@@ -320,7 +533,6 @@ static int wait_word(int64_t deadline) {
 // ---------------------------------------------------------------------------------------------
 // timerfd table (both modes)
 
-#define MAX_FDS 65536
 static struct timer {
   uint8_t virtual_clock, armed;
   int clock;
@@ -363,6 +575,7 @@ static void max_fire(int fd) {
   struct pollfd p = {fd, POLLIN, 0};
   struct timespec t = {0, MS};
   REAL(ppoll)(&p, 1, &t, NULL);
+  wake_fd(fd);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -439,7 +652,13 @@ int clock_nanosleep(clockid_t c, int flags, const struct timespec *req, struct t
   if (mode == MODE_MAX && is_virtual(c)) {
     int64_t now = vtime();
     int64_t deadline = (flags & TIMER_ABSTIME) ? to_vmono(c, ns(req)) : now + ns(req);
-    if (deadline - now > huge_timeout) return REAL(clock_nanosleep)(c, flags, req, rem);
+    struct slot *s = get_slot();
+    if (s && deadline - now > huge_timeout) {
+      enter_wait(s, ON_NOTHING, 0, NULL, 0);
+      int r = REAL(clock_nanosleep)(c, flags, req, rem);
+      leave_wait(s);
+      return r;
+    }
     int r = wait_word(deadline);
     if (r == EAGAIN) return REAL(clock_nanosleep)(c, flags, req, rem);
     if (r == EINTR && rem && !(flags & TIMER_ABSTIME)) *rem = ts(deadline - vtime());
@@ -494,6 +713,7 @@ int timerfd_create(int c, int flags) {
   if (fd >= 0 && fd < MAX_FDS) {
     pthread_mutex_lock(&timers_lock);
     timers[fd] = (struct timer){.virtual_clock = mode != MODE_OFF && is_virtual(c), .clock = c};
+    track(fd, FD_TIMER, -1, flags & TFD_NONBLOCK);
     int hwm = atomic_load(&timer_hwm);
     while (fd >= hwm && !atomic_compare_exchange_weak(&timer_hwm, &hwm, fd + 1)) {}
     pthread_mutex_unlock(&timers_lock);
@@ -537,7 +757,6 @@ int timerfd_settime(int fd, int flags, const struct itimerspec *value, struct it
     if (r == 0 && deadline <= vtime()) max_fire(fd);
   }
   pthread_mutex_unlock(&timers_lock);
-  if (mode == MODE_MAX) kick_controller();
   return r;
 }
 
@@ -561,16 +780,16 @@ static int virtual_epoll(int epfd, struct epoll_event *events, int max, int64_t 
   struct slot *s = get_slot();
   if (!s || ensure_eventfd(s) < 0) return -2;
   if (s->epoll <= 0) {
-    s->epoll = epoll_create1(EPOLL_CLOEXEC);
+    s->epoll = REAL(epoll_create1)(EPOLL_CLOEXEC);
     struct epoll_event e = {.events = EPOLLIN, .data.u64 = 0};
-    epoll_ctl(s->epoll, EPOLL_CTL_ADD, s->eventfd, &e);
+    REAL(epoll_ctl)(s->epoll, EPOLL_CTL_ADD, s->eventfd, &e);
   }
-  if (s->epoll_target != epfd && s->epoll_target >= 0) epoll_ctl(s->epoll, EPOLL_CTL_DEL, s->epoll_target, NULL);
+  if (s->epoll_target != epfd && s->epoll_target >= 0) REAL(epoll_ctl)(s->epoll, EPOLL_CTL_DEL, s->epoll_target, NULL);
   s->epoll_target = epfd;
   struct epoll_event e = {.events = EPOLLIN, .data.u64 = 1};
-  if (epoll_ctl(s->epoll, EPOLL_CTL_ADD, epfd, &e) != 0 && errno != EEXIST) return -2;
+  if (REAL(epoll_ctl)(s->epoll, EPOLL_CTL_ADD, epfd, &e) != 0 && errno != EEXIST) return -2;
   drain_eventfd(s);
-  begin_wait(s, deadline, WAIT_EVENTFD);
+  begin_wait(s, deadline, WAIT_EVENTFD, ON_EPOLL, epfd, NULL, 0);
   int r;
   for (;;) {
     r = REAL(epoll_pwait)(epfd, events, max, 0, NULL);
@@ -591,13 +810,24 @@ static int virtual_epoll(int epfd, struct epoll_event *events, int max, int64_t 
   return r;
 }
 
+static int untimed_epoll(int epfd, struct epoll_event *events, int max, const sigset_t *mask) {
+  struct slot *s = get_slot();
+  if (!s) return REAL(epoll_pwait)(epfd, events, max, -1, mask);
+  enter_wait(s, ON_EPOLL, epfd, NULL, 0);
+  int r = REAL(epoll_pwait)(epfd, events, max, -1, mask);
+  int saved = errno;
+  leave_wait(s);
+  errno = saved;
+  return r;
+}
+
 int epoll_pwait(int epfd, struct epoll_event *events, int max, int timeout, const sigset_t *mask) {
   if (mode == MODE_MAX && timeout != 0) {
     if (timeout > 0 && timeout * MS <= huge_timeout) {
       int r = virtual_epoll(epfd, events, max, vtime() + timeout * MS, mask);
       if (r != -2) return r;
     } else {
-      note_untimed_wait();
+      return untimed_epoll(epfd, events, max, mask);
     }
   }
   return REAL(epoll_pwait)(epfd, events, max, timeout, mask);
@@ -613,20 +843,20 @@ int epoll_pwait2(int epfd, struct epoll_event *events, int max, const struct tim
       int r = virtual_epoll(epfd, events, max, vtime() + ns(timeout), mask);
       if (r != -2) return r;
     } else {
-      note_untimed_wait();
+      return untimed_epoll(epfd, events, max, mask);
     }
   }
   return REAL(epoll_pwait2)(epfd, events, max, timeout, mask);
 }
 
-static int virtual_poll(struct pollfd *fds, nfds_t n, int64_t deadline, const sigset_t *mask) {
+static int virtual_poll(struct pollfd *fds_, nfds_t n, int64_t deadline, const sigset_t *mask) {
   struct slot *s = get_slot();
   if (!s || ensure_eventfd(s) < 0 || n > 1024) return -2;
   struct pollfd all[n + 1];
-  memcpy(all, fds, n * sizeof *fds);
+  memcpy(all, fds_, n * sizeof *fds_);
   all[n] = (struct pollfd){s->eventfd, POLLIN, 0};
   drain_eventfd(s);
-  begin_wait(s, deadline, WAIT_EVENTFD);
+  begin_wait(s, deadline, WAIT_EVENTFD, ON_POLL, 0, fds_, n);
   int r;
   for (;;) {
     struct timespec zero = {0};
@@ -641,27 +871,35 @@ static int virtual_poll(struct pollfd *fds, nfds_t n, int64_t deadline, const si
   }
   int saved = errno;
   end_wait(s);
-  for (nfds_t i = 0; i < n; i++) fds[i].revents = all[i].revents;
+  for (nfds_t i = 0; i < n; i++) fds_[i].revents = all[i].revents;
   errno = saved;
   return r;
 }
 
-int ppoll(struct pollfd *fds, nfds_t n, const struct timespec *timeout, const sigset_t *mask) {
+int ppoll(struct pollfd *fds_, nfds_t n, const struct timespec *timeout, const sigset_t *mask) {
   if (mode == MODE_MAX && (!timeout || ns(timeout) != 0)) {
     if (timeout && ns(timeout) <= huge_timeout) {
-      int r = virtual_poll(fds, n, vtime() + ns(timeout), mask);
+      int r = virtual_poll(fds_, n, vtime() + ns(timeout), mask);
       if (r != -2) return r;
     } else {
-      note_untimed_wait();
+      struct slot *s = get_slot();
+      if (s) {
+        enter_wait(s, ON_POLL, 0, fds_, n);
+        int r = REAL(ppoll)(fds_, n, timeout, mask);
+        int saved = errno;
+        leave_wait(s);
+        errno = saved;
+        return r;
+      }
     }
   }
-  return REAL(ppoll)(fds, n, timeout, mask);
+  return REAL(ppoll)(fds_, n, timeout, mask);
 }
 
-int poll(struct pollfd *fds, nfds_t n, int timeout) {
-  if (timeout < 0) return ppoll(fds, n, NULL, NULL);
+int poll(struct pollfd *fds_, nfds_t n, int timeout) {
+  if (timeout < 0) return ppoll(fds_, n, NULL, NULL);
   struct timespec t = ts(timeout * MS);
-  return ppoll(fds, n, &t, NULL);
+  return ppoll(fds_, n, &t, NULL);
 }
 
 int select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *t) {
@@ -672,6 +910,218 @@ int select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *t) {
 int pselect(int n, fd_set *r, fd_set *w, fd_set *e, const struct timespec *t, const sigset_t *m) {
   if (t && ns(t)) log_unhandled(1, "pselect");
   return REAL(pselect)(n, r, w, e, t, m);
+}
+
+// ---------------------------------------------------------------------------------------------
+// fds that can end waits: creation, epoll membership, writes, close.
+
+int eventfd(unsigned initval, int flags) {
+  int fd = REAL(eventfd)(initval, flags);
+  track(fd, FD_EVENTFD, -1, flags & EFD_NONBLOCK);
+  return fd;
+}
+
+int pipe2(int p[2], int flags) {
+  int r = REAL(pipe2)(p, flags);
+  if (r == 0) {
+    track(p[0], FD_PIPE, -1, flags & O_NONBLOCK);
+    track(p[1], FD_PIPE, p[0], flags & O_NONBLOCK);
+  }
+  return r;
+}
+
+int pipe(int p[2]) { return pipe2(p, 0); }
+
+int socketpair(int domain, int type, int protocol, int sv[2]) {
+  int r = REAL(socketpair)(domain, type, protocol, sv);
+  if (r == 0) {
+    track(sv[0], FD_PAIR, sv[1], type & SOCK_NONBLOCK);
+    track(sv[1], FD_PAIR, sv[0], type & SOCK_NONBLOCK);
+  }
+  return r;
+}
+
+int socket(int domain, int type, int protocol) {
+  int fd = REAL(socket)(domain, type, protocol);
+  track(fd, FD_SOCKET, -1, type & SOCK_NONBLOCK);
+  return fd;
+}
+
+int accept4(int fd, struct sockaddr *addr, socklen_t *len, int flags) {
+  struct slot *s = read_may_block(fd) ? get_slot() : NULL;
+  if (s) enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
+  int r = REAL(accept4)(fd, addr, len, flags);
+  int saved = errno;
+  if (s) leave_wait(s);
+  track(r, FD_SOCKET, -1, flags & SOCK_NONBLOCK);
+  errno = saved;
+  return r;
+}
+
+int accept(int fd, struct sockaddr *addr, socklen_t *len) { return accept4(fd, addr, len, 0); }
+
+// Blocking reads of pipes, socket pairs, sockets and devices wait like a poll of that fd.
+ssize_t read(int fd, void *buf, size_t n) {
+  struct slot *s = read_may_block(fd) ? get_slot() : NULL;
+  if (!s) return REAL(read)(fd, buf, n);
+  enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
+  ssize_t r = REAL(read)(fd, buf, n);
+  int saved = errno;
+  leave_wait(s);
+  errno = saved;
+  return r;
+}
+
+ssize_t recvfrom(int fd, void *buf, size_t n, int flags, struct sockaddr *addr, socklen_t *len) {
+  struct slot *s = !(flags & MSG_DONTWAIT) && read_may_block(fd) ? get_slot() : NULL;
+  if (!s) return REAL(recvfrom)(fd, buf, n, flags, addr, len);
+  enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
+  ssize_t r = REAL(recvfrom)(fd, buf, n, flags, addr, len);
+  int saved = errno;
+  leave_wait(s);
+  errno = saved;
+  return r;
+}
+
+ssize_t recv(int fd, void *buf, size_t n, int flags) { return recvfrom(fd, buf, n, flags, NULL, NULL); }
+
+ssize_t recvmsg(int fd, struct msghdr *msg, int flags) {
+  struct slot *s = !(flags & MSG_DONTWAIT) && read_may_block(fd) ? get_slot() : NULL;
+  if (!s) return REAL(recvmsg)(fd, msg, flags);
+  enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
+  ssize_t r = REAL(recvmsg)(fd, msg, flags);
+  int saved = errno;
+  leave_wait(s);
+  errno = saved;
+  return r;
+}
+
+// Signal waits (ART's Signal Catcher) end only on signals from outside the library.
+int sigtimedwait(const sigset_t *set, siginfo_t *info, const struct timespec *t) {
+  struct slot *s = mode == MODE_MAX ? get_slot() : NULL;
+  if (!s) return REAL(sigtimedwait)(set, info, t);
+  enter_wait(s, ON_SIGNAL, 0, NULL, 0);
+  int r = REAL(sigtimedwait)(set, info, t);
+  int saved = errno;
+  leave_wait(s);
+  errno = saved;
+  return r;
+}
+
+int sigwaitinfo(const sigset_t *set, siginfo_t *info) { return sigtimedwait(set, info, NULL); }
+
+int sigwait(const sigset_t *set, int *sig) {
+  struct slot *s = mode == MODE_MAX ? get_slot() : NULL;
+  if (!s) return REAL(sigwait)(set, sig);
+  enter_wait(s, ON_SIGNAL, 0, NULL, 0);
+  int r = REAL(sigwait)(set, sig);
+  leave_wait(s);
+  return r;
+}
+
+int epoll_create1(int flags) {
+  int fd = REAL(epoll_create1)(flags);
+  track(fd, FD_EPOLL, -1, 0);
+  return fd;
+}
+
+int epoll_create(int size) { return size > 0 ? epoll_create1(0) : (errno = EINVAL, -1); }
+
+int epoll_ctl(int epfd, int op, int fd, struct epoll_event *e) {
+  int r = REAL(epoll_ctl)(epfd, op, fd, e);
+  if (r != 0 || mode != MODE_MAX || !fd_ok(fd) || !fd_ok(epfd)) return r;
+  if (op == EPOLL_CTL_DEL) {
+    if (atomic_load(&fds[fd].set) == epfd + 1) atomic_store(&fds[fd].set, 0);
+    return r;
+  }
+  if (op == EPOLL_CTL_ADD) {
+    int none = 0;
+    if (!atomic_compare_exchange_strong(&fds[fd].set, &none, epfd + 1) && none != epfd + 1) atomic_store(&fds[fd].set, -1);
+    if (readable_from_outside(fd) && !atomic_exchange(&fds[epfd].external, 1)) {
+      logf_("epoll %d watches fd %d (kind %d) that can be readied from outside the process", epfd, fd,
+            atomic_load(&fds[fd].kind));
+    }
+  }
+  wake_fd(epfd);
+  return r;
+}
+
+static void dup_tracking(int from, int to) {
+  if (mode != MODE_MAX || !fd_ok(from) || !fd_ok(to)) return;
+  int kind = fd_kind(from);
+  track(to, kind, kind == FD_EVENTFD ? from : atomic_load(&fds[from].peer) - 1, atomic_load(&fds[from].nonblock));
+}
+
+int dup(int fd) {
+  int r = REAL(dup)(fd);
+  if (r >= 0) dup_tracking(fd, r);
+  return r;
+}
+
+int dup3(int fd, int to, int flags) {
+  untrack(to);
+  int r = REAL(dup3)(fd, to, flags);
+  if (r >= 0) dup_tracking(fd, r);
+  return r;
+}
+
+int dup2(int fd, int to) {
+  if (fd == to) return REAL(fcntl)(fd, F_GETFD) < 0 ? -1 : to;
+  return dup3(fd, to, 0);
+}
+
+int fcntl(int fd, int cmd, ...) {
+  va_list ap;
+  va_start(ap, cmd);
+  long arg = va_arg(ap, long);
+  va_end(ap);
+  int r = REAL(fcntl)(fd, cmd, arg);
+  if (r >= 0 && (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC)) dup_tracking(fd, r);
+  if (r >= 0 && cmd == F_SETFL && mode == MODE_MAX && fd_ok(fd)) atomic_store(&fds[fd].nonblock, (arg & O_NONBLOCK) != 0);
+  return r;
+}
+
+int close(int fd) {
+  int peer = fd_ok(fd) ? atomic_load(&fds[fd].peer) - 1 : -1;
+  untrack(fd);
+  int r = REAL(close)(fd);
+  // The other end of a pipe or socket pair sees the hangup.
+  if (r == 0 && mode == MODE_MAX && peer >= 0) wake_fd(peer);
+  return r;
+}
+
+int shutdown(int fd, int how) {
+  int r = REAL(shutdown)(fd, how);
+  if (r == 0) wrote(fd);
+  return r;
+}
+
+ssize_t write(int fd, const void *buf, size_t n) {
+  ssize_t r = REAL(write)(fd, buf, n);
+  if (r > 0) wrote(fd);
+  return r;
+}
+
+int eventfd_write(int fd, eventfd_t value) { return write(fd, &value, sizeof value) == sizeof value ? 0 : -1; }
+
+ssize_t writev(int fd, const struct iovec *iov, int n) {
+  ssize_t r = REAL(writev)(fd, iov, n);
+  if (r > 0) wrote(fd);
+  return r;
+}
+
+ssize_t sendto(int fd, const void *buf, size_t n, int flags, const struct sockaddr *addr, socklen_t len) {
+  ssize_t r = REAL(sendto)(fd, buf, n, flags, addr, len);
+  if (r > 0) wrote(fd);
+  return r;
+}
+
+ssize_t send(int fd, const void *buf, size_t n, int flags) { return sendto(fd, buf, n, flags, NULL, 0); }
+
+ssize_t sendmsg(int fd, const struct msghdr *msg, int flags) {
+  ssize_t r = REAL(sendmsg)(fd, msg, flags);
+  if (r > 0) wrote(fd);
+  return r;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -689,7 +1139,7 @@ static long virtual_futex(uint32_t *uaddr, int op, uint32_t val, int64_t deadlin
   struct slot *s = get_slot();
   if (!s) return -2;
   int private = op & FUTEX_PRIVATE_FLAG;
-  begin_wait(s, deadline, WAIT_WORD);
+  begin_wait(s, deadline, WAIT_WORD, ON_FUTEX, (uintptr_t)uaddr, NULL, 0);
   long r;
   int err = 0;
   for (;;) {
@@ -718,30 +1168,60 @@ static long virtual_futex(uint32_t *uaddr, int op, uint32_t val, int64_t deadlin
   return r;
 }
 
+// Requeued waiters wait on the second word from now on.
+static void requeue_waiters(uintptr_t from, uintptr_t to) {
+  int n = atomic_load(&slot_count);
+  for (int i = 0; i < n; i++) {
+    struct waiter *w = &waiters[i];
+    if (atomic_load(&w->on) != ON_FUTEX || atomic_load(&w->object) != from) continue;
+    atomic_store(&w->object, to);
+    mark_woken(w);
+  }
+}
+
 long syscall(long nr, ...) {
   va_list ap;
   va_start(ap, nr);
   long a1 = va_arg(ap, long), a2 = va_arg(ap, long), a3 = va_arg(ap, long);
   long a4 = va_arg(ap, long), a5 = va_arg(ap, long), a6 = va_arg(ap, long);
   va_end(ap);
-  if (mode == MODE_MAX && nr == SYS_futex) {
-    int op = (int)a2, cmd = op & FUTEX_CMD_MASK;
-    const struct timespec *t = (const struct timespec *)a4;
-    if (cmd == FUTEX_WAIT || (cmd == FUTEX_WAIT_BITSET && (uint32_t)a6 == FUTEX_BITSET_MATCH_ANY)) {
-      if (!t) {
-        note_untimed_wait();
-      } else {
-        int64_t now = vtime();
-        int64_t deadline = cmd == FUTEX_WAIT ? now + ns(t)
-                                             : to_vmono((op & FUTEX_CLOCK_REALTIME) ? CLOCK_REALTIME : CLOCK_MONOTONIC, ns(t));
-        if (deadline - now <= huge_timeout) {
-          long r = virtual_futex((uint32_t *)a1, op, (uint32_t)a3, deadline);
-          if (r != -2) return r;
-        }
-      }
+  if (mode != MODE_MAX || nr != SYS_futex) return REAL(syscall)(nr, a1, a2, a3, a4, a5, a6);
+  int op = (int)a2, cmd = op & FUTEX_CMD_MASK;
+  const struct timespec *t = (const struct timespec *)a4;
+  if (cmd == FUTEX_WAIT || cmd == FUTEX_WAIT_BITSET) {
+    struct slot *s = get_slot();
+    if (t && s && (cmd == FUTEX_WAIT || (uint32_t)a6 == FUTEX_BITSET_MATCH_ANY)) {
+      int64_t now = vtime();
+      int64_t deadline = cmd == FUTEX_WAIT ? now + ns(t)
+                                           : to_vmono((op & FUTEX_CLOCK_REALTIME) ? CLOCK_REALTIME : CLOCK_MONOTONIC, ns(t));
+      if (deadline - now <= huge_timeout) return virtual_futex((uint32_t *)a1, op, (uint32_t)a3, deadline);
     }
+    if (!s) return REAL(syscall)(nr, a1, a2, a3, a4, a5, a6);
+    enter_wait(s, ON_FUTEX, a1, NULL, 0);
+    long r = REAL(syscall)(nr, a1, a2, a3, a4, a5, a6);
+    int saved = errno;
+    leave_wait(s);
+    errno = saved;
+    return r;
   }
-  return REAL(syscall)(nr, a1, a2, a3, a4, a5, a6);
+  long r = REAL(syscall)(nr, a1, a2, a3, a4, a5, a6);
+  int saved = errno;
+  switch (cmd) {
+    case FUTEX_WAKE:
+    case FUTEX_WAKE_BITSET:
+      wake_waiters(ON_FUTEX, a1);
+      break;
+    case FUTEX_WAKE_OP:
+      wake_waiters(ON_FUTEX, a1);
+      wake_waiters(ON_FUTEX, a5);
+      break;
+    case FUTEX_REQUEUE:
+    case FUTEX_CMP_REQUEUE:
+      requeue_waiters(a1, a5);
+      break;
+  }
+  errno = saved;
+  return r;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -772,15 +1252,13 @@ static clockid_t cond_clock(pthread_cond_t *c) {
   return (((uint32_t *)c)[cond_clock_word] & cond_clock_bit) ? CLOCK_MONOTONIC : CLOCK_REALTIME;
 }
 
-static int virtual_cond_wait(pthread_cond_t *c, pthread_mutex_t *m, int64_t deadline) {
-  struct slot *s = get_slot();
-  if (!s) return -2;
+static int virtual_cond_wait(struct slot *s, pthread_cond_t *c, pthread_mutex_t *m, int64_t deadline) {
   if (vtime() >= deadline) return ETIMEDOUT;
   pthread_mutex_lock(&cond_lock);
   s->cond = c;
   s->mutex = m;
   pthread_mutex_unlock(&cond_lock);
-  begin_wait(s, deadline, WAIT_COND);
+  begin_wait(s, deadline, WAIT_COND, ON_COND, (uintptr_t)c, NULL, 0);
   int r = REAL(cond_wait)(c, m);
   pthread_mutex_lock(&cond_lock);
   s->cond = NULL;
@@ -792,14 +1270,13 @@ static int virtual_cond_wait(pthread_cond_t *c, pthread_mutex_t *m, int64_t dead
 }
 
 int pthread_cond_clockwait(pthread_cond_t *c, pthread_mutex_t *m, clockid_t clk, const struct timespec *t) {
-  if (mode == MODE_MAX && is_virtual(clk)) {
-    int64_t deadline = to_vmono(clk, ns(t));
-    if (deadline - vtime() <= huge_timeout) {
-      int r = virtual_cond_wait(c, m, deadline);
-      if (r != -2) return r;
-    }
-  }
-  return REAL(cond_clockwait)(c, m, clk, t);
+  struct slot *s = mode == MODE_MAX ? get_slot() : NULL;
+  if (!s) return REAL(cond_clockwait)(c, m, clk, t);
+  if (is_virtual(clk) && to_vmono(clk, ns(t)) - vtime() <= huge_timeout) return virtual_cond_wait(s, c, m, to_vmono(clk, ns(t)));
+  enter_wait(s, ON_COND, (uintptr_t)c, NULL, 0);
+  int r = REAL(cond_clockwait)(c, m, clk, t);
+  leave_wait(s);
+  return r;
 }
 
 int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *t) {
@@ -808,24 +1285,30 @@ int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct t
 }
 
 int pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m) {
-  if (mode == MODE_MAX) note_untimed_wait();
-  return REAL(cond_wait)(c, m);
+  struct slot *s = mode == MODE_MAX ? get_slot() : NULL;
+  if (!s) return REAL(cond_wait)(c, m);
+  enter_wait(s, ON_COND, (uintptr_t)c, NULL, 0);
+  int r = REAL(cond_wait)(c, m);
+  leave_wait(s);
+  return r;
 }
 
 int pthread_cond_signal(pthread_cond_t *c) {
-  if (mode == MODE_MAX) {
-    struct slot *s = me ? me : get_slot();
-    if (s) bump(&s->signals);
-  }
-  return REAL(cond_signal)(c);
+  if (mode != MODE_MAX) return REAL(cond_signal)(c);
+  struct slot *s = me ? me : get_slot();
+  if (s) bump(&s->signals);
+  int r = REAL(cond_signal)(c);
+  wake_waiters(ON_COND, (uintptr_t)c);
+  return r;
 }
 
 int pthread_cond_broadcast(pthread_cond_t *c) {
-  if (mode == MODE_MAX) {
-    struct slot *s = me ? me : get_slot();
-    if (s) bump(&s->signals);
-  }
-  return REAL(cond_broadcast)(c);
+  if (mode != MODE_MAX) return REAL(cond_broadcast)(c);
+  struct slot *s = me ? me : get_slot();
+  if (s) bump(&s->signals);
+  int r = REAL(cond_broadcast)(c);
+  wake_waiters(ON_COND, (uintptr_t)c);
+  return r;
 }
 
 int pthread_cond_destroy(pthread_cond_t *c) {
@@ -871,21 +1354,31 @@ static struct {
   int64_t escape_after;   // real time without an advance before the escape step
   int64_t escape_step;    // virtual time the escape step grants
   int64_t watchdog;       // real time without an advance before blockers are logged
+  int verify;             // also read the kernel state of every waiting thread before each advance
+  int trace;              // write every advance to vclock-<pid>.trace
 } cfg;
 
 static struct {
-  uint64_t idle_advances, poll_advances, escapes, checks, quiescent_checks, past_due_advances;
-  int64_t idle_ns, poll_ns, escape_ns;
+  uint64_t idle_advances, poll_advances, escapes, checks, quiescent_checks, past_due_advances, watchdogs;
+  uint64_t state_reads, sched_reads, gaps, verify_misses, uncovered_threads, external_threads;
+  uint64_t sleeps, timeouts, settles, timeout_advances;
+  int64_t idle_ns, poll_ns, escape_ns, gap_ns;
 } stats;
 
 struct task {
   int tid;
-  int wchan_fd, sched_fd;
+  int stat_fd, sched_fd;
   int blocked;
+  char wchan[64];  // for logs
   uint64_t pcount, run_ns;
+  int sampled;        // pcount and run_ns come from a sample in which the task was blocked
   struct slot *slot;
-  uint64_t reads, signals;
-  int poller;
+  uint32_t confirmed;  // waiter seq of a wait the task was seen blocked in
+  int poller, was_poller, parked;
+  uint64_t reads, signals, reads0, signals0;
+  int uncovered;       // seen blocked outside the library
+  uint64_t uncovered_samples;
+  int external_logged;
   int seen;  // generation
 };
 
@@ -909,12 +1402,35 @@ static int read_small(int fd, char *buf, int size) {
   return n;
 }
 
+// Blocked means sleeping interruptibly: waiting for another thread or for input. Running, runnable,
+// waking and uninterruptible sleep (disk I/O such as fsync) count as running. Returns -1 if the task is gone.
+static int read_state(struct task *t) {
+  char buf[512];
+  stats.state_reads++;
+  if (read_small(t->stat_fd, buf, sizeof buf) <= 0) return -1;
+  const char *end = strrchr(buf, ')');
+  if (!end || !end[1]) return -1;
+  t->blocked = end[2] == 'S' || end[2] == 'T' || end[2] == 't';
+  return 0;
+}
+
+static const char *read_wchan(struct task *t) {
+  char path[64];
+  snprintf(path, sizeof path, "/proc/self/task/%d/wchan", t->tid);
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  t->wchan[0] = 0;
+  if (fd >= 0) {
+    read_small(fd, t->wchan, sizeof t->wchan);
+    REAL(close)(fd);
+  }
+  return t->wchan;
+}
+
 // Reads whether one task is blocked, and its schedstat. Returns -1 if the task is gone.
-// wchan is "0" while the task is running, runnable or waking.
 static int sample_task(struct task *t) {
-  char buf[640];
-  if (read_small(t->wchan_fd, buf, sizeof buf) <= 0) return -1;
-  t->blocked = strcmp(buf, "0") != 0;
+  char buf[128];
+  if (read_state(t) != 0) return -1;
+  stats.sched_reads++;
   if (read_small(t->sched_fd, buf, sizeof buf) <= 0) return -1;
   unsigned long long run, wait, count;
   if (sscanf(buf, "%llu %llu %llu", &run, &wait, &count) != 3) return -1;
@@ -925,6 +1441,7 @@ static int sample_task(struct task *t) {
 
 static struct slot *slot_of(struct task *t) {
   if (t->slot && atomic_load(&t->slot->tid) == t->tid) return t->slot;
+  t->confirmed = 0;
   int tid = t->tid;
   int n = atomic_load(&slot_count);
   for (int i = 0; i < n; i++) {
@@ -933,10 +1450,9 @@ static struct slot *slot_of(struct task *t) {
   return NULL;
 }
 
-// Lists the process's threads (minus the controller). Returns 1 if the set changed since the last call.
-static int list_tasks(void) {
+// Lists the process's threads (minus the controller).
+static void list_tasks(void) {
   char buf[8192];
-  int changed = 0;
   generation++;
   lseek(task_dir_fd, 0, SEEK_SET);
   for (;;) {
@@ -954,39 +1470,193 @@ static int list_tasks(void) {
         char path[64];
         t = &tasks[ntasks];
         *t = (struct task){.tid = tid};
-        snprintf(path, sizeof path, "/proc/self/task/%d/wchan", tid);
-        t->wchan_fd = open(path, O_RDONLY | O_CLOEXEC);
+        snprintf(path, sizeof path, "/proc/self/task/%d/stat", tid);
+        t->stat_fd = open(path, O_RDONLY | O_CLOEXEC);
         snprintf(path, sizeof path, "/proc/self/task/%d/schedstat", tid);
         t->sched_fd = open(path, O_RDONLY | O_CLOEXEC);
-        if (t->wchan_fd < 0 || t->sched_fd < 0) {
-          if (t->wchan_fd >= 0) close(t->wchan_fd);
-          if (t->sched_fd >= 0) close(t->sched_fd);
+        if (t->stat_fd < 0 || t->sched_fd < 0) {
+          if (t->stat_fd >= 0) REAL(close)(t->stat_fd);
+          if (t->sched_fd >= 0) REAL(close)(t->sched_fd);
           continue;
         }
         ntasks++;
-        changed = 1;
       }
       t->seen = generation;
     }
   }
   for (int i = 0; i < ntasks;) {
     if (tasks[i].seen != generation) {
-      close(tasks[i].wchan_fd);
-      close(tasks[i].sched_fd);
+      REAL(close)(tasks[i].stat_fd);
+      REAL(close)(tasks[i].sched_fd);
       tasks[i] = tasks[--ntasks];
-      changed = 1;
     } else {
       i++;
     }
   }
-  return changed;
 }
 
-static int is_poller(struct task *t) {
-  struct slot *s = t->slot;
-  if (!s) return 0;
+static int is_poller(struct slot *s) {
   return atomic_load(&s->reads) - atomic_load(&s->reads_at_wait) >= cfg.poll_min ||
          atomic_load(&s->signals) - atomic_load(&s->signals_at_wait) >= cfg.signal_min;
+}
+
+static char task_name_buf[64];
+static const char *task_name(int tid) {
+  char path[64];
+  snprintf(path, sizeof path, "/proc/self/task/%d/comm", tid);
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  task_name_buf[0] = 0;
+  if (fd >= 0) {
+    int n = REAL(read)(fd, task_name_buf, sizeof task_name_buf - 1);
+    if (n > 0) task_name_buf[n - 1] = 0;
+    REAL(close)(fd);
+  }
+  return task_name_buf;
+}
+
+static const char *on_names[] = {"sleep", "futex", "cond", "epoll", "poll", "signal"};
+
+// "<syscall nr> <args> in <function> (<library>)" of a blocked thread, from /proc/self/task/<tid>/syscall.
+static char site_buf[512];
+static const char *syscall_site(int tid) {
+  char path[64], buf[256];
+  snprintf(path, sizeof path, "/proc/self/task/%d/syscall", tid);
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  site_buf[0] = 0;
+  if (fd < 0) return site_buf;
+  int n = REAL(read)(fd, buf, sizeof buf - 1);
+  REAL(close)(fd);
+  if (n <= 0) return site_buf;
+  buf[n] = 0;
+  buf[strcspn(buf, "\n")] = 0;
+  char *pc = strrchr(buf, ' ');
+  if (!pc) return site_buf;
+  *pc = 0;
+  char *sp = strrchr(buf, ' ');
+  int k = snprintf(site_buf, sizeof site_buf, "[%s]", buf);
+  // Return addresses near the stack pointer, a rough backtrace.
+  uintptr_t stack[256];
+  struct iovec local = {stack, sizeof stack}, remote = {sp ? (void *)strtoul(sp + 1, NULL, 16) : NULL, sizeof stack};
+  ssize_t got = sp ? process_vm_readv(getpid(), &local, 1, &remote, 1, 0) : -1;
+  for (int i = 0, found = 0; i < got / (ssize_t)sizeof *stack && found < 6 && k < (int)sizeof site_buf - 80; i++) {
+    Dl_info info;
+    uintptr_t a = stack[i];
+    if (a < 4096 || !dladdr((void *)a, &info) || !info.dli_sname || a - (uintptr_t)info.dli_saddr > 65536) continue;
+    const char *lib = info.dli_fname ? strrchr(info.dli_fname, '/') : NULL;
+    k += snprintf(site_buf + k, sizeof site_buf - k, " < %s+%#lx (%s)", info.dli_sname, (unsigned long)(a - (uintptr_t)info.dli_saddr),
+                  lib ? lib + 1 : "?");
+    found++;
+  }
+  return site_buf;
+}
+
+enum { BUSY, IDLE, POLLING, RECHECK };
+enum { BLOCKER_RUNNING = 1, BLOCKER_SETTLING = 2 };  // why the last scan found a thread busy
+static int last_blocker, last_blocker_kind;
+static int check_external;  // the kernel state of waits that outside input can end is read only before long jumps
+
+// Whether one thread can run. A thread waiting through the library is idle once the kernel showed it
+// blocked in that wait (until it is marked woken), so its /proc files are read once per wait; a wait
+// that outside input can end is read only before long jumps. Other threads are idle only when the
+// kernel shows them blocked and they did not run since an earlier sample (RECHECK asks for that
+// second sample).
+static int classify(struct task *t) {
+  struct slot *s = t->slot = slot_of(t);
+  t->poller = 0;
+  t->parked = 0;
+  if (s) {
+    struct waiter *w = waiter_of(s);
+    int state = atomic_load(&w->state);
+    uint32_t seq = atomic_load(&w->seq);
+    int external = atomic_load(&w->external);
+    if (state == WAITING && (external ? !check_external : t->confirmed == seq)) return IDLE;
+    if (state != RUNNING) {
+      t->sampled = 0;
+      if (read_state(t) != 0) return BUSY;
+      if (!t->blocked) {
+        last_blocker_kind = state == WAITING ? BLOCKER_SETTLING : BLOCKER_RUNNING;
+        return BUSY;
+      }
+      if (state == WAITING && !external && atomic_load(&w->state) == WAITING && atomic_load(&w->seq) == seq) t->confirmed = seq;
+      if (external && !t->external_logged) {
+        t->external_logged = 1;
+        stats.external_threads++;
+        logf_("external wait: %d %s on %s %ld", t->tid, task_name(t->tid), on_names[atomic_load(&w->on)],
+              (long)atomic_load(&w->object));
+      }
+      return IDLE;
+    }
+    if (is_poller(s)) {
+      t->poller = 1;
+      t->reads = atomic_load(&s->reads);
+      t->signals = atomic_load(&s->signals);
+      return POLLING;
+    }
+  }
+  uint64_t pcount = t->pcount, run_ns = t->run_ns;
+  int had = t->sampled;
+  t->sampled = 0;
+  last_blocker_kind = BLOCKER_RUNNING;
+  if (sample_task(t) != 0 || !t->blocked) return BUSY;
+  t->sampled = 1;
+  t->parked = s != NULL;
+  t->uncovered_samples++;
+  if (!t->uncovered) {
+    t->uncovered = 1;
+    stats.uncovered_threads++;
+    logf_("uncovered: %d %s blocked in %s%s %s", t->tid, task_name(t->tid), read_wchan(t), s ? "" : " (no slot)",
+          syscall_site(t->tid));
+  }
+  return had && t->pcount == pcount && t->run_ns == run_ns ? IDLE : RECHECK;
+}
+
+// One look at every thread. Returns 1 when each is idle or polling.
+static int scan(int *pollers_out) {
+  list_tasks();
+  int parked_now = 0;
+  for (int i = 0; i < ntasks; i++) {
+    struct slot *s = tasks[i].slot;
+    if (s && atomic_load(&s->tid) == tasks[i].tid && atomic_load(&waiter_of(s)->state) == RUNNING &&
+        (tasks[i].parked || tasks[i].poller)) {
+      parked_now++;
+    }
+  }
+  atomic_store(&parked, parked_now);
+  if (last_blocker) {
+    struct task *t = find_task(last_blocker);
+    if (t && classify(t) == BUSY) return 0;
+  }
+  int pollers = 0, recheck = 0;
+  for (int i = 0; i < ntasks; i++) {
+    struct task *t = &tasks[i];
+    switch (classify(t)) {
+      case BUSY:
+        last_blocker = t->tid;
+        return 0;
+      case POLLING:
+        pollers++;
+        break;
+      case RECHECK:
+        recheck = 1;
+        break;
+    }
+  }
+  // A thread outside the library that ran since its last sample may have woken another one sampled
+  // before it, so every thread outside the library is sampled again.
+  for (int i = 0; i < ntasks && recheck; i++) {
+    struct task *t = &tasks[i];
+    if (!t->sampled) continue;
+    uint64_t pcount = t->pcount, run_ns = t->run_ns;
+    if (sample_task(t) != 0 || !t->blocked || t->pcount != pcount || t->run_ns != run_ns) {
+      t->sampled = 0;
+      last_blocker = t->tid;
+      last_blocker_kind = BLOCKER_RUNNING;
+      return 0;
+    }
+  }
+  last_blocker = 0;
+  *pollers_out = pollers;
+  return 1;
 }
 
 // Earliest deadline later than `after`.
@@ -1007,36 +1677,52 @@ static int64_t next_deadline(int64_t after) {
   return d;
 }
 
-// Ends every wait whose deadline has passed.
+// Whether the waiter of slot s is still in wait seq and blocked in the kernel.
+static int blocked_in(struct slot *s, uint32_t seq) {
+  struct task *t = find_task(atomic_load(&s->tid));
+  struct waiter *w = waiter_of(s);
+  return t && atomic_load(&w->state) != RUNNING && atomic_load(&w->seq) == seq && read_state(t) == 0 && t->blocked &&
+         atomic_load(&w->seq) == seq;
+}
+
+// Ends every wait whose deadline has passed, once per wait.
 static void wake_due(void) {
   int64_t now = vtime();
   int n = atomic_load(&slot_count);
   for (int i = 0; i < n; i++) {
     struct slot *s = &slots[i];
-    if (!atomic_load(&s->tid) || atomic_load(&s->deadline) > now || atomic_load(&s->woken)) continue;
+    uint32_t seq = atomic_load(&waiters[i].seq);
+    if (!atomic_load(&s->tid) || atomic_load(&s->deadline) > now || atomic_load(&s->delivered) == seq) continue;
+    int done = 0;
     switch (atomic_load(&s->kind)) {
       case WAIT_WORD:
         atomic_fetch_add(&s->word, 1);
         raw_futex(&s->word, FUTEX_WAKE_PRIVATE, 1, NULL);
-        atomic_store(&s->woken, 1);
+        done = 1;
         break;
       case WAIT_EVENTFD: {
         uint64_t one = 1;
-        if (s->eventfd > 0 && write(s->eventfd, &one, sizeof one) == sizeof one) atomic_store(&s->woken, 1);
+        done = s->eventfd > 0 && REAL(write)(s->eventfd, &one, sizeof one) == sizeof one;
         break;
       }
       case WAIT_COND:
-        // The waiter set cond while holding its mutex; owning that mutex here proves it is inside
-        // pthread_cond_wait, so the broadcast cannot be lost.
+        // Owning the waiter's mutex proves it is inside pthread_cond_wait, and so does the kernel
+        // showing it blocked there, so the broadcast cannot be lost.
         pthread_mutex_lock(&cond_lock);
         if (s->cond && pthread_mutex_trylock(s->mutex) == 0) {
           REAL(cond_broadcast)(s->cond);
           pthread_mutex_unlock(s->mutex);
-          atomic_store(&s->woken, 1);
+          done = 1;
+        } else if (s->cond && blocked_in(s, seq)) {
+          REAL(cond_broadcast)(s->cond);
+          done = 1;
         }
         pthread_mutex_unlock(&cond_lock);
         break;
     }
+    if (!done) continue;
+    atomic_store(&s->delivered, seq);
+    if (atomic_load(&waiters[i].seq) == seq) mark_woken(&waiters[i]);
   }
   pthread_mutex_lock(&timers_lock);
   int hwm = atomic_load(&timer_hwm);
@@ -1052,54 +1738,30 @@ static void real_sleep_ns(int64_t n) {
   REAL(nanosleep)(&t, NULL);
 }
 
-static char task_name_buf[64];
-static const char *task_name(int tid) {
-  char path[64];
-  snprintf(path, sizeof path, "/proc/self/task/%d/comm", tid);
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
-  task_name_buf[0] = 0;
-  if (fd >= 0) {
-    int n = read(fd, task_name_buf, sizeof task_name_buf - 1);
-    if (n > 0) task_name_buf[n - 1] = 0;
-    close(fd);
-  }
-  return task_name_buf;
-}
-
-static int last_blocker;
-
-// One quiescence check. Two samples of every thread, `gap` real ns apart: the threads that are not
-// sleeping must all be polling (clock reads or condition signals still rising), and every sleeping
-// thread must still sleep without having run in between (schedstat timeslice count unchanged).
-// A due wait whose thread stays blocked (a cond waiter whose mutex another sleeping thread holds)
-// does not stop time: the target is the earliest deadline still ahead, as real time would reach it.
-// Returns the virtual time to advance to, or NONE.
-static int64_t quiescent_target(int *pollers_out, int *past_due_out) {
-  stats.checks++;
-  list_tasks();
-  if (last_blocker) {
-    struct task *t = find_task(last_blocker);
-    if (t && sample_task(t) == 0 && !t->blocked) {
-      t->slot = slot_of(t);
-      if (!is_poller(t)) return NONE;
-    }
-  }
-  int pollers = 0;
+// Before an advance: a thread trusted to wait without a /proc read that the kernel shows runnable was
+// woken through a path that did not mark it.
+static void verify_waiting(void) {
   for (int i = 0; i < ntasks; i++) {
     struct task *t = &tasks[i];
-    if (sample_task(t) != 0) return NONE;
-    t->slot = slot_of(t);
-    t->poller = 0;
-    if (t->blocked) continue;
-    if (!is_poller(t)) {
-      last_blocker = t->tid;
-      return NONE;
-    }
-    t->poller = 1;
-    t->reads = atomic_load(&t->slot->reads);
-    t->signals = atomic_load(&t->slot->signals);
-    pollers++;
+    if (!t->slot) continue;
+    struct waiter *w = waiter_of(t->slot);
+    uint32_t seq = atomic_load(&w->seq);
+    if (atomic_load(&w->state) != WAITING || t->confirmed != seq || read_state(t) != 0 || t->blocked) continue;
+    if (atomic_load(&w->state) != WAITING || atomic_load(&w->seq) != seq || ++stats.verify_misses > 50) continue;
+    logf_("verify: %d %s waits on %s %#lx but is runnable", t->tid, task_name(t->tid), on_names[atomic_load(&w->on)],
+          (unsigned long)atomic_load(&w->object));
   }
+}
+
+// Returns the virtual time to advance to, or NONE. Every thread must be idle or polling (scan), and
+// no waiter may change state between the start of the first scan and the end of the last one. A due
+// wait whose thread stays blocked (a cond waiter whose mutex another sleeping thread holds) does not
+// stop time: the target is the earliest deadline still ahead, as real time would reach it.
+static int64_t quiescent_target(int *pollers_out, int *past_due_out) {
+  stats.checks++;
+  uint64_t e = atomic_load(&epoch);
+  int pollers = 0;
+  if (!scan(&pollers)) return NONE;
   int64_t now = vtime();
   int64_t target = next_deadline(now);
   int past_due = next_deadline(INT64_MIN) <= now;
@@ -1110,36 +1772,35 @@ static int64_t quiescent_target(int *pollers_out, int *past_due_out) {
     gap = (target - now) / cfg.idle_ratio;
     if (gap > cfg.grace_cap) gap = cfg.grace_cap;
   }
-  if ((pollers || past_due) && gap < cfg.poll_gap) gap = cfg.poll_gap;
-  real_sleep_ns(gap);
-  struct task first[MAX_TASKS];
-  int n = ntasks;
-  memcpy(first, tasks, n * sizeof *tasks);
-  if (list_tasks()) return NONE;
-  for (int i = 0; i < n; i++) {
-    struct task *t = find_task(first[i].tid);
-    if (!t || sample_task(t) != 0) return NONE;
-    if (first[i].poller) {
-      struct slot *s = first[i].slot;
-      if (atomic_load(&s->tid) != t->tid) return NONE;
-      if (atomic_load(&s->reads) == first[i].reads && atomic_load(&s->signals) == first[i].signals) {
+  if (pollers && gap < cfg.poll_gap) gap = cfg.poll_gap;
+  if (gap) {
+    for (int i = 0; i < ntasks; i++) {
+      struct task *t = &tasks[i];
+      t->was_poller = t->poller;
+      t->reads0 = t->reads;
+      t->signals0 = t->signals;
+    }
+    stats.gaps++;
+    stats.gap_ns += gap;
+    real_sleep_ns(gap);
+    check_external = target - now > cfg.short_jump;
+    int idle = scan(&pollers);
+    check_external = 0;
+    if (!idle) return NONE;
+    for (int i = 0; i < ntasks; i++) {
+      struct task *t = &tasks[i];
+      if (t->was_poller && t->poller && t->reads == t->reads0 && t->signals == t->signals0) {
         last_blocker = t->tid;
+        last_blocker_kind = BLOCKER_RUNNING;
         return NONE;
       }
-      continue;
-    }
-    if (!t->blocked || t->pcount != first[i].pcount || t->run_ns != first[i].run_ns) {
-      last_blocker = t->tid;
-      return NONE;
     }
   }
-  // Sleeping threads waited: their clock reads no longer count as polling.
-  for (int i = 0; i < n; i++) {
-    struct slot *s = first[i].slot;
-    if (!first[i].poller && s && atomic_load(&s->tid) == first[i].tid) {
-      atomic_store(&s->reads_at_wait, atomic_load(&s->reads));
-      atomic_store(&s->signals_at_wait, atomic_load(&s->signals));
-    }
+  if (atomic_load(&epoch) != e) return NONE;
+  if (cfg.verify) verify_waiting();
+  // Threads blocked outside the library waited: their clock reads no longer count as polling.
+  for (int i = 0; i < ntasks; i++) {
+    if (tasks[i].parked) reset_poll_credit(tasks[i].slot);
   }
   stats.quiescent_checks++;
   *pollers_out = pollers;
@@ -1155,13 +1816,16 @@ static void log_blockers(const char *why) {
     struct task *t = &tasks[i];
     if (sample_task(t) != 0) continue;
     struct slot *s = slot_of(t);
-    char line[256];
-    int k = snprintf(line, sizeof line, "  %d %-16s %c pcount=%llu", t->tid, task_name(t->tid), t->blocked ? 'S' : 'R',
+    char line[320];
+    int k = snprintf(line, sizeof line, "  %d %-16s %s pcount=%llu", t->tid, task_name(t->tid), read_wchan(t),
                      (unsigned long long)t->pcount);
     if (s) {
+      struct waiter *w = waiter_of(s);
       int64_t d = atomic_load(&s->deadline);
-      snprintf(line + k, sizeof line - k, " kind=%d woken=%d deadline=%s%.3f reads=%llu since_wait=%llu signals_since=%llu",
-               atomic_load(&s->kind), atomic_load(&s->woken), d == NONE ? "none " : "", d == NONE ? 0.0 : (d - vtime()) / 1e6,
+      snprintf(line + k, sizeof line - k,
+               " state=%d on=%s seq=%u kind=%d delivered=%u deadline=%s%.3f reads=%llu since_wait=%llu signals_since=%llu",
+               atomic_load(&w->state), on_names[atomic_load(&w->on)], atomic_load(&w->seq), atomic_load(&s->kind),
+               atomic_load(&s->delivered), d == NONE ? "none " : "", d == NONE ? 0.0 : (d - vtime()) / 1e6,
                (unsigned long long)atomic_load(&s->reads),
                (unsigned long long)(atomic_load(&s->reads) - atomic_load(&s->reads_at_wait)),
                (unsigned long long)(atomic_load(&s->signals) - atomic_load(&s->signals_at_wait)));
@@ -1172,8 +1836,8 @@ static void log_blockers(const char *why) {
   for (int i = 0; i < n; i++) {
     int tid = atomic_load(&slots[i].tid);
     int64_t d = atomic_load(&slots[i].deadline);
-    if (tid && d != NONE && !find_task(tid)) logf_("  slot of gone thread %d kind=%d woken=%d deadline=%+.3f", tid,
-                                                  atomic_load(&slots[i].kind), atomic_load(&slots[i].woken), (d - vtime()) / 1e6);
+    if (tid && d != NONE && !find_task(tid)) logf_("  slot of gone thread %d kind=%d deadline=%+.3f", tid,
+                                                  atomic_load(&slots[i].kind), (d - vtime()) / 1e6);
   }
   pthread_mutex_lock(&timers_lock);
   int hwm = atomic_load(&timer_hwm);
@@ -1191,35 +1855,78 @@ static void log_past_due(int64_t now, int64_t target) {
     int tid = atomic_load(&slots[i].tid);
     int64_t d = atomic_load(&slots[i].deadline);
     if (tid && d <= now) {
-      logf_("  %d %s kind=%d woken=%d due %.3f ms ago", tid, task_name(tid), atomic_load(&slots[i].kind),
-            atomic_load(&slots[i].woken), (now - d) / 1e6);
+      logf_("  %d %s kind=%d state=%d delivered=%d due %.3f ms ago", tid, task_name(tid), atomic_load(&slots[i].kind),
+            atomic_load(&waiters[i].state), atomic_load(&slots[i].delivered) == atomic_load(&waiters[i].seq), (now - d) / 1e6);
     }
   }
 }
 
 static int stats_fd = -1;
 static int timeline_fd = -1;
+static int trace_fd = -1;
+static char trace_buf[65536];
+static int trace_len;
+
+static void flush_trace(void) {
+  if (trace_fd >= 0 && trace_len) REAL(write)(trace_fd, trace_buf, trace_len);
+  trace_len = 0;
+}
+
+static void trace_advance(int64_t target, char kind) {
+  if (trace_fd < 0) return;
+  if (trace_len > (int)sizeof trace_buf - 64) flush_trace();
+  trace_len += snprintf(trace_buf + trace_len, sizeof trace_buf - trace_len, "%lld %c %lld\n", (long long)(target - start_v), kind,
+                        (long long)(real_now(CLOCK_REALTIME) / MS));
+}
+
 static void write_stats(void) {
+  flush_trace();
   if (timeline_fd >= 0) {
     char line[160];
     int k = snprintf(line, sizeof line, "%.3f %.6f %llu %llu %llu\n", real_now(CLOCK_REALTIME) / 1e9,
                      (vtime() - start_v) / 1e9, (unsigned long long)stats.idle_advances,
                      (unsigned long long)stats.poll_advances, (unsigned long long)stats.escapes);
-    write(timeline_fd, line, k);
+    REAL(write)(timeline_fd, line, k);
   }
   if (stats_fd < 0) return;
-  char buf[512];
+  char buf[8192];
   int n = snprintf(buf, sizeof buf,
-                   "pid %d\nvirtual_s %.6f\nreal_s %.6f\nidle_advances %llu %.3f\npoll_advances %llu %.3f\n"
-                   "escapes %llu %.3f\nchecks %llu quiescent %llu past_due_advances %llu\nvnow_ns %lld\n",
+                   "pid %d\nvirtual_s %.6f\nreal_s %.6f\ncontroller_cpu_s %.3f\nidle_advances %llu %.3f\npoll_advances %llu %.3f\n"
+                   "escapes %llu %.3f\nchecks %llu quiescent %llu past_due_advances %llu\nwatchdogs %llu\n"
+                   "gaps %llu %.3f\nstate_reads %llu sched_reads %llu\nverify_misses %llu\n"
+                   "external_threads %llu\nuncovered_threads %llu\nsleeps %llu timeouts %llu (then advanced %llu) settles %llu\n",
                    getpid(), (vtime() - start_v) / 1e9, (real_now(CLOCK_MONOTONIC) - start_real) / 1e9,
-                   (unsigned long long)stats.idle_advances, stats.idle_ns / 1e9,
+                   real_now(CLOCK_THREAD_CPUTIME_ID) / 1e9, (unsigned long long)stats.idle_advances, stats.idle_ns / 1e9,
                    (unsigned long long)stats.poll_advances, stats.poll_ns / 1e9,
                    (unsigned long long)stats.escapes, stats.escape_ns / 1e9,
-                   (unsigned long long)stats.checks, (unsigned long long)stats.quiescent_checks, (unsigned long long)stats.past_due_advances,
-                   (long long)vtime());
+                   (unsigned long long)stats.checks, (unsigned long long)stats.quiescent_checks,
+                   (unsigned long long)stats.past_due_advances, (unsigned long long)stats.watchdogs,
+                   (unsigned long long)stats.gaps, stats.gap_ns / 1e9, (unsigned long long)stats.state_reads,
+                   (unsigned long long)stats.sched_reads, (unsigned long long)stats.verify_misses,
+                   (unsigned long long)stats.external_threads, (unsigned long long)stats.uncovered_threads,
+                   (unsigned long long)stats.sleeps, (unsigned long long)stats.timeouts,
+                   (unsigned long long)stats.timeout_advances, (unsigned long long)stats.settles);
+  for (int i = 0; i < ntasks && n < (int)sizeof buf - 128; i++) {
+    struct task *t = &tasks[i];
+    if (t->uncovered) {
+      n += snprintf(buf + n, sizeof buf - n, "  uncovered %d %s %s samples=%llu\n", t->tid, task_name(t->tid), t->wchan,
+                    (unsigned long long)t->uncovered_samples);
+    }
+  }
+  n += snprintf(buf + n, sizeof buf - n, "vnow_ns %lld\n", (long long)vtime());
   pwrite(stats_fd, buf, n, 0);
   ftruncate(stats_fd, n);
+}
+
+// A thread that entered a wait but is not blocked yet gives no further signal when it blocks, so the
+// controller polls it briefly instead of sleeping.
+static void wait_for_settling(void) {
+  struct task *t = find_task(last_blocker);
+  for (int i = 0; t && i < 200; i++) {
+    sched_yield();
+    struct slot *s = slot_of(t);
+    if (!s || atomic_load(&waiter_of(s)->state) == RUNNING || read_state(t) != 0 || t->blocked) return;
+  }
 }
 
 static void *controller(void *unused) {
@@ -1230,10 +1937,12 @@ static void *controller(void *unused) {
   pthread_sigmask(SIG_BLOCK, &all, NULL);
   task_dir_fd = open("/proc/self/task", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   int64_t last_advance = real_now(CLOCK_MONOTONIC), last_watchdog = 0, last_stats = 0;
+  int timed_out = 0;
   for (;;) {
     uint32_t seen = atomic_load(&hint);
     wake_due();
     int pollers = 0, past_due = 0;
+    last_blocker_kind = 0;
     int64_t target = quiescent_target(&pollers, &past_due);
     int64_t real = real_now(CLOCK_MONOTONIC);
     int64_t now = vtime();
@@ -1247,6 +1956,9 @@ static void *controller(void *unused) {
         stats.idle_advances++;
         stats.idle_ns += target - now;
       }
+      trace_advance(target, pollers ? 'p' : 'i');
+      stats.timeout_advances += timed_out;
+      timed_out = 0;
       wake_due();
       last_advance = real;
       continue;
@@ -1258,6 +1970,7 @@ static void *controller(void *unused) {
         atomic_store(&vnow, now + step);
         stats.escapes++;
         stats.escape_ns += step;
+        trace_advance(now + step, 'e');
         if (stats.escapes <= 20 || stats.escapes % 1000 == 0) {
           logf_("escape #%llu: +%.3f ms after %.1f ms real without quiescence, blocker %d %s",
                 (unsigned long long)stats.escapes, step / 1e6, (real - last_advance) / 1e6, last_blocker,
@@ -1269,6 +1982,7 @@ static void *controller(void *unused) {
       }
     }
     if (real - last_advance > cfg.watchdog && real - last_watchdog > cfg.watchdog) {
+      stats.watchdogs++;
       log_blockers("virtual time stopped advancing");
       last_watchdog = real;
     }
@@ -1276,8 +1990,17 @@ static void *controller(void *unused) {
       write_stats();
       last_stats = real;
     }
-    struct timespec t = ts(next_deadline(INT64_MIN) == NONE ? 5 * MS : 500000);
-    raw_futex(&hint, FUTEX_WAIT_PRIVATE, seen, &t);
+    if (last_blocker_kind == BLOCKER_SETTLING) {
+      stats.settles++;
+      wait_for_settling();
+      continue;
+    }
+    struct timespec t = ts(next_deadline(INT64_MIN) == NONE ? 5 * MS : 2 * MS);
+    atomic_store(&controller_sleeping, 1);
+    stats.sleeps++;
+    timed_out = atomic_load(&hint) == seen && raw_futex(&hint, FUTEX_WAIT_PRIVATE, seen, &t) == -1 && errno == ETIMEDOUT;
+    stats.timeouts += timed_out;
+    atomic_store(&controller_sleeping, 0);
   }
   return NULL;
 }
@@ -1300,6 +2023,8 @@ static void start_max_mode(void) {
   cfg.escape_after = env_int("VCLOCK_ESCAPE_MS", 100) * MS;
   cfg.escape_step = env_int("VCLOCK_ESCAPE_STEP_US", 1000) * 1000;
   cfg.watchdog = env_int("VCLOCK_WATCHDOG_MS", 5000) * MS;
+  cfg.verify = env_int("VCLOCK_VERIFY", 0);
+  cfg.trace = env_int("VCLOCK_TRACE", 0);
   huge_timeout = env_int("VCLOCK_HUGE_TIMEOUT_S", 86400) * SEC;
   read_step = env_int("VCLOCK_READ_STEP_NS", 1);
   read_lead_cap = env_int("VCLOCK_READ_LEAD_CAP_US", 1000) * 1000;
@@ -1312,6 +2037,10 @@ static void start_max_mode(void) {
     stats_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     snprintf(path, sizeof path, "%s/vclock-%d.timeline", dir, getpid());
     timeline_fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (cfg.trace) {
+      snprintf(path, sizeof path, "%s/vclock-%d.trace", dir, getpid());
+      trace_fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    }
   }
   find_cond_clock_bit();
   pthread_key_create(&slot_key, free_slot);
@@ -1392,6 +2121,12 @@ static const struct { const char *name; void *fn; } shim_overrides[] = {
     {"pthread_cond_clockwait", pthread_cond_clockwait}, {"pthread_cond_signal", pthread_cond_signal},
     {"pthread_cond_broadcast", pthread_cond_broadcast}, {"pthread_cond_destroy", pthread_cond_destroy},
     {"pthread_mutex_timedlock", pthread_mutex_timedlock}, {"pthread_mutex_clocklock", pthread_mutex_clocklock},
+    {"eventfd", eventfd}, {"eventfd_write", eventfd_write}, {"pipe", pipe}, {"pipe2", pipe2}, {"socketpair", socketpair},
+    {"socket", socket}, {"accept", accept}, {"accept4", accept4}, {"epoll_create", epoll_create},
+    {"epoll_create1", epoll_create1}, {"epoll_ctl", epoll_ctl}, {"dup", dup}, {"dup2", dup2}, {"dup3", dup3},
+    {"fcntl", fcntl}, {"close", close}, {"shutdown", shutdown}, {"write", write}, {"writev", writev}, {"send", send},
+    {"sendto", sendto}, {"sendmsg", sendmsg}, {"read", read}, {"recv", recv}, {"recvfrom", recvfrom},
+    {"recvmsg", recvmsg}, {"sigtimedwait", sigtimedwait}, {"sigwaitinfo", sigwaitinfo}, {"sigwait", sigwait},
 };
 
 static _Atomic int shim_overridden;
