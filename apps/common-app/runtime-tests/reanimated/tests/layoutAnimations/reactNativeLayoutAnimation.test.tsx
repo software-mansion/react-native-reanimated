@@ -20,6 +20,7 @@ import {
   test,
   waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
+import { runsReactNativeLayoutAnimation } from '../../../ReJest/utils/reactNativeLayoutAnimation';
 
 const CYCLES = 9;
 const FIRST_OPEN_MS = 300;
@@ -182,7 +183,9 @@ function ModalLoop() {
 }
 
 // RNSModalScreen, which the light tree proxy treats as a screen, is used only on iOS.
-(Platform.OS === 'ios' ? describe : describe.skip)(
+(Platform.OS === 'ios' && runsReactNativeLayoutAnimation()
+  ? describe
+  : describe.skip)(
   'Layout animations with React Native LayoutAnimation',
   () => {
     // React Native's LayoutAnimation runs before the proxy and can delete the modal without
