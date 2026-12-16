@@ -158,10 +158,16 @@ export default class AnimatedComponent
     if (!FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS) {
       return;
     }
-    this.setState((state) => ({
-      settledProps: { ...state.settledProps, ...props },
-      settledStyle: { ...state.settledStyle, ...style },
-    }));
+    this.setState((state) => {
+      const settledStyle = { ...state.settledStyle, ...style };
+      if (settledStyle.transform === null) {
+        settledStyle.transform = [];
+      }
+      return {
+        settledProps: { ...state.settledProps, ...props },
+        settledStyle,
+      };
+    });
     // TODO(future): revert changes when animated styles are detached
   }
 

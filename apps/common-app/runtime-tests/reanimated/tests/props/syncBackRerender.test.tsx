@@ -146,6 +146,7 @@ type Case = {
   reactValue?: unknown;
   image?: boolean;
   // sin of the rotation the mounted view must have.
+  initialRotationSin?: number;
   rotationSin?: number;
 };
 
@@ -260,6 +261,18 @@ const cases: Case[] = [
     },
     reactValue: [{ rotate: '30deg' }],
     rotationSin: Math.sin(Math.PI / 6),
+  },
+  {
+    description: 'transform reset',
+    getStyle: (on) => {
+      'worklet';
+      return {
+        transform: (on ? null : 'rotate(30deg)') as ViewStyle['transform'],
+      };
+    },
+    reactValue: [],
+    initialRotationSin: Math.sin(Math.PI / 6),
+    rotationSin: 0,
   },
   {
     description: 'filter',
@@ -424,6 +437,7 @@ describe('sync of settled props back to React, then a React render', () => {
         target,
         mode = ComparisonMode.STRING,
         image,
+        initialRotationSin = 0,
         rotationSin,
       } = testCase;
       await render(<Scenario counter={0} getStyle={getStyle} image={image} />);
@@ -438,7 +452,7 @@ describe('sync of settled props back to React, then a React render', () => {
       }
 
       if (rotationSin !== undefined) {
-        await expectRotationSin(0);
+        await expectRotationSin(initialRotationSin);
       }
 
       toggle();
