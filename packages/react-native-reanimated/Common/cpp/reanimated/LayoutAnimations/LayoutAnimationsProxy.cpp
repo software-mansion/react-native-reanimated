@@ -4,7 +4,6 @@
 #include <react/renderer/mounting/ShadowViewMutation.h>
 #include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
-#include <reanimated/LayoutAnimations/LayoutAnimationsProxyRegistry.h>
 #include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 #include <worklets/Compat/StableApi.h>
@@ -98,18 +97,26 @@ std::unordered_set<Tag> collectRemovals(const std::vector<std::shared_ptr<LightN
 }
 } // namespace
 
-std::shared_ptr<LayoutAnimationsProxyRegistry> createLayoutAnimationsProxyDefaultRegistry(
-    const LayoutAnimationsProxyDependencies &dependencies) {
-  return std::make_shared<LayoutAnimationsProxyRegistry>(
-      [dependencies](const SurfaceId surfaceId) -> std::shared_ptr<LayoutAnimationsProxyCommon> {
-        return std::make_shared<LayoutAnimationsProxy>(surfaceId, dependencies);
-      });
-}
-
 LayoutAnimationsProxy::LayoutAnimationsProxy(
     const SurfaceId surfaceId,
     const LayoutAnimationsProxyDependencies &dependencies)
-    : LayoutAnimationsProxyCommon(surfaceId, dependencies),
+    : surfaceId_(surfaceId),
+      layoutAnimationsManager_(dependencies.layoutAnimationsManager),
+      contextContainer_(dependencies.contextContainer),
+      componentDescriptorRegistry_(dependencies.componentDescriptorRegistry),
+      uiRuntime_(dependencies.uiRuntime),
+      uiScheduler_(dependencies.uiScheduler),
+      uiManager_(dependencies.uiManager),
+      requestLayoutAnimationFlush_(dependencies.requestLayoutAnimationFlush),
+      readSynchronousOpacity_(dependencies.readSynchronousOpacity),
+#ifdef ANDROID
+      preserveMountedTags_(dependencies.filterUnmountedTagsFunction),
+      jsInvoker_(dependencies.jsInvoker),
+      readSynchronousProps_(dependencies.readSynchronousProps),
+#endif
+#ifdef __APPLE__
+      readMountedViewProps_(dependencies.readMountedViewProps),
+#endif
       sharedTransitionManager_(dependencies.layoutAnimationsManager->getSharedTransitionManager()),
       uiRuntimeWeak_(dependencies.uiRuntimeWeak),
       scheduleOnNextUIFrame_(dependencies.scheduleOnNextUIFrame) {
@@ -330,7 +337,9 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
     startEnteringAnimation(node, config);
   }
   for (const auto &[node, config, before] : transaction.layout) {
-    startLayoutAnimation(node, config, before);
+    if (isLightNodeMapped(node)) {
+      startLayoutAnimation(node, config, before);
+    }
   }
   for (const auto &[node, config] : transaction.exiting) {
     startExitingAnimation(node, config);
@@ -1465,7 +1474,11 @@ void LayoutAnimationsProxy::shadowTreeWillCommit(const bool isSurfaceRemoval) {
 }
 
 void LayoutAnimationsProxy::clearSurfaceState() const {
-  LayoutAnimationsProxyCommon::clearSurfaceState();
+  layoutAnimationOperations_.clear();
+  pendingLayoutAnimations_.clear();
+  updateMap_.clear();
+  layoutAnimations_.clear();
+  completedAnimations_.clear();
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     for (const auto &[tag, _] : lightNodes_) {
       layoutAnimationsManager_->clearSharedTransitionContentFade(tag);
@@ -1577,7 +1590,7 @@ void LayoutAnimationsProxy::cleanupAnimations(
     queuePendingRestores(transaction);
     cleanupSharedTransitions(transaction, propsParserContext);
   }
-  cleanupCompletedAnimations(transaction.filteredMutations, propsParserContext, true, preservedTags);
+  cleanupCompletedAnimations(transaction.filteredMutations, propsParserContext, preservedTags);
 #ifdef ANDROID
   if (flushStructuralMutations) {
     flushCarrierDeletesAfterQueuedFrames(transaction.filteredMutations);

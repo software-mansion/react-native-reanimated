@@ -9,12 +9,17 @@ import {
 import { strict as assert } from 'assert';
 
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
+import { moduleScopeReservedNames } from './types';
 import { makeWorkletFactory } from './workletFactory';
 
 export function makeWorkletFactoryCall(
   path: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass
 ): CallExpression | MemberExpression {
+  if (state.workletModules === 'inline') {
+    renameReservedBindings(path);
+  }
+
   const { factory, factoryCallParamPack, workletModuleSpecifier } =
     makeWorkletFactory(path, state);
 
@@ -45,6 +50,20 @@ export function makeWorkletFactoryCall(
   const replacement = factoryCall;
 
   return replacement;
+}
+
+function renameReservedBindings(path: NodePath<WorkletizableFunction>): void {
+  const program = path.scope.getProgramParent();
+  for (const name of moduleScopeReservedNames) {
+    if (program.hasOwnBinding(name)) {
+      program.rename(name, program.generateUid(name));
+    }
+  }
+  for (let scope = path.scope.parent; scope !== program; scope = scope.parent) {
+    if (scope.hasOwnBinding('require')) {
+      scope.rename('require', scope.generateUid('require'));
+    }
+  }
 }
 
 /*

@@ -78,9 +78,9 @@ pub fn make_worklet_factory<'a>(
         names.factory_name.insert(0, '_');
     }
 
-    let closure_free = closure.closure_variables.is_empty();
+    let in_place = state.opts.in_place == Some(true);
     while closure.closure_variables.contains(&names.react_name)
-        || (closure_free && MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str()))
+        || (!in_place && MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str()))
         || closure
             .imports
             .iter()
@@ -124,7 +124,7 @@ pub fn make_worklet_factory<'a>(
         .unwrap_or_else(|| scoping.root_scope_id());
     let bound_closure = bind_closure_references(scoping, call_scope, &closure.closure_variables);
 
-    if state.opts.in_place == Some(true) {
+    if in_place {
         return FactoryOutput {
             factory_call: make_in_place_factory_call(builder, factory_expr, &bound_closure),
             react_name: names.react_name,
@@ -137,6 +137,7 @@ pub fn make_worklet_factory<'a>(
         &closure.imports,
         &closure.closure_variables,
         &names.react_name,
+        state.has_require_binding,
         (!is_release(state.opts.env_name.as_deref())).then_some((
             filename,
             state.source_text,
@@ -144,7 +145,12 @@ pub fn make_worklet_factory<'a>(
         )),
     );
 
-    let factory_call = make_worklet_factory_call(builder, &specifier, &bound_closure);
+    let factory_call = make_worklet_factory_call(
+        builder,
+        &specifier,
+        &bound_closure,
+        Span::new(input.params.span.start, input.params.span.start + 1),
+    );
     state.emitted_files.push((specifier, module_content));
 
     FactoryOutput {
@@ -199,11 +205,12 @@ fn make_worklet_factory_call<'a>(
     builder: AstBuilder<'a>,
     specifier: &str,
     closure: &[(String, Option<ReferenceId>)],
+    worklet_span: Span,
 ) -> Expression<'a> {
     let path_str = builder.str(specifier);
     let require_call = builder.expression_call(
         SPAN,
-        builder.expression_identifier(SPAN, "require"),
+        builder.expression_identifier(worklet_span, "require"),
         NONE,
         {
             let mut args = builder.vec_with_capacity(1);

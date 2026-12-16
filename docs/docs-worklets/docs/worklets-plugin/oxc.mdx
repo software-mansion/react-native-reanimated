@@ -78,7 +78,7 @@ imports are forwarded; namespace imports such as
 [`importForwarding.moduleNames`](./options.mdx#importforwardingmodulenames) of
 the Babel plugin.
 
-The Oxc plugin always forwards `react-native-worklets` and `react-native/Libraries/Core/setUpXHR`. The names in this list are added to them.
+The Oxc plugin always forwards `react-native-worklets`. The names in this list are added to it.
 
 #### importForwarding.relativePaths
 
@@ -104,7 +104,7 @@ Hides the warning that the plugin prints when an `importForwarding.relativePaths
 
 Defaults to `false`.
 
-Stops the plugin from adding a source map to each generated worklet file. It works the same way as [`disableSourceMaps`](./options.mdx#disablesourcemaps) of the Babel plugin.
+Stops the plugin from adding a source map to each virtual worklet module. It works the same way as [`disableSourceMaps`](./options.mdx#disablesourcemaps) of the Babel plugin.
 
 ### extraPlugins
 

@@ -28,7 +28,9 @@ class NativeWorklets implements IWorkletsModule {
     const onMainRuntime = isMainRuntime();
     if (globalThis.__workletsModuleProxy === undefined && onMainRuntime) {
       WorkletsTurboModule?.installTurboModule();
-      WorkletsTurboModule?.start();
+      if (globalThis.__workletsModuleProxy !== undefined) {
+        WorkletsTurboModule?.start();
+      }
     }
     if (globalThis.__workletsModuleProxy === undefined) {
       throw new Error(

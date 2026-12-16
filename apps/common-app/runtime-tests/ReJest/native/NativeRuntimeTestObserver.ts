@@ -103,6 +103,12 @@ export interface Spec extends TurboModule {
 
   delay(milliseconds: CodegenTypes.Int32): Promise<void>;
 
+  /**
+   * Resolves after the UI thread has mounted the React commits made before the
+   * call.
+   */
+  waitForMount(): Promise<void>;
+
   hasCurrentActivity(): Promise<boolean>;
 }
 

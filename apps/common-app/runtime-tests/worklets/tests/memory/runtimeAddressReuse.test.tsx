@@ -156,16 +156,18 @@ async function scheduleInShortLivedRuntimes(work: () => number) {
   return completed;
 }
 
-function scheduleOnce(work: () => number, index: number) {
+async function scheduleOnce(work: () => number, index: number) {
   const runtime = createWorkletRuntime({
     name: `address-reuse-scheduled-${index}`,
   });
-  return new Promise<number>((resolve) => {
+  const result = await new Promise<number>((resolve) => {
     scheduleOnRuntime(runtime, () => {
       'worklet';
       scheduleOnMain(resolve, work());
     });
   });
+  expect(runtime.runtimeId > 0).toBe(true);
+  return result;
 }
 
 function runOnce(work: () => number, index: number) {

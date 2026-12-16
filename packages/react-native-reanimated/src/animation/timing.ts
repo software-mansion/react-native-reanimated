@@ -28,12 +28,19 @@ import {
  * @see https://docs.swmansion.com/react-native-reanimated/docs/animations/withTiming#config-
  */
 interface TimingConfig {
-  duration?: number;
-  reduceMotion?: ReduceMotion;
-  easing?: EasingFunction | EasingFunctionFactory;
+  duration?: number | undefined;
+  reduceMotion?: ReduceMotion | undefined;
+  easing?: EasingFunction | EasingFunctionFactory | undefined;
 }
 
 export type WithTimingConfig = TimingConfig;
+
+type DefaultTimingConfig = {
+  [K in Exclude<keyof TimingConfig, 'reduceMotion'>]-?: Exclude<
+    TimingConfig[K],
+    undefined
+  >;
+};
 
 export interface TimingAnimation extends Animation<TimingAnimation> {
   type: string;
@@ -87,9 +94,10 @@ export const withTiming = function (
 
   return defineAnimation<TimingAnimation>(toValue, () => {
     'worklet';
-    const config = safeMergeConfigs<
-      Required<Omit<TimingConfig, 'reduceMotion'>>
-    >({ duration: 300, easing: Easing.inOut(Easing.quad) }, userConfig);
+    const config = safeMergeConfigs<DefaultTimingConfig>(
+      { duration: 300, easing: Easing.inOut(Easing.quad) },
+      userConfig
+    );
 
     function timing(animation: InnerTimingAnimation, now: Timestamp): boolean {
       // eslint-disable-next-line @typescript-eslint/no-shadow
@@ -126,6 +134,10 @@ export const withTiming = function (
       return false;
     }
 
+    function setStartTime(animation: TimingAnimation, now: Timestamp): void {
+      animation.startTime = now - animation.elapsedAtStart;
+    }
+
     function onStart(
       animation: TimingAnimation,
       value: number,
@@ -141,14 +153,16 @@ export const withTiming = function (
         // to maintain continuity of timing animations we check if we are starting
         // new timing over the old one with the same parameters. If so, we want
         // to copy animation timeline properties
-        animation.startTime = (previousAnimation as TimingAnimation).startTime;
+        animation.elapsedAtStart =
+          now - (previousAnimation as TimingAnimation).startTime;
         animation.startValue = (
           previousAnimation as TimingAnimation
         ).startValue;
       } else {
-        animation.startTime = now;
+        animation.elapsedAtStart = 0;
         animation.startValue = value;
       }
+      setStartTime(animation, now);
       animation.current = value;
       if (typeof config.easing === 'object') {
         animation.easing = config.easing.factory();
@@ -160,6 +174,7 @@ export const withTiming = function (
     return {
       type: 'timing',
       onFrame: timing,
+      setStartTime,
       onStart: onStart as (animation: TimingAnimation, now: number) => boolean,
       progress: 0,
       toValue,

@@ -19,11 +19,11 @@ import type { CSSCallbackProps } from '../css/types';
 import type { AnimatedProps } from '../helperTypes';
 import type { AnimatedRef } from '../hook';
 import type { ExtractElementRef } from '../hook/commonTypes';
-import type { Options } from './AnimatedComponent';
 import AnimatedComponentImpl from './AnimatedComponent';
 import type {
   AnimatedComponentProps,
   InitialComponentProps,
+  Options,
 } from './commonTypes';
 
 type AnimatedComponentRef<TInstance> =
@@ -38,7 +38,7 @@ export type AnimatedComponentType<
   Instance = unknown,
   // Extra props accepted only when passed inline on the animated component.
   // They are not part of the base component props, so they don't affect the
-  // `animatedProps` typing.
+  // `animatedProps` typing, unless they declare `animatedProps` themselves.
   ExtraProps extends object = object,
 > = {
   (
@@ -151,7 +151,7 @@ export function createAnimatedComponent<
 
   const animatedComponent = (
     props: Omit<AnimatedProps<ComponentProps<TInstance>>, 'ref'> & {
-      ref?: AnimatedComponentRef<TInstance>;
+      ref?: AnimatedComponentRef<TInstance> | undefined;
     }
   ) => (
     <AnimatedComponent

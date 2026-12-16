@@ -17,6 +17,7 @@ import {
   goHome,
   IN_RANGE,
   leakingRegistries,
+  mountNavigator,
   navigatorDriver,
   NO_LEAKS,
   ON_TIME,
@@ -32,6 +33,9 @@ import {
 } from './fixture';
 
 // The fixture frozen by pushing a native stack screen over it.
+
+// UIKit's push and pop transitions on a busy CI Mac.
+const ANIMATED_REATTACH_TIMEOUT_MS = 10000;
 
 describeSharedCases(navigatorDriver);
 
@@ -93,6 +97,24 @@ describe('react-freeze *under a native stack only*', () => {
     }
 
     await expectAllBoxesToFinish();
+  });
+
+  // Freezes and thaws while home slides out and back in. Only checks that a
+  // slow transition cannot break.
+  test('the boxes stay aligned across an animated push and pop', async () => {
+    await mountNavigator({ animated: true });
+
+    const before = await readBoxes();
+
+    await navigatorDriver.freeze();
+    await wait(SHORT_FREEZE_MS);
+    await goHome(ANIMATED_REATTACH_TIMEOUT_MS);
+
+    expect(driftReport(before, await readBoxes())).toBe(ALIGNED);
+    await expectAllBoxesToFinish();
+
+    await clearRenderOutput();
+    await expectEventually(leakingRegistries).toBe(NO_LEAKS);
   });
 
   test('unmounting the navigator three screens deep leaves no records behind', async () => {

@@ -29,6 +29,7 @@ import {
   wait,
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
+import { mountsEachReactCommit } from '../../../ReJest/utils/mountingModel';
 import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const DURATION = 1200;
@@ -317,9 +318,11 @@ describe('Shared transition callbacks', () => {
     await expectReportsAfterSettle([results, [false]]);
   });
 
+  // With accumulated raw props, the reverse reaches the mount with the start, so nothing moves and no builder runs.
   androidTest(
     'reports false to the old builder when the reverse comes before the start',
     async () => {
+      const startsTransition = mountsEachReactCommit();
       const forward: boolean[] = [];
       const reverse: boolean[] = [];
       const sourceTransition = recordingTransition(forward);
@@ -338,12 +341,15 @@ describe('Shared transition callbacks', () => {
       try {
         await render(screens(true));
         await waitForFrames(3);
-        expect(starts.value).toBe(1);
+        expect(starts.value).toBe(startsTransition ? 1 : 0);
       } finally {
         await stop();
       }
       await advanceAnimationTimer(2 * DURATION);
-      await expectReportsAfterSettle([forward, [false]], [reverse, [true]]);
+      await expectReportsAfterSettle(
+        [forward, startsTransition ? [false] : []],
+        [reverse, startsTransition ? [true] : []]
+      );
     }
   );
 

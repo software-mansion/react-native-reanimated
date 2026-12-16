@@ -39,6 +39,10 @@ describe('Release of values cached for a destroyed Worker Runtime', () => {
     let completed = 0;
     for (let i = 0; i < ITERATIONS; i++) {
       const holders = [makeRemoteFunctionOnShortLivedRuntime(i)];
+      expect(
+        (holders[0] as unknown as { __remoteFunction?: boolean })
+          .__remoteFunction
+      ).toBe(true);
       await collectGarbage();
 
       const successors = [createSuccessorRuntime(i)];

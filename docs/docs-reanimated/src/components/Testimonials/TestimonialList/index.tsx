@@ -1,6 +1,6 @@
 import TestimonialItem from '@site/src/components/Testimonials/TestimonialItem';
 import clsx from 'clsx';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 import styles from './styles.module.css';
 
@@ -68,30 +68,6 @@ const items = [
 const TestimonialList = () => {
   const [activeIndex, setActiveIndex] = useState(0);
 
-  useEffect(() => {
-    const updateHeight = () => {
-      const testimonialContainer = document.querySelector<HTMLElement>(
-        `.testimonialContainer-${activeIndex}`
-      );
-      const testimonialSlides =
-        document.querySelector<HTMLElement>('.testimonialSlides');
-      if (
-        testimonialContainer.childElementCount === 1 &&
-        testimonialSlides.offsetHeight > testimonialContainer.offsetHeight
-      ) {
-        return;
-      }
-      testimonialSlides.style.height = `${testimonialContainer.offsetHeight}px`;
-    };
-
-    updateHeight();
-
-    window.addEventListener('resize', updateHeight);
-    return () => {
-      window.removeEventListener('resize', updateHeight);
-    };
-  }, [activeIndex]);
-
   const handleDotClick = (index) => {
     setActiveIndex(index);
   };
@@ -99,12 +75,7 @@ const TestimonialList = () => {
   const renderedItems = [];
   for (let i = 0; i < items.length; i += 2) {
     renderedItems.push(
-      <div
-        className={clsx(
-          `testimonialContainer-${i / 2}`,
-          styles.testimonialPair
-        )}
-        key={i}>
+      <div className={styles.testimonialPair} key={i}>
         <TestimonialItem
           company={items[i].company}
           image={items[i].image}
@@ -127,7 +98,7 @@ const TestimonialList = () => {
 
   return (
     <div className={styles.testimonialSlides}>
-      <div className="testimonialSlides">
+      <div className={styles.slideStack}>
         {renderedItems.map((item, idx) => (
           <div
             key={idx}

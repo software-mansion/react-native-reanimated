@@ -119,10 +119,6 @@ const FadeContentExample: React.FC = () =>
   );
 const SettledPropsLeakExample: React.FC = () =>
   React.createElement(require('./SettledPropsLeakExample').default as React.FC);
-const InlineStylesAndPropsExample: React.FC = () =>
-  React.createElement(
-    require('./InlineStylesAndPropsExample').default as React.FC
-  );
 const SuspenseLayoutAnimationCrashExample: React.FC = () =>
   React.createElement(
     require('./SuspenseLayoutAnimationCrashExample').default as React.FC
@@ -257,8 +253,6 @@ const ReducedMotionLayoutExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/ReducedMotionLayoutExample').default
   );
-const RefExample: React.FC = () =>
-  React.createElement(require('./RefExample').default as React.FC);
 const ReparentingExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/ReparentingExample').default as React.FC
@@ -281,8 +275,6 @@ const ScrollViewOffsetExample: React.FC = () =>
   React.createElement(require('./ScrollViewOffsetExample').default as React.FC);
 const SetNativePropsExample: React.FC = () =>
   React.createElement(require('./SetNativePropsExample').default as React.FC);
-const SharedStyleExample: React.FC = () =>
-  React.createElement(require('./SharedStyleExample').default as React.FC);
 const SlowAnimationsExample: React.FC = () =>
   React.createElement(require('./SlowAnimationsExample').default as React.FC);
 const SpringPresetsAndClampExample: React.FC = () =>
@@ -297,8 +289,6 @@ const StrictModeComparison: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/StrictModeComparisonExample').default
   );
-const SyncBackToReactExample: React.FC = () =>
-  React.createElement(require('./SyncBackToReactExample').default as React.FC);
 const SynchronousPropsExample: React.FC = () =>
   React.createElement(require('./SynchronousPropsExample').default as React.FC);
 const TabNavigatorExample: React.FC = () =>
@@ -351,22 +341,11 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Settled props leak',
     screen: SettledPropsLeakExample,
   },
-
-  InlineStylesAndPropsExample: {
-    icon: '🎛️',
-    title: 'Inline styles and props',
-    screen: InlineStylesAndPropsExample,
-  },
   SlowAnimationsExample: {
     icon: '🐢',
     title: 'Slow animations',
     section: REGRESSIONS,
     screen: SlowAnimationsExample,
-  },
-  SyncBackToReactExample: {
-    icon: '🔄',
-    title: 'Sync back to React',
-    screen: SyncBackToReactExample,
   },
   AndroidDrawPassExample: {
     icon: '✍️',
@@ -533,11 +512,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     section: REGRESSIONS,
     screen: WidthExample,
   },
-  RefExample: {
-    icon: '🦑',
-    title: 'Ref & useImperativeHandle',
-    screen: RefExample,
-  },
   ChessExample: {
     icon: '♟️',
     title: 'Chess',
@@ -658,10 +632,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
   },
 
   // Old examples
-  SharedStyleExample: {
-    title: 'Shared style',
-    screen: SharedStyleExample,
-  },
   ChatHeadsExample: {
     title: 'Chat heads',
     section: REGRESSIONS,

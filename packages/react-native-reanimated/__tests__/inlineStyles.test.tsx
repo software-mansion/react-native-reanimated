@@ -210,4 +210,24 @@ describe('Tests of inline styles', () => {
     const rendered = render(<UseAnimatedStyle />).toJSON();
     expect(rendered).toMatchSnapshot();
   });
+
+  test('Inline style with a nested shared value renders its value first', () => {
+    function NestedInlineStyle() {
+      const width = useSharedValue(100);
+      const shadowWidth = useSharedValue(5);
+      return (
+        <Animated.View
+          testID="view"
+          style={{ width, shadowOffset: { width: shadowWidth, height: 0 } }}
+        />
+      );
+    }
+
+    render(<NestedInlineStyle />);
+
+    expect(screen.getByTestId('view')).toHaveStyle({
+      width: 100,
+      shadowOffset: { width: 5, height: 0 },
+    });
+  });
 });

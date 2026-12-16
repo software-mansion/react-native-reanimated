@@ -27,7 +27,7 @@ type ValueUnpackerGlobal = {
 };
 
 type ModuleUpdateProxy = {
-  propagateModuleUpdate: (code: string, sourceUrl: string) => void;
+  forwardModuleUpdate: (code: string, sourceUrl: string) => void;
 };
 
 class UnloadableCarrier {
@@ -38,10 +38,10 @@ class LoadableCarrier {
   constructor(public payload: number) {}
 }
 
-function propagateModuleUpdate(code: string, sourceUrl: string) {
+function forwardModuleUpdate(code: string, sourceUrl: string) {
   (
     globalThis.__workletsModuleProxy as unknown as ModuleUpdateProxy
-  ).propagateModuleUpdate(code, sourceUrl);
+  ).forwardModuleUpdate(code, sourceUrl);
 }
 
 function moduleUpdateThrowingOn(runtimeNames: string[], marker: string) {
@@ -141,7 +141,7 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
       });
 
       expect(() => {
-        propagateModuleUpdate(
+        forwardModuleUpdate(
           moduleUpdateThrowingOn([FAILING_UPDATE_RUNTIME], UPDATE_MARKER),
           'native-error-boundaries-update.js'
         );
@@ -169,7 +169,7 @@ describe('native errors of Worklet Runtimes reach the caller', () => {
   debugTest(
     'throws when a new runtime fails to apply a saved module update',
     () => {
-      propagateModuleUpdate(
+      forwardModuleUpdate(
         moduleUpdateThrowingOn(
           [FAILING_NEW_RUNTIME],
           '__savedModuleUpdateApplied'
