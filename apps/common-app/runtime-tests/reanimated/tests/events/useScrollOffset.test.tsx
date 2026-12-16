@@ -25,10 +25,9 @@ import {
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
 
-// Replaces the ScrollViewOffsetExample screen. useScrollOffset and the
-// scrollViewOffset prop follow the offset of every kind of scrollable, there
-// and back. The test scrolls with scrollTo, so drag and momentum events are
-// not covered.
+// useScrollOffset and the scrollViewOffset prop follow the offset of every kind
+// of scrollable, there and back. The test scrolls with scrollTo, so drag and
+// momentum events are not covered: ScrollViewOffsetExample stays for those.
 
 const OFFSET = 'USE_SCROLL_OFFSET_VALUE';
 const DATA = [...Array(100).keys()];
@@ -36,6 +35,7 @@ const ITEM_SIZE = 50;
 const LIST_HEIGHT = 300;
 const FIRST_OFFSET = 100;
 const SECOND_OFFSET = 50;
+const WARM_UP_OFFSETS = [10, 20];
 
 const AnimatedFlashList = Animated.createAnimatedComponent(FlashList<number>);
 const AnimatedSectionList = Animated.createAnimatedComponent(
@@ -246,16 +246,30 @@ function RNGHScrollViewExample() {
   );
 }
 
-async function scrollAndExpectOffset(offset: number) {
-  const scroll = scrollList;
-  if (!scroll) {
+function getScroll() {
+  if (!scrollList) {
     throw new Error('Scroll target was not set');
   }
+  return scrollList;
+}
+
+// The hook misses a scroll that lands before its handler is registered, and
+// repeating the same offset emits no event. So alternate between two offsets.
+async function waitUntilOffsetIsTracked() {
+  const scroll = getScroll();
+  let attempt = 0;
   await expectEventually(() => {
-    // A scroll command sent before the native scroll view mounts is dropped, so it is sent again on every read.
-    scroll(offset);
+    scroll(WARM_UP_OFFSETS[attempt++ % WARM_UP_OFFSETS.length]);
     return getSharedValue<number>(OFFSET);
-  }).toBe(offset, ComparisonMode.PIXEL);
+  }).not.toBe(0);
+}
+
+async function scrollAndExpectOffset(offset: number) {
+  getScroll()(offset);
+  await expectEventually(() => getSharedValue<number>(OFFSET)).toBe(
+    offset,
+    ComparisonMode.PIXEL
+  );
 }
 
 const CASES: Array<{ name: string; Component: ComponentType }> = [
@@ -299,6 +313,7 @@ describe('useScrollOffset', () => {
     'follows the scroll offset of ${name}',
     async ({ Component }) => {
       await render(<Component />);
+      await waitUntilOffsetIsTracked();
       await scrollAndExpectOffset(FIRST_OFFSET);
       await scrollAndExpectOffset(SECOND_OFFSET);
     }
