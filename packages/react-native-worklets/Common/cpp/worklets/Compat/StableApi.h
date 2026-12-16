@@ -136,11 +136,6 @@ extern std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHolder(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Object &object);
 
-WORKLETS_STABLE_API_SINCE("0.15.0")
-extern std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHandle(
-    facebook::jsi::Runtime &rt,
-    const facebook::jsi::Object &object);
-
 WORKLETS_STABLE_API_SINCE("0.14.0")
 extern std::shared_ptr<UIScheduler> getUISchedulerFromHolder(
     facebook::jsi::Runtime &rt,

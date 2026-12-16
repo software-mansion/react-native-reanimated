@@ -153,12 +153,6 @@ std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHolder(
   return object.getNativeState<WorkletRuntimeHolder>(rt)->runtime_;
 }
 
-std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHandle(
-    facebook::jsi::Runtime &rt,
-    const facebook::jsi::Object &object) {
-  return extractWorkletRuntime(rt, facebook::jsi::Value(rt, object));
-}
-
 std::shared_ptr<UIScheduler> getUISchedulerFromHolder(facebook::jsi::Runtime &rt, const facebook::jsi::Object &object) {
   return object.getNativeState<UISchedulerHolder>(rt)->scheduler_;
 }
