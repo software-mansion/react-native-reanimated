@@ -83,6 +83,16 @@ describe('findHostInstance', () => {
     expect(findHostInstance(animated(null, component))).toBeNull();
   });
 
+  test.each([null, undefined])(
+    'stops at the first host when its state node is %s',
+    (stateNode) => {
+      const first = fiber(5);
+      first.stateNode = stateNode;
+      first.sibling = host(view);
+      expect(findHostInstance(animated(null, mounted(first)))).toBeNull();
+    }
+  );
+
   test('stops at a raw text host without a public instance', () => {
     const text = fiber(6);
     text.stateNode = { node: {} };
@@ -99,10 +109,11 @@ describe('findHostInstance', () => {
   });
 
   test('finds the current alternate in a shared child list after a bailout', () => {
-    const { previous, current } = mountedAlternates(view);
+    const { previous, current, root } = mountedAlternates(view);
     const first = fiber(0);
     first.sibling = current;
     previous.return.child = current.return.child = first;
+    root.current = previous.return;
 
     expect(findHostInstance(animated(null, previous))).toBe(view);
   });

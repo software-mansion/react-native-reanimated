@@ -2,8 +2,8 @@
  * @license
  * Copyright (c) Meta Platforms, Inc. and affiliates.
  *
- * Adapted from React Native 0.89's Fabric renderer under the MIT license
- * in this package's LICENSE file.
+ * Adapted from React Native 0.89's Fabric renderer under the MIT license.
+ * https://github.com/react/react-native/blob/v0.89.0/LICENSE
  * https://github.com/react/react-native/blob/v0.89.0/packages/react-native/Libraries/Renderer/implementations/ReactFabric-prod.js#L1710-L1806
  *
  * WARNING — This traversal relies on private React and Fabric internals.
@@ -52,7 +52,7 @@ export function findHostInstanceFromFiber(
 
   const current = findCurrentFiberUsingSlowPath(fiber);
   const host = current && findCurrentHostFiberImpl(current);
-  if (!host) {
+  if (!host?.stateNode) {
     return null;
   }
 
