@@ -144,6 +144,7 @@
     "jest-expo": "57.0.3",
     "knip": "5.61.3",
     "madge": "8.0.0",
+    "metro": "0.88.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.89.0",

@@ -66,6 +66,7 @@
   "peerDependencies": {
     "@babel/core": "*",
     "@react-native/metro-config": "*",
+    "metro": ">=0.87.4",
     "react": "*",
     "react-native": "0.87 - 0.89"
   },
@@ -115,6 +116,7 @@
     "apple",
     "Common",
     "compatibility.json",
+    "bundleMode/devBytecode.js",
     "bundleMode/index.js",
     "bundleMode/index.d.ts",
     "bundleMode/polyfills/*.js",
@@ -139,8 +141,6 @@
     "!android/gradlew",
     "!android/gradlew.bat",
     "!android/local.properties",
-    "!.worklets",
-    ".worklets/dummy.md",
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",

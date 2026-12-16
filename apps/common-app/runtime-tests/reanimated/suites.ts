@@ -125,6 +125,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/hostReplacement.test');
       require('./tests/props/childRenderKeepsParentProps.test');
       require('./tests/props/cssArrayKeyframes.test');
+      require('./tests/props/synchronousNullProps.test');
       require('./tests/props/unmountedViewPendingUpdates.test');
       require('./tests/props/inlineStylesAndProps.test');
     },

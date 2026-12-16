@@ -1,4 +1,4 @@
-import { LayoutAnimation, Platform, StyleSheet, View } from 'react-native';
+import { LayoutAnimation, StyleSheet, View } from 'react-native';
 import Animated, { FadeOut } from 'react-native-reanimated';
 
 import {
@@ -13,6 +13,7 @@ import {
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
+import { runsReactNativeLayoutAnimation } from '../../../ReJest/utils/reactNativeLayoutAnimation';
 
 const ROW_HEIGHT = 20;
 const EXITING = 'e';
@@ -47,9 +48,7 @@ function List({ ids }: { ids: string[] }) {
   );
 }
 
-// React Native's LayoutAnimation runs on Android only behind the `enableLayoutAnimationsOnAndroid`
-// feature flag.
-(Platform.OS === 'ios' ? describe : describe.skip)(
+(runsReactNativeLayoutAnimation() ? describe : describe.skip)(
   'Layout animations with a removal that React Native LayoutAnimation defers',
   () => {
     // With `duration: 0`, React Native's LayoutAnimation appends the deferred Remove of `z` after

@@ -1,78 +1,5 @@
 use oxc_syntax::identifier::{is_identifier_part, is_identifier_start};
 
-pub fn worklet_hash(s: &str) -> u64 {
-    let units: Vec<u16> = s.encode_utf16().collect();
-    let mut h1: i32 = 5381;
-    let mut h2: i32 = 52711;
-    for &c in units.iter().rev() {
-        h1 = h1.wrapping_mul(33) ^ (c as i32);
-        h2 = h2.wrapping_mul(33) ^ (c as i32);
-    }
-    (h1 as u32 as u64) * 4096 + (h2 as u32 as u64)
-}
-
-pub fn worklet_hash_key(filename: &str, hash_root: Option<&str>, raw_function: &str) -> String {
-    let root = hash_root.map(str::to_owned).unwrap_or_else(|| {
-        std::env::current_dir()
-            .map(|dir| dir.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    });
-    let source = relative_path(&root.replace('\\', "/"), filename);
-    format!("{source}:{raw_function}")
-        .replace("\r\n", "\n")
-        .replace('\r', "\n")
-}
-
-fn relative_path(from: &str, to: &str) -> String {
-    let is_absolute = to.starts_with('/') || to.as_bytes().get(1) == Some(&b':');
-    let to = if is_absolute {
-        to.to_owned()
-    } else {
-        format!("{from}/{to}")
-    };
-    let from_parts = normalized_segments(from);
-    let to_parts = normalized_segments(&to);
-    if let (Some(from_drive), Some(to_drive)) = (drive_of(&from_parts), drive_of(&to_parts))
-        && !from_drive.eq_ignore_ascii_case(to_drive)
-    {
-        return to_parts.join("/");
-    }
-    let common = from_parts
-        .iter()
-        .zip(to_parts.iter())
-        .take_while(|(a, b)| same_segment(a, b))
-        .count();
-    let mut parts: Vec<&str> = std::iter::repeat_n("..", from_parts.len() - common).collect();
-    parts.extend_from_slice(&to_parts[common..]);
-    parts.join("/")
-}
-
-fn drive_of<'p>(parts: &[&'p str]) -> Option<&'p str> {
-    parts.first().filter(|part| part.ends_with(':')).copied()
-}
-
-fn same_segment(a: &str, b: &str) -> bool {
-    if cfg!(windows) {
-        a.eq_ignore_ascii_case(b)
-    } else {
-        a == b
-    }
-}
-
-fn normalized_segments(path: &str) -> Vec<&str> {
-    let mut segments: Vec<&str> = Vec::new();
-    for segment in path.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                segments.pop();
-            }
-            _ => segments.push(segment),
-        }
-    }
-    segments
-}
-
 pub struct WorkletNames {
     pub worklet_name: String,
     pub react_name: String,
@@ -100,84 +27,6 @@ pub fn make_worklet_name(
     WorkletNames {
         worklet_name,
         react_name,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn worklet_hash_key_uses_relative_path_and_raw_function_text() {
-        assert_eq!(
-            worklet_hash_key("/project/src/test.js", Some("/project"), "(x){return x;}"),
-            "src/test.js:(x){return x;}"
-        );
-    }
-
-    #[test]
-    fn worklet_hash_key_resolves_relative_filenames_and_parent_directories() {
-        assert_eq!(
-            worklet_hash_key("test.js", Some("/project"), ""),
-            "test.js:"
-        );
-        assert_eq!(
-            worklet_hash_key("/node_modules/lib/index.js", Some("/project"), ""),
-            "../node_modules/lib/index.js:"
-        );
-        assert_eq!(
-            worklet_hash_key("C:/project/src/a.js", Some("C:\\project"), ""),
-            "src/a.js:"
-        );
-        assert_eq!(
-            worklet_hash_key("D:/lib/a.js", Some("C:/project"), ""),
-            "D:/lib/a.js:"
-        );
-    }
-
-    use super::*;
-
-    #[test]
-    fn hash_matches_known_values() {
-        assert_eq!(
-            worklet_hash("function testJs1(x){return x+2;}"),
-            919891681460
-        );
-        assert_eq!(
-            worklet_hash("function foo_testJs1(x){return x+2;}"),
-            11633341088429
-        );
-        assert_eq!(
-            worklet_hash("function bar_testJs1(x){return x+2;}"),
-            12638252513242
-        );
-        assert_eq!(
-            worklet_hash("function testJs1(){return{width:100};}"),
-            1509422450054
-        );
-    }
-
-    #[test]
-    fn to_identifier_camelizes_dotted_filenames() {
-        assert_eq!(to_identifier("test.js1"), "testJs1");
-        assert_eq!(to_identifier("foo_test.js1"), "foo_testJs1");
-        assert_eq!(to_identifier("bar_test.js1"), "bar_testJs1");
-        assert_eq!(to_identifier("123abc"), "abc");
-        assert_eq!(to_identifier("2dExample.js1"), "dExampleJs1");
-        assert_eq!(to_identifier("ünïcode"), "ünïcode");
-        assert_eq!(to_identifier(""), "_");
-    }
-
-    #[test]
-    fn source_from_filename_handles_node_modules() {
-        assert_eq!(source_from_filename("test.js"), "test.js");
-        assert_eq!(
-            source_from_filename("/a/b/node_modules/some-lib/dist/index.js"),
-            "some-lib_index.js"
-        );
-        assert_eq!(
-            source_from_filename(r"C:\a\b\node_modules\some-lib\dist\index.js"),
-            "some-lib_index.js"
-        );
-        assert_eq!(source_from_filename(""), "unknownFile");
     }
 }
 
@@ -235,4 +84,34 @@ pub fn source_from_filename(filename: &str) -> String {
         return format!("{lib}_{base}");
     }
     base.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn to_identifier_camelizes_dotted_filenames() {
+        assert_eq!(to_identifier("test.js1"), "testJs1");
+        assert_eq!(to_identifier("foo_test.js1"), "foo_testJs1");
+        assert_eq!(to_identifier("bar_test.js1"), "bar_testJs1");
+        assert_eq!(to_identifier("123abc"), "abc");
+        assert_eq!(to_identifier("2dExample.js1"), "dExampleJs1");
+        assert_eq!(to_identifier("ünïcode"), "ünïcode");
+        assert_eq!(to_identifier(""), "_");
+    }
+
+    #[test]
+    fn source_from_filename_handles_node_modules() {
+        assert_eq!(source_from_filename("test.js"), "test.js");
+        assert_eq!(
+            source_from_filename("/a/b/node_modules/some-lib/dist/index.js"),
+            "some-lib_index.js"
+        );
+        assert_eq!(
+            source_from_filename(r"C:\a\b\node_modules\some-lib\dist\index.js"),
+            "some-lib_index.js"
+        );
+        assert_eq!(source_from_filename(""), "unknownFile");
+    }
 }

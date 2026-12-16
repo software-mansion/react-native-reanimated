@@ -9,6 +9,10 @@ import type {
 import type { DelayAnimation } from './commonTypes';
 import { defineAnimation, getReduceMotionForAnimation } from './util';
 
+interface InnerDelayAnimation extends DelayAnimation {
+  previousAnimationLag: Timestamp;
+}
+
 // TODO TYPESCRIPT This is a temporary type to get rid of .d.ts file.
 type withDelayType = <T extends AnimatableValue>(
   delayMs: number,
@@ -35,9 +39,9 @@ export const withDelay = function <T extends AnimationObject>(
   reduceMotion?: ReduceMotion
 ): Animation<DelayAnimation> {
   'worklet';
-  return defineAnimation<DelayAnimation, T>(
+  return defineAnimation<InnerDelayAnimation, T>(
     _nextAnimation,
-    (): DelayAnimation => {
+    (): InnerDelayAnimation => {
       'worklet';
       const nextAnimation =
         typeof _nextAnimation === 'function'
@@ -45,16 +49,22 @@ export const withDelay = function <T extends AnimationObject>(
           : _nextAnimation;
 
       function delay(animation: DelayAnimation, now: Timestamp): boolean {
-        const { startTime, started, previousAnimation } = animation;
+        const { startTime, started, previousAnimation, previousAnimationLag } =
+          animation as InnerDelayAnimation;
         const current: AnimatableValue = animation.current;
         if (now - startTime >= delayMs || animation.reduceMotion) {
           if (!started) {
+            // A continuation reads the clock of the animation it replaces.
+            const lag = previousAnimation ? previousAnimationLag : 0;
             nextAnimation.onStart(
               nextAnimation,
               current,
-              now,
+              now - lag,
               previousAnimation!
             );
+            if (lag !== 0) {
+              nextAnimation.setStartTime?.(nextAnimation, now);
+            }
             animation.previousAnimation = null;
             animation.started = true;
           }
@@ -64,7 +74,10 @@ export const withDelay = function <T extends AnimationObject>(
         } else if (previousAnimation) {
           const finished =
             previousAnimation.finished ||
-            previousAnimation.onFrame(previousAnimation, now);
+            previousAnimation.onFrame(
+              previousAnimation,
+              now - previousAnimationLag
+            );
           animation.current = previousAnimation.current;
           if (finished) {
             animation.previousAnimation = null;
@@ -82,6 +95,7 @@ export const withDelay = function <T extends AnimationObject>(
         previousAnimation: Animation<any> | null
       ): void {
         animation.startTime = now;
+        animation.previousAnimationLag = 0;
         animation.started = false;
         animation.current = value;
         if (previousAnimation === animation) {
@@ -97,6 +111,16 @@ export const withDelay = function <T extends AnimationObject>(
         }
       }
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      function setStartTime(animation: Animation<any>, now: Timestamp): void {
+        // The animation this delay waits on keeps its progress across the move.
+        animation.previousAnimationLag += now - animation.startTime;
+        animation.startTime = now;
+        if (animation.started) {
+          nextAnimation.setStartTime?.(nextAnimation, now);
+        }
+      }
+
       const callback = (finished?: boolean): void => {
         if (nextAnimation.callback) {
           nextAnimation.callback(finished);
@@ -106,10 +130,12 @@ export const withDelay = function <T extends AnimationObject>(
       return {
         isHigherOrder: true,
         onFrame: delay,
+        setStartTime,
         onStart,
         current: nextAnimation.current!,
         callback,
         previousAnimation: null,
+        previousAnimationLag: 0,
         startTime: 0,
         started: false,
         reduceMotion: getReduceMotionForAnimation(reduceMotion),
