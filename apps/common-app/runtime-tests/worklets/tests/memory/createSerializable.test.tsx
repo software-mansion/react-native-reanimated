@@ -5,6 +5,8 @@
 import { TurboModuleRegistry } from 'react-native';
 import {
   createSerializable,
+  createSerializableMap,
+  createSerializableSet,
   scheduleOnRN,
   scheduleOnRuntime,
   scheduleOnUI,
@@ -680,6 +682,33 @@ describe('Test createSerializable', () => {
       });
 
       if (globalThis.__workletsModuleProxy.createSerializableGraph) {
+        test('ignores overridden Map and Set iterators', async () => {
+          const map = new Map([[1, 2]]);
+          const set = new Set([3]);
+          const nested = { map: new Map([[4, 5]]), set: new Set([6]) };
+          for (const collection of [map, set, nested.map, nested.set]) {
+            Object.defineProperty(collection, Symbol.iterator, {
+              get() {
+                throw new Error('Unexpected iterator lookup');
+              },
+            });
+          }
+          createSerializableMap(map);
+          createSerializableSet(set);
+          scheduleOnTarget(() => {
+            'worklet';
+            scheduleOnRN(
+              callbackPass,
+              map.get(1) === 2 &&
+                set.has(3) &&
+                nested.map.get(4) === 5 &&
+                nested.set.has(6)
+            );
+          });
+          await waitForNotification(PASS_NOTIFICATION);
+          expect(result).toBe(true);
+        });
+
         test('clones a cycle with a mapped value and a callback in one pass', async () => {
           const flag = { current: false };
           setSerializableMapping(flag, { current: true });

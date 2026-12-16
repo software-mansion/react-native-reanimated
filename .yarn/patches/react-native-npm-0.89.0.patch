@@ -48,6 +48,12 @@ diff --git a/sdks/hermes-engine/hermes-engine.podspec b/sdks/hermes-engine/herme
 +end
 +
  Pod::Spec.new do |spec|
+@@ -103,2 +110,5 @@
++        if [ -n "#{ENV['WORKLETS_HERMES_VERSION']}" ]; then
++          "$NODE_BINARY" "$PODS_ROOT/../../scripts/bound-hermes.cjs" verify-ios "$PODS_ROOT/hermes-engine-artifacts" "$CONFIG" "#{version}" || exit 1
++        fi
+         "$NODE_BINARY" "$REACT_NATIVE_PATH/sdks/hermes-engine/utils/replace_hermes_version.js" -c "$CONFIG" -r "#{version}" -p "$PODS_ROOT"
+         EOS
 diff --git a/ReactCommon/jsi/jsi/SerializationDelegate.h b/ReactCommon/jsi/jsi/SerializationDelegate.h
 new file mode 100644
 index 000000000..480686ae8

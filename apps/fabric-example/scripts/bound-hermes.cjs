@@ -9,26 +9,38 @@ const version = '260318099.0.9-bound.2';
 const release =
   'https://github.com/tjzel/hermes/releases/download/native-state-structured-clone-rn-0.89-2';
 
-function main(platform, directory) {
+const iosDigests = {
+  Debug: 'fddbfd31dc8edbf8f27232b9de1a5e81e2dacf2accbfa7f3635179753be6939c',
+  Release: 'fb43cf788598cfa6d61ca40080d9a86ff2f9da4ab7546cb77b123d5a4e3ac843',
+};
+
+function main(platform, directory, configuration, installedVersion) {
+  if (platform === 'verify-ios') {
+    if (
+      installedVersion !== version ||
+      !Object.hasOwn(iosDigests, configuration)
+    ) {
+      throw new Error(
+        'Unexpected Hermes configuration or version. Run pod install.'
+      );
+    }
+    const name = iosArchive(configuration);
+    if (digest(path.join(directory, name)) !== iosDigests[configuration]) {
+      throw new Error(`Invalid SHA-256 for ${name}. Run pod install.`);
+    }
+    return;
+  }
   fs.mkdirSync(directory, { recursive: true });
   if (platform === 'ios') {
-    const debug = download(
-      directory,
-      `hermes-ios-${version}-debug.tar.gz`,
-      'fddbfd31dc8edbf8f27232b9de1a5e81e2dacf2accbfa7f3635179753be6939c'
-    );
-    download(
-      directory,
-      `hermes-ios-${version}-release.tar.gz`,
-      'fb43cf788598cfa6d61ca40080d9a86ff2f9da4ab7546cb77b123d5a4e3ac843'
-    );
+    const debug = download(directory, iosArchive('Debug'), iosDigests.Debug);
+    download(directory, iosArchive('Release'), iosDigests.Release);
     return { version, ...debug };
   }
   if (platform !== 'android') {
     throw new Error(`Unknown Hermes platform ${platform}`);
   }
   const repository = path.join(directory, version);
-  if (!fs.existsSync(repository)) {
+  if (!validRepository(repository)) {
     const { file } = download(
       directory,
       'hermes-android-maven.zip',
@@ -37,12 +49,48 @@ function main(platform, directory) {
     const staging = fs.mkdtempSync(path.join(directory, 'maven-'));
     try {
       execFileSync('unzip', ['-q', file, '-d', staging]);
+      if (!validRepository(staging)) {
+        throw new Error('Invalid Hermes Maven repository');
+      }
+      fs.rmSync(repository, { recursive: true, force: true });
       fs.renameSync(staging, repository);
     } finally {
       fs.rmSync(staging, { recursive: true, force: true });
     }
   }
   return { version, repository };
+}
+
+function iosArchive(configuration) {
+  return `hermes-ios-${version}-${configuration.toLowerCase()}.tar.gz`;
+}
+
+function validRepository(directory) {
+  if (!fs.lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
+    return false;
+  }
+  const hash = createHash('sha256');
+  const files = fs
+    .readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) =>
+      path
+        .relative(directory, path.join(entry.parentPath, entry.name))
+        .split(path.sep)
+        .join('/')
+    )
+    .sort();
+  for (const name of files) {
+    const file = path.join(directory, name);
+    if (!fs.lstatSync(file).isFile()) {
+      return false;
+    }
+    hash.update(name).update('\0').update(digest(file));
+  }
+  return (
+    hash.digest('hex') ===
+    '46f5c3618cf3ff0a8e9993ac62fe642e2fb973e2ebbbf16aa674d31ad2f055df'
+  );
 }
 
 function download(directory, name, sha256) {
@@ -78,4 +126,7 @@ function digest(file) {
   }
 }
 
-process.stdout.write(JSON.stringify(main(process.argv[2], process.argv[3])));
+const result = main(...process.argv.slice(2));
+if (result) {
+  process.stdout.write(JSON.stringify(result));
+}
