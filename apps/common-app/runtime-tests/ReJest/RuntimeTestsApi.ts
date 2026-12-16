@@ -1,5 +1,6 @@
 import type { Component, ReactElement } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
+import type { WorkletRuntime } from 'react-native-worklets';
 
 import type { ValueGetter } from './matchers/EventualMatchers';
 import type { TestComponent } from './TestComponent';
@@ -27,7 +28,6 @@ const valueRegistry = testRunner.getValueRegistry();
 const testSuiteBuilder = testRunner.getTestSuiteBuilder();
 const callTrackerRegistry = testRunner.getCallTrackerRegistry();
 const notificationRegistry = testRunner.getNotificationRegistry();
-const workletRuntimePool = testRunner.getWorkletRuntimePool();
 
 type DescribeFunction = (name: string, buildSuite: MaybeAsync<void>) => void;
 type TestFunction = (name: string, buildTest: MaybeAsync<void>) => void;
@@ -223,8 +223,19 @@ export async function waitForNotifications(
   return notificationRegistry.waitForNotifications(names, timeout);
 }
 
-export function getWorkletRuntimesFromPool(count: number) {
-  return workletRuntimePool.getOrCreateWorkletRuntimes(count);
+export function useWorkletRuntimes(
+  count: number,
+  assign: (runtimes: WorkletRuntime[]) => void
+) {
+  testSuiteBuilder.useWorkletRuntimes(count, assign);
+}
+
+export function getWorkletRuntimes(count: number) {
+  return testRunner.getWorkletRuntimes(count);
+}
+
+export function getSharedTestWorkletRuntime() {
+  return testRunner.getSharedTestWorkletRuntime();
 }
 
 export function expect(value: TestValue) {

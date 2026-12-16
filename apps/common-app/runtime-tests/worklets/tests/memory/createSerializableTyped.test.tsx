@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createSerializableArray,
   createSerializableArrayBuffer,
@@ -24,7 +25,7 @@ import {
   beforeEach,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -34,7 +35,10 @@ describe('Test createSerializable[Type]', () => {
   const PASS_NOTIFICATION = 'PASS';
   let result = false;
 
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   const targets = [
     {

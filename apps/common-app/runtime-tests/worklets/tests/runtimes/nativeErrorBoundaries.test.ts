@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   abortWorkletRuntime,
   createShareable,
@@ -10,7 +11,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
@@ -52,7 +53,10 @@ if (${JSON.stringify(runtimeNames)}.includes(globalThis.__RUNTIME_NAME)) {
 }
 
 describe('native errors of Worklet Runtimes reach the caller', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
   const debugTest = __DEV__ ? test : test.skip;
 
   test('throws when a synchronous host decorator throws', () => {

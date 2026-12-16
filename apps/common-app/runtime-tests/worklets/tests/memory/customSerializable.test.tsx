@@ -1,7 +1,7 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-
 import {
   createSerializable,
   createSynchronizable,
@@ -17,7 +17,7 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -63,7 +63,10 @@ const unpack = (value: { constructorName: string }) => {
 };
 
 describe('Test CustomSerializables', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
 
   test('registers without failure', () => {
     // Arrange

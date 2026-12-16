@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   getCurrentThreadId,
   runOnRuntimeAsync,
@@ -9,12 +10,16 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
 describe('getCurrentThreadId', () => {
-  const [workletRuntime1, workletRuntime2] = getWorkletRuntimesFromPool(2);
+  let workletRuntime1!: WorkletRuntime;
+  let workletRuntime2!: WorkletRuntime;
+  useWorkletRuntimes(2, (runtimes) => {
+    [workletRuntime1, workletRuntime2] = runtimes;
+  });
 
   const readThreadId = () => {
     'worklet';

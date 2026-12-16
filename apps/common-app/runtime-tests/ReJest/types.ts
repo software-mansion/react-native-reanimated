@@ -11,6 +11,7 @@ import type {
   StyleProps,
 } from 'react-native-reanimated';
 import type { ShadowNodeWrapper } from 'react-native-reanimated/lib/typescript/commonTypes';
+import type { WorkletRuntime } from 'react-native-worklets';
 
 import type { TestFailure } from './utils/remoteProtocol';
 
@@ -57,8 +58,15 @@ export type TestCase = {
 
 export type MaybeAsync<T> = () => T | Promise<T>;
 
+export type WorkletRuntimeUser = {
+  count: number;
+  assign: (runtimes: WorkletRuntime[]) => void;
+};
+
 export type TestSuite = {
   name: string;
+  parent: TestSuite | null;
+  workletRuntimeUsers: WorkletRuntimeUser[];
   buildSuite: MaybeAsync<void>;
   testCases: TestCase[];
   nestingLevel: number;

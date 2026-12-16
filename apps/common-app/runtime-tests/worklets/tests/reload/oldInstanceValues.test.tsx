@@ -1,4 +1,3 @@
-import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createSerializable,
   createSerializableRemoteFunction,
@@ -37,7 +36,6 @@ interface MaybeRemoteFunction {
 }
 
 let oldValues: OldInstanceValues | null = null;
-let sameIdWorker: WorkletRuntime | null = null;
 
 describe('Values from an old React Native instance after a reload', () => {
   test('survive the reload in a native holder', async () => {
@@ -62,19 +60,24 @@ describe('Values from an old React Native instance after a reload', () => {
     expect(marker).toBe(MARKER);
   });
 
-  test('run an old cached worklet on a new Worker Runtime with the same id', async () => {
-    const { worklet } = getOldValues();
+  test('run an old cached worklet and unpack an old Worker Runtime Remote Function as a guard on a new Worker Runtime with the same id', async () => {
+    const { worklet, workerRemoteFunction } = getOldValues();
     const workerRuntimeId = runOnUISync(() => {
       'worklet';
       return worklet().workerRuntimeId;
     });
-    sameIdWorker = await createWorkerRuntimeWithId(workerRuntimeId);
+    const sameIdWorker = await createWorkerRuntimeWithId(workerRuntimeId);
     expect(sameIdWorker.runtimeId).toBe(workerRuntimeId);
     const marker = runOnRuntimeSync(sameIdWorker, () => {
       'worklet';
       return worklet().marker;
     });
     expect(marker).toBe(MARKER);
+    const isGuard = runOnRuntimeSync(sameIdWorker, () => {
+      'worklet';
+      return (workerRemoteFunction as MaybeRemoteFunction).__remoteFunction;
+    });
+    expect(isGuard).toBe(true);
   });
 
   test('unpack an old RN Runtime Remote Function as a guard on the new RN Runtime', () => {
@@ -90,21 +93,8 @@ describe('Values from an old React Native instance after a reload', () => {
     expect(unpacked.__remoteFunction).toBe(true);
   });
 
-  test('unpack an old Worker Runtime Remote Function as a guard on a new Worker Runtime with the same id', () => {
-    const { workerRemoteFunction } = getOldValues();
-    if (sameIdWorker === null) {
-      throw new Error('The Worker Runtime with the old id was not created.');
-    }
-    const isGuard = runOnRuntimeSync(sameIdWorker, () => {
-      'worklet';
-      return (workerRemoteFunction as MaybeRemoteFunction).__remoteFunction;
-    });
-    expect(isGuard).toBe(true);
-  });
-
   test('release the old values without a crash', async () => {
     oldValues = null;
-    sameIdWorker = null;
     await collectGarbageUntilReleased();
     expect(globalThis.__countLiveSerializablesTakenAfterReload()).toBe(0);
     const result = runOnUISync(() => {

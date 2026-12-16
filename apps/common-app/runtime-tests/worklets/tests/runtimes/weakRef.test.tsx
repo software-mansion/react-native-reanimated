@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createWorkletRuntime,
   runOnRuntimeAsyncWithId,
@@ -8,27 +9,30 @@ import {
 import {
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
 describe('WeakRef on Worklet Runtime', () => {
-  const [workletRuntime] = getWorkletRuntimesFromPool(1);
+  let workletRuntime!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [workletRuntime] = runtimes;
+  });
   const runtimes = [
     {
       name: 'UI',
-      runtimeId: UIRuntimeId,
+      getRuntimeId: () => UIRuntimeId,
     },
     {
       name: 'Worker',
-      runtimeId: workletRuntime.runtimeId,
+      getRuntimeId: () => workletRuntime.runtimeId,
     },
   ];
 
-  runtimes.forEach(({ name, runtimeId }) => {
+  runtimes.forEach(({ name, getRuntimeId }) => {
     test(`is available on ${name} Runtime`, async () => {
       const isWeakRefAvailable = await runOnRuntimeAsyncWithId(
-        runtimeId,
+        getRuntimeId(),
         () => {
           'worklet';
           return typeof WeakRef === 'function';
@@ -39,7 +43,7 @@ describe('WeakRef on Worklet Runtime', () => {
     });
 
     test(`releases targets on ${name} Runtime after draining microtasks`, async () => {
-      await runOnRuntimeAsyncWithId(runtimeId, () => {
+      await runOnRuntimeAsyncWithId(getRuntimeId(), () => {
         'worklet';
         const target = {};
         globalThis.weakRefTestTarget = target;
@@ -47,7 +51,7 @@ describe('WeakRef on Worklet Runtime', () => {
       });
 
       const isTargetKeptDuringJob = await runOnRuntimeAsyncWithId(
-        runtimeId,
+        getRuntimeId(),
         () => {
           'worklet';
           const wasAlive = globalThis.weakRefTest?.deref() !== undefined;
@@ -59,7 +63,7 @@ describe('WeakRef on Worklet Runtime', () => {
       expect(isTargetKeptDuringJob).toBe(true);
 
       const wasTargetCollected = await runOnRuntimeAsyncWithId(
-        runtimeId,
+        getRuntimeId(),
         () => {
           'worklet';
           globalThis.gc!();

@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 /* eslint-disable @typescript-eslint/no-floating-promises */
 import {
   runOnRuntimeAsync,
@@ -10,7 +11,7 @@ import {
   beforeEach,
   describe,
   expect,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   notify,
   test,
   waitForNotification,
@@ -22,7 +23,11 @@ describe('runOnRuntimeAsync', () => {
   let value = 0;
   let reason = '';
 
-  const [workletRuntime1, workletRuntime2] = getWorkletRuntimesFromPool(2);
+  let workletRuntime1!: WorkletRuntime;
+  let workletRuntime2!: WorkletRuntime;
+  useWorkletRuntimes(2, (runtimes) => {
+    [workletRuntime1, workletRuntime2] = runtimes;
+  });
 
   const callbackPass = (num: number) => {
     value = num;

@@ -1,3 +1,4 @@
+import type { WorkletRuntime } from 'react-native-worklets';
 import {
   createSynchronizable,
   RuntimeKind,
@@ -10,7 +11,7 @@ import {
   expect,
   createOrderConstraint,
   createTestValue,
-  getWorkletRuntimesFromPool,
+  useWorkletRuntimes,
   isFullRun,
   test,
   waitForNotifications,
@@ -97,7 +98,10 @@ const NESTED_TIMER_BEFORE_ANIMATION_FRAME: [MethodsName, MethodsName][] =
   );
 
 describe('Test mixed order of execution', () => {
-  const [rt] = getWorkletRuntimesFromPool(1);
+  let rt!: WorkletRuntime;
+  useWorkletRuntimes(1, (runtimes) => {
+    [rt] = runtimes;
+  });
 
   test.each(EXPECTED_ORDER_OF_EXECUTION_2_METHODS)(
     'two methods, **${0}**[**${1}**], **${2}**[**${3}**], runtime: **${4}**',
