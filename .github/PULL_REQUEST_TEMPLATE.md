@@ -28,3 +28,4 @@
 ## Agent instructions
 
 - [ ] I updated the agent instructions (`AGENTS.md`) and agent skills (`.agents/skills/`) that this PR makes stale, or none of them are affected.
+- [ ] I opened a pull request in [software-mansion-labs/skills](https://github.com/software-mansion-labs/skills) for the public skill text that this PR makes stale (it merges when the change is released), or no public skill is affected.
