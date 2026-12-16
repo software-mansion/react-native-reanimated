@@ -166,7 +166,7 @@ const options = {
 
 Use a compiler that matches the Hermes Runtime in your app. Restart Metro with a cleared cache after changing the compiler.
 
-React Native DevTools can set breakpoints and step through the generated JavaScript for the initial bytecode bundle. It doesn't automatically load the source map. You can load it manually to debug your original files.
+React Native DevTools can set breakpoints and step through the generated JavaScript for the initial bytecode bundle. If your original files don’t appear in DevTools, load the source map manually.
 
 1. In **Sources**, open the bundle and copy the URL after `//# sourceMappingURL=` near the end of the file.
 1. Right-click in the editor, choose **Add source map…** and paste the URL.
