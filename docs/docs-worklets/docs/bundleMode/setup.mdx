@@ -142,7 +142,7 @@ Keep your usual Bundle Mode patches. Remove any older development-bytecode patch
 
 The React Native 0.89.0 patch uses the bundle's `Content-Location` header for Android stack traces. Fast Refresh keeps the original request URL.
 
-1. Apply the [React Native patch](https://github.com/software-mansion/react-native-reanimated/blob/main/.yarn/patches/react-native-npm-0.89.0-content-location.patch) to the `react-native` package using the [Yarn patch instructions](https://github.com/software-mansion/react-native-reanimated/tree/main/packages/react-native-worklets/bundleMode/patches#using-yarn-modern-yarn-2).
+1. Apply the [React Native patch](https://github.com/software-mansion/react-native-reanimated/blob/7dff2ca412cbd6acd7444bc6be50c1a47806aea8/.yarn/patches/react-native-npm-0.89.0-content-location.patch) to the `react-native` package using the [Yarn patch instructions](https://github.com/software-mansion/react-native-reanimated/blob/7dff2ca412cbd6acd7444bc6be50c1a47806aea8/packages/react-native-worklets/bundleMode/patches/README.md#L18-L29).
 
 1. Run `yarn install`. On Android, [build React Native from source](https://reactnative.dev/contributing/how-to-build-from-source#android) and rebuild the app. A prebuilt Android library won't include your patch.
 
