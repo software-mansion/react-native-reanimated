@@ -1,7 +1,8 @@
 #pragma once
 
-#include <worklets/Compat/ReactNativeCallInvoker.h>
 #include <worklets/Tools/ThreadSafeQueue.h>
+
+#include <React/CallInvoker.h>
 
 #include <atomic>
 
