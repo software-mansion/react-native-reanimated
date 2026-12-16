@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import type {
   ChildProcess,
   ExecFileException,
@@ -40,6 +40,7 @@ import {
   parsePidof,
   PROCESS_DEATH_LINE_LIMIT,
 } from './android-process-diagnostics.mts';
+import { gradleWrapperCommand, yarnCommand } from './host-commands.mts';
 import { reloadRepeatsSuites, selectSuites } from './runtime-tests-suites.mts';
 
 interface Sanitizer {
@@ -1896,7 +1897,12 @@ function shutdown(code: number) {
   clearTimer('idle');
   if (metroChild && !metroChild.killed && metroChild.pid !== undefined) {
     try {
-      process.kill(-metroChild.pid, 'SIGTERM');
+      if (process.platform === 'win32') {
+        // Metro runs under cmd.exe -> yarn -> node, so kill the whole tree.
+        spawnSync('taskkill', ['/pid', String(metroChild.pid), '/T', '/F']);
+      } else {
+        process.kill(-metroChild.pid, 'SIGTERM');
+      }
     } catch {
       try {
         metroChild.kill('SIGTERM');
@@ -2024,15 +2030,18 @@ async function ensureMetroRunning() {
   // setting serves stale module maps ("Requiring unknown module").
   // detached: Metro must get its own process group so shutdown can kill the
   // whole tree — killing just the yarn wrapper orphans the actual Metro process.
-  metroChild = spawn(
-    'yarn',
-    ['start', '--port', String(METRO_PORT), '--reset-cache'],
-    {
-      cwd: projectRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: true,
-    }
-  );
+  const yarn = yarnCommand([
+    'start',
+    '--port',
+    String(METRO_PORT),
+    '--reset-cache',
+  ]);
+  metroChild = spawn(yarn.command, yarn.args, {
+    cwd: projectRoot,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+    shell: yarn.shell,
+  });
   metroChild.stdout?.on('data', (chunk) => {
     process.stdout.write(`[metro] ${chunk}`);
   });
@@ -2322,7 +2331,11 @@ async function buildAndroidApp(serial: string) {
   if (abi) {
     gradleArgs.push(`-PreactNativeArchitectures=${abi}`);
   }
-  await run(path.join(androidDir, 'gradlew'), gradleArgs, { cwd: androidDir });
+  const gradlew = gradleWrapperCommand(androidDir, gradleArgs);
+  await run(gradlew.command, gradlew.args, {
+    cwd: androidDir,
+    shell: gradlew.shell,
+  });
 }
 
 async function installAndLaunchAndroid(serial: string) {
