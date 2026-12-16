@@ -127,6 +127,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/synchronousNullProps.test');
       require('./tests/props/unmountedViewPendingUpdates.test');
       require('./tests/props/inlineStylesAndProps.test');
+      require('./tests/props/rerenderAfterReactCommit.test');
     },
   },
   {
