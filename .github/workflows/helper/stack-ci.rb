@@ -5,12 +5,13 @@ require 'yaml'
 def main
   pr = JSON.parse(File.read(ENV.fetch('GITHUB_EVENT_PATH'))).fetch('pull_request')
   filters = YAML.safe_load(ENV.fetch('FILTERS'))
-  stack = fetch_stack(pr.fetch('number'))
+  live = fetch_pull_request(pr.fetch('number'))
+  stack = live.fetch('stack')
   return if stack.nil? && !pr['stack']
   raise 'Stack disappeared during CI' unless stack
 
   message = File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') do |output|
-    write_stack_outputs(pr, stack, filters, output) do |base, head|
+    write_stack_outputs(pr, live, filters, output) do |base, head|
       api("repos/{owner}/{repo}/compare/#{base}...#{head}?per_page=1")
     end
   end
@@ -19,11 +20,15 @@ def main
   end
 end
 
-def fetch_stack(number)
+def fetch_pull_request(number)
   query = <<~GRAPHQL
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
+          labels(first: 100) {
+            nodes { name }
+            pageInfo { hasNextPage }
+          }
           stack {
             baseRefName
             size
@@ -37,17 +42,23 @@ def fetch_stack(number)
   GRAPHQL
   result = api('graphql', '-f', "query=#{query}", '-F', 'owner={owner}', '-F', 'name={repo}',
                '-F', "number=#{number}")
-  result.fetch('data').fetch('repository').fetch('pullRequest').fetch('stack')
+  result.fetch('data').fetch('repository').fetch('pullRequest')
 end
 
-def write_stack_outputs(pr, stack, filters, output, &compare)
+def write_stack_outputs(pr, live, filters, output, &compare)
+  stack = live.fetch('stack')
   output.puts "target-branch=#{stack.fetch('baseRefName')}"
-  checks, message = select_checks(pr, stack, filters, &compare)
+  labels = live.fetch('labels')
+  raise 'Incomplete label list' if labels.fetch('pageInfo').fetch('hasNextPage')
+
+  override = labels.fetch('nodes').any? { |label| label.fetch('name').casecmp?('full-ci-override') }
+  checks, message, deferred_to = select_checks(pr, stack, filters, override: override, &compare)
+  output.puts "deferred-to=#{deferred_to}" if deferred_to
   checks.each { |name, run| output.puts "#{name}=#{run}" }
   message
 end
 
-def select_checks(pr, stack, filters)
+def select_checks(pr, stack, filters, override: false)
   entries = stack.fetch('entries').fetch('nodes').sort_by { |entry| entry.fetch('position') }
   raise 'Incomplete stack' unless entries.map { |e| e.fetch('position') } == (1..stack.fetch('size')).to_a
 
@@ -63,10 +74,11 @@ def select_checks(pr, stack, filters)
   target = members.drop(index + 1).reverse_each.find do |member|
     member.fetch('state') == 'OPEN' && !member.fetch('isDraft')
   end
-  override = pr.fetch('labels').any? { |label| label.fetch('name').casecmp?('full-ci-override') }
   if target && !override
-    message = "Deferring all path-filtered checks to PR #{target.fetch('number')}. Add `full-ci-override` to run them here."
-    return [filters.transform_values { false }, message]
+    number = target.fetch('number')
+    message = "Checks deferred to PR #{number}. This run does not verify that PR's result. " \
+              "Before merging here, apply `full-ci-override` and verify the checks on this revision."
+    return [filters.transform_values { false }, message, number]
   end
 
   layers = members.take(index + 1)

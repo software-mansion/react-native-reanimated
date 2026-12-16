@@ -5,8 +5,11 @@ require_relative 'stack-ci'
 class StackCITest < Minitest::Test
   def setup
     workflow = File.read(File.join(__dir__, '..', 'ci.yml'))
-    jobs = YAML.safe_load(workflow, aliases: true).fetch('jobs')
+    config = YAML.safe_load(workflow, aliases: true)
+    @concurrency = config.fetch('concurrency')
+    jobs = config.fetch('jobs')
     @changes = jobs.fetch('changes')
+    @required = jobs.fetch('required')
     @docs = jobs.fetch('docs-build')
     @dispatched = jobs.values.select { |job| job.key?('uses') }
     @env = @changes.fetch('steps').find { |step| step['id'] == 'stack' }.fetch('env')
@@ -40,8 +43,8 @@ class StackCITest < Minitest::Test
 
   def test_tip_and_override_inherit_every_dispatcher_check
     @files[1] = [{ 'filename' => '.github/workflows/ci.yml' }]
-    [pr(3), pr(2, 'full-ci-override')].each do |request|
-      checks, = select_checks(request, @stack, @filters) { |base, head| comparison(base, head) }
+    [[pr(3), false], [pr(2), true]].each do |request, override|
+      checks, = select_checks(request, @stack, @filters, override: override) { |base, head| comparison(base, head) }
       assert_equal @filters.transform_values { true }, checks
     end
   end
@@ -49,10 +52,35 @@ class StackCITest < Minitest::Test
   def test_override_includes_ancestors_but_no_later_layers
     @files[2] = [{ 'filename' => '.github/workflows/example-ios-build-check.yml' }]
     @files.delete(3)
-    checks, = select_checks(pr(2, 'Full-CI-Override'), @stack, @filters) { |base, head| comparison(base, head) }
+    checks, = select_checks(pr(2), @stack, @filters, override: true) { |base, head| comparison(base, head) }
     assert checks.fetch('example-ios-build-check')
     assert checks.fetch('android-validation')
     refute checks.fetch('docs-build')
+  end
+
+  def test_reruns_do_not_cancel_active_validation
+    assert_includes @concurrency.fetch('cancel-in-progress'), 'github.run_attempt == 1'
+  end
+
+  def test_rerun_honors_override_added_after_the_event
+    output = StringIO.new
+    write_stack_outputs(pr(2), live_pr('Full-CI-Override'), @filters, output) { |base, head| comparison(base, head) }
+    assert_includes output.string.lines, "android-validation=true\n"
+    refute_includes output.string, 'deferred-to='
+  end
+
+  def test_rerun_after_override_removal_reports_deferral_instead_of_success
+    output = StringIO.new
+    write_stack_outputs(pr(2, 'full-ci-override'), live_pr, @filters, output)
+    assert_includes output.string.lines, "deferred-to=3\n"
+    assert_includes @changes.fetch('outputs').fetch('deferred-to'), 'steps.stack.outputs.deferred-to'
+    assert_includes @required.fetch('if'), "!(needs.changes.result == 'success' && needs.changes.outputs.deferred-to)"
+  end
+
+  def test_truncated_labels_cannot_silently_disable_override
+    live = live_pr
+    live['labels']['pageInfo']['hasNextPage'] = true
+    assert_raises(RuntimeError) { write_stack_outputs(pr(2), live, @filters, StringIO.new) }
   end
 
   def test_reverted_paths_still_count
@@ -98,14 +126,14 @@ class StackCITest < Minitest::Test
     request = pr(3)
     request.fetch('base')['ref'] = 'parent'
     output = StringIO.new
-    write_stack_outputs(request, @stack, @filters, output) { |base, head| comparison(base, head) }
+    write_stack_outputs(request, live_pr, @filters, output) { |base, head| comparison(base, head) }
     assert_includes output.string.lines, "target-branch=main\n"
     assert_includes output.string.lines, "docs-build=true\n"
   end
 
   def test_comparison_failure_preserves_the_live_target_for_fallback
     output = StringIO.new
-    assert_raises(RuntimeError) { write_stack_outputs(pr(3), @stack, @filters, output) { raise 'failure' } }
+    assert_raises(RuntimeError) { write_stack_outputs(pr(3), live_pr, @filters, output) { raise 'failure' } }
     assert_equal "target-branch=main\n", output.string
   end
 
@@ -157,6 +185,13 @@ class StackCITest < Minitest::Test
     {
       'number' => number, 'labels' => [{ 'name' => label }],
       'head' => { 'sha' => "sha#{number}" }, 'base' => { 'sha' => "sha#{number - 1}" }
+    }
+  end
+
+  def live_pr(*labels)
+    {
+      'stack' => @stack,
+      'labels' => { 'nodes' => labels.map { |name| { 'name' => name } }, 'pageInfo' => { 'hasNextPage' => false } }
     }
   end
 

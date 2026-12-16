@@ -30,7 +30,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') && github.run_id || github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
 
 permissions:
   contents: read
@@ -45,6 +45,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      deferred-to: ${{ steps.stack.outputs.deferred-to }}
       target-branch: &target-branch ${{ steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref || github.base_ref }}
       android-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.android-validation || steps.filter.outputs.android-validation) == 'true' }}
       apple-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.apple-validation || steps.filter.outputs.apple-validation) == 'true' }}
@@ -325,7 +326,7 @@ jobs:
             else
               echo "| Check | Runs |"
               echo "| --- | --- |"
-              echo "$OUTPUTS" | jq -r --arg event "$EVENT" --arg base "$BASE_REF" --argjson stack "$STACK_CHECKS" '. + $stack | del(.["target-branch"]) | to_entries | map(select(.key != "changes" and (.key | endswith("_count") | not))) | sort_by(.key) | .[] | "| \(.key) | \(if $event == "push" and (.key | startswith("runtime-tests")) then "skipped, not run on pushes" elif $event == "pull_request" and .key == "docs-build" and $base != "main" then "skipped, docs are built only for pull requests into main" elif .value == "true" then "yes" else "skipped" end) |"'
+              echo "$OUTPUTS" | jq -r --arg event "$EVENT" --arg base "$BASE_REF" --argjson stack "$STACK_CHECKS" '. + $stack | del(.["target-branch"], .["deferred-to"]) | to_entries | map(select(.key != "changes" and (.key | endswith("_count") | not))) | sort_by(.key) | .[] | "| \(.key) | \(if $event == "push" and (.key | startswith("runtime-tests")) then "skipped, not run on pushes" elif $event == "pull_request" and .key == "docs-build" and $base != "main" then "skipped, docs are built only for pull requests into main" elif .value == "true" then "yes" else "skipped" end) |"'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -464,7 +465,10 @@ jobs:
       - runtime-tests-ios-bundle-mode
       - worklets-plugin-static-check
       - yarn-validation
-    if: ${{ always() && !github.event.pull_request.draft && !(github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') }}
+    if: >-
+      always() && !github.event.pull_request.draft &&
+      !(github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') &&
+      !(needs.changes.result == 'success' && needs.changes.outputs.deferred-to)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
