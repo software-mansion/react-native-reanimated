@@ -2,9 +2,7 @@
 #include <reanimated/CSS/common/transforms/TransformMatrix3D.h>
 #include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 
-#if REACT_NATIVE_VERSION_MINOR >= 89
 #include <react/renderer/components/text/ParagraphShadowNode.h>
-#endif
 
 #include <algorithm>
 #include <array>
@@ -23,12 +21,10 @@ TransformMatrix3D interpolateMatrix(
     double progress);
 std::array<double, 3> transformOriginInPoints(const ShadowView &view);
 double interpolate(double from, double to, double progress);
-#if REACT_NATIVE_VERSION_MINOR >= 89
 bool isText(const ShadowView &view);
 const ParagraphState &paragraphDataOf(const ShadowView &text);
 Float fontSizeOf(const TextAttributes &attributes);
 Float drawnFontSize(const ShadowView &text);
-#endif
 } // namespace
 
 SharedTransitionGeometry interpolateSharedTransitionGeometry(
@@ -54,7 +50,6 @@ SharedTransitionGeometry interpolateSharedTransitionGeometry(
   return {.frame = interpolateFrame(start, target, progress), .props = std::move(props)};
 }
 
-#if REACT_NATIVE_VERSION_MINOR >= 89
 std::optional<Float> textFontSizeAt(const ShadowView &start, const ShadowView &target, const double progress) {
   if (!isText(target)) {
     return std::nullopt;
@@ -195,7 +190,6 @@ State::Shared textStateBetween(const ShadowView &start, const ShadowView &target
   return std::make_shared<const ParagraphShadowNode::ConcreteState>(
       std::make_shared<const ParagraphState>(std::move(data)), targetState);
 }
-#endif
 
 namespace {
 Frame interpolateFrame(const ShadowView &start, const ShadowView &target, const double progress) {
@@ -262,7 +256,6 @@ double interpolate(const double from, const double to, const double progress) {
   return from + progress * (to - from);
 }
 
-#if REACT_NATIVE_VERSION_MINOR >= 89
 bool isText(const ShadowView &view) {
   return view.componentHandle == ParagraphShadowNode::Handle() && view.state;
 }
@@ -278,7 +271,6 @@ const ParagraphState &paragraphDataOf(const ShadowView &text) {
 Float drawnFontSize(const ShadowView &text) {
   return fontSizeOf(paragraphDataOf(text).attributedString.getBaseTextAttributes());
 }
-#endif
 } // namespace
 
 } // namespace reanimated

@@ -65,11 +65,9 @@ void mergeAnimatedProps(AnimatedProps &target, AnimatedProps &&source) {
     target.props.push_back(std::move(prop));
   }
 
-#if REACT_NATIVE_VERSION_MINOR >= 89
   if (source.text) {
     target.text = std::move(source.text);
   }
-#endif
 }
 
 // The committed text attributes of a paragraph and of each Text nested in it, for runtime tests.

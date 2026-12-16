@@ -75,7 +75,6 @@ static folly::dynamic propsFromValue(jsi::Runtime &rt, const jsi::Value &value) 
   throw jsi::JSError(rt, "Value is not convertible to dynamic");
 }
 
-#if REACT_NATIVE_VERSION_MINOR >= 89
 [[maybe_unused]] static std::optional<std::string> textFromChildren(jsi::Runtime &rt, const jsi::Value &children) {
   if (children.isNull()) {
     return "\u200b";
@@ -100,7 +99,6 @@ static folly::dynamic propsFromValue(jsi::Runtime &rt, const jsi::Value &value) 
   }
   return rest;
 }
-#endif
 
 void AnimatedPropsRegistry::update(jsi::Runtime &rt, const jsi::Value &operations, const double timestamp) {
   react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
@@ -123,7 +121,6 @@ void AnimatedPropsRegistry::update(jsi::Runtime &rt, const jsi::Value &operation
 
     if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
       roundTextMetrics(rt, updates);
-#if REACT_NATIVE_VERSION_MINOR >= 89
       if (isTextComponent(shadowNode->getComponentName())) {
         const auto updatesObject = updates.asObject(rt);
         if (updatesObject.hasProperty(rt, "children")) {
@@ -138,7 +135,6 @@ void AnimatedPropsRegistry::update(jsi::Runtime &rt, const jsi::Value &operation
           continue;
         }
       }
-#endif
       addJSIPropsToAnimatedPropsBatch(shadowNode->getFamilyShared(), rt, updates);
     } else {
       auto dynamicUpdates = propsFromValue(rt, updates);
