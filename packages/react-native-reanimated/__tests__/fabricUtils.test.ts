@@ -1,4 +1,3 @@
-/* eslint-disable eslint-core/camelcase */
 import type { InternalHostInstance } from '../src/commonTypes';
 import type * as FabricUtils from '../src/fabricUtils.native';
 
@@ -7,14 +6,6 @@ const REACT_FABRIC_PUBLIC_INSTANCE_PATH =
   'react-native/Libraries/ReactNative/ReactFabricPublicInstance/ReactFabricPublicInstance';
 
 const FABRIC_UTILS_PATH = '../src/fabricUtils.native';
-
-jest.mock('react-native/Libraries/Renderer/shims/ReactFabric', () => ({
-  findHostInstance_DEPRECATED: jest.fn(),
-}));
-
-function requireReactFabric(): { findHostInstance_DEPRECATED: jest.Mock } {
-  return jest.requireMock('react-native/Libraries/Renderer/shims/ReactFabric');
-}
 
 function makeHostInstance(node: unknown) {
   return { __internalInstanceHandle: { stateNode: { node } } };
@@ -76,17 +67,32 @@ describe('getShadowNodeWrapperFromRef', () => {
       const node = { shadowNode: true };
       const hostInstance = makeHostInstance(node);
       getShadowNodeFromDOMNode.mockReturnValue(node);
-      requireReactFabric().findHostInstance_DEPRECATED.mockReturnValue(
-        hostInstance
-      );
 
       const ref = {
         getNativeScrollRef: () => null,
-        _reactInternals: {},
+        _reactInternals: {
+          tag: 1,
+          return: { tag: 3 },
+          child: {
+            tag: 5,
+            stateNode: { canonical: { publicInstance: hostInstance } },
+          },
+        },
       } as unknown as InternalHostInstance;
 
       expect(getShadowNodeWrapperFromRef(ref)).toBe(node);
       expect(getShadowNodeFromDOMNode).toHaveBeenCalledWith(hostInstance);
+    });
+
+    test('throws when the component renders nothing', () => {
+      const ref = {
+        _reactInternals: { tag: 1, return: { tag: 3 }, child: null },
+      } as unknown as InternalHostInstance;
+
+      expect(() => getShadowNodeWrapperFromRef(ref)).toThrow(
+        '[Reanimated] Failed to find host instance for a ref.'
+      );
+      expect(getShadowNodeFromDOMNode).not.toHaveBeenCalled();
     });
 
     test('throws when no shadow node can be resolved', () => {
@@ -110,7 +116,6 @@ describe('getShadowNodeWrapperFromRef', () => {
   test('uses the shadow node helper from the installed React Native', () => {
     jest.dontMock(INTERNALS_PATH);
     jest.dontMock(REACT_FABRIC_PUBLIC_INSTANCE_PATH);
-    jest.dontMock('react-native/Libraries/Renderer/shims/ReactFabric');
 
     type GetNode = (ref: InternalHostInstance) => unknown;
     const internals = jest.requireActual<{
