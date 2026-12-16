@@ -5,19 +5,20 @@ import REASharedTransitionBoundary from '../specs/SharedTransitionBoundaryProvid
 
 export interface SharedTransitionBoundaryProps {
   /**
-   * Pass `true` only while the user sees this screen. With React Navigation,
-   * pass the value of `useIsFocused()`.
+   * Pass `true` only while the user sees the content of this boundary. With
+   * React Navigation, pass the value of `useIsFocused()`. Only one boundary
+   * should be active at a time.
    */
   isActive: boolean;
   children?: React.ReactNode;
 }
 
 /**
- * Marks one screen for shared element transitions. Each screen must be inside a
- * `SharedTransitionBoundary`. Without the boundaries, a `sharedTransitionTag`
- * alone does nothing.
+ * Groups the views that show together, most often one screen. A shared element
+ * transition runs between two boundaries, when the active boundary changes.
+ * Without the boundaries, a `sharedTransitionTag` alone does nothing.
  *
- * The boundary does not find out by itself if its screen is visible. You must
+ * The boundary does not find out by itself if its content is visible. You must
  * pass `isActive`.
  *
  * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/screens-and-boundaries
