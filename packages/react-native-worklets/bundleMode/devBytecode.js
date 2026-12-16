@@ -247,6 +247,8 @@ function interceptBundle(req, res, url, cache, pending, tools) {
     if (previous) return send(previous);
     if (!pending.has(revision)) {
       const sourceURL = new URL(url);
+      sourceURL.searchParams.delete('excludeSource');
+      sourceURL.searchParams.set('unstable_sourceMap', 'true');
       sourceURL.searchParams.set('hbcRevision', revision);
       const compilation = compile(String(code), sourceURL.href, tools)
         .then((snapshot) => {
@@ -441,7 +443,6 @@ async function compile(bundle, sourceURL, tools) {
 function sourceMapURL(scriptURL) {
   const url = new URL(scriptURL);
   url.pathname = url.pathname.replace(/\.bundle$/, '.map');
-  url.searchParams.delete('excludeSource');
   return url.href;
 }
 
