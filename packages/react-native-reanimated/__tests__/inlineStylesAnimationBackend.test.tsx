@@ -6,7 +6,7 @@ import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
 } from '../src';
-import { updatePropsOnUI } from '../src/updateProps';
+import { updatePropsOnUI, writeStaticStyle } from '../src/updateProps';
 
 jest.mock('../src/featureFlags', () => ({
   ...jest.requireActual('../src/featureFlags'),
@@ -16,6 +16,7 @@ jest.mock('../src/featureFlags', () => ({
 jest.mock('../src/updateProps', () => ({
   ...jest.requireActual('../src/updateProps'),
   updatePropsOnUI: jest.fn(),
+  writeStaticStyle: jest.fn(),
 }));
 
 jest.useFakeTimers();
@@ -33,6 +34,7 @@ function InlineWidthBox({
 describe('inline shared values with the animation backend', () => {
   beforeEach(() => {
     jest.mocked(updatePropsOnUI).mockClear();
+    jest.mocked(writeStaticStyle).mockClear();
   });
 
   test('a re-render renders the first-render value', () => {
@@ -73,9 +75,11 @@ describe('inline shared values with the animation backend', () => {
 
     rerender(<InlineWidthBox width={100} label="a" />);
 
-    expect(updatePropsOnUI).toHaveBeenCalledWith(expect.anything(), {
-      width: 100,
-    });
+    expect(writeStaticStyle).toHaveBeenCalledWith(
+      expect.anything(),
+      { width: 100 },
+      expect.anything()
+    );
   });
 
   test('a plain animatedProps value that replaces a shared value is written', () => {
@@ -117,7 +121,7 @@ describe('inline shared values with the animation backend', () => {
 
     rerender(<Box value={100} />);
 
-    expect(updatePropsOnUI).not.toHaveBeenCalled();
+    expect(writeStaticStyle).not.toHaveBeenCalled();
   });
 
   test('a key that an animated style does not drive gets its static value', () => {
@@ -130,9 +134,11 @@ describe('inline shared values with the animation backend', () => {
 
     rerender(<Box value={100} />);
 
-    expect(updatePropsOnUI).toHaveBeenCalledWith(expect.anything(), {
-      width: 100,
-    });
+    expect(writeStaticStyle).toHaveBeenCalledWith(
+      expect.anything(),
+      { width: 100 },
+      expect.anything()
+    );
   });
 
   test('a style key that animated props drive gets no static value', () => {
@@ -150,7 +156,7 @@ describe('inline shared values with the animation backend', () => {
 
     rerender(<Box value={1} />);
 
-    expect(updatePropsOnUI).not.toHaveBeenCalled();
+    expect(writeStaticStyle).not.toHaveBeenCalled();
   });
 
   test('a prop that animated props do not drive gets its static value', () => {
@@ -188,9 +194,11 @@ describe('inline shared values with the animation backend', () => {
 
     rerender(<Box value={{ default: 300, ':active': 400 }} />);
 
-    expect(updatePropsOnUI).toHaveBeenCalledWith(expect.anything(), {
-      width: 300,
-    });
+    expect(writeStaticStyle).toHaveBeenCalledWith(
+      expect.anything(),
+      { width: 300 },
+      expect.anything()
+    );
   });
 
   test('a plain animatedProps style takes the place of the static style', () => {
@@ -209,8 +217,10 @@ describe('inline shared values with the animation backend', () => {
 
     rerender(<Box isInline={false} />);
 
-    expect(updatePropsOnUI).toHaveBeenCalledWith(expect.anything(), {
-      width: 300,
-    });
+    expect(writeStaticStyle).toHaveBeenCalledWith(
+      expect.anything(),
+      { width: 300 },
+      expect.anything()
+    );
   });
 });
