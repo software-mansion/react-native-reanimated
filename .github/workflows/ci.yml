@@ -30,7 +30,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci-override') && github.run_id || github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.run_attempt == 1 }}
+  cancel-in-progress: ${{ github.run_attempt == 1 && github.event.action != 'labeled' }}
 
 permissions:
   contents: read
@@ -46,11 +46,14 @@ jobs:
       pull-requests: read
     outputs:
       deferred-to: ${{ steps.stack.outputs.deferred-to }}
-      target-branch: &target-branch ${{ steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref || github.base_ref }}
+      target-branch: &target-branch >-
+        ${{ steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref ||
+            (steps.stack.outcome == 'success' && github.base_ref) ||
+            (github.event_name == 'pull_request' && 'main') || '' }}
       android-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.android-validation || steps.filter.outputs.android-validation) == 'true' }}
       apple-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.apple-validation || steps.filter.outputs.apple-validation) == 'true' }}
       check-ruby-pods-versions: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.check-ruby-pods-versions || steps.filter.outputs.check-ruby-pods-versions) == 'true' }}
-      docs-build: ${{ (github.event_name != 'pull_request' || (steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref || github.base_ref) == 'main') && (!contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.docs-build || steps.filter.outputs.docs-build) == 'true') }}
+      docs-build: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.docs-build || steps.filter.outputs.docs-build) == 'true' }}
       example-android-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-android-build-check || steps.filter.outputs.example-android-build-check) == 'true' }}
       example-ios-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-ios-build-check || steps.filter.outputs.example-ios-build-check) == 'true' }}
       example-next-build-check-and-test: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-next-build-check-and-test || steps.filter.outputs.example-next-build-check-and-test) == 'true' }}
@@ -351,10 +354,10 @@ jobs:
   docs-build:
     name: Docs build
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.changes.outputs.target-branch || github.event.pull_request.stack.base.ref || github.base_ref) == 'main') && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.changes.outputs.target-branch || github.event.pull_request.stack.base.ref || 'main') == 'main') && (needs.changes.result == 'failure' || needs.changes.outputs.docs-build == 'true') }}
     uses: $/.github/workflows/docs-build.yml
     with:
-      target-branch: ${{ needs.changes.outputs.target-branch }}
+      target-branch: ${{ needs.changes.outputs.target-branch || (github.event_name == 'pull_request' && 'main') || '' }}
 
   example-android-build-check:
     name: Example Android build check

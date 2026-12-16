@@ -62,6 +62,10 @@ class StackCITest < Minitest::Test
     assert_includes @concurrency.fetch('cancel-in-progress'), 'github.run_attempt == 1'
   end
 
+  def test_late_label_event_cannot_cancel_active_validation
+    assert_includes @concurrency.fetch('cancel-in-progress'), "github.run_attempt == 1 && github.event.action != 'labeled'"
+  end
+
   def test_rerun_honors_override_added_after_the_event
     output = StringIO.new
     write_stack_outputs(pr(2), live_pr('Full-CI-Override'), @filters, output) { |base, head| comparison(base, head) }
@@ -137,14 +141,16 @@ class StackCITest < Minitest::Test
     assert_equal "target-branch=main\n", output.string
   end
 
-  def test_docs_safeguards_use_the_stack_target
-    outputs = @changes.fetch('outputs')
-    target = 'steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref || github.base_ref'
-    assert_includes outputs.fetch('target-branch'), target
-    assert_includes outputs.fetch('docs-build'), target
-    assert_includes @docs.fetch('if'), 'needs.changes.outputs.target-branch'
-    assert_includes @docs.fetch('with').fetch('target-branch'), 'needs.changes.outputs.target-branch'
+  def test_unknown_target_enables_docs_safeguards
+    target = @changes.fetch('outputs').fetch('target-branch').split.join(' ')
+    assert_includes target, "steps.stack.outputs.target-branch || github.event.pull_request.stack.base.ref || " \
+                            "(steps.stack.outcome == 'success' && github.base_ref) || " \
+                            "(github.event_name == 'pull_request' && 'main')"
+    assert_includes @docs.fetch('if'), "(needs.changes.outputs.target-branch || github.event.pull_request.stack.base.ref || 'main') == 'main'"
+    assert_includes @docs.fetch('with').fetch('target-branch'), "needs.changes.outputs.target-branch || (github.event_name == 'pull_request' && 'main')"
+  end
 
+  def test_docs_safeguards_use_the_stack_target
     workflow = YAML.safe_load(File.read(File.join(__dir__, '../docs-build.yml')))
     steps = workflow.fetch('jobs').fetch('docs-build').fetch('steps')
     build = steps.find { |step| step.fetch('uses', '').end_with?('/actions/docs-build') }
