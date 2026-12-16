@@ -1,12 +1,14 @@
 #include <react/fabric/Binding.h>
 #include <reanimated/Compat/WorkletsApi.h>
 #include <reanimated/RuntimeDecorators/RNRuntimeDecorator.h>
+#include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/PlatformDepMethodsHolder.h>
 #include <reanimated/Tools/ReanimatedVersion.h>
 #include <reanimated/android/AnimationFrameCallback.h>
 #include <reanimated/android/EventHandler.h>
 #include <reanimated/android/KeyboardWorkletWrapper.h>
 #include <reanimated/android/NativeProxy.h>
+#include <reanimated/android/PseudoSelectorCallback.h>
 #include <reanimated/android/SensorSetter.h>
 
 #include <memory>
@@ -28,6 +30,12 @@ NativeProxy::NativeProxy(
     const std::shared_ptr<WorkletRuntime> &uiRuntime,
     const std::shared_ptr<UIScheduler> &uiScheduler)
     : javaPart_(jni::make_global(jThis)),
+      strongThis_(
+          this,
+          [](NativeProxy *self) {
+            // The Java part can destroy `self` as soon as it is released, so move it out first.
+            const auto javaPart = std::move(self->javaPart_);
+          }),
       rnRuntime_(rnRuntime),
       uiRuntime_(uiRuntime),
       reanimatedModuleProxy_(std::make_shared<ReanimatedModuleProxy>(
@@ -124,11 +132,33 @@ bool NativeProxy::isAnyHandlerWaitingForEvent(const std::string &eventName, cons
 }
 
 void NativeProxy::performOperations() {
-  reanimatedModuleProxy_->performOperations();
+  if constexpr (!StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+    reanimatedModuleProxy_->performOperations();
+  }
 }
 
-void NativeProxy::performNonLayoutOperations() {
-  reanimatedModuleProxy_->performNonLayoutOperations();
+bool NativeProxy::performNonLayoutOperations() {
+  return reanimatedModuleProxy_->performNonLayoutOperations();
+}
+
+void NativeProxy::flushDeferredOperations() {
+  if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+    reanimatedModuleProxy_->flushDeferredEventUpdates();
+  } else {
+    reanimatedModuleProxy_->performOperations();
+  }
+}
+
+bool NativeProxy::isAnimationBackendEnabled() {
+  return StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND");
+}
+
+bool NativeProxy::hasSynchronousWritesTracker() {
+  return reanimatedModuleProxy_->hasSynchronousWritesTracker();
+}
+
+void NativeProxy::rewriteSynchronousProps() {
+  reanimatedModuleProxy_->rewriteSynchronousProps();
 }
 
 bool NativeProxy::getIsReducedMotion() {
@@ -144,9 +174,13 @@ void NativeProxy::registerNatives() {
   registerHybrid(
       {makeNativeMethod("initHybrid", NativeProxy::initHybrid),
        makeNativeMethod("installJSIBindings", NativeProxy::installJSIBindings),
-       makeNativeMethod("isAnyHandlerWaitingForEvent", NativeProxy::isAnyHandlerWaitingForEvent),
-       makeNativeMethod("performOperations", NativeProxy::performOperations),
-       makeNativeMethod("performNonLayoutOperations", NativeProxy::performNonLayoutOperations),
+       makeNativeMethod("isAnyHandlerWaitingForEventCpp", NativeProxy::isAnyHandlerWaitingForEvent),
+       makeNativeMethod("performOperationsCpp", NativeProxy::performOperations),
+       makeNativeMethod("performNonLayoutOperationsCpp", NativeProxy::performNonLayoutOperations),
+       makeNativeMethod("flushDeferredOperationsCpp", NativeProxy::flushDeferredOperations),
+       makeNativeMethod("isAnimationBackendEnabled", NativeProxy::isAnimationBackendEnabled),
+       makeNativeMethod("hasSynchronousWritesTracker", NativeProxy::hasSynchronousWritesTracker),
+       makeNativeMethod("rewriteSynchronousProps", NativeProxy::rewriteSynchronousProps),
        makeNativeMethod("invalidateCpp", NativeProxy::invalidateCpp),
        makeNativeMethod("toggleSlowAnimationsOnUIRuntime", NativeProxy::toggleSlowAnimationsOnUIRuntime)});
 }
@@ -163,11 +197,6 @@ void NativeProxy::registerEventHandler() {
 }
 
 void NativeProxy::maybeFlushUIUpdatesQueue() {
-  // Module might be already destroyed.
-  if (!javaPart_) {
-    return;
-  }
-
   static const auto method = getJniMethod<void()>("maybeFlushUIUpdatesQueue");
   method(javaPart_.get());
 }
@@ -189,6 +218,31 @@ std::optional<std::unique_ptr<int[]>> NativeProxy::preserveMountedTags(std::vect
   return region;
 }
 
+void NativeProxy::releaseViewTransitions(std::vector<int> &tags, bool isBatchQueued) {
+  static const auto method = getJniMethod<void(jni::alias_ref<jni::JArrayInt>, jboolean)>("releaseViewTransitions");
+  auto jArrayInt = jni::JArrayInt::newArray(tags.size());
+  jArrayInt->setRegion(0, tags.size(), tags.data());
+  method(javaPart_.get(), jArrayInt, isBatchQueued);
+}
+
+// Android animators write the view on every frame, so the view's props are the presented ones.
+std::optional<MountedViewProps> NativeProxy::obtainMountedViewProps(Tag tag, bool /*presented*/) {
+  static const auto method = getJniMethod<jni::local_ref<jni::JArrayDouble>(int)>("obtainMountedViewProps");
+  auto values = method(javaPart_.get(), tag);
+  if (!values) {
+    return std::nullopt;
+  }
+  const auto region = values->getRegion(0, 6);
+  return MountedViewProps{
+      .x = region[0],
+      .y = region[1],
+      .width = region[2],
+      .height = region[3],
+      .opacity = region[4],
+      .backgroundColor = static_cast<int>(region[5]),
+  };
+}
+
 void NativeProxy::synchronouslyUpdateUIProps(
     const std::vector<int> &intBuffer,
     const std::vector<double> &doubleBuffer) {
@@ -199,6 +253,11 @@ void NativeProxy::synchronouslyUpdateUIProps(
   jArrayInt->setRegion(0, intBuffer.size(), intBuffer.data());
   jArrayDouble->setRegion(0, doubleBuffer.size(), doubleBuffer.data());
   method(javaPart_.get(), jArrayInt, jArrayDouble);
+}
+
+bool NativeProxy::isSensorAvailable(int sensorType) {
+  static const auto method = getJniMethod<jboolean(int)>("isSensorAvailable");
+  return method(javaPart_.get(), sensorType);
 }
 
 int NativeProxy::registerSensor(int sensorType, int interval, int, std::function<void(double[], int)> setter) {
@@ -233,6 +292,68 @@ void NativeProxy::unsubscribeFromKeyboardEvents(int listenerId) {
   method(javaPart_.get(), listenerId);
 }
 
+void NativeProxy::attachPseudoSelector(Tag tag, PseudoSelector selector, std::function<void(bool)> callback) {
+  static const auto method = getJniMethod<void(int, int, PseudoSelectorCallback::javaobject)>("attachPseudoSelector");
+  method(
+      javaPart_.get(),
+      static_cast<int>(tag),
+      static_cast<int>(selector),
+      PseudoSelectorCallback::newObjectCxxArgs(std::move(callback)).get());
+}
+
+bool NativeProxy::cssAnimateTransition(
+    const int viewTag,
+    const int propertyId,
+    const double fromValue,
+    const double toValue,
+    const double durationMs,
+    const double startTimestampMs,
+    const int easingId,
+    const bool persistent) {
+  static const auto method =
+      getJniMethod<jboolean(int, int, double, double, double, double, int, jboolean)>("cssAnimateTransition");
+  return method(
+             javaPart_.get(),
+             viewTag,
+             propertyId,
+             fromValue,
+             toValue,
+             durationMs,
+             startTimestampMs,
+             easingId,
+             static_cast<jboolean>(persistent)) != JNI_FALSE;
+}
+
+void NativeProxy::cssRemoveTransition(const int viewTag, const int propertyId) {
+  static const auto method = getJniMethod<void(int, int)>("cssRemoveTransition");
+  method(javaPart_.get(), viewTag, propertyId);
+}
+
+void NativeProxy::cssDefineEasing(
+    const int easingId,
+    const int type,
+    const std::vector<float> &pointsX,
+    const std::vector<float> &pointsY) {
+  static const auto method =
+      getJniMethod<void(int, int, jni::alias_ref<jni::JArrayFloat>, jni::alias_ref<jni::JArrayFloat>)>(
+          "cssDefineEasing");
+  auto jPointsX = jni::JArrayFloat::newArray(pointsX.size());
+  jPointsX->setRegion(0, pointsX.size(), pointsX.data());
+  auto jPointsY = jni::JArrayFloat::newArray(pointsY.size());
+  jPointsY->setRegion(0, pointsY.size(), pointsY.data());
+  method(javaPart_.get(), easingId, type, jPointsX, jPointsY);
+}
+
+void NativeProxy::cssUndefineEasing(const int easingId) {
+  static const auto method = getJniMethod<void(int)>("cssUndefineEasing");
+  method(javaPart_.get(), easingId);
+}
+
+void NativeProxy::detachPseudoSelector(Tag tag, PseudoSelector selector) {
+  static const auto method = getJniMethod<void(int, int)>("detachPseudoSelector");
+  method(javaPart_.get(), static_cast<int>(tag), static_cast<int>(selector));
+}
+
 double NativeProxy::getAnimationTimestamp() {
   static const auto method = getJniMethod<jlong()>("getAnimationTimestamp");
   jlong output = method(javaPart_.get());
@@ -242,7 +363,8 @@ double NativeProxy::getAnimationTimestamp() {
 void NativeProxy::handleEvent(
     jni::alias_ref<JString> eventName,
     jint emitterReactTag,
-    jni::alias_ref<react::WritableMap> event) {
+    jni::alias_ref<react::WritableMap> event,
+    jboolean isInsideEventDispatch) {
   // handles RCTEvents from RNGestureHandler
   if (event.get() == nullptr) {
     // Ignore events with null payload.
@@ -268,12 +390,32 @@ void NativeProxy::handleEvent(
   jsi::Value payload;
   try {
     payload = jsi::Value::createFromJsonUtf8(uiRuntime, reinterpret_cast<uint8_t *>(&eventJSON[0]), eventJSON.size());
-  } catch (std::exception &) {
+  } catch (...) {
     // Ignore events with malformed JSON payload.
     return;
   }
 
-  reanimatedModuleProxy_->handleEvent(eventName->toString(), emitterReactTag, payload, getAnimationTimestamp());
+  if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+    reanimatedModuleProxy_->handleEventAndFlush(
+        eventName->toString(),
+        emitterReactTag,
+        payload,
+        isInsideEventDispatch ? GrandCallbackSource::EventInAndroidDispatch : GrandCallbackSource::Event);
+    if (isInsideEventDispatch) {
+      deferPendingEventUpdates();
+    }
+  } else {
+    reanimatedModuleProxy_->handleEvent(eventName->toString(), emitterReactTag, payload, getAnimationTimestamp());
+  }
+}
+
+void NativeProxy::deferPendingEventUpdates() {
+  if (!reanimatedModuleProxy_->hasPendingEventUpdates()) {
+    return;
+  }
+  reanimatedModuleProxy_->startBackendIfNeeded();
+  static const auto method = getJniMethod<void()>("deferLayoutOperations");
+  method(javaPart_.get());
 }
 
 PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
@@ -283,7 +425,11 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
 
   auto preserveMountedTags = bindThis(&NativeProxy::preserveMountedTags);
 
+  auto releaseViewTransitionsFunction = bindThis(&NativeProxy::releaseViewTransitions);
+
   auto synchronouslyUpdateUIPropsFunction = bindThis(&NativeProxy::synchronouslyUpdateUIProps);
+
+  auto isSensorAvailableFunction = bindThis(&NativeProxy::isSensorAvailable);
 
   auto registerSensorFunction = bindThis(&NativeProxy::registerSensor);
 
@@ -297,18 +443,44 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods() {
 
   auto maybeFlushUiUpdatesQueueFunction = bindThis(&NativeProxy::maybeFlushUIUpdatesQueue);
 
+  auto attachPseudoSelectorFunction = bindThis(&NativeProxy::attachPseudoSelector);
+
+  auto detachPseudoSelectorFunction = bindThis(&NativeProxy::detachPseudoSelector);
+
+  auto obtainMountedViewPropsFunction = bindThis(&NativeProxy::obtainMountedViewProps);
+
+  auto platformTransitionBackend = makePlatformTransitionBackend();
+
   return {
       requestRender,
       preserveMountedTags,
+      releaseViewTransitionsFunction,
       synchronouslyUpdateUIPropsFunction,
       getAnimationTimestamp,
+      isSensorAvailableFunction,
       registerSensorFunction,
       unregisterSensorFunction,
       setGestureStateFunction,
       subscribeForKeyboardEventsFunction,
       unsubscribeFromKeyboardEventsFunction,
       maybeFlushUiUpdatesQueueFunction,
+      attachPseudoSelectorFunction,
+      detachPseudoSelectorFunction,
+      obtainMountedViewPropsFunction,
+      platformTransitionBackend,
   };
+}
+
+std::shared_ptr<css::CSSPlatformTransitionBackend> NativeProxy::makePlatformTransitionBackend() {
+  if constexpr (!StaticFeatureFlags::getFlag("ANDROID_CSS_PLATFORM_TRANSITIONS")) {
+    return nullptr;
+  }
+  // Not a NativeProxy member: this runs from the ctor's member-initializer list,
+  // where a member would still be raw memory.
+  auto easings = std::make_shared<CSSPlatformEasings>(
+      bindThis(&NativeProxy::cssDefineEasing), bindThis(&NativeProxy::cssUndefineEasing));
+  return std::make_shared<CSSPlatformTransitions>(
+      bindThis(&NativeProxy::cssAnimateTransition), bindThis(&NativeProxy::cssRemoveTransition), std::move(easings));
 }
 
 void NativeProxy::invalidateCpp() {
@@ -317,7 +489,8 @@ void NativeProxy::invalidateCpp() {
   // the pointer and it will be too late after it
   reanimatedModuleProxy_->cleanupSensors();
   reanimatedModuleProxy_.reset();
-  javaPart_ = nullptr;
+  // Releases `javaPart_`, but only after the calls in flight on other threads return.
+  strongThis_.reset();
 }
 
 } // namespace reanimated

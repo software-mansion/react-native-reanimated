@@ -20,8 +20,17 @@ type CompatibilityData = {
 
 const compatibilityData = untypedCompatibilityData as CompatibilityData;
 
-export function Yes() {
-  return <div className={styles.supported}>yes</div>;
+interface YesProps {
+  since?: string;
+}
+
+export function Yes({ since }: YesProps) {
+  return (
+    <div className={styles.supported}>
+      yes
+      {since && <span className={styles.since}>{since}+</span>}
+    </div>
+  );
 }
 
 export function No() {
@@ -85,7 +94,9 @@ const extractVersions = (
   data: [string, CompatibilityEntry][],
   getVersions: (entry: CompatibilityEntry) => string[]
 ): string[] =>
-  Array.from(new Set(data.flatMap(([, entry]) => getVersions(entry)))).sort();
+  Array.from(new Set(data.flatMap(([, entry]) => getVersions(entry)))).sort(
+    (a, b) => a.localeCompare(b, undefined, { numeric: true })
+  );
 
 const createCompatibilityItems = (
   filteredData: [string, CompatibilityEntry][],

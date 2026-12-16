@@ -1,7 +1,10 @@
 'use strict';
 
+import { Text } from 'react-native';
+
 import { initialUpdaterRun } from '../animation';
 import type { StyleProps } from '../commonTypes';
+import { getStaticFeatureFlag } from '../featureFlags';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
 import { isSharedValue } from '../isSharedValue';
 import { WorkletEventHandler } from '../WorkletEventHandler';
@@ -13,7 +16,15 @@ import type {
   IPropsFilter,
 } from './commonTypes';
 import { getInlineStyle, hasInlineStyles } from './InlinePropManager';
-import { flattenArray, has } from './utils';
+import { svgHitTestResponder } from './platform';
+import {
+  assignRenderedValues,
+  flattenArray,
+  has,
+  normalizeTextProp,
+} from './utils';
+
+const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
 function dummyListener() {
   // empty listener we use to assign to listener properties for which animated
@@ -22,6 +33,8 @@ function dummyListener() {
 
 export class PropsFilter implements IPropsFilter {
   private _initialPropsMap = new Map<AnimatedStyleHandle, StyleProps>();
+  private _initialInlineStyles: Record<string, unknown>[] = [];
+  private _initialInlineProps: Record<string, unknown> = {};
 
   public filterNonAnimatedProps(
     component: AnimatedComponentTypeInternal
@@ -29,6 +42,13 @@ export class PropsFilter implements IPropsFilter {
     const inputProps =
       component.props as AnimatedComponentProps<InitialComponentProps>;
     const props: Record<string, unknown> = {};
+    let hasPseudoSelectors = false;
+    // React Native clears the values the animation backend wrote after each
+    // React commit, so inline shared values keep their first-render values on
+    // every render. Without the backend they render only on the first render.
+    const initialInlineProps = USE_ANIMATION_BACKEND
+      ? this._initialInlineProps
+      : {};
 
     for (const key in inputProps) {
       const value = inputProps[key];
@@ -36,7 +56,7 @@ export class PropsFilter implements IPropsFilter {
         const styleProp = inputProps.style;
         const styles = flattenArray<StyleProps>(styleProp ?? []);
 
-        const processedStyle: StyleProps[] = styles.map((style) => {
+        const processedStyle: StyleProps[] = styles.map((style, index) => {
           if (style?.viewDescriptors) {
             const handle = style as AnimatedStyleHandle;
 
@@ -49,7 +69,13 @@ export class PropsFilter implements IPropsFilter {
 
             return this._initialPropsMap.get(handle) ?? {};
           } else if (hasInlineStyles(style)) {
-            return getInlineStyle(style, component._isFirstRender);
+            return getInlineStyle(
+              style,
+              USE_ANIMATION_BACKEND
+                ? (this._initialInlineStyles[index] ??= {})
+                : {},
+              component._isFirstRender
+            );
           } else {
             return style;
           }
@@ -58,21 +84,10 @@ export class PropsFilter implements IPropsFilter {
         // it will help other libs to interpret styles correctly
         props[key] = processedStyle;
       } else if (key === 'animatedProps') {
-        const animatedPropsProp = inputProps.animatedProps;
-        const animatedPropsArray = flattenArray<
-          Partial<AnimatedComponentProps<AnimatedProps>>
-        >(animatedPropsProp ?? []);
-
-        animatedPropsArray.forEach((animatedProps) => {
-          if (animatedProps?.viewDescriptors && animatedProps.initial) {
-            Object.keys(animatedProps.initial.value).forEach(
-              (initialValueKey) => {
-                props[initialValueKey] =
-                  animatedProps.initial?.value[initialValueKey];
-              }
-            );
-          }
-        });
+        // Handled in a second pass after this loop so that animatedProps
+        // values always take precedence over inline props with the same key,
+        // regardless of JSX attribute order.
+        continue;
       } else if (
         has('workletEventHandler', value) &&
         value.workletEventHandler instanceof WorkletEventHandler
@@ -90,12 +105,60 @@ export class PropsFilter implements IPropsFilter {
         }
       } else if (isSharedValue(value)) {
         if (component._isFirstRender) {
-          props[key] = value.value;
+          initialInlineProps[key] = value.value;
+        }
+        if (key in initialInlineProps) {
+          props[key] = initialInlineProps[key];
         }
       } else {
         props[key] = value;
       }
     }
+
+    // Second pass: apply animatedProps last so it always wins over inline
+    // props that share a key. This makes the precedence deterministic and
+    // independent of the order in which attributes were written in JSX.
+    const animatedPropsProp = inputProps.animatedProps;
+    if (animatedPropsProp) {
+      const animatedPropsArray =
+        flattenArray<Partial<AnimatedComponentProps<AnimatedProps>>>(
+          animatedPropsProp
+        );
+
+      animatedPropsArray.forEach((animatedProps) => {
+        if (!animatedProps) {
+          return;
+        }
+        if (animatedProps.viewDescriptors && animatedProps.initial) {
+          const initialValue = animatedProps.initial.value;
+          const isText = component.ChildComponent === Text;
+          for (const initialValueKey in initialValue) {
+            const value = initialValue[initialValueKey];
+            if (isText && initialValueKey === 'children') {
+              if (value === undefined) {
+                continue;
+              }
+              if (value === null) {
+                props.children = normalizeTextProp(value);
+                continue;
+              }
+            }
+            props[initialValueKey] = value;
+          }
+        } else if (assignRenderedValues(props, animatedProps)) {
+          hasPseudoSelectors = true;
+        }
+      });
+    }
+
+    if (
+      svgHitTestResponder &&
+      hasPseudoSelectors &&
+      !props.onStartShouldSetResponder
+    ) {
+      props.onStartShouldSetResponder = svgHitTestResponder;
+    }
+
     return props;
   }
 }

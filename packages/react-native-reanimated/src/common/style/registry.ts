@@ -1,5 +1,6 @@
 'use strict';
 import type { UnknownRecord } from '../types';
+import { STYLE_PROPERTIES_CONFIG } from './config';
 import {
   createNativePropsBuilder,
   type NativePropsBuilder,
@@ -8,6 +9,9 @@ import {
 } from './propsBuilder';
 
 const DEFAULT_SEPARATELY_INTERPOLATED_NESTED_PROPERTIES = new Set<string>([
+  // for RN versions before 0.87, use experimental_backgroundImage
+  'backgroundImage',
+  'experimental_backgroundImage',
   'boxShadow',
   'shadowOffset',
   'textShadowOffset',
@@ -16,7 +20,7 @@ const DEFAULT_SEPARATELY_INTERPOLATED_NESTED_PROPERTIES = new Set<string>([
 
 type PropsBuilderEntry = {
   builder: NativePropsBuilder;
-  separatelyInterpolatedNestedProperties?: ReadonlySet<string>;
+  separatelyInterpolatedNestedProperties?: ReadonlySet<string> | undefined;
 };
 
 const PROPS_BUILDERS = new Map<string, PropsBuilderEntry>();
@@ -24,6 +28,14 @@ const PATTERN_PROPS_BUILDERS: Array<{
   matcher: RegExp | ((name: string) => boolean);
   entry: PropsBuilderEntry;
 }> = [];
+
+const SUPPORTED_BUILDER_PROPS = new Set<string>(
+  Object.keys(STYLE_PROPERTIES_CONFIG)
+);
+
+export function isSupportedStyleProp(prop: string): boolean {
+  return SUPPORTED_BUILDER_PROPS.has(prop);
+}
 
 function findEntry(compoundComponentName: string): PropsBuilderEntry | null {
   const [reactViewName] = compoundComponentName.split('$');
@@ -69,6 +81,10 @@ export function registerComponentPropsBuilder<P extends UnknownRecord>(
     separatelyInterpolatedNestedProperties?: readonly string[];
   } = {}
 ) {
+  for (const prop in config) {
+    SUPPORTED_BUILDER_PROPS.add(prop);
+  }
+
   const entry: PropsBuilderEntry = {
     builder: createNativePropsBuilder(config),
     separatelyInterpolatedNestedProperties: options

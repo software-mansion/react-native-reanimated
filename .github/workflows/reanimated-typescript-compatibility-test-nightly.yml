@@ -3,12 +3,18 @@ env:
   YARN_ENABLE_HARDENED_MODE: 0
 on:
   pull_request:
+    branches:
+      - main
     paths:
       - .github/workflows/reanimated-typescript-compatibility-test-nightly.yml
+      - .github/actions/reanimated-typescript-compatibility-check/**
   schedule:
     - cron: '37 19 * * *'
   workflow_call:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   read-compatibility-json:
@@ -17,9 +23,19 @@ jobs:
     outputs:
       react-native-versions-with-nightly: ${{ steps.set-outputs.outputs.react-native-versions-with-nightly }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          sparse-checkout: |
+            /.nvmrc
+            /.github/workflows/helper
+            /packages/react-native-reanimated/compatibility.json
+          sparse-checkout-cone-mode: false
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
       - name: Read compatibility.json
-        run: node .github/workflows/helper/read-compatibility.js
+        run: node --experimental-strip-types .github/workflows/helper/read-compatibility.ts
       - name: Set outputs
         id: set-outputs
         run: |
@@ -38,24 +54,26 @@ jobs:
       cancel-in-progress: true
     steps:
       - name: checkout
-        uses: actions/checkout@v4
-      - name: Use Node.js
-        uses: actions/setup-node@v4
-        with:
-          cache: 'yarn'
-      - name: Clear annotations
-        run: .github/workflows/helper/clear-annotations.sh
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
       - name: Check if react-native version exists
         id: check-react-native-version
         run: |
-          if ! npm view react-native@${{ matrix.react-native-version }} dist-tags ; then 
+          if ! npm view react-native@${{ matrix.react-native-version }} dist-tags ; then
             echo "React Native version ${{ matrix.react-native-version }} does not exist - Skipping..."
             echo "SKIP_BUILD=true" >> $GITHUB_OUTPUT
           fi
 
+      - name: Use Node.js
+        if: ${{ steps.check-react-native-version.outputs.SKIP_BUILD != 'true' }}
+        id: setup-node
+        uses: $/.github/actions/setup-node-yarn
+      - name: Clear annotations
+        if: ${{ steps.check-react-native-version.outputs.SKIP_BUILD != 'true' }}
+        run: .github/workflows/helper/clear-annotations.sh
+
       - name: Run TypeScript Compatibility Check
         if: ${{ steps.check-react-native-version.outputs.SKIP_BUILD != 'true' }}
-        uses: ./.github/actions/reanimated-typescript-compatibility-check
+        uses: $/.github/actions/reanimated-typescript-compatibility-check
         with:
           react-native-version: ${{ matrix.react-native-version }}

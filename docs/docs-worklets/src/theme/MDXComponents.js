@@ -10,18 +10,22 @@ import {
 } from '@site/src/components/Compatibility';
 import Indent from '@site/src/components/Indent';
 import DeprecatedBanner from '@site/src/components/DeprecatedBanner';
-import AvailableFrom from '@site/src/components/AvailableFrom';
+import { Badges } from '@swmansion/t-rex-ui';
 import SerializableSupportedTypesTable from '@site/src/components/SerializableTypes';
 import SVGDiagram from '@site/src/components/SVGDiagram';
 import PlatformTable from '@site/src/components/PlatformTable';
 import CallTable from '@site/src/components/CallTable';
+import RuntimeCallTable from '@site/src/components/RuntimeCallTable';
+import ThreadingSimulation from '@site/src/components/ThreadingSimulation';
+import ThreadingDiagram from '@site/src/components/ThreadingDiagram';
+import ThreadingShowcase from '@site/src/components/ThreadingShowcase';
 
 export default {
   // Re-use the default mapping
   ...MDXComponents,
   // Map the "<Highlight>" tag to our Highlight component
   // `Highlight` will receive all props that were passed to `<Highlight>` in MDX
-  AvailableFrom,
+  Badges,
   InteractiveExample,
   Yes,
   No,
@@ -34,4 +38,8 @@ export default {
   SVGDiagram,
   PlatformTable,
   CallTable,
+  RuntimeCallTable,
+  ThreadingSimulation,
+  ThreadingDiagram,
+  ThreadingShowcase,
 };

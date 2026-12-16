@@ -1,8 +1,7 @@
-import com.android.build.gradle.tasks.ExternalNativeBuildJsonTask
+import com.android.build.api.dsl.LibraryExtension
 import groovy.json.JsonSlurper
 import org.apache.tools.ant.taskdefs.condition.Os
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import java.util.Properties
 import javax.inject.Inject
 
@@ -10,11 +9,30 @@ plugins {
     id("com.android.library")
     id("maven-publish")
     id("com.diffplug.spotless") version "8.4.0"
-    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.android") apply false
+}
+
+fun shouldApplyKotlinAndroidPlugin(): Boolean {
+    val agpMajorVersion = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.substringBefore('.').toInt()
+    if (agpMajorVersion <= 8) {
+        return true
+    }
+
+    val builtInKotlin = providers.gradleProperty("android.builtInKotlin").orNull?.toBoolean() ?: true
+    return !builtInKotlin
+}
+
+if (shouldApplyKotlinAndroidPlugin()) {
+    apply(plugin = "org.jetbrains.kotlin.android")
 }
 
 fun safeExtGet(prop: String, fallback: Any?): Any? =
     if (rootProject.extensions.extraProperties.has(prop)) rootProject.extensions.extraProperties.get(prop) else fallback
+
+fun findRootStringProperty(prop: String): String? =
+    (rootProject.findProperty(prop) as? CharSequence)
+        ?.toString()
+        ?.takeIf { it.isNotEmpty() }
 
 fun safeAppExtGet(prop: String, fallback: Any?): Any? {
     val appProject = rootProject.allprojects.find { it.plugins.hasPlugin("com.android.application") }
@@ -25,9 +43,13 @@ fun safeAppExtGet(prop: String, fallback: Any?): Any? {
 }
 
 fun resolveReactNativeDirectory(): File {
-    val reactNativeLocation = safeAppExtGet("REACT_NATIVE_NODE_MODULES_DIR", null) as String?
-    if (reactNativeLocation != null) {
-        return file(reactNativeLocation)
+    val reactNativeLocationProperty = safeAppExtGet("REACT_NATIVE_NODE_MODULES_DIR", null)
+    if (reactNativeLocationProperty != null) {
+        return when (reactNativeLocationProperty) {
+            is File -> reactNativeLocationProperty
+            is String -> file(reactNativeLocationProperty)
+            else -> file(reactNativeLocationProperty.toString())
+        }
     }
 
     // Fallback to node resolver for custom directory structures like monorepos.
@@ -51,11 +73,6 @@ fun getReactNativeVersion(): String {
     val reactProperties = Properties()
     file("$reactNativeRootDir/ReactAndroid/gradle.properties").inputStream().use { reactProperties.load(it) }
     return reactProperties.getProperty("VERSION_NAME")
-}
-
-fun getReactNativeMinorVersion(): Int {
-    val reactNativeVersion = getReactNativeVersion()
-    return if (reactNativeVersion.startsWith("0.0.0-")) 1000 else reactNativeVersion.split(".")[1].toInt()
 }
 
 fun getReanimatedVersion(): String {
@@ -98,12 +115,12 @@ fun getReanimatedStaticFeatureFlags(): String {
 }
 
 fun validateConflictingFeatureFlags(featureFlags: HashMap<String, String>) {
-    val androidSyncUiProps = featureFlags["ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS"] == "true"
-    val sharedElementTransitions = featureFlags["ENABLE_SHARED_ELEMENT_TRANSITIONS"] == "true"
+    val useAnimationBackend = featureFlags["USE_ANIMATION_BACKEND"] == "true"
+    val forceReactRenderForSettledAnimations = featureFlags["FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS"] == "true"
 
-    if (androidSyncUiProps && sharedElementTransitions) {
+    if (useAnimationBackend && forceReactRenderForSettledAnimations) {
         throw GradleException(
-            "[Reanimated] The feature flags `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` and `ENABLE_SHARED_ELEMENT_TRANSITIONS` cannot be enabled simultaneously. Please disable one of them in your package.json."
+            "[Reanimated] The feature flags `USE_ANIMATION_BACKEND` and `FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS` cannot be enabled simultaneously. If you want to use the animation backend, you need to explicitly disable `FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS` feature flag (enabled by default) in your package.json."
         )
     }
 }
@@ -124,10 +141,15 @@ val REANIMATED_FEATURE_FLAGS: String = getReanimatedStaticFeatureFlags()
 version = REANIMATED_VERSION
 
 val reanimatedPrefabHeadersDir: File = project.file("${layout.buildDirectory.get().asFile.absolutePath}/prefab-headers/reanimated")
+val reanimatedCodegenDir: File = project.file("${layout.buildDirectory.get().asFile.absolutePath}/generated/source/codegen/jni")
 
 fun reactNativeArchitectures(): List<String> {
     val value = project.findProperty("reactNativeArchitectures") as String?
-    return value?.split(",") ?: listOf("armeabi-v7a", "x86", "x86_64", "arm64-v8a")
+    return value?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.ifEmpty { null }
+        ?: listOf("armeabi-v7a", "x86", "x86_64", "arm64-v8a")
 }
 
 if (project == rootProject) {
@@ -139,16 +161,21 @@ if (project == rootProject) {
     }
 }
 
-android {
-    compileSdk = safeExtGet("compileSdkVersion", 36) as Int
+apply(from = "./generate-stub-pch.gradle.kts")
+
+extensions.configure<LibraryExtension> {
+    compileSdk = safeExtGet("compileSdkVersion", 37) as Int
 
     namespace = "com.swmansion.reanimated"
 
-    if (rootProject.hasProperty("ndkPath")) {
-        ndkPath = rootProject.extensions.extraProperties.get("ndkPath") as String
+    val resolvedNdkPath = findRootStringProperty("ndkPath")
+    if (resolvedNdkPath != null) {
+        ndkPath = resolvedNdkPath
     }
-    if (rootProject.hasProperty("ndkVersion")) {
-        ndkVersion = rootProject.extensions.extraProperties.get("ndkVersion") as String
+
+    val resolvedNdkVersion = findRootStringProperty("ndkVersion")
+    if (resolvedNdkVersion != null) {
+        ndkVersion = resolvedNdkVersion
     }
 
     buildFeatures {
@@ -172,7 +199,6 @@ android {
         buildConfigField("String", "REANIMATED_VERSION_JAVA", "\"$REANIMATED_VERSION\"")
         buildConfigField("boolean", "IS_INTERNAL_BUILD", "false")
         buildConfigField("int", "EXOPACKAGE_FLAGS", "0")
-
         @Suppress("UnstableApiUsage")
         externalNativeBuild {
             cmake {
@@ -184,6 +210,7 @@ android {
                     "-DREANIMATED_PROFILING=$REANIMATED_PROFILING",
                     "-DREANIMATED_VERSION=$REANIMATED_VERSION",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    "-DREANIMATED_CODEGEN_DIR=${toPlatformFileString(reanimatedCodegenDir.path)}",
                     "-DREANIMATED_FEATURE_FLAGS=$REANIMATED_FEATURE_FLAGS"
                 )
                 abiFilters.addAll(reactNativeArchitectures())
@@ -196,7 +223,6 @@ android {
 
     externalNativeBuild {
         cmake {
-            this.version = System.getenv("CMAKE_VERSION") ?: "3.22.1"
             path = file("CMakeLists.txt")
         }
     }
@@ -234,31 +260,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    project.tasks.withType<ExternalNativeBuildJsonTask>().configureEach {
-        val isExampleApp = IS_REANIMATED_EXAMPLE_APP
-        val pkgDir = packageDir
-        val cxxRoot = File(project.buildDir.parentFile, ".cxx")
-        doLast {
-            if (!isExampleApp) {
-                return@doLast
-            }
-            val generated = cxxRoot.walkTopDown()
-                .filter { it.name == "compile_commands.json" && it.isFile }
-                .maxByOrNull { it.lastModified() }
-            if (generated == null) {
-                logger.warn("Failed to generate clangd metadata: no compile_commands.json under $cxxRoot")
-                return@doLast
-            }
-            File("$pkgDir/compile_commands.json").writeText(generated.readText())
-            logger.info("Generated clangd metadata from $generated.")
-        }
+    if (IS_REANIMATED_EXAMPLE_APP) {
+        apply(from = "../../../scripts/llvm-tools/android-hook.gradle.kts")
     }
 }
 
 if (project != rootProject) {
-    kotlin {
+    extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension> {
         compilerOptions {
             jvmTarget = JvmTarget.fromTarget("17")
+            if (IS_REANIMATED_EXAMPLE_APP) {
+                freeCompilerArgs.add("-Xwarning-level=DEPRECATION:error")
+            }
         }
     }
 }
@@ -354,7 +367,7 @@ tasks.named("preBuild") { dependsOn("prepareReanimatedHeadersForPrefabs") }
 
 // Workaround for AGP 9 + Kotlin 2.x lint K2 UAST crash on .gradle.kts build scripts.
 // See: https://issuetracker.google.com/issues/432144179
-tasks.configureEach { if (name.startsWith("lintVital")) enabled = false }
+tasks.configureEach { if (name.startsWith("lint")) enabled = false }
 
 if (project != rootProject) {
     evaluationDependsOn(":react-native-worklets")

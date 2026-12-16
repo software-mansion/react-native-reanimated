@@ -4,26 +4,30 @@
   "private": true,
   "scripts": {
     "build": "cd ios && bundle install && bundle exec pod update --no-repo-update",
-    "android": "react-native run-android",
+    "android": "react-native run-android --active-arch-only",
     "ios": "react-native run-ios",
     "start": "react-native start",
-    "format": "prettier --write --list-different .",
-    "lint": "eslint . --max-warnings 0",
-    "type:check": "tsc --noEmit"
+    "format": "yarn run --top-level oxfmt .",
+    "lint": "yarn run --top-level oxlint . --max-warnings 0 && yarn run --top-level oxfmt --check .",
+    "type:check": "tsc --noEmit && tsc --noEmit --project scripts/tsconfig.json",
+    "runtime-tests": "node --experimental-strip-types ./scripts/runtime-tests-server.mts --launch",
+    "runtime-tests:server": "node --experimental-strip-types ./scripts/runtime-tests-server.mts"
   },
   "dependencies": {
     "common-app": "workspace:*",
-    "react": "19.2.3",
-    "react-native": "0.85.2"
+    "react": "19.3.0",
+    "react-native": "0.89.0",
+    "react-native-screens": "patch:react-native-screens@npm%3A4.30.1#~/.yarn/patches/react-native-screens-npm-4.30.1.patch"
   },
   "devDependencies": {
-    "@types/react": "19.2.2",
-    "eslint": "9.37.0",
-    "prettier": "3.6.2",
-    "typescript": "5.9.3"
+    "@types/react": "19.2.18",
+    "@types/ws": "8.18.1",
+    "typescript": "5.9.3",
+    "worklets-oxc-plugin": "workspace:*",
+    "ws": "8.21.0"
   },
   "engines": {
-    "node": ">= 22.11.0"
+    "node": "^22.13.0 || ^24.3.0 || >= 26.0.0"
   },
   "installConfig": {
     "selfReferences": false
@@ -34,18 +38,26 @@
       "DISABLE_COMMIT_PAUSING_MECHANISM": true,
       "ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS": false,
       "IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS": false,
-      "EXPERIMENTAL_CSS_ANIMATIONS_FOR_SVG_COMPONENTS": true,
-      "USE_SYNCHRONIZABLE_FOR_MUTABLES": true,
+      "IOS_CSS_CORE_ANIMATION": true,
+      "ANDROID_CSS_PLATFORM_TRANSITIONS": true,
       "USE_COMMIT_HOOK_ONLY_FOR_REACT_COMMITS": true,
       "ENABLE_SHARED_ELEMENT_TRANSITIONS": true,
-      "FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS": true
+      "FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS": true,
+      "USE_ANIMATION_BACKEND": false
     }
   },
   "worklets": {
     "staticFeatureFlags": {
       "RUNTIME_TEST_FLAG": true,
-      "IOS_DYNAMIC_FRAMERATE_ENABLED": true,
-      "FETCH_PREVIEW_ENABLED": false
+      "IOS_DYNAMIC_FRAMERATE_ENABLED": true
+    }
+  },
+  "codegenConfig": {
+    "name": "RuntimeTestObserverSpec",
+    "type": "modules",
+    "jsSrcsDir": "../common-app/runtime-tests/ReJest/native",
+    "android": {
+      "javaPackageName": "com.fabricexample"
     }
   }
 }

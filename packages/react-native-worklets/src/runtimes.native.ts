@@ -1,10 +1,16 @@
 'use strict';
 
-import { getStaticFeatureFlag } from './featureFlags/featureFlags';
 import {
-  addGuardImplementation,
-  addNoBundleModeGuardImplementation,
-} from './guardImplementation';
+  evaluateLazyBundles,
+  getLazyBundleRegistry,
+  getLoadedLazyBundles,
+  installLazyBundleRegistrar,
+  makeLazyBundleRegistrar,
+  registerWorkerRuntimeForLazyBundles,
+} from './bundleMode/lazyBundles';
+import { isBundleModeEnabled } from './debug/bundleMode';
+import { getStaticFeatureFlag } from './featureFlags/featureFlags';
+import { addNoBundleModeGuardImplementation } from './guardImplementation';
 import {
   getMemorySafeCapturableConsole,
   setupConsole,
@@ -16,9 +22,9 @@ import {
   makeShareableCloneOnUIRecursive,
 } from './memory/serializable';
 import { serializableMappingCache } from './memory/serializableMappingCache';
+import type { SerializableRef } from './memory/types';
 import { setupRunLoop } from './runLoop/workletRuntime';
 import { RuntimeKind } from './runtimeKind';
-import { scheduleOnRN } from './threads';
 import type {
   WorkletFunction,
   WorkletRuntime,
@@ -29,6 +35,41 @@ import { WorkletsModule } from './WorkletsModule/NativeWorklets';
 
 const SHOULD_CAPTURE_SCHEDULE_STACK =
   __DEV__ && getStaticFeatureFlag('ENABLE_CROSS_RUNTIME_STACK_TRACES');
+
+function createSerializableArguments<Args extends unknown[]>(
+  args: Args
+): SerializableRef<Args> | undefined {
+  return args.length === 0 ? undefined : createSerializable(args);
+}
+
+function runSyncRuntimeJob<Args extends unknown[], ReturnValue>(
+  worklet: WorkletFunction<Args, ReturnValue>,
+  args: Args
+): SerializableRef<ReturnValue> {
+  'worklet';
+  return makeShareableCloneOnUIRecursive(
+    worklet(...args)
+  ) as SerializableRef<ReturnValue>;
+}
+
+function runAsyncRuntimeJob<Args extends unknown[], ReturnValue>(
+  worklet: WorkletFunction<Args, ReturnValue>,
+  args: Args,
+  resolve: (value: ReturnValue | PromiseLike<ReturnValue>) => void,
+  reject: (reason: unknown) => void
+): void {
+  'worklet';
+  try {
+    const result = worklet(...args);
+    const serializedResult = globalThis.__serializer(
+      result
+    ) as SerializableRef<ReturnValue>;
+    globalThis.__workletsModuleProxy.handlePromise(resolve, serializedResult);
+  } catch (error) {
+    const serializedError = globalThis.__serializer(error);
+    globalThis.__workletsModuleProxy.handlePromise(reject, serializedError);
+  }
+}
 
 /**
  * The ID of the [UI Worklet
@@ -80,10 +121,12 @@ export function createWorkletRuntime(
 
   let name: string;
   let initializerFn: (() => void) | undefined;
-  let useDefaultQueue = true;
-  let customQueue: object | undefined;
+  let queue: 'default' | object | null = 'default';
   let animationQueuePollingRate: number;
   let enableEventLoop = true;
+  let enableLocking = true;
+  let enableNetworking = true;
+  let abortable = false;
   if (typeof nameOrConfig === 'string') {
     name = nameOrConfig;
     initializerFn = initializer;
@@ -91,13 +134,42 @@ export function createWorkletRuntime(
     // TODO: Make anonymous name globally unique.
     name = nameOrConfig?.name ?? 'anonymous';
     initializerFn = nameOrConfig?.initializer;
-    useDefaultQueue = nameOrConfig?.useDefaultQueue ?? true;
-    customQueue = nameOrConfig?.customQueue;
+    if (nameOrConfig?.queue !== undefined) {
+      queue = nameOrConfig.queue;
+    } else if (nameOrConfig?.useDefaultQueue === false) {
+      queue = nameOrConfig.customQueue ?? null;
+    }
     animationQueuePollingRate = Math.round(
       nameOrConfig?.animationQueuePollingRate ?? 16
     );
-    enableEventLoop = nameOrConfig?.enableEventLoop ?? true;
+    enableLocking = nameOrConfig?.enableLocking ?? true;
+    if (__DEV__ && !enableLocking && nameOrConfig?.enableEventLoop) {
+      throw new Error(
+        '[Worklets] The Event Loop cannot be enabled on a runtime with locking disabled.'
+      );
+    }
+    if (__DEV__ && queue === null && nameOrConfig?.enableEventLoop) {
+      throw new Error(
+        '[Worklets] The Event Loop cannot be enabled on a runtime without a queue.'
+      );
+    }
+    enableEventLoop =
+      enableLocking && queue !== null
+        ? (nameOrConfig?.enableEventLoop ?? true)
+        : false;
+    /**
+     * The networking API depends on the Event Loop - `whatwg-fetch` resolves
+     * its responses through `setTimeout`. Without it, requests would hang
+     * instead of failing visibly.
+     */
+    enableNetworking =
+      (nameOrConfig?.enableNetworking ?? true) && enableEventLoop;
+    abortable = nameOrConfig?.abortable ?? false;
   }
+
+  const useDefaultQueue = queue === 'default';
+  const customQueue =
+    typeof queue === 'object' && queue !== null ? queue : undefined;
 
   if (initializerFn && !isWorkletFunction(initializerFn)) {
     throw new Error(
@@ -105,7 +177,13 @@ export function createWorkletRuntime(
     );
   }
 
-  return WorkletsModule.createWorkletRuntime(
+  const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
+  const lazyBundles = getLoadedLazyBundles();
+  const deferInitializer = lazyBundles.length > 0 && !!initializerFn;
+  const eagerInitializerFn = deferInitializer ? undefined : initializerFn;
+
+  const workletRuntime = WorkletsModule.createWorkletRuntime(
     name,
     createSerializable(() => {
       'worklet';
@@ -114,16 +192,46 @@ export function createWorkletRuntime(
         setupConsole(runtimeBoundCapturableConsole!);
       } else if (__DEV__) {
         setupConsoleForwarding(runtimeBoundCapturableConsole!);
+        installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
+        evaluateLazyBundles(lazyBundles);
       }
       if (enableEventLoop) {
         setupRunLoop(animationQueuePollingRate);
       }
-      initializerFn?.();
+      eagerInitializerFn?.();
     }),
     useDefaultQueue,
     customQueue,
-    enableEventLoop
+    enableEventLoop,
+    enableLocking,
+    enableNetworking,
+    abortable
   );
+
+  /**
+   * The initializer can be defined in a lazy chunk. Its closure is unpacked
+   * before the runtime runs the initializer worklet above, so it must be sent
+   * only after the runtime has evaluated the lazy chunks.
+   */
+  if (deferInitializer) {
+    const deferredInitializerFn = initializerFn!;
+    runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      deferredInitializerFn();
+    });
+  }
+
+  if (queue !== null && enableLocking) {
+    const missedLazyBundles = registerWorkerRuntimeForLazyBundles(
+      workletRuntime.runtimeId,
+      lazyBundles
+    );
+    if (missedLazyBundles.length > 0) {
+      scheduleOnRuntime(workletRuntime, evaluateLazyBundles, missedLazyBundles);
+    }
+  }
+
+  return workletRuntime;
 }
 
 /**
@@ -165,16 +273,15 @@ export function scheduleOnRuntime<Args extends unknown[], ReturnValue>(
 
   WorkletsModule.scheduleOnRuntime(
     workletRuntime,
-    createSerializable(() => {
-      'worklet';
-      worklet(...args);
-      globalThis.__callMicrotasks?.();
-    }),
+    createSerializable(worklet),
+    createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
 
-if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+if (!isBundleModeEnabled()) {
   function scheduleOnRuntimeWorklet<Args extends unknown[], ReturnValue>(
     workletRuntime: WorkletRuntime,
     worklet: WorkletFunction<Args, ReturnValue>,
@@ -189,11 +296,8 @@ if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
 
     globalThis.__workletsModuleProxy.scheduleOnRuntime(
       workletRuntime,
-      globalThis.__serializer(() => {
-        'worklet';
-        worklet(...args);
-        globalThis.__callMicrotasks?.();
-      })
+      globalThis.__serializer(worklet),
+      args.length === 0 ? undefined : globalThis.__serializer(args)
     );
   }
 
@@ -243,16 +347,15 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
 
   WorkletsModule.scheduleOnRuntimeWithId(
     runtimeId,
-    createSerializable(() => {
-      'worklet';
-      worklet(...args);
-      globalThis.__callMicrotasks?.();
-    }),
+    createSerializable(worklet),
+    createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
 
-if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+if (!isBundleModeEnabled()) {
   function scheduleOnRuntimeWithIdWorklet<Args extends unknown[], ReturnValue>(
     runtimeId: number,
     worklet: WorkletFunction<Args, ReturnValue>,
@@ -267,11 +370,8 @@ if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
 
     globalThis.__workletsModuleProxy.scheduleOnRuntimeWithId(
       runtimeId,
-      globalThis.__serializer(() => {
-        'worklet';
-        worklet(...args);
-        globalThis.__callMicrotasks?.();
-      })
+      globalThis.__serializer(worklet),
+      args.length === 0 ? undefined : globalThis.__serializer(args)
     );
   }
 
@@ -340,11 +440,8 @@ export function runOnRuntimeSync<Args extends unknown[], ReturnValue>(
 
   return WorkletsModule.runOnRuntimeSync(
     workletRuntime,
-    createSerializable(() => {
-      'worklet';
-      const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
-    }),
+    createSerializable(runSyncRuntimeJob),
+    createSerializable([worklet, args]),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -390,11 +487,8 @@ export function runOnRuntimeSyncWithId<Args extends unknown[], ReturnValue>(
 
   return WorkletsModule.runOnRuntimeSyncWithId(
     runtimeId,
-    createSerializable(() => {
-      'worklet';
-      const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
-    }),
+    createSerializable(runSyncRuntimeJob),
+    createSerializable([worklet, args]),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -413,8 +507,6 @@ export function runOnRuntimeSyncWithId<Args extends unknown[], ReturnValue>(
  * @param worklet - The worklet to run.
  * @param args - The arguments to pass to the worklet.
  * @returns A Promise that resolves to the return value of the worklet.
- * @throws If called from a runtime other than the [RN
- *   Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#rn-runtime).
  * @see https://docs.swmansion.com/react-native-worklets/docs/threading/runOnRuntimeAsync
  */
 // @ts-expect-error This overload is correct since it's what user sees in their code
@@ -431,11 +523,6 @@ export function runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
   ...args: Args
 ): Promise<ReturnValue> {
   if (__DEV__) {
-    if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
-      throw new Error(
-        '[Worklets] `runOnRuntimeAsync` can only be called on the RN Runtime.'
-      );
-    }
     if (!isWorkletFunction(worklet)) {
       throw new Error(
         '[Worklets] The function passed to `runOnRuntimeAsync` is not a worklet.'
@@ -443,46 +530,99 @@ export function runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
     }
   }
 
-  const scheduleStack = SHOULD_CAPTURE_SCHEDULE_STACK
-    ? new Error().stack
-    : undefined;
   return new Promise<ReturnValue>((resolve, reject) => {
     if (__DEV__) {
-      // in DEV mode we call serializable conversion here because in case the object
-      // can't be converted, we will get a meaningful stack-trace as opposed to the
-      // situation when conversion is only done via microtask queue. This does not
-      // make the app particularily less efficient as converted objects are cached
-      // and for a given worklet the conversion only happens once.
       createSerializable(worklet);
       createSerializable(args);
     }
 
+    const scheduleStack = SHOULD_CAPTURE_SCHEDULE_STACK
+      ? new Error().stack
+      : undefined;
+
+    const serializableResolve = createSerializable(resolve);
+    const serializableReject = createSerializable(reject);
+
     WorkletsModule.scheduleOnRuntime(
       workletRuntime,
-      createSerializable(() => {
-        'worklet';
-        try {
-          const result = worklet(...args);
-          scheduleOnRN(resolve, result);
-        } catch (error) {
-          scheduleOnRN(reject, error);
-        }
-        globalThis.__callMicrotasks?.();
-      }),
+      createSerializable(runAsyncRuntimeJob),
+      createSerializable([worklet, args, resolve, reject]),
+      serializableResolve,
+      serializableReject,
       scheduleStack
     );
   });
 }
 
-if (__DEV__ && !globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+/**
+ * Lets you asynchronously run a
+ * [worklet](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/glossary#worklet)
+ * on a [Worker
+ * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#worker-runtime)
+ * identified by the runtime's id.
+ *
+ * Check
+ * {@link https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds}
+ * for more information about the different runtime kinds.
+ *
+ * - The worklet is scheduled on the Worker Runtime's [Async
+ *   Queue](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/Common/cpp/worklets/RunLoop/AsyncQueue.h)
+ *
+ * @param runtimeId - The id of the runtime to schedule the worklet on.
+ * @param worklet - The worklet to schedule.
+ * @param args - The arguments to pass to the worklet.
+ * @returns The return value of the worklet.
+ */
+// @ts-expect-error This overload is correct since it's what user sees in their code
+// before it's transformed by Worklets Babel plugin.
+export function runOnRuntimeAsyncWithId<Args extends unknown[], ReturnValue>(
+  runtimeId: number,
+  worklet: (...args: Args) => ReturnValue,
+  ...args: Args
+): Promise<ReturnValue>;
+
+export function runOnRuntimeAsyncWithId<Args extends unknown[], ReturnValue>(
+  runtimeId: number,
+  worklet: WorkletFunction<Args, ReturnValue>,
+  ...args: Args
+): Promise<ReturnValue> {
+  if (__DEV__ && !isWorkletFunction(worklet)) {
+    throw new Error(
+      '[Worklets] The function passed to `runOnRuntimeAsyncWithId` is not a worklet.'
+    );
+  }
+
+  return new Promise<ReturnValue>((resolve, reject) => {
+    if (__DEV__) {
+      createSerializable(worklet);
+      createSerializable(args);
+    }
+
+    const scheduleStack = SHOULD_CAPTURE_SCHEDULE_STACK
+      ? new Error().stack
+      : undefined;
+
+    const serializableResolve = createSerializable(resolve);
+    const serializableReject = createSerializable(reject);
+
+    WorkletsModule.scheduleOnRuntimeWithId(
+      runtimeId,
+      createSerializable(runAsyncRuntimeJob),
+      createSerializable([worklet, args, resolve, reject]),
+      serializableResolve,
+      serializableReject,
+      scheduleStack
+    );
+  });
+}
+
+if (__DEV__ && !isBundleModeEnabled()) {
   /**
    * QoL guards to give a meaningful error message when the user tries to call
    * these functions on Worklet Runtimes outside of the Bundle Mode.
    */
-  addGuardImplementation(
-    runOnRuntimeAsync,
-    '`runOnRuntimeAsync` can only be called on the RN Runtime.'
-  );
+  addNoBundleModeGuardImplementation(runOnRuntimeAsync);
+  addNoBundleModeGuardImplementation(runOnRuntimeAsyncWithId);
   addNoBundleModeGuardImplementation(runOnRuntimeSync);
   addNoBundleModeGuardImplementation(runOnRuntimeSyncWithId);
 }
@@ -493,4 +633,20 @@ export function getUIRuntimeHolder(): object {
 
 export function getUISchedulerHolder(): object {
   return WorkletsModule.getUISchedulerHolder();
+}
+
+export function abortWorkletRuntime(runtimeId: number): boolean {
+  return WorkletsModule.abortWorkletRuntime(runtimeId);
+}
+
+if (!isBundleModeEnabled()) {
+  function abortWorkletRuntimeWorklet(runtimeId: number): boolean {
+    'worklet';
+    return globalThis.__workletsModuleProxy.abortWorkletRuntime(runtimeId);
+  }
+
+  serializableMappingCache.set(
+    abortWorkletRuntime,
+    createSerializable(abortWorkletRuntimeWorklet)
+  );
 }

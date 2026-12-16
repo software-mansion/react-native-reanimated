@@ -13,18 +13,21 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
-  runOnJS,
+  getDynamicFeatureFlag,
+  setDynamicFeatureFlag,
   SharedTransition,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import leavesBackground from './assets/nature/leaves.jpg';
+import { withSharedTransitionBoundary } from './withSharedTransitionBoundary';
 
 const windowWidth = Dimensions.get('window').width;
 const windowHeight = Dimensions.get('window').height;
@@ -45,17 +48,15 @@ const springOptions = {
   damping: 15,
 };
 
-const transition = undefined;
-
-// SharedTransition.custom((values) => {
-//   'worklet';
-//   return {
-//     width: withSpring(values.targetWidth, springOptions),
-//     height: withSpring(values.targetHeight, springOptions),
-//     originX: withSpring(values.targetOriginX, springOptions),
-//     originY: withSpring(values.targetOriginY, springOptions),
-//   };
-// });
+const transition = SharedTransition.custom((values) => {
+  'worklet';
+  return {
+    width: withSpring(values.targetWidth, springOptions),
+    height: withSpring(values.targetHeight, springOptions),
+    originX: withSpring(values.targetOriginX, springOptions),
+    originY: withSpring(values.targetOriginY, springOptions),
+  };
+});
 
 const Stack = createNativeStackNavigator<StackParamList>();
 
@@ -88,7 +89,7 @@ const profiles = {
 
 type Tag = keyof typeof profiles;
 
-function ProfilesScreen({
+function ProfilesScreenContent({
   navigation,
 }: NativeStackScreenProps<StackParamList, 'Profiles'>) {
   const goToDetails = (tag: Tag) => {
@@ -220,7 +221,7 @@ const forests = [
   },
 ] as const;
 
-function HomeScreen({
+function HomeScreenContent({
   route,
   navigation,
 }: NativeStackScreenProps<StackParamList, 'Home'>) {
@@ -358,7 +359,7 @@ const homeStyles = StyleSheet.create({
 
 const FLING_LIMIT = 160;
 
-function DetailsScreen({
+function DetailsScreenContent({
   route,
   navigation,
 }: NativeStackScreenProps<StackParamList, 'Details'>) {
@@ -374,8 +375,12 @@ function DetailsScreen({
     navigation.goBack();
   };
 
-  const pan = Gesture.Pan()
-    .onChange((event) => {
+  const pan = usePanGesture({
+    onFinalize: () => {
+      translation.x.value = withSpring(0, springOptions);
+      translation.y.value = withSpring(0, springOptions);
+    },
+    onUpdate: (event) => {
       translation.x.value += event.changeX;
       translation.y.value += event.changeY;
 
@@ -387,14 +392,11 @@ function DetailsScreen({
       ) {
         if (!runOnlyOnce.value) {
           runOnlyOnce.value = true;
-          runOnJS(goBack)();
+          scheduleOnRN(goBack);
         }
       }
-    })
-    .onFinalize(() => {
-      translation.x.value = withSpring(0, springOptions);
-      translation.y.value = withSpring(0, springOptions);
-    });
+    },
+  });
 
   const animatedStyle = useAnimatedStyle(() => {
     return {
@@ -498,7 +500,18 @@ const detailStyles = StyleSheet.create({
   },
 });
 
+const ProfilesScreen = withSharedTransitionBoundary(ProfilesScreenContent);
+const HomeScreen = withSharedTransitionBoundary(HomeScreenContent);
+const DetailsScreen = withSharedTransitionBoundary(DetailsScreenContent);
+
 export default function ProfilesExample() {
+  React.useEffect(() => {
+    const flag = 'TRACK_SYNCHRONOUS_PROPS_IN_LAYOUT_ANIMATIONS';
+    const previous = getDynamicFeatureFlag(flag);
+    setDynamicFeatureFlag(flag, true);
+    return () => setDynamicFeatureFlag(flag, previous);
+  }, []);
+
   // hide header of parent stack
   const navigation = useNavigation();
   React.useLayoutEffect(() => {

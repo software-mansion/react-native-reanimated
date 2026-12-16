@@ -11,6 +11,8 @@ on:
       - '.github/workflows/npm-package-publish.yml'
       - '.github/actions/npm-package-publish/**'
   pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/npm-reanimated-publish.yml'
       - '.github/workflows/npm-package-publish.yml'
@@ -18,6 +20,7 @@ on:
   merge_group:
     branches:
       - main
+  workflow_call:
   workflow_dispatch:
     inputs:
       publish:
@@ -52,11 +55,11 @@ on:
 
 jobs:
   npm-reanimated-publish:
-    uses: ./.github/workflows/npm-package-publish.yml
+    uses: $/.github/workflows/npm-package-publish.yml
     with:
       package-name: 'react-native-reanimated'
       package-json-path: 'packages/react-native-reanimated/package.json'
       release-type: ${{ github.event_name == 'schedule' && 'nightly' || inputs.release-type || 'nightly' }}
       version: ${{ inputs.version }}
       npm-tag: ${{ inputs.npm-tag }}
-      publish: ${{ inputs.publish || false }}
+      publish: ${{ github.event_name == 'schedule' || inputs.publish || false }}

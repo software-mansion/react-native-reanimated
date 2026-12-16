@@ -13,8 +13,11 @@ import { Button, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Layout,
   SharedTransition,
+  SharedTransitionType,
   withSpring,
 } from 'react-native-reanimated';
+
+import { withSharedTransitionBoundary } from './withSharedTransitionBoundary';
 
 const Stack = createNativeStackNavigator();
 const Context = createContext({
@@ -30,60 +33,59 @@ function getTheme(theme: boolean, disabled: boolean) {
   const style = theme
     ? { backgroundColor: 'purple' }
     : { backgroundColor: 'pink' };
-  // const config = { duration: 1300 };
-  // const customTransition = SharedTransition.custom((values) => {
-  //   'worklet';
-  //   return {
-  //     width: withSpring(values.targetWidth, config),
-  //     height: withSpring(values.targetHeight, config),
-  //     originX: withSpring(values.targetOriginX, config),
-  //     originY: withSpring(values.targetOriginY, config),
-  //     borderRadius: withSpring(values.targetBorderRadius, config),
-  //   };
-  // })
-  //   .progressAnimation((values, progress) => {
-  //     'worklet';
-  //     const getValue = (
-  //       progress: number,
-  //       target: number,
-  //       current: number
-  //     ): number => {
-  //       return (
-  //         (2 * progress * progress - progress) * (target - current) + current
-  //       );
-  //     };
-  //     return {
-  //       width: getValue(progress, values.targetWidth, values.currentWidth),
-  //       height: getValue(progress, values.targetHeight, values.currentHeight),
-  //       originX: getValue(
-  //         progress,
-  //         values.targetOriginX,
-  //         values.currentOriginX
-  //       ),
-  //       originY: getValue(
-  //         progress,
-  //         values.targetOriginY,
-  //         values.currentOriginY
-  //       ),
-  //       borderRadius: getValue(
-  //         progress,
-  //         values.targetBorderRadius,
-  //         values.currentBorderRadius
-  //       ),
-  //     };
-  //   })
-  //   .defaultTransitionType(SharedTransitionType.ANIMATION);
-  const transition = undefined;
-  // const transition = disabled
-  //   ? undefined
-  //   : theme
-  //     ? customTransition
-  //     : new SharedTransition();
+  const config = { duration: 1300 };
+  const customTransition = SharedTransition.custom((values) => {
+    'worklet';
+    return {
+      width: withSpring(values.targetWidth, config),
+      height: withSpring(values.targetHeight, config),
+      originX: withSpring(values.targetOriginX, config),
+      originY: withSpring(values.targetOriginY, config),
+      borderRadius: withSpring(values.targetBorderRadius, config),
+    };
+  })
+    .progressAnimation((values, progress) => {
+      'worklet';
+      const getValue = (
+        progress: number,
+        target: number,
+        current: number
+      ): number => {
+        return (
+          (2 * progress * progress - progress) * (target - current) + current
+        );
+      };
+      return {
+        width: getValue(progress, values.targetWidth, values.currentWidth),
+        height: getValue(progress, values.targetHeight, values.currentHeight),
+        originX: getValue(
+          progress,
+          values.targetOriginX,
+          values.currentOriginX
+        ),
+        originY: getValue(
+          progress,
+          values.targetOriginY,
+          values.currentOriginY
+        ),
+        borderRadius: getValue(
+          progress,
+          values.targetBorderRadius as number,
+          values.currentBorderRadius as number
+        ),
+      };
+    })
+    .defaultTransitionType(SharedTransitionType.ANIMATION);
+  const transition = disabled
+    ? undefined
+    : theme
+      ? customTransition
+      : SharedTransition.duration(500);
 
   return { style, transition };
 }
 
-function Screen1({ navigation }: NativeStackScreenProps<ParamListBase>) {
+function Screen1Content({ navigation }: NativeStackScreenProps<ParamListBase>) {
   const { theme, disabled, modals, toggleTheme, toggleDisabled, toggleModals } =
     useContext(Context);
   const { style, transition } = useMemo(
@@ -157,7 +159,7 @@ function Screen1({ navigation }: NativeStackScreenProps<ParamListBase>) {
   );
 }
 
-function Screen2({ navigation }: NativeStackScreenProps<ParamListBase>) {
+function Screen2Content({ navigation }: NativeStackScreenProps<ParamListBase>) {
   const { theme, disabled, toggleTheme, toggleDisabled } = useContext(Context);
   const { style, transition } = useMemo(
     () => getTheme(theme, disabled),
@@ -216,7 +218,7 @@ function Screen2({ navigation }: NativeStackScreenProps<ParamListBase>) {
   );
 }
 
-function Screen3({ navigation }: NativeStackScreenProps<ParamListBase>) {
+function Screen3Content({ navigation }: NativeStackScreenProps<ParamListBase>) {
   const { theme, disabled, toggleTheme, toggleDisabled } = useContext(Context);
   const { style, transition } = useMemo(
     () => getTheme(theme, disabled),
@@ -275,7 +277,11 @@ function Screen3({ navigation }: NativeStackScreenProps<ParamListBase>) {
   );
 }
 
-export default function ReducedMotionSharedExample() {
+const Screen1 = withSharedTransitionBoundary(Screen1Content);
+const Screen2 = withSharedTransitionBoundary(Screen2Content);
+const Screen3 = withSharedTransitionBoundary(Screen3Content);
+
+export default function ChangeThemeExample() {
   const [theme, setTheme] = useState(true);
   const [disabled, setDisabled] = useState(false);
   const [modals, setModals] = useState(false);

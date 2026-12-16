@@ -1,4 +1,8 @@
-#import <react/debug/react_native_assert.h>
+#import <dispatch/dispatch.h>
+
+#import <cstring>
+
+#import <reanimated/Compat/ReactNativeDebug.h>
 
 constexpr auto turboModuleManagerQueueLabel = "com.meta.react.turbomodulemanager.queue";
 

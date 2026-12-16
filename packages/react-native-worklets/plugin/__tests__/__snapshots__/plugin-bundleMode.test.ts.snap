@@ -1,0 +1,314 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps default and named imports live in a worklet with captures 1`] = `
+""worklet-module";
+
+import _module from "./values";
+import { value as _exports } from "./values";
+export default (function testTs1Factory([offset]) {
+  const testTs1 = function () {
+    "use no memo";
+
+    return _module + _exports + offset;
+  };
+  testTs1.__closure = [offset];
+  testTs1.__pluginVersion = "x.y.z";
+  testTs1.__workletHash = module.id;
+  return testTs1;
+});"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules loads nested virtual modules when an import is named require 1`] = `
+"import { value as _require } from "some-library";
+export default require("metro:inline;base64,<worklet>").default;"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules loads nested virtual modules when an import is named require 2`] = `
+""worklet-module";
+
+import { value as _require } from "some-library";
+const outer = function () {
+  "use no memo";
+
+  const inner = require("metro:inline;base64,<worklet>").default;
+  return inner() + _require;
+};
+outer.__pluginVersion = "x.y.z";
+outer.__workletHash = module.id;
+export default outer;"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules preserves the shorthand key and shadowed parameter when renaming an import 1`] = `
+""worklet-module";
+
+import { value as _global } from "some-library";
+const read = function () {
+  "use no memo";
+
+  const shadow = global => global;
+  return {
+    global: _global,
+    local: shadow(3)
+  };
+};
+read.__pluginVersion = "x.y.z";
+read.__workletHash = module.id;
+export default read;"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules reads the Metro ID for a recursive worklet named module with captures 1`] = `
+""worklet-module";
+
+export default (function module_testJs1Factory([value]) {
+  const _module = function module(n) {
+    "use no memo";
+
+    return n ? module(n - 1) : value;
+  };
+  _module.__closure = [value];
+  _module.__pluginVersion = "x.y.z";
+  _module.__workletHash = module.id;
+  return _module;
+});"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules separates a captured module.id from the Metro module.id 1`] = `
+""worklet-module";
+
+export default (function testJs1Factory([_module]) {
+  const testJs1 = function () {
+    "use no memo";
+
+    return _module.id;
+  };
+  testJs1.__closure = [_module];
+  testJs1.__pluginVersion = "x.y.z";
+  testJs1.__workletHash = module.id;
+  return testJs1;
+});"
+`;
+
+exports[`babel plugin in bundleMode bundle mode flag toggle does not flip the flag in unrelated files 1`] = `"globalThis._WORKLETS_BUNDLE_MODE_ENABLED = false;"`;
+
+exports[`babel plugin in bundleMode nested worklets extracts each nested worklet into its own module 1`] = `"const foo = require("metro:inline;base64,<worklet>").default;"`;
+
+exports[`babel plugin in bundleMode nested worklets extracts each nested worklet into its own module 2`] = `
+""worklet-module";
+
+const testJs2 = function () {
+  "use no memo";
+
+  const bar = require("metro:inline;base64,<worklet>").default;
+  return bar();
+};
+testJs2.__pluginVersion = "x.y.z";
+testJs2.__workletHash = module.id;
+export default testJs2;"
+`;
+
+exports[`babel plugin in bundleMode source replacement does not shadow forwarded imports with the closure-free arrow worklet binding 1`] = `
+""worklet-module";
+
+import { first as testJs1 } from "some-library";
+import { second as _testJs1 } from "some-library";
+const __testJs1 = function () {
+  "use no memo";
+
+  return [testJs1(), _testJs1()];
+};
+__testJs1.__pluginVersion = "x.y.z";
+__testJs1.__workletHash = module.id;
+export default __testJs1;"
+`;
+
+exports[`babel plugin in bundleMode source replacement does not shadow forwarded imports with the closure-free method worklet binding 1`] = `
+""worklet-module";
+
+import { first as read } from "some-library";
+import { second as _read } from "some-library";
+const __read = function () {
+  "use no memo";
+
+  return [read(), _read()];
+};
+__read.__pluginVersion = "x.y.z";
+__read.__workletHash = module.id;
+export default __read;"
+`;
+
+exports[`babel plugin in bundleMode source replacement packs captures in the same order at the call site and in the factory 1`] = `
+"function make(z, missing, a) {
+  return require("metro:inline;base64,<worklet>").default([z, missing, a]);
+}
+module.exports = make;"
+`;
+
+exports[`babel plugin in bundleMode source replacement packs captures in the same order at the call site and in the factory 2`] = `
+""worklet-module";
+
+export default (function testJs1Factory([z, missing, a]) {
+  const testJs1 = function (suffix) {
+    "use no memo";
+
+    return [z.value, missing, a, suffix];
+  };
+  testJs1.__closure = [z, missing, a];
+  testJs1.__pluginVersion = "x.y.z";
+  testJs1.__workletHash = module.id;
+  return testJs1;
+});"
+`;
+
+exports[`babel plugin in bundleMode source replacement replaces inline factory with a require to the worklet module 1`] = `"const foo = require("metro:inline;base64,<worklet>").default;"`;
+
+exports[`babel plugin in bundleMode source replacement still captures closure even with "no-worklet-closure" directive 1`] = `
+"const x = 1;
+const foo = require("metro:inline;base64,<worklet>").default([x]);"
+`;
+
+exports[`babel plugin in bundleMode source replacement still captures closure even with "no-worklet-closure" directive 2`] = `
+""worklet-module";
+
+export default (function foo_testJs1Factory([x]) {
+  const foo = function () {
+    "use no memo";
+
+    return x;
+  };
+  foo.__closure = [x];
+  foo.__pluginVersion = "x.y.z";
+  foo.__workletHash = module.id;
+  return foo;
+});"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission captures locally defined JSX components in the closure 1`] = `
+"function LocalComponent() {
+  return null;
+}
+const renderView = require("metro:inline;base64,<worklet>").default([LocalComponent]);"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission closure-free module exports the worklet directly 1`] = `
+""worklet-module";
+
+const foo = function () {
+  "use no memo";
+
+  var x = 1;
+  return x;
+};
+foo.__pluginVersion = "x.y.z";
+foo.__workletHash = module.id;
+export default foo;"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission does not emit init data 1`] = `"const foo = require("metro:inline;base64,<worklet>").default;"`;
+
+exports[`babel plugin in bundleMode worklet module emission does not emit init data 2`] = `
+""worklet-module";
+
+const foo = function () {
+  "use no memo";
+
+  var x = 1;
+};
+foo.__pluginVersion = "x.y.z";
+foo.__workletHash = module.id;
+export default foo;"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission does not emit stack-trace machinery 1`] = `
+""worklet-module";
+
+const foo = function () {
+  "use no memo";
+
+  var x = 1;
+};
+foo.__pluginVersion = "x.y.z";
+foo.__workletHash = module.id;
+export default foo;"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission forwards closure variables from source to factory 1`] = `
+"const a = 1;
+const b = 2;
+const foo = require("metro:inline;base64,<worklet>").default([a, b]);"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission forwards closure variables from source to factory 2`] = `
+""worklet-module";
+
+export default (function foo_testJs1Factory([a, b]) {
+  const foo = function () {
+    "use no memo";
+
+    return a + b;
+  };
+  foo.__closure = [a, b];
+  foo.__pluginVersion = "x.y.z";
+  foo.__workletHash = module.id;
+  return foo;
+});"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission preserves relative dynamic imports inside the worklet body 1`] = `
+""worklet-module";
+
+const baz = function () {
+  "use no memo";
+
+  return import("./helper");
+};
+baz.__pluginVersion = "x.y.z";
+baz.__workletHash = module.id;
+export default baz;"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission preserves relative requires from files without import forwarding 1`] = `
+""worklet-module";
+
+const baz = function () {
+  "use no memo";
+
+  const helper = require("./helper");
+  return helper.foo();
+};
+baz.__pluginVersion = "x.y.z";
+baz.__workletHash = module.id;
+export default baz;"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission preserves relative requires inside the worklet body 1`] = `
+""worklet-module";
+
+const baz = function () {
+  "use no memo";
+
+  const helper = require("./helper");
+  return helper.foo();
+};
+baz.__pluginVersion = "x.y.z";
+baz.__workletHash = module.id;
+export default baz;"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission preserves workletizable library imports in the virtual module 1`] = `
+"import { foo } from "some-library";
+const bar = require("metro:inline;base64,<worklet>").default;"
+`;
+
+exports[`babel plugin in bundleMode worklet module emission preserves workletizable library imports in the virtual module 2`] = `
+""worklet-module";
+
+import { foo } from "some-library";
+const bar = function () {
+  "use no memo";
+
+  return foo();
+};
+bar.__pluginVersion = "x.y.z";
+bar.__workletHash = module.id;
+export default bar;"
+`;

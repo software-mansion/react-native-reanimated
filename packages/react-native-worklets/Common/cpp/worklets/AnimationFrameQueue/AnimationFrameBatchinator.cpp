@@ -1,6 +1,5 @@
 #include <jsi/jsi.h>
 #include <worklets/AnimationFrameQueue/AnimationFrameBatchinator.h>
-#include <worklets/SharedItems/Serializable.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 
 #include <atomic>
@@ -46,9 +45,11 @@ void AnimationFrameBatchinator::flush() {
     strongThis->flushRequested_ = false;
 
     auto &uiWorkletRuntime = strongThis->uiWorkletRuntime_;
-    for (const auto &callback : callbacks) {
-      uiWorkletRuntime->runSync(*callback, timestampMs);
-    }
+    uiWorkletRuntime->runSync([&](jsi::Runtime &rt) {
+      for (const auto &callback : callbacks) {
+        uiWorkletRuntime->runSyncAndDiscard(*callback, timestampMs);
+      }
+    });
   });
 }
 

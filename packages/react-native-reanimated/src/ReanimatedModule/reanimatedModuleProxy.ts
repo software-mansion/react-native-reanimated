@@ -5,14 +5,15 @@ import type { SerializableRef, WorkletFunction } from 'react-native-worklets';
 import type {
   InternalHostInstance,
   LayoutAnimationBatchItem,
+  SensorValue,
   SettledUpdate,
   ShadowNodeWrapper,
   StyleProps,
-  Value3D,
-  ValueRotation,
 } from '../commonTypes';
 import type {
   CSSAnimationUpdates,
+  CSSEventHandler,
+  CSSPseudoStyleConfig,
   CSSTransitionConfig,
   NormalizedCSSAnimationKeyframesConfig,
 } from '../css/native';
@@ -30,14 +31,16 @@ export interface ReanimatedModuleProxy {
   getViewProp<T>(
     viewTagOrShadowNodeWrapper: number | ShadowNodeWrapper,
     propName: string,
-    callback?: (result: T) => void
+    callback: (result: T) => void
   ): Promise<T>;
+
+  isSensorAvailable(sensorType: number): boolean;
 
   registerSensor(
     sensorType: number,
     interval: number,
     iosReferenceFrame: number,
-    handler: SerializableRef<(data: Value3D | ValueRotation) => void>
+    handler: SerializableRef<(data: SensorValue) => void>
   ): number;
 
   unregisterSensor(sensorId: number): void;
@@ -61,6 +64,13 @@ export interface ReanimatedModuleProxy {
   setShouldAnimateExitingForTag(viewTag: number, shouldAnimate: boolean): void;
 
   setViewStyle(viewTag: number, style: StyleProps): void;
+
+  /** Registers the single handler receiving every CSS event batch. */
+  setCSSEventHandler(handler: CSSEventHandler): void;
+
+  createDetachedShadowNodeWrapper(
+    shadowNodeWrapper: ShadowNodeWrapper
+  ): ShadowNodeWrapper;
 
   markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper): void;
   unmarkNodeAsRemovable(viewTag: number): void;
@@ -86,20 +96,36 @@ export interface ReanimatedModuleProxy {
 
   runCSSTransition(
     shadowNodeWrapper: ShadowNodeWrapper,
-    transitionConfig: CSSTransitionConfig
+    transitionConfig: CSSTransitionConfig,
+    eventMask: number
   ): void;
 
   unregisterCSSTransition(viewTag: number): void;
 
-  getSettledUpdates(): SettledUpdate[];
+  getSettledUpdates(
+    isViewRegistered: (viewTag: number) => boolean
+  ): SettledUpdate[];
+
+  hasPendingSettledUpdates(
+    isViewRegistered: (viewTag: number) => boolean
+  ): boolean;
+
+  registerPseudoStyles(
+    shadowNodeWrapper: ShadowNodeWrapper,
+    config: CSSPseudoStyleConfig
+  ): void;
+
+  unregisterPseudoStyles(viewTag: number): void;
 }
 
-export interface IReanimatedModule
-  extends Omit<ReanimatedModuleProxy, 'getViewProp'> {
+export interface IReanimatedModule extends Omit<
+  ReanimatedModuleProxy,
+  'getViewProp'
+> {
   getViewProp<TValue>(
     viewTag: number,
     propName: string,
     component: InternalHostInstance | null,
-    callback?: (result: TValue) => void
+    callback: (result: TValue) => void
   ): Promise<TValue>;
 }

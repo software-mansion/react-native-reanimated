@@ -1,7 +1,14 @@
 import type { NodePath } from '@babel/core';
 import type { CallExpression } from '@babel/types';
-import { isSequenceExpression, isV8IntrinsicIdentifier } from '@babel/types';
+import {
+  isIdentifier,
+  isSequenceExpression,
+  isStringLiteral,
+  isV8IntrinsicIdentifier,
+} from '@babel/types';
 
+import { addWorkletDirectivesToPath } from './directives';
+import { forEachWorkletizableFunction } from './findWorklet';
 import {
   gestureHandlerBuilderMethods,
   gestureHandlerObjectHooks,
@@ -9,9 +16,7 @@ import {
   isGestureObjectEventCallbackMethod,
 } from './gestureHandlerAutoworkletization';
 import { isLayoutAnimationCallback } from './layoutAnimationAutoworkletization';
-import { tryProcessingNode } from './objectWorklets';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { processWorklet } from './workletSubstitution';
 
 const reanimatedObjectHooks = new Set([
   'useAnimatedScrollHandler',
@@ -42,7 +47,10 @@ const reanimatedFunctionHooks = new Set([
   'runOnRuntimeAsync',
   'scheduleOnRuntime',
   'runOnRuntimeSyncWithId',
+  'runOnRuntimeAsyncWithId',
   'scheduleOnRuntimeWithId',
+  // runtime creation
+  'createWorkletRuntime',
 ]);
 
 const reanimatedFunctionArgsToWorkletize = new Map([
@@ -53,8 +61,8 @@ const reanimatedFunctionArgsToWorkletize = new Map([
   ['useDerivedValue', [0]],
   ['useAnimatedScrollHandler', [0]],
   ['useAnimatedReaction', [0, 1]],
-  ['withTiming', [2]],
-  ['withSpring', [2]],
+  ['withTiming', [2, 3]],
+  ['withSpring', [2, 3]],
   ['withDecay', [1]],
   ['withRepeat', [3]],
   ['runOnUI', [0]],
@@ -67,24 +75,39 @@ const reanimatedFunctionArgsToWorkletize = new Map([
   ['runOnRuntimeAsync', [1]],
   ['scheduleOnRuntime', [1]],
   ['runOnRuntimeSyncWithId', [1]],
+  ['runOnRuntimeAsyncWithId', [1]],
   ['scheduleOnRuntimeWithId', [1]],
+  ['createWorkletRuntime', [1]],
   ...Array.from(gestureHandlerObjectHooks).map((name) => [name, [0]]),
   ...Array.from(gestureHandlerBuilderMethods).map((name) => [name, [0]]),
 ] as [string, number[]][]);
 
-/** @returns `true` if the function was workletized, `false` otherwise. */
-export function processIfAutoworkletizableCallback(
-  path: NodePath<WorkletizableFunction>,
-  state: WorkletsPluginPass
-): boolean {
+const configPropertiesToWorkletize = new Map<
+  string,
+  { argIndex: number; keys: string[] | null }
+>([
+  ['createWorkletRuntime', { argIndex: 0, keys: ['initializer'] }],
+  [
+    'createShareable',
+    { argIndex: 2, keys: ['hostDecorator', 'guestDecorator'] },
+  ],
+  [
+    'registerCustomSerializable',
+    { argIndex: 0, keys: ['determine', 'pack', 'unpack'] },
+  ],
+  ['withTiming', { argIndex: 1, keys: ['easing'] }],
+  ['useHandler', { argIndex: 0, keys: null }],
+]);
+
+export function addDirectivesToKnownCallback(
+  path: NodePath<WorkletizableFunction>
+): void {
   if (isGestureHandlerEventCallback(path) || isLayoutAnimationCallback(path)) {
-    processWorklet(path, state);
-    return true;
+    addWorkletDirectivesToPath(path);
   }
-  return false;
 }
 
-export function processCalleesAutoworkletizableCallbacks(
+export function handleWorkletizableCallback(
   path: NodePath<CallExpression>,
   state: WorkletsPluginPass
 ): void {
@@ -92,8 +115,6 @@ export function processCalleesAutoworkletizableCallbacks(
     ? path.node.callee.expressions[path.node.callee.expressions.length - 1]
     : path.node.callee;
 
-  // We are looking for objects we know we should workletize
-  // hence if object is not named, we return.
   const name =
     'name' in callee
       ? callee.name
@@ -112,23 +133,78 @@ export function processCalleesAutoworkletizableCallbacks(
       .get('arguments')
       .filter((_, index) => argIndices.includes(index));
 
-    processArgs(args, state, acceptWorkletizableFunction, acceptObject);
+    addDirectivesToArgs(args, state, acceptWorkletizableFunction, acceptObject);
   } else if (
     !isV8IntrinsicIdentifier(callee) &&
     isGestureObjectEventCallbackMethod(callee)
   ) {
     const args = path.get('arguments');
-    processArgs(args, state, true, true);
+    addDirectivesToArgs(args, state, true, true);
+  }
+
+  const configProperties = configPropertiesToWorkletize.get(name);
+  if (configProperties) {
+    addDirectivesToConfigProperties(
+      path.get('arguments')[configProperties.argIndex],
+      configProperties.keys,
+      state
+    );
   }
 }
 
-function processArgs(
+function addDirectivesToConfigProperties(
+  config: NodePath | undefined,
+  keys: string[] | null,
+  state: WorkletsPluginPass
+): void {
+  if (!config?.isObjectExpression()) {
+    return;
+  }
+  for (const property of config.get('properties')) {
+    if (
+      !(property.isObjectMethod() || property.isObjectProperty()) ||
+      property.node.computed
+    ) {
+      continue;
+    }
+    const key = property.node.key;
+    const keyName = isIdentifier(key)
+      ? key.name
+      : isStringLiteral(key)
+        ? key.value
+        : undefined;
+    if (keyName === undefined || (keys && !keys.includes(keyName))) {
+      continue;
+    }
+    if (property.isObjectMethod()) {
+      if (property.node.kind === 'method') {
+        addWorkletDirectivesToPath(property);
+      }
+    } else if (property.isObjectProperty()) {
+      forEachWorkletizableFunction(
+        property.get('value'),
+        state,
+        true,
+        false,
+        addWorkletDirectivesToPath
+      );
+    }
+  }
+}
+
+function addDirectivesToArgs(
   args: NodePath[],
   state: WorkletsPluginPass,
   acceptWorkletizableFunction: boolean,
   acceptObject: boolean
 ): void {
   args.forEach((arg) => {
-    tryProcessingNode(arg, state, acceptWorkletizableFunction, acceptObject);
+    forEachWorkletizableFunction(
+      arg,
+      state,
+      acceptWorkletizableFunction,
+      acceptObject,
+      addWorkletDirectivesToPath
+    );
   });
 }

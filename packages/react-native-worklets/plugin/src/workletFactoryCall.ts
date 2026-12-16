@@ -1,5 +1,5 @@
 import type { NodePath } from '@babel/core';
-import type { CallExpression } from '@babel/types';
+import type { CallExpression, MemberExpression } from '@babel/types';
 import {
   callExpression,
   identifier,
@@ -8,34 +8,52 @@ import {
 } from '@babel/types';
 
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { generatedWorkletsDir } from './types';
+import { moduleScopeReservedNames } from './types';
 import { makeWorkletFactory } from './workletFactory';
 
 export function makeWorkletFactoryCall(
   path: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass
-): CallExpression {
-  const { factory, factoryCallParamPack, workletHash } = makeWorkletFactory(
-    path,
-    state
-  );
+): CallExpression | MemberExpression {
+  if (state.opts.bundleMode) {
+    const program = path.scope.getProgramParent();
+    for (const name of moduleScopeReservedNames) {
+      if (program.hasOwnBinding(name)) {
+        program.rename(name, program.generateUid(name));
+      }
+    }
+    for (
+      let scope = path.scope.parent;
+      scope !== program;
+      scope = scope.parent
+    ) {
+      if (scope.hasOwnBinding('require')) {
+        scope.rename('require', scope.generateUid('require'));
+      }
+    }
+  }
+
+  const { factory, factoryCallParamPack, workletModuleSpecifier } =
+    makeWorkletFactory(path, state);
 
   let factoryCall: CallExpression;
-  if (state.opts.bundleMode) {
-    factoryCall = callExpression(
-      memberExpression(
-        callExpression(identifier('require'), [
-          stringLiteral(
-            `react-native-worklets/${generatedWorkletsDir}/${workletHash}.js`
-          ),
-        ]),
-        identifier('default')
-      ),
-
-      [factoryCallParamPack]
+  if (workletModuleSpecifier !== undefined) {
+    const workletModule = memberExpression(
+      callExpression(identifier('require'), [
+        stringLiteral(workletModuleSpecifier),
+      ]),
+      identifier('default')
     );
+    if (factoryCallParamPack.elements.length === 0) {
+      workletModule.loc = path.node.loc;
+      return workletModule;
+    }
+    factoryCall = callExpression(workletModule, [factoryCallParamPack]);
   } else {
-    factoryCall = callExpression(factory, [factoryCallParamPack]);
+    factoryCall = callExpression(
+      factory,
+      factoryCallParamPack.elements.length > 0 ? [factoryCallParamPack] : []
+    );
   }
 
   addStackTraceDataToWorkletFactory(path, factoryCall);
@@ -45,7 +63,7 @@ export function makeWorkletFactoryCall(
   return replacement;
 }
 
-/* 
+/*
   If for some reason the code of the worklet is so bad that it
   causes the worklet factory to crash, eg.:
 

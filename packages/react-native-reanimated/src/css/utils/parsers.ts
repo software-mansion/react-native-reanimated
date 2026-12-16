@@ -1,34 +1,30 @@
 'use strict';
 
-import { MILLISECONDS_REGEX, SECONDS_REGEX } from '../constants';
+import { splitByComma, splitByWhitespace } from '../../common';
+import {
+  MILLISECONDS_REGEX,
+  PERCENTAGE_REGEX,
+  SECONDS_REGEX,
+} from '../constants';
 import type { SingleCSSTransitionConfig, TimeUnit } from '../types';
 import { isTimeUnit, smellsLikeTimingFunction } from './guards';
 
-export function splitByComma(str: string) {
-  // split by comma not enclosed in parentheses
-  const parts: string[] = [];
-  let current = '';
-  let depth = 0;
-  for (const char of str) {
-    if (char === '(') {
-      depth++;
-    } else if (char === ')') {
-      depth--;
-    } else if (char === ',' && depth === 0) {
-      parts.push(current.trim());
-      current = '';
-      continue;
-    }
-    current += char;
-  }
-  parts.push(current.trim());
-  return parts;
-}
+export { splitByComma, splitByWhitespace };
 
-export function splitByWhitespace(str: string) {
-  // split by whitespace not enclosed in parentheses
-  return str.split(/\s+(?![^()]*\))/);
-}
+export const offsetOf = (selector: number | string): number | null => {
+  if (selector === 'from') {
+    return 0;
+  }
+  if (selector === 'to') {
+    return 1;
+  }
+  if (!isNaN(+selector)) {
+    return +selector;
+  }
+  return PERCENTAGE_REGEX.test(`${selector}`)
+    ? parseFloat(`${selector}`) / 100
+    : null;
+};
 
 type ParsedShorthandSingleTransitionConfig = Omit<
   SingleCSSTransitionConfig,
@@ -83,9 +79,11 @@ export function parseSingleTransitionShorthand(
 
 export function normalizeTimeUnit(timeUnit: TimeUnit): number | null {
   if (typeof timeUnit === 'number') {
-    return timeUnit;
+    // A non-finite value would reach the C++ timing math and make every
+    // progress it computes NaN, which lands on the view as a NaN style value.
+    return Number.isFinite(timeUnit) ? timeUnit : null;
   } else if (MILLISECONDS_REGEX.test(timeUnit)) {
-    return parseInt(timeUnit, 10);
+    return parseFloat(timeUnit);
   } else if (SECONDS_REGEX.test(timeUnit)) {
     return parseFloat(timeUnit) * 1000;
   }

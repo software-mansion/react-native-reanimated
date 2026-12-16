@@ -12,14 +12,22 @@ import com.facebook.react.common.ReleaseLevel
 
 class MainApplication : Application(), ReactApplication {
 
+  companion object {
+    var runtimeTestsLibrary: String? = if (BuildConfig.RUNTIME_TESTS) "reanimated" else null
+  }
+
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
-          // Packages that cannot be autolinked yet can be added manually here, for example:
-          // add(MyReactNativePackage())
+          if (runtimeTestsLibrary != null) {
+            add(0, RuntimeTestObserverPackage())
+          }
         },
+      jsMainModulePath = runtimeTestsLibrary?.let { "index.runtimeTests.$it" } ?: "index",
+      jsBundleAssetPath =
+        runtimeTestsLibrary?.let { "main.runtimeTests.$it.jsbundle" } ?: "index.android.bundle",
     )
   }
 

@@ -148,6 +148,69 @@ button[class*='DocSearch-Button'] {
   vertical-align: middle;
 }
 
+[class*='hireUsContainer'] {
+  display: none;
+}
+
+[class*='headerWithBadges']:has(> :is(header, h1, h2, h3, h4, h5, h6)) {
+  align-items: center;
+}
+
+.markdown [class*='headerWithBadges'] > header > h1 {
+  margin-bottom: 0;
+}
+
+.markdown > [class*='headerWithBadges']:has(> header > h1) {
+  margin-bottom: calc(1.5 * var(--ifm-leading));
+}
+
+.theme-doc-sidebar-container [class*='_badge_'] {
+  font-size: 11px;
+  padding: 1px 5px;
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.theme-doc-sidebar-container .menu__link {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+footer.footer {
+  --ifm-footer-padding-vertical: 40px;
+}
+
+@media (max-width: 996px) {
+  footer.footer {
+    --ifm-footer-padding-vertical: 30px;
+  }
+}
+
+@media (max-width: 768px) {
+  footer.footer {
+    --ifm-footer-padding-vertical: 30px;
+  }
+}
+
+footer .footer__bottom [class*='footer__copyright'] {
+  justify-content: center;
+  padding-bottom: var(--swm-footer-copyright-padding-bottom);
+}
+
+footer .footer__bottom [class*='footer__copyright'] p {
+  text-align: center;
+}
+
+@media (max-width: 996px) {
+  footer .footer__bottom [class*='footer__copyright'] {
+    align-items: center;
+  }
+}
+
+footer .footer__bottom [class*='footer__copyright'] p a[data-privacy-policy] {
+  text-decoration: none;
+}
+
 /* Tabs nested inside details: bump label contrast against the purple details background. */
 details .tabs__item {
   color: var(--swm-details-color) !important;

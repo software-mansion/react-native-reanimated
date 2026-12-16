@@ -1,11 +1,16 @@
 #include <jsi/jsi.h>
-#include <worklets/SharedItems/Serializable.h>
-#include <worklets/SharedItems/SerializableFactory.h>
+#include <worklets/SharedItems/Serializable/Serializable.h>
+#include <worklets/SharedItems/Serializable/SerializableArray.h>
+#include <worklets/SharedItems/Serializable/SerializableBigInt.h>
+#include <worklets/SharedItems/Serializable/SerializableHostObject.h>
+#include <worklets/SharedItems/Serializable/SerializableObject.h>
+#include <worklets/SharedItems/Serializable/SerializableScalar.h>
+#include <worklets/SharedItems/Serializable/SerializableString.h>
 #include <worklets/Tools/JSISerializer.h>
 #include <worklets/Tools/PlatformLogger.h>
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/HermesProfiling.h>
-#include <worklets/WorkletRuntime/RuntimeKind.h>
+#include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 #include <worklets/WorkletRuntime/WorkletRuntimeDecorator.h>
 
@@ -14,6 +19,7 @@
 #endif
 
 #if defined(__APPLE__)
+#include <mach/mach_time.h>
 #include <os/trace_base.h>
 #if OS_LOG_TARGET_HAS_10_15_FEATURES
 #include <os/log.h>
@@ -22,10 +28,10 @@
 #endif
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
-#include <vector>
 
 #if defined(__APPLE__) && OS_LOG_TARGET_HAS_10_15_FEATURES
 static os_log_t workletsInstrumentsLogHandle = nullptr;
@@ -42,53 +48,51 @@ static os_log_t getWorkletsInstrumentsLogHandle() {
 
 namespace worklets {
 
-static inline double performanceNow() {
-  // copied from JSExecutor.cpp
-  auto time = std::chrono::steady_clock::now();
-  auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count();
+#ifdef __APPLE__
+static double getMachTimebaseConversionFactor() {
+  mach_timebase_info_data_t info;
+  mach_timebase_info(&info);
+  return static_cast<double>(info.numer) / info.denom;
+}
+#endif
 
-  constexpr double NANOSECONDS_IN_MILLISECOND = 1000000.0;
-  return duration / NANOSECONDS_IN_MILLISECOND;
+static inline double performanceNow() {
+#ifdef __APPLE__
+  static const double conversionFactor = getMachTimebaseConversionFactor();
+  const auto nanoseconds = static_cast<int64_t>(static_cast<double>(mach_absolute_time()) * conversionFactor);
+#else
+  const auto nanoseconds =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+#endif
+  return std::chrono::duration<double, std::milli>(std::chrono::nanoseconds(nanoseconds)).count();
 }
 
-static inline std::vector<jsi::Value> parseArgs(
-    jsi::Runtime &rt,
-    const std::shared_ptr<SerializableArray> &serializableArgs) {
-  if (serializableArgs == nullptr) {
-    return {};
-  }
-
-  auto argsArray = serializableArgs->toJSValue(rt).asObject(rt).asArray(rt);
-  auto argsSize = argsArray.size(rt);
-  std::vector<jsi::Value> result(argsSize);
-  for (size_t i = 0; i < argsSize; i++) {
-    result[i] = argsArray.getValueAtIndex(rt, i);
-  }
-  return result;
+static inline double getTimerTimestamp() {
+#ifdef __APPLE__
+  const auto time = std::chrono::system_clock::now().time_since_epoch();
+#else
+  const auto time = std::chrono::steady_clock::now().time_since_epoch();
+#endif
+  return std::chrono::duration<double, std::milli>(time).count();
 }
 
 void WorkletRuntimeDecorator::decorate(
     jsi::Runtime &rt,
+    const RuntimeData::RuntimeKind runtimeKind,
     const std::string &name,
     const std::shared_ptr<JSScheduler> &jsScheduler,
-    const bool isDevBundle,
+    const bool enableMicrotaskQueue,
     jsi::Object &&jsiWorkletsModuleProxy,
     const std::shared_ptr<EventLoop> &eventLoop,
     const RuntimeBindings::NativeLoggingHook &nativeLoggingHook) {
   // resolves "ReferenceError: Property 'global' doesn't exist at ..."
   rt.global().setProperty(rt, "global", rt.global());
 
-  rt.global().setProperty(rt, runtimeKindBindingName, static_cast<int>(RuntimeKind::Worker));
+  rt.global().setProperty(rt, RuntimeData::runtimeKindBindingName, static_cast<int>(runtimeKind));
 
   rt.global().setProperty(rt, "_WORKLET", true);
 
-  rt.global().setProperty(rt, "_LABEL", jsi::String::createFromAscii(rt, name));
-
-  // TODO: Remove _IS_FABRIC sometime in the future
-  // react-native-screens 4.9.0 depends on it
-  rt.global().setProperty(rt, "_IS_FABRIC", true);
-
-  rt.global().setProperty(rt, "__DEV__", isDevBundle);
+  rt.global().setProperty(rt, RuntimeData::runtimeNameBindingName, jsi::String::createFromAscii(rt, name));
 
   rt.global().setProperty(rt, "__workletsModuleProxy", std::move(jsiWorkletsModuleProxy));
 
@@ -151,12 +155,6 @@ void WorkletRuntimeDecorator::decorate(
     return jsi::Value::undefined();
   });
 
-  jsi_utils::installJsiFunction(
-      rt, "_createSerializable", [](jsi::Runtime &rt, const jsi::Value &value, const jsi::Value &nativeStateSource) {
-        auto shouldRetainRemote = jsi::Value::undefined();
-        return makeSerializableClone(rt, value, shouldRetainRemote, nativeStateSource);
-      });
-
   jsi_utils::installJsiFunction(rt, "_createSerializableHostObject", [](jsi::Runtime &rt, const jsi::Value &value) {
     return makeSerializableHostObject(rt, value.asObject(rt).asHostObject(rt));
   });
@@ -197,62 +195,9 @@ void WorkletRuntimeDecorator::decorate(
         return makeSerializableObject(rt, value.getObject(rt), shouldRetainRemote.getBool(), nativeStateSource);
       });
 
-  jsi_utils::installJsiFunction(rt, "_createSerializableWorklet", [](jsi::Runtime &rt, const jsi::Value &value) {
-    return makeSerializableWorklet(rt, value.asObject(rt), false);
-  });
-
-  jsi_utils::installJsiFunction(rt, "_createSerializableInitializer", [](jsi::Runtime &rt, const jsi::Value &value) {
-    return makeSerializableInitializer(rt, value.asObject(rt));
-  });
-
-  jsi_utils::installJsiFunction(rt, "_createSerializableFunction", [](jsi::Runtime &rt, const jsi::Value &value) {
-    return makeSerializableFunction(rt, value.asObject(rt).asFunction(rt));
-  });
-
   jsi_utils::installJsiFunction(rt, "_createSerializableSynchronizable", [](jsi::Runtime &rt, const jsi::Value &value) {
     return SerializableJSRef::newNativeStateObject(rt, extractSerializableOrThrow(rt, value));
   });
-
-  jsi_utils::installJsiFunction(
-      rt,
-      "_scheduleRemoteFunctionOnJS",
-      [jsScheduler](jsi::Runtime &rt, const jsi::Value &funValue, const jsi::Value &argsValue) {
-        auto serializableRemoteFun = extractSerializableOrThrow<SerializableRemoteFunction>(
-            rt,
-            funValue,
-            "[Worklets] Incompatible object passed to scheduleOnJS. It is only allowed to schedule worklets or functions defined on the React Native JS runtime this way.");
-
-        auto serializableArgs = argsValue.isUndefined()
-            ? nullptr
-            : extractSerializableOrThrow<SerializableArray>(rt, argsValue, "[Worklets] Args must be an array.");
-
-        jsScheduler->scheduleOnJS([=](jsi::Runtime &rt) {
-          auto fun = serializableRemoteFun->toJSValue(rt).asObject(rt).asFunction(rt);
-          if (serializableArgs == nullptr) {
-            // fast path for remote function w/o arguments
-            fun.call(rt);
-          } else {
-            auto args = parseArgs(rt, serializableArgs);
-            fun.call(rt, const_cast<const jsi::Value *>(args.data()), args.size());
-          }
-        });
-      });
-
-  jsi_utils::installJsiFunction(
-      rt,
-      "_scheduleHostFunctionOnJS",
-      [jsScheduler](jsi::Runtime &rt, const jsi::Value &hostFunValue, const jsi::Value &argsValue) {
-        auto hostFun = hostFunValue.asObject(rt).asFunction(rt).getHostFunction(rt);
-
-        auto serializableArgs = argsValue.isUndefined()
-            ? nullptr
-            : extractSerializableOrThrow<SerializableArray>(rt, argsValue, "[Worklets] Args must be an array.");
-
-        jsScheduler->scheduleOnJS([=](jsi::Runtime &rt) {
-          auto args = parseArgs(rt, serializableArgs);
-          hostFun(rt, jsi::Value::undefined(), const_cast<const jsi::Value *>(args.data()), args.size());
-        });
-      });
 
   jsi_utils::installJsiFunction(
       rt,
@@ -274,6 +219,9 @@ void WorkletRuntimeDecorator::decorate(
           }));
   rt.global().setProperty(rt, "performance", performance);
 
+  jsi_utils::installJsiFunction(
+      rt, "_getTimerTimestamp", [](jsi::Runtime &rt) { return jsi::Value(getTimerTimestamp()); });
+
   rt.global().setProperty(
       rt,
       "_startProfiling",
@@ -291,6 +239,10 @@ void WorkletRuntimeDecorator::decorate(
     return jsi::String::createFromUtf8(rt, path);
   });
 
+  if (enableMicrotaskQueue) {
+    jsi_utils::installJsiFunction(rt, "__drainMicrotasks", [](jsi::Runtime &rt) { rt.drainMicrotasks(); });
+  }
+
   jsi_utils::installJsiFunction(
       rt,
       "_scheduleTimeoutCallback",
@@ -307,85 +259,5 @@ void WorkletRuntimeDecorator::decorate(
         return jsi::Value::undefined();
       });
 }
-
-void WorkletRuntimeDecorator::postEvaluateScript(
-    jsi::Runtime &rt,
-    const std::shared_ptr<RuntimeBindings> &runtimeBindings) {
-#ifdef WORKLETS_FETCH_PREVIEW_ENABLED
-  installNetworking(rt, runtimeBindings);
-#endif // WORKLETS_FETCH_PREVIEW_ENABLED
-}
-
-#ifdef WORKLETS_FETCH_PREVIEW_ENABLED
-void WorkletRuntimeDecorator::installNetworking(
-    jsi::Runtime &rt,
-    const std::shared_ptr<RuntimeBindings> &runtimeBindings) {
-  auto TurboModules = rt.global().getPropertyAsObject(rt, "TurboModules");
-
-  auto Networking = TurboModules.getPropertyAsFunction(rt, "get").callWithThis(rt, TurboModules, "Networking");
-
-#ifdef ANDROID
-  auto jsiSendRequest = jsi::Function::createFromHostFunction(
-      rt,
-      jsi::PropNameID::forAscii(rt, "sendRequest"),
-      9,
-      [sendRequest = runtimeBindings->sendRequest](
-          jsi::Runtime &rt, const jsi::Value &thisValue, const jsi::Value *args, size_t count) {
-        auto method = args[0].asString(rt);
-        auto url = args[1].asString(rt);
-        auto requestId = args[2].asNumber();
-        auto headers = args[3].asObject(rt).asArray(rt);
-        auto data = args[4].asObject(rt);
-        auto responseType = args[5].asString(rt);
-        auto incrementalUpdates = args[6].asBool();
-        auto timeout = args[7].asNumber();
-        auto withCredentials = args[8].asBool();
-        sendRequest(
-            rt, method, url, requestId, headers, data, responseType, incrementalUpdates, timeout, withCredentials);
-        return jsi::Value::undefined();
-      });
-#else
-  auto jsiSendRequest = jsi::Function::createFromHostFunction(
-      rt,
-      jsi::PropNameID::forAscii(rt, "sendRequest"),
-      2,
-      [sendRequest = runtimeBindings->sendRequest](
-          jsi::Runtime &rt, const jsi::Value &thisValue, const jsi::Value *args, size_t count) {
-        auto &query = args[0];
-        auto responseSender = args[1].asObject(rt).asFunction(rt);
-        sendRequest(rt, query, std::move(responseSender));
-        return jsi::Value::undefined();
-      });
-#endif // ANDROID
-
-  Networking.asObject(rt).setProperty(rt, "sendRequest", std::move(jsiSendRequest));
-
-  auto jsiAbortRequest = jsi::Function::createFromHostFunction(
-      rt,
-      jsi::PropNameID::forAscii(rt, "abortRequest"),
-      1,
-      [abortRequest = runtimeBindings->abortRequest](
-          jsi::Runtime &rt, const jsi::Value &thisValue, const jsi::Value *args, size_t count) {
-        auto requestID = args[0].asNumber();
-        abortRequest(rt, requestID);
-        return jsi::Value::undefined();
-      });
-
-  Networking.asObject(rt).setProperty(rt, "abortRequest", std::move(jsiAbortRequest));
-
-  auto jsiClearCookies = jsi::Function::createFromHostFunction(
-      rt,
-      jsi::PropNameID::forAscii(rt, "clearCookies"),
-      1,
-      [clearCookies = runtimeBindings->clearCookies](
-          jsi::Runtime &rt, const jsi::Value &thisValue, const jsi::Value *args, size_t count) {
-        auto responseSender = args[0].asObject(rt).asFunction(rt);
-        clearCookies(rt, std::move(responseSender));
-        return jsi::Value::undefined();
-      });
-
-  Networking.asObject(rt).setProperty(rt, "clearCookies", std::move(jsiClearCookies));
-}
-#endif // WORKLETS_FETCH_PREVIEW_ENABLED
 
 } // namespace worklets

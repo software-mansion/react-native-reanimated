@@ -1,11 +1,11 @@
 'use strict';
-import type { AnyRecord, ConvertValuesToArrays } from '../types';
+import type { ConvertValuesToArrays } from '../types';
 
 export function convertPropertyToArray<T>(value: T | undefined): T[] {
   return value !== undefined ? (Array.isArray(value) ? value : [value]) : [];
 }
 
-export function convertPropertiesToArrays<T extends AnyRecord>(config: T) {
+export function convertPropertiesToArrays<T extends object>(config: T) {
   return Object.fromEntries(
     Object.entries(config).map(([key, value]) => [
       key,
@@ -19,5 +19,6 @@ export function kebabizeCamelCase<T extends string>(property: T) {
 }
 
 export function camelizeKebabCase<T extends string>(property: T) {
+  'worklet';
   return property.replace(/-./g, (x) => x[1].toUpperCase());
 }

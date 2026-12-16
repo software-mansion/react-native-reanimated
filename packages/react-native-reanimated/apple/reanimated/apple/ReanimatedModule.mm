@@ -5,12 +5,15 @@
 
 #import <reanimated/Compat/WorkletsApi.h>
 #import <reanimated/RuntimeDecorators/RNRuntimeDecorator.h>
+#import <reanimated/Tools/FeatureFlags.h>
 #import <reanimated/Tools/SingleInstanceChecker.h>
 #import <reanimated/apple/REAAssertJavaScriptQueue.h>
 #import <reanimated/apple/REAAssertTurboModuleManagerQueue.h>
 #import <reanimated/apple/REANodesManager.h>
+#import <reanimated/apple/REASynchronousPropsRewriter.h>
 #import <reanimated/apple/ReanimatedModule.h>
 #import <reanimated/apple/native/NativeProxy.h>
+#import <reanimated/apple/native/REAJSIUtils.h>
 
 using namespace facebook::react;
 using namespace reanimated;
@@ -22,6 +25,9 @@ using namespace worklets;
 
 @implementation ReanimatedModule {
   __weak RCTSurfacePresenter *_surfacePresenter;
+  std::shared_ptr<ReanimatedModuleProxy> _reanimatedModuleProxy;
+  REASynchronousPropsRewriter *_synchronousPropsRewriter;
+  REAKeyboardEventObserver *_keyboardObserver;
 #ifndef NDEBUG
   reanimated::SingleInstanceChecker<ReanimatedModule> singleInstanceChecker_;
 #endif // NDEBUG
@@ -38,10 +44,13 @@ RCT_EXPORT_MODULE(ReanimatedModule);
   REAAssertTurboModuleManagerQueue();
 
   [_nodesManager invalidate];
+  [_keyboardObserver invalidate];
+  _synchronousPropsRewriter = nil;
+  _reanimatedModuleProxy.reset();
   [super invalidate];
 }
 
-- (void)attachReactEventListener:(const std::shared_ptr<ReanimatedModuleProxy>)reanimatedModuleProxy
+- (void)attachReactEventListener:(const std::shared_ptr<ReanimatedModuleProxy> &)reanimatedModuleProxy
 {
   REAAssertJavaScriptQueue();
 
@@ -70,6 +79,35 @@ RCT_EXPORT_MODULE(ReanimatedModule);
   });
 }
 
+- (void)registerRCTEventHandler:(const std::shared_ptr<ReanimatedModuleProxy> &)reanimatedModuleProxy
+               uiWorkletRuntime:(const std::shared_ptr<WorkletRuntime> &)uiWorkletRuntime
+{
+  REAAssertJavaScriptQueue();
+
+  auto &uiRuntime = getJSIRuntimeFromWorkletRuntime(uiWorkletRuntime);
+  std::weak_ptr<ReanimatedModuleProxy> weakReanimatedModuleProxy = reanimatedModuleProxy;
+
+  // When USE_ANIMATION_BACKEND is on, flushes run inside handleEventAndFlush; otherwise
+  // REANodesManager calls performOperations after the event (see REANodesManager).
+  [_nodesManager registerEventHandler:^(id<RCTEvent> event) {
+    auto reanimatedModuleProxy = weakReanimatedModuleProxy.lock();
+    if (!reanimatedModuleProxy) {
+      return;
+    }
+    // handles RCTEvents from RNGestureHandler
+    std::string eventName = [event.eventName UTF8String];
+    int emitterReactTag = [event.viewTag intValue];
+    id eventData = [event arguments][2];
+    jsi::Value payload = convertObjCObjectToJSIValue(uiRuntime, eventData);
+    if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+      reanimatedModuleProxy->handleEventAndFlush(eventName, emitterReactTag, payload, GrandCallbackSource::Event);
+    } else {
+      const double currentTime = CACurrentMediaTime() * 1000;
+      reanimatedModuleProxy->handleEvent(eventName, emitterReactTag, payload, currentTime);
+    }
+  }];
+}
+
 #pragma mark-- Bridgeless methods
 
 /*
@@ -88,6 +126,7 @@ RCT_EXPORT_MODULE(ReanimatedModule);
   [super setBridge:bridge];
   _nodesManager = [[REANodesManager alloc] init];
   _nodesManager.surfacePresenter = _surfacePresenter;
+  _keyboardObserver = [[REAKeyboardEventObserver alloc] init];
   [[self.moduleRegistry moduleForName:"EventDispatcher"] addDispatchObserver:self];
 }
 
@@ -121,48 +160,28 @@ RCT_EXPORT_MODULE(ReanimatedModule);
   }
 }
 
-/**
- * Currently on iOS React Native can go into a non-fatal race condition
- * on a double reload. Double reload can happen during an OTA update,
- * when an app is reloaded immediately after evaluating the bundle.
- * We need to bail on it without throwing exceptions.
- */
-- (BOOL)hasReactNativeFailedReload
-{
-  id workletsModule = [_moduleRegistry moduleForName:"WorkletsModule"];
-  return ![_moduleRegistry moduleIsInitialized:[workletsModule class]];
-}
-
-- (void)checkBridgeless
-{
-  auto isBridgeless = ![self.bridge isKindOfClass:[RCTCxxBridge class]];
-  react_native_assert(isBridgeless && "[Reanimated] react-native-reanimated only supports bridgeless mode");
-}
-
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule)
 {
   REAAssertJavaScriptQueue();
 
-  if ([self hasReactNativeFailedReload]) {
+  if ([_surfacePresenter scheduler] == nil) {
     return @NO;
   }
 
   auto jsCallInvoker = _callInvoker.callInvoker;
 
   react_native_assert(self.bridge != nullptr);
-  [self checkBridgeless];
   react_native_assert(self.bridge.runtime != nullptr);
   jsi::Runtime &rnRuntime = *reinterpret_cast<facebook::jsi::Runtime *>(self.bridge.runtime);
 
   const auto uiWorkletRuntime = [self getUIRuntime:rnRuntime];
   const auto uiScheduler = [self getUIScheduler:rnRuntime];
 
-  auto reanimatedModuleProxy = reanimated::createReanimatedModuleProxy(
-      _nodesManager, _moduleRegistry, rnRuntime, jsCallInvoker, uiWorkletRuntime, uiScheduler);
+  _reanimatedModuleProxy = reanimated::createReanimatedModuleProxy(
+      _nodesManager, _keyboardObserver, _moduleRegistry, rnRuntime, jsCallInvoker, uiWorkletRuntime, uiScheduler);
 
   auto &uiRuntime = getJSIRuntimeFromWorkletRuntime(uiWorkletRuntime);
-  RNRuntimeDecorator::decorate(rnRuntime, uiRuntime, reanimatedModuleProxy);
-  [self attachReactEventListener:reanimatedModuleProxy];
+  RNRuntimeDecorator::decorate(rnRuntime, uiRuntime, _reanimatedModuleProxy);
 
   react_native_assert(_surfacePresenter != nil && "_surfacePresenter is nil");
   RCTScheduler *scheduler = [_surfacePresenter scheduler];
@@ -170,7 +189,13 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule)
   react_native_assert(scheduler.uiManager != nil && "_surfacePresenter.scheduler.uiManager is nil");
   const auto &uiManager = scheduler.uiManager;
   react_native_assert(uiManager.get() != nil);
-  reanimatedModuleProxy->initializeFabric(uiManager);
+  _reanimatedModuleProxy->initializeFabric(uiManager);
+  if (_reanimatedModuleProxy->hasSynchronousWritesTracker()) {
+    _synchronousPropsRewriter = [[REASynchronousPropsRewriter alloc] initWithSurfacePresenter:_surfacePresenter
+                                                                        reanimatedModuleProxy:_reanimatedModuleProxy];
+  }
+  [self attachReactEventListener:_reanimatedModuleProxy];
+  [self registerRCTEventHandler:_reanimatedModuleProxy uiWorkletRuntime:uiWorkletRuntime];
 
   return @YES;
 }
@@ -178,7 +203,6 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule)
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params
 {
-  [self checkBridgeless];
   REAAssertJavaScriptQueue();
   return std::make_shared<facebook::react::NativeReanimatedModuleSpecJSI>(params);
 }

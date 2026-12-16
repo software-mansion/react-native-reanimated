@@ -5,7 +5,11 @@ import type {
   AnimationCallback,
   Timestamp,
 } from '../../commonTypes';
-import { defineAnimation, getReduceMotionForAnimation } from '../util';
+import {
+  defineAnimation,
+  getReduceMotionForAnimation,
+  safeMergeConfigs,
+} from '../util';
 import type { SpringConfig } from './springConfigs';
 import {
   GentleSpringConfig,
@@ -24,7 +28,6 @@ import {
   getEnergy,
   initialCalculations,
   isAnimationTerminatingCalculation,
-  safeMergeConfigs,
   scaleZetaToMatchClamps,
   underDampedSpringCalculations,
 } from './springUtils';
@@ -44,8 +47,8 @@ type withSpringType = <T extends AnimatableValue>(
  * @param config - The spring animation configuration - {@link SpringConfig}.
  *   Defaults to {@link GentleSpringConfig}. You can use other predefined spring
  *   configurations, such as {@link WigglySpringConfig},
- *   {@link SnappySpringConfig}, {@link Reanimated3DefaultSpringConfig} or create
- *   your own.
+ *   {@link SnappySpringConfig}, {@link Reanimated3DefaultSpringConfig} or
+ *   create your own.
  * @param callback - A function called on animation complete -
  *   {@link AnimationCallback}
  * @returns An [animation
@@ -103,7 +106,7 @@ export const withSpring = ((
       }
       const { lastTimestamp, velocity } = animation;
 
-      const deltaTime = Math.min(now - lastTimestamp, 64);
+      const deltaTime = Math.min(Math.max(now - lastTimestamp, 0), 64);
       animation.lastTimestamp = now;
 
       const t = deltaTime / 1000;
@@ -186,6 +189,16 @@ export const withSpring = ((
         animation.velocity = config.velocity || 0;
       }
 
+      // Clip velocity that would drive the first frame away from the new target.
+      // Inertia is only preserved when it already points toward toValue.
+      const toValueNum = Number(animation.toValue);
+      if (
+        (toValueNum > value && animation.velocity < 0) ||
+        (toValueNum < value && animation.velocity > 0)
+      ) {
+        animation.velocity = 0;
+      }
+
       if (triggeredTwice) {
         animation.zeta = previousAnimation?.zeta || 0;
         animation.omega0 = previousAnimation?.omega0 || 0;
@@ -227,15 +240,24 @@ export const withSpring = ((
       );
       animation.initialEnergy = initialEnergy;
 
-      animation.lastTimestamp = previousAnimation?.lastTimestamp || now;
+      animation.previousLastTimestamp = previousAnimation?.lastTimestamp;
+      animation.elapsedAtStart =
+        triggeredTwice && previousAnimation?.startTimestamp
+          ? now - previousAnimation.startTimestamp
+          : 0;
+      setStartTime(animation, now);
+    }
 
-      animation.startTimestamp = triggeredTwice
-        ? previousAnimation?.startTimestamp || now
-        : now;
+    function setStartTime(animation: SpringAnimation, now: Timestamp): void {
+      // The previous spring hands over its last frame time only once.
+      animation.lastTimestamp = animation.previousLastTimestamp || now;
+      animation.previousLastTimestamp = undefined;
+      animation.startTimestamp = now - animation.elapsedAtStart;
     }
 
     return {
       onFrame: springOnFrame,
+      setStartTime,
       onStart,
       toValue,
       velocity: config.velocity || 0,

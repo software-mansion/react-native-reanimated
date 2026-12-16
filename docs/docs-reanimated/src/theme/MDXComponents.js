@@ -13,8 +13,9 @@ import {
   ReanimatedCompatibility,
   WorkletsCompatibility,
 } from '@site/src/components/Compatibility';
-import Optional from '@site/src/components/Optional';
 import AvailableFrom from '@site/src/components/AvailableFrom';
+import Optional from '@site/src/components/Optional';
+import { Badges } from '@swmansion/t-rex-ui';
 import Indent from '@site/src/components/Indent';
 import Row from '@site/src/components/Row';
 import Grid from '@site/src/components/Grid';
@@ -34,8 +35,9 @@ export default {
   No,
   Version,
   Spacer,
-  Optional,
   AvailableFrom,
+  Optional,
+  Badges,
   Indent,
   Row,
   Grid,

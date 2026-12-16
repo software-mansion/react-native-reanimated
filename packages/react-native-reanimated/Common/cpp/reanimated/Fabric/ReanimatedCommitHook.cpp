@@ -5,8 +5,6 @@
 #include <reanimated/Tools/ReanimatedPerformanceTracerSection.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 
-#include <react/renderer/core/ComponentDescriptor.h>
-
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -18,48 +16,70 @@ namespace reanimated {
 ReanimatedCommitHook::ReanimatedCommitHook(
     const std::shared_ptr<UIManager> &uiManager,
     const std::shared_ptr<UpdatesRegistryManager> &updatesRegistryManager,
-    const std::shared_ptr<LayoutAnimationsProxyCommon> &layoutAnimationsProxy)
+    const std::shared_ptr<MountedRootsRegistry> &mountedRootsRegistry,
+    const std::shared_ptr<LayoutAnimationsProxyRegistry> &layoutAnimationsProxyRegistry,
+    const std::shared_ptr<LayoutAnimationsManager> &layoutAnimationsManager,
+    const std::shared_ptr<SynchronousWritesTracker> &synchronousWritesTracker)
     : uiManager_(uiManager),
       updatesRegistryManager_(updatesRegistryManager),
-      layoutAnimationsProxy_(layoutAnimationsProxy) {
+      mountedRootsRegistry_(mountedRootsRegistry),
+      layoutAnimationsProxyRegistry_(layoutAnimationsProxyRegistry),
+      layoutAnimationsManager_(layoutAnimationsManager),
+      synchronousWritesTracker_(synchronousWritesTracker) {
   uiManager_->registerCommitHook(*this);
+  uiManager_->getShadowTreeRegistry().enumerate([this](const ShadowTree &shadowTree, bool & /*stop*/) {
+    registerLayoutAnimations(shadowTree);
+    auto lock = updatesRegistryManager_->lock();
+    mountedRootsRegistry_->registerSurface(shadowTree.getSurfaceId());
+  });
 }
 
 ReanimatedCommitHook::~ReanimatedCommitHook() noexcept {
   uiManager_->unregisterCommitHook(*this);
 }
 
-void ReanimatedCommitHook::maybeInitializeLayoutAnimations(SurfaceId surfaceId) {
-  auto lock = std::unique_lock<std::mutex>(mutex_);
-  if (surfaceId > currentMaxSurfaceId_) {
-    // when a new surfaceId is observed we call setMountingOverrideDelegate
-    // for all yet unseen surfaces
-    uiManager_->getShadowTreeRegistry().enumerate([strongThis = shared_from_this()](
-                                                      const ShadowTree &shadowTree, bool &stop) {
-      // Executed synchronously.
-      if (shadowTree.getSurfaceId() <= strongThis->currentMaxSurfaceId_) {
-        // the set function actually adds our delegate to a list, so we
-        // shouldn't invoke it twice for the same surface
-        return;
-      }
-      // TODO: We should consider registering a new instance of proxy for each surface.
-      // The current approach will encounter problems on platforms where it is more common to have multiple surfaces.
-      strongThis->layoutAnimationsProxy_->startSurface(shadowTree.getSurfaceId());
-      shadowTree.getMountingCoordinator()->setMountingOverrideDelegate(strongThis->layoutAnimationsProxy_);
-    });
-    currentMaxSurfaceId_ = surfaceId;
+std::shared_ptr<LayoutAnimationsProxy> ReanimatedCommitHook::registerLayoutAnimations(const ShadowTree &shadowTree) {
+  if (!layoutAnimationsProxyRegistry_) {
+    return nullptr;
   }
+  return layoutAnimationsProxyRegistry_->registerSurface(shadowTree);
 }
 
 RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
-    ShadowTree const &,
+    ShadowTree const &shadowTree,
     RootShadowNode::Shared const &,
     RootShadowNode::Unshared const &newRootShadowNode,
     const ShadowTreeCommitOptions &commitOptions) noexcept {
   ReanimatedSystraceSection s("ReanimatedCommitHook::shadowTreeWillCommit");
   ReanimatedPerformanceTracerSection pts("ReanimatedCommitHook");
 
-  maybeInitializeLayoutAnimations(newRootShadowNode->getSurfaceId());
+  if (const auto proxy = registerLayoutAnimations(shadowTree)) {
+    proxy->shadowTreeWillCommit(newRootShadowNode->getChildren().empty());
+  }
+
+  std::vector<Tag> removedTags;
+  {
+    auto lock = updatesRegistryManager_->lock();
+    if (newRootShadowNode->getChildren().empty()) {
+      // A stopping surface commits an empty root; its mount is not reported on a paused Android host.
+      mountedRootsRegistry_->remove(shadowTree.getSurfaceId());
+      removedTags = updatesRegistryManager_->handleNodeRemovals(shadowTree.getSurfaceId());
+      if (synchronousWritesTracker_) {
+        synchronousWritesTracker_->onSurfaceStop(shadowTree.getSurfaceId());
+      }
+    } else {
+      mountedRootsRegistry_->registerSurface(shadowTree.getSurfaceId());
+    }
+  }
+
+  // The proxy of the stopping surface still maps these views, so it releases their configs when it unmaps them.
+  if (layoutAnimationsProxyRegistry_) {
+    layoutAnimationsProxyRegistry_->releaseSharedTransitionConfigs(removedTags, *layoutAnimationsManager_);
+  }
+
+  if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+    return newRootShadowNode;
+  }
 
   auto reaShadowNode = std::reinterpret_pointer_cast<ReanimatedCommitShadowNode>(newRootShadowNode);
 
@@ -68,6 +88,7 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     // the updates registry manager
     reaShadowNode->unsetReanimatedCommitTrait();
     reaShadowNode->setReanimatedMountTrait();
+    trackCommit(newRootShadowNode, false);
     return newRootShadowNode;
   }
 
@@ -75,7 +96,12 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     // State updates are based on the currently committed ShadowTree,
     // which means that all animation changes are already included.
     // Therefore, there's no need to reapply styles from the props map.
-    if (commitOptions.source != ShadowTreeCommitSource::React) {
+    // ReactRevisionMerge commits are based on the promoted React revision,
+    // so they need the same treatment as React commits when Fabric commit
+    // branching is enabled.
+    if (commitOptions.source != ShadowTreeCommitSource::React &&
+        commitOptions.source != ShadowTreeCommitSource::ReactRevisionMerge) {
+      trackCommit(newRootShadowNode, false);
       return newRootShadowNode;
     }
   }
@@ -83,15 +109,20 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
   // ShadowTree not commited by Reanimated, apply updates from the updates
   // registry manager
   reaShadowNode->unsetReanimatedMountTrait();
+  // The UI thread takes the registry lock on each frame, so the clone runs outside it. Without the commit pause,
+  // Reanimated commits can then start during the clone, and React starts its commit again more often.
+  constexpr bool cloneInsideRegistryLock = StaticFeatureFlags::getFlag("DISABLE_COMMIT_PAUSING_MECHANISM");
   RootShadowNode::Unshared rootNode = newRootShadowNode;
+  PropsMap propsMap;
 
   {
     auto lock = updatesRegistryManager_->lock();
 
-    PropsMap propsMap = updatesRegistryManager_->collectProps();
+    propsMap = updatesRegistryManager_->collectProps();
     updatesRegistryManager_->cancelCommitAfterPause();
 
-    rootNode = cloneShadowTreeWithNewProps(*rootNode, propsMap);
+    // Must share the registry lock with `collectProps`, or a write can get the epoch of a snapshot that lacks it.
+    trackWillCommit(rootNode, true);
     // If the commit comes from React Native then pause commits from
     // Reanimated since the ShadowTree to be committed by Reanimated may not
     // include the new changes from React Native yet and all changes of animated
@@ -101,9 +132,56 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     // (very bad). We don't pause Reanimated commits for state updates coming
     // from React Native as this would break sticky header animations.
     updatesRegistryManager_->pauseReanimatedCommits();
+
+    if constexpr (cloneInsideRegistryLock) {
+      rootNode = cloneShadowTreeWithNewProps(*rootNode, propsMap);
+    }
   }
 
+  if constexpr (!cloneInsideRegistryLock) {
+    rootNode = cloneShadowTreeWithNewProps(*rootNode, propsMap);
+  }
+  trackDidCommit(rootNode);
   return rootNode;
+}
+
+#if REACT_NATIVE_VERSION_MINOR >= 88
+void ReanimatedCommitHook::shadowTreeDidCommit(
+    const ShadowTree &,
+    const RootShadowNode::Shared &rootShadowNode,
+    const std::vector<const LayoutableShadowNode *> &) noexcept {
+  if (synchronousWritesTracker_) {
+    synchronousWritesTracker_->onDidCommit(rootShadowNode);
+  }
+}
+#endif
+
+void ReanimatedCommitHook::trackCommit(const RootShadowNode::Shared &rootShadowNode, const bool carriesRegistryValues)
+    const {
+  if (!synchronousWritesTracker_) {
+    return;
+  }
+  trackWillCommit(rootShadowNode, carriesRegistryValues);
+  trackDidCommit(rootShadowNode);
+}
+
+void ReanimatedCommitHook::trackWillCommit(
+    const RootShadowNode::Shared &rootShadowNode,
+    const bool carriesRegistryValues) const {
+  if (!synchronousWritesTracker_) {
+    return;
+  }
+  synchronousWritesTracker_->onWillCommit(rootShadowNode, carriesRegistryValues);
+}
+
+void ReanimatedCommitHook::trackDidCommit([[maybe_unused]] const RootShadowNode::Shared &rootShadowNode) const {
+  if (!synchronousWritesTracker_) {
+    return;
+  }
+#if REACT_NATIVE_VERSION_MINOR < 88
+  // Before 0.88 there is no `shadowTreeDidCommit`. The root that this hook returns is the only one available.
+  synchronousWritesTracker_->onDidCommit(rootShadowNode);
+#endif
 }
 
 } // namespace reanimated

@@ -1,27 +1,22 @@
 'use strict';
-import type {
-  IWorkletsModule,
-  SerializableRef,
-  WorkletFunction,
-} from 'react-native-worklets';
-import { WorkletsModule } from 'react-native-worklets';
+import type { SerializableRef, WorkletFunction } from 'react-native-worklets';
 
 import { IS_JEST, IS_WEB, IS_WINDOW_AVAILABLE, logger } from '../../common';
 import type {
   InternalHostInstance,
+  SensorValue,
   SettledUpdate,
   ShadowNodeWrapper,
   StyleProps,
-  Value3D,
-  ValueRotation,
 } from '../../commonTypes';
 import { SensorType } from '../../commonTypes';
 import type {
   CSSAnimationUpdates,
+  CSSEventHandler,
   CSSTransitionConfig,
   NormalizedCSSAnimationKeyframesConfig,
 } from '../../css/native';
-import { assertWorkletsVersion } from '../../platform-specific/workletsVersion';
+import { DefaultStaticFeatureFlags } from '../../featureFlags/staticFeatureFlags';
 import type { IReanimatedModule } from '../reanimatedModuleProxy';
 import type { WebSensor } from './WebSensor';
 
@@ -30,21 +25,9 @@ export function createJSReanimatedModule(): IReanimatedModule {
 }
 
 class JSReanimated implements IReanimatedModule {
-  /**
-   * We keep the instance of `WorkletsModule` here to keep correct coupling of
-   * the modules and initialization order.
-   */
-  // eslint-disable-next-line no-unused-private-class-members
-  #workletsModule: IWorkletsModule = WorkletsModule;
   nextSensorId = 0;
   sensors = new Map<number, WebSensor>();
   platform?: Platform = undefined;
-
-  constructor() {
-    if (__DEV__) {
-      assertWorkletsVersion();
-    }
-  }
 
   registerEventHandler<T>(
     _eventHandler: SerializableRef<T>,
@@ -70,11 +53,16 @@ class JSReanimated implements IReanimatedModule {
     // no-op
   }
 
+  isSensorAvailable(sensorType: SensorType): boolean {
+    // the window object is unavailable when building the server portion of a site that uses SSG
+    return IS_WINDOW_AVAILABLE && this.getSensorName(sensorType) in window;
+  }
+
   registerSensor(
     sensorType: SensorType,
     interval: number,
     _iosReferenceFrame: number,
-    eventHandler: SerializableRef<(data: Value3D | ValueRotation) => void>
+    eventHandler: SerializableRef<(data: SensorValue) => void>
   ): number {
     if (!IS_WINDOW_AVAILABLE) {
       // the window object is unavailable when building the server portion of a site that uses SSG
@@ -86,7 +74,7 @@ class JSReanimated implements IReanimatedModule {
       this.detectPlatform();
     }
 
-    if (!(this.getSensorName(sensorType) in window)) {
+    if (!this.isSensorAvailable(sensorType)) {
       // https://w3c.github.io/sensors/#secure-context
       logger.warn(
         'Sensor is not available.' +
@@ -118,7 +106,7 @@ class JSReanimated implements IReanimatedModule {
   getSensorCallback = (
     sensor: WebSensor,
     sensorType: SensorType,
-    eventHandler: SerializableRef<(data: Value3D | ValueRotation) => void>
+    eventHandler: SerializableRef<(data: SensorValue) => void>
   ) => {
     switch (sensorType) {
       case SensorType.ACCELEROMETER:
@@ -258,9 +246,16 @@ class JSReanimated implements IReanimatedModule {
     );
   }
 
-  getStaticFeatureFlag(): boolean {
-    // mock implementation
-    return false;
+  getStaticFeatureFlag(name: string): boolean {
+    // In Jest, JSReanimated replaces the native module but lacks native-only
+    // methods (e.g. getSettledUpdates) that some flags hit, so they stay off
+    // in tests. On web, return the real staticFlags.json values.
+    if (IS_JEST) {
+      return false;
+    }
+    return (
+      (DefaultStaticFeatureFlags as Record<string, boolean>)[name] ?? false
+    );
   }
 
   setDynamicFeatureFlag(): void {
@@ -271,6 +266,18 @@ class JSReanimated implements IReanimatedModule {
     throw new Error(
       '[Reanimated] setViewStyle is not available in JSReanimated.'
     );
+  }
+
+  setCSSEventHandler(_handler: CSSEventHandler): void {
+    throw new Error(
+      '[Reanimated] `setCSSEventHandler` is not available in JSReanimated.'
+    );
+  }
+
+  createDetachedShadowNodeWrapper(
+    shadowNodeWrapper: ShadowNodeWrapper
+  ): ShadowNodeWrapper {
+    return shadowNodeWrapper;
   }
 
   markNodeAsRemovable(_shadowNodeWrapper: ShadowNodeWrapper): void {
@@ -322,7 +329,8 @@ class JSReanimated implements IReanimatedModule {
 
   runCSSTransition(
     _shadowNodeWrapper: ShadowNodeWrapper,
-    _transitionConfig: CSSTransitionConfig
+    _transitionConfig: CSSTransitionConfig,
+    _eventMask: number
   ): void {
     throw new Error(
       '[Reanimated] `runCSSTransition` is not available in JSReanimated.'
@@ -340,6 +348,24 @@ class JSReanimated implements IReanimatedModule {
       '[Reanimated] `getSettledUpdates` is not available in JSReanimated.'
     );
   }
+
+  hasPendingSettledUpdates(): boolean {
+    throw new Error(
+      '[Reanimated] `hasPendingSettledUpdates` is not available in JSReanimated.'
+    );
+  }
+
+  registerPseudoStyles(): void {
+    throw new Error(
+      '[Reanimated] `registerPseudoStyles` is not available in JSReanimated.'
+    );
+  }
+
+  unregisterPseudoStyles(): void {
+    throw new Error(
+      '[Reanimated] `unregisterPseudoStyles` is not available in JSReanimated.'
+    );
+  }
 }
 
 // Lack of this export breaks TypeScript generation since
@@ -350,11 +376,4 @@ export enum Platform {
   WEB_ANDROID = 'web Android',
   WEB = 'web',
   UNKNOWN = 'unknown',
-}
-
-declare global {
-  interface Navigator {
-    userAgent: string;
-    vendor: string;
-  }
 }

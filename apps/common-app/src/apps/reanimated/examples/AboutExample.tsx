@@ -12,7 +12,10 @@ import {
   getStaticFeatureFlag as getStaticFeatureFlagReanimated,
   setDynamicFeatureFlag as setDynamicFeatureFlagReanimated,
 } from 'react-native-reanimated';
-import { getStaticFeatureFlag as getStaticFeatureFlagWorklets } from 'react-native-worklets';
+import {
+  getStaticFeatureFlag as getStaticFeatureFlagWorklets,
+  isBundleModeEnabled,
+} from 'react-native-worklets';
 
 function isWeb() {
   return Platform.OS === 'web';
@@ -32,6 +35,14 @@ function getPlatformVersion() {
 
 function getBundle() {
   return __DEV__ ? 'dev' : 'production';
+}
+
+function usesLegacyEvalBytecode() {
+  return !!(() => {
+    'worklet';
+    // @ts-expect-error It's fine
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+  })?.__initData?.bytecode;
 }
 
 function getRuntime() {
@@ -61,22 +72,23 @@ function getReactNativeVersion() {
   return `${major}.${minor}.${patch}${prerelease ? `-${prerelease}` : ''}`;
 }
 
-function isBundleModeEnabled() {
-  return !!globalThis._WORKLETS_BUNDLE_MODE_ENABLED;
-}
-
 const staticFlagsReanimated = [
   'DISABLE_COMMIT_PAUSING_MECHANISM',
   'ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS',
   'IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS',
   'EXPERIMENTAL_CSS_ANIMATIONS_FOR_SVG_COMPONENTS',
-  'USE_SYNCHRONIZABLE_FOR_MUTABLES',
+  'IOS_CSS_CORE_ANIMATION',
+  'ANDROID_CSS_PLATFORM_TRANSITIONS',
   'USE_COMMIT_HOOK_ONLY_FOR_REACT_COMMITS',
   'ENABLE_SHARED_ELEMENT_TRANSITIONS',
   'FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS',
+  'USE_ANIMATION_BACKEND',
 ] as const;
 
-const staticFlagsWorklets = ['IOS_DYNAMIC_FRAMERATE_ENABLED'] as const;
+const staticFlagsWorklets = [
+  'IOS_DYNAMIC_FRAMERATE_ENABLED',
+  'ENABLE_CROSS_RUNTIME_STACK_TRACES',
+] as const;
 
 interface ItemProps {
   label: string;
@@ -124,6 +136,8 @@ export default function AboutExample() {
           <Item label="JS runtime" value={getRuntime()} />
           <Item label="RN version" value={getReactNativeVersion()} />
           <Item label="Bundle mode" value={isBundleModeEnabled()} />
+          <Item label="Legacy eval bytecode" value={usesLegacyEvalBytecode()} />
+          <Text style={styles.sectionHeader}>Reanimated static flags</Text>
           {staticFlagsReanimated.map((name) => (
             <Item
               key={name}
@@ -131,6 +145,8 @@ export default function AboutExample() {
               value={getStaticFeatureFlagReanimated(name)}
             />
           ))}
+          <View style={styles.hr} />
+          <Text style={styles.sectionHeader}>Worklets static flags</Text>
           {staticFlagsWorklets.map((name) => (
             <Item
               key={name}
@@ -138,6 +154,7 @@ export default function AboutExample() {
               value={getStaticFeatureFlagWorklets(name)}
             />
           ))}
+          <View style={styles.hr} />
           <Item
             label="EXAMPLE_DYNAMIC_FLAG"
             value={getDynamicFeatureFlagReanimated('EXAMPLE_DYNAMIC_FLAG')}
@@ -173,5 +190,18 @@ const styles = StyleSheet.create({
   },
   false: {
     color: 'firebrick',
+  },
+  hr: {
+    height: 2,
+    backgroundColor: '#333',
+    marginVertical: 8,
+  },
+  sectionHeader: {
+    fontSize: 14,
+    fontWeight: '600',
+    paddingHorizontal: 15,
+    paddingTop: 12,
+    paddingBottom: 4,
+    color: '#333',
   },
 });

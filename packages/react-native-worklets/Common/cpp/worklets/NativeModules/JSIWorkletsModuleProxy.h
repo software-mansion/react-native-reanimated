@@ -1,41 +1,71 @@
 #pragma once
 
 #include <jsi/jsi.h>
-#include <react/renderer/uimanager/UIManagerBinding.h>
-#include <react/renderer/uimanager/primitives.h>
 #include <worklets/SharedItems/MemoryManager.h>
-#include <worklets/SharedItems/Serializable.h>
+#include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/SharedItems/UnpackerLoader.h>
+#include <worklets/Tools/RNRuntimeStatus.h>
 #include <worklets/Tools/ScriptBuffer.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
+#include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
-#include <worklets/WorkletRuntime/UIRuntimeDecorator.h>
 
 #include <memory>
 #include <string>
-#include <vector>
 
 using namespace facebook;
 
 namespace worklets {
 
+class Networking;
 class WorkletRuntime;
 
-class JSIWorkletsModuleProxy {
+class JSIWorkletsModuleProxy : public std::enable_shared_from_this<JSIWorkletsModuleProxy> {
  public:
   explicit JSIWorkletsModuleProxy(
-      const bool isDevBundle,
       const std::shared_ptr<JSScheduler> &jsScheduler,
       const std::shared_ptr<UIScheduler> &uiScheduler,
       const std::shared_ptr<MemoryManager> &memoryManager,
       const std::shared_ptr<RuntimeManager> &runtimeManager,
       const std::weak_ptr<WorkletRuntime> &uiWorkletRuntime,
       const std::shared_ptr<RuntimeBindings> &runtimeBindings,
+      const std::shared_ptr<Networking> &networking,
       const BundleModeConfig &bundleModeConfig,
-      const std::shared_ptr<UnpackerLoader> &unpackerLoader);
+      const std::shared_ptr<UnpackerLoader> &unpackerLoader,
+      const std::shared_ptr<RNRuntimeStatus> &rnRuntimeStatus,
+      RuntimeData::RuntimeId hostRuntimeId)
+      : bundleModeConfig_(bundleModeConfig),
+        jsScheduler_(jsScheduler),
+        uiScheduler_(uiScheduler),
+        memoryManager_(memoryManager),
+        runtimeManager_(runtimeManager),
+        uiWorkletRuntime_(uiWorkletRuntime),
+        runtimeBindings_(runtimeBindings),
+        networking_(networking),
+        unpackerLoader_(unpackerLoader),
+        rnRuntimeStatus_(rnRuntimeStatus),
+        hostRuntimeId_(hostRuntimeId) {}
 
-  JSIWorkletsModuleProxy(const JSIWorkletsModuleProxy &other) = default;
+  static std::shared_ptr<JSIWorkletsModuleProxy> createForNewRuntime(
+      const std::shared_ptr<const JSIWorkletsModuleProxy> &sourceProxy,
+      RuntimeData::RuntimeId hostRuntimeId) {
+    return std::make_shared<JSIWorkletsModuleProxy>(
+        sourceProxy->jsScheduler_,
+        sourceProxy->uiScheduler_,
+        sourceProxy->memoryManager_,
+        sourceProxy->runtimeManager_,
+        sourceProxy->uiWorkletRuntime_,
+        sourceProxy->runtimeBindings_,
+        sourceProxy->networking_,
+        sourceProxy->bundleModeConfig_,
+        sourceProxy->unpackerLoader_,
+        sourceProxy->rnRuntimeStatus_,
+        hostRuntimeId);
+  }
+
+  /** No copy constructor to prevent making JSIWorkletsModuleProxy with wrong hostRuntimeId. */
+  JSIWorkletsModuleProxy(const JSIWorkletsModuleProxy &other) = delete;
 
   [[nodiscard]]
   jsi::Object toOptimizedObject(jsi::Runtime &rt) const;
@@ -50,10 +80,6 @@ class JSIWorkletsModuleProxy {
 
   [[nodiscard]] bool isBundleModeEnabled() const {
     return bundleModeConfig_.enabled;
-  }
-
-  [[nodiscard]] bool isDevBundle() const {
-    return isDevBundle_;
   }
 
   [[nodiscard]] std::shared_ptr<const ScriptBuffer> getScript() const {
@@ -76,12 +102,15 @@ class JSIWorkletsModuleProxy {
     return runtimeBindings_;
   }
 
+  [[nodiscard]] std::shared_ptr<Networking> getNetworking() const {
+    return networking_;
+  }
+
   [[nodiscard]] std::shared_ptr<UnpackerLoader> getUnpackerLoader() const {
     return unpackerLoader_;
   }
 
  private:
-  const bool isDevBundle_;
   const BundleModeConfig bundleModeConfig_;
   const std::shared_ptr<JSScheduler> jsScheduler_;
   const std::shared_ptr<UIScheduler> uiScheduler_;
@@ -89,7 +118,10 @@ class JSIWorkletsModuleProxy {
   const std::shared_ptr<RuntimeManager> runtimeManager_;
   const std::weak_ptr<WorkletRuntime> uiWorkletRuntime_;
   const std::shared_ptr<RuntimeBindings> runtimeBindings_;
+  const std::shared_ptr<Networking> networking_;
   const std::shared_ptr<UnpackerLoader> unpackerLoader_;
+  const std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
+  const RuntimeData::RuntimeId hostRuntimeId_;
 };
 
 } // namespace worklets

@@ -1,7 +1,7 @@
 #pragma once
 
-#include <ReactCommon/CallInvoker.h>
 #include <jsi/jsi.h>
+#include <worklets/Compat/ReactNativeCallInvoker.h>
 
 #include <memory>
 
@@ -23,6 +23,8 @@ class JSScheduler {
   void scheduleOnJS(std::function<void(jsi::Runtime &rt)> job);
 
   void invokeSyncOnJS(const std::function<void(jsi::Runtime &rt)> &job);
+
+  void runSyncOnJS(const std::function<void(jsi::Runtime &rt)> &job);
 
   bool canInvokeSyncOnJS();
 

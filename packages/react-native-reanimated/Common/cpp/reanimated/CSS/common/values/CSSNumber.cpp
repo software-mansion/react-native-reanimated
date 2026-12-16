@@ -1,6 +1,6 @@
 #include <reanimated/CSS/common/values/CSSNumber.h>
 
-#include <algorithm>
+#include <cmath>
 #include <string>
 
 namespace reanimated::css {
@@ -51,6 +51,10 @@ bool CSSNumberBase<TDerived, TValue>::operator==(const CSSNumberBase<TDerived, T
   return value == other.value;
 }
 
+CSSTextDouble CSSTextDouble::interpolate(double progress, const CSSTextDouble &other) const {
+  return CSSTextDouble(roundTextMetric(value + progress * (other.value - value)));
+}
+
 CSSInteger CSSInteger::interpolate(double progress, const CSSInteger &other) const {
   return CSSInteger(static_cast<int>(std::round(value + progress * (other.value - value))));
 }
@@ -60,28 +64,8 @@ CSSIndex CSSIndex::interpolate(double progress, const CSSIndex &other) const {
 }
 
 template struct CSSNumberBase<CSSDouble, double>;
+template struct CSSNumberBase<CSSTextDouble, double>;
 template struct CSSNumberBase<CSSInteger, int>;
 template struct CSSNumberBase<CSSIndex, int>;
-
-#ifdef ANDROID
-
-CSSShadowRadiusAndroid::CSSShadowRadiusAndroid() : CSSNumberBase<CSSShadowRadiusAndroid, double>(1.0) {}
-
-CSSShadowRadiusAndroid::CSSShadowRadiusAndroid(const double value)
-    : CSSNumberBase<CSSShadowRadiusAndroid, double>(std::max(1.0, value)) {}
-
-CSSShadowRadiusAndroid::CSSShadowRadiusAndroid(jsi::Runtime &rt, const jsi::Value &jsiValue)
-    : CSSNumberBase<CSSShadowRadiusAndroid, double>(rt, jsiValue) {
-  value = std::max(1.0, value);
-}
-
-CSSShadowRadiusAndroid::CSSShadowRadiusAndroid(const folly::dynamic &value)
-    : CSSNumberBase<CSSShadowRadiusAndroid, double>(value) {
-  this->value = std::max(1.0, value.getDouble());
-}
-
-template struct CSSNumberBase<CSSShadowRadiusAndroid, double>;
-
-#endif
 
 } // namespace reanimated::css

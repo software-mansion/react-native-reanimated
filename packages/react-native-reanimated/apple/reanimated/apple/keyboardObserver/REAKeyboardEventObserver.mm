@@ -1,7 +1,6 @@
 #import <Foundation/Foundation.h>
 
 #import <React/RCTAssert.h>
-#import <React/RCTBridgeConstants.h>
 #import <React/RCTUtils.h>
 
 #import <reanimated/apple/READisplayLink.h>
@@ -9,7 +8,7 @@
 #import <reanimated/apple/REAUIView.h>
 #import <reanimated/apple/keyboardObserver/REAKeyboardEventObserver.h>
 
-typedef NS_ENUM(NSUInteger, KeyboardState) {
+typedef NS_ENUM(NSUInteger, KeyboardState) { // NOLINT(performance-enum-size,cppcoreguidelines-use-enum-class)
   UNKNOWN = 0,
   OPENING = 1,
   OPEN = 2,
@@ -40,12 +39,6 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
   _animationStartTimestamp = 0;
   _isKeyboardObserverAttached = false;
   _isInteractiveDismissalCanceled = false;
-  NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
-
-  [notificationCenter addObserver:self
-                         selector:@selector(cleanupListeners)
-                             name:RCTBridgeDidInvalidateModulesNotification
-                           object:nil];
   return self;
 }
 
@@ -54,11 +47,7 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
   RCTAssertMainQueue();
 
   if (!_displayLink) {
-    _displayLink = [READisplayLink displayLinkWithTarget:self selector:@selector(updateKeyboardFrame)];
-#if !TARGET_OS_OSX
-    _displayLink.preferredFramesPerSecond = 120; // will fallback to 60 fps for devices without Pro Motion display
-#endif
-    [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    _displayLink = REAMakeDisplayLink(self, @selector(updateKeyboardFrame));
   }
   return _displayLink;
 }
@@ -75,6 +64,10 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
   NSLog(@"Keyboard handling is not supported on tvOS");
 }
 
+- (void)invalidate
+{
+}
+
 #elif TARGET_OS_OSX
 
 - (int)subscribeForKeyboardEvents:(KeyboardEventListenerBlock)listener
@@ -88,12 +81,33 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
   NSLog(@"Keyboard handling is not supported on macOS");
 }
 
+- (void)invalidate
+{
+}
+
 #else
+
+static UIWindow *_Nullable REAFindKeyWindow(void)
+{
+  // The window used to be read straight off the app delegate. Apps that adopt the UIScene
+  // life cycle own their window in a UISceneDelegate, so their app delegate may not declare
+  // `window` at all and messaging it raises NSInvalidArgumentException. Prefer the delegate
+  // when it is available so existing apps keep the exact same window, and otherwise fall back
+  // to the scene-aware lookup (cf. -[REATouchHoverCoordinator activeKeyWindow]).
+  id<UIApplicationDelegate> delegate = RCTSharedApplication().delegate;
+  if ([delegate respondsToSelector:@selector(window)]) {
+    UIWindow *window = delegate.window;
+    if (window != nil) {
+      return window;
+    }
+  }
+  return RCTKeyWindow();
+}
 
 - (void)runListeners:(float)keyboardHeight
 {
   for (NSString *key in _listeners.allKeys) {
-    ((KeyboardEventListenerBlock)_listeners[key])(_state, keyboardHeight);
+    ((KeyboardEventListenerBlock)_listeners[key])(static_cast<int>(_state), keyboardHeight);
   }
 }
 
@@ -189,7 +203,7 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
   CGRect beginFrame = [[userInfo objectForKey:UIKeyboardFrameBeginUserInfoKey] CGRectValue];
   CGRect endFrame = [[userInfo objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue];
   NSTimeInterval animationDuration = [[userInfo objectForKey:UIKeyboardAnimationDurationUserInfoKey] doubleValue];
-  auto window = [[[UIApplication sharedApplication] delegate] window];
+  auto window = REAFindKeyWindow();
 
   /*
    The keyboard frame is in the screen's coordinate space and must first be converted
@@ -242,7 +256,7 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
   RCTExecuteOnMainQueue(^() {
     if (!self->_measuringView) {
       self->_measuringView = [[UIView alloc] initWithFrame:CGRectMake(0, -1, 0, 0)];
-      UIWindow *keyWindow = [[[UIApplication sharedApplication] delegate] window];
+      UIWindow *keyWindow = REAFindKeyWindow();
       [keyWindow addSubview:self->_measuringView];
     }
     if ([self->_listeners count] == 0) {
@@ -285,12 +299,14 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
   });
 }
 
-- (void)cleanupListeners
+- (void)invalidate
 {
-  RCTUnsafeExecuteOnMainQueueSync(^() {
+  RCTExecuteOnMainQueue(^() {
     [self->_listeners removeAllObjects];
-    [[self getDisplayLink] invalidate];
+    [self->_displayLink invalidate];
     self->_displayLink = nil;
+    [self detachKeyboardViewObserver];
+    [self->_measuringView removeFromSuperview];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
   });
 }
@@ -305,7 +321,7 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
 {
   [[self getDisplayLink] setPaused:YES];
 
-  auto window = [[[UIApplication sharedApplication] delegate] window];
+  auto window = REAFindKeyWindow();
   auto keyboardView = [self getKeyboardView];
   if (keyboardView) {
     CGRect frameIntersection = CGRectIntersection(window.bounds, keyboardView.frame);
@@ -329,13 +345,17 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
 
 - (void)keyboardWillHide:(NSNotification *)notification
 {
+  [self detachKeyboardViewObserver];
+  _state = CLOSING;
+  [self keyboardWillChangeFrame:notification];
+}
+
+- (void)detachKeyboardViewObserver
+{
   if (_isKeyboardObserverAttached) {
     [_keyboardView removeObserver:self forKeyPath:@"center"];
     _isKeyboardObserverAttached = false;
   }
-
-  _state = CLOSING;
-  [self keyboardWillChangeFrame:notification];
 }
 
 - (void)keyboardDidHide:(NSNotification *)notification
@@ -424,7 +444,7 @@ typedef NS_ENUM(NSUInteger, KeyboardState) {
 - (REAUIView *_Nullable)getKeyboardView
 {
   if (!_keyboardView) {
-    auto window = [self findView:[UIApplication sharedApplication].windows
+    auto window = [self findView:REAFindKeyWindow().windowScene.windows
                        condition:[self withPrefix:@[ @"<UITextEffectsWindow" ]]];
     auto container = [self findView:window.subviews
                           condition:[self withPrefix:@[ @"<UIInputSetContainerView", @"<UITrackingWindowView" ]]];

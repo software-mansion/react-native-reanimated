@@ -1,7 +1,6 @@
 #pragma once
 
 #include <fbjni/fbjni.h>
-#include <jsireact/JSIExecutor.h>
 #include <react/jni/JSLoader.h>
 #include <worklets/Tools/ScriptBuffer.h>
 
@@ -14,7 +13,7 @@ using namespace facebook;
 using namespace facebook::react;
 
 /**
- * JScriptBufferWrapper is a JNI wrapper class that holds a ScriptBuffer containing 
+ * JScriptBufferWrapper is a JNI wrapper class that holds a ScriptBuffer containing
  * JavaScript code and its source URL, to be evaluated on a WorkletRuntime.
  */
 class JScriptBufferWrapper : public jni::HybridClass<JScriptBufferWrapper> {
@@ -31,11 +30,8 @@ class JScriptBufferWrapper : public jni::HybridClass<JScriptBufferWrapper> {
       jni::alias_ref<jhybridobject> jThis,
       jni::alias_ref<JAssetManager::javaobject> assetManager,
       const std::string &assetURL);
-  static jni::local_ref<JScriptBufferWrapper::jhybriddata> initHybridFromFile(
-      jni::alias_ref<jhybridobject> jThis,
-      const std::string &fileName);
   static jni::local_ref<JScriptBufferWrapper::jhybriddata>
-  initHybridFromString(jni::alias_ref<jhybridobject> jThis, const std::string &script, const std::string &sourceURL);
+  initHybridFromFile(jni::alias_ref<jhybridobject> jThis, const std::string &fileName, const std::string &sourceURL);
 
   friend HybridBase;
 

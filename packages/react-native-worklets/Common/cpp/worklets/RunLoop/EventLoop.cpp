@@ -1,4 +1,5 @@
 #include <worklets/RunLoop/EventLoop.h>
+#include <worklets/WorkletRuntime/WorkletRuntime.h>
 
 #include <memory>
 #include <string>
@@ -8,11 +9,8 @@
 
 namespace worklets {
 
-EventLoop::EventLoop(
-    const std::string &name,
-    const std::shared_ptr<jsi::Runtime> &runtime,
-    const std::shared_ptr<AsyncQueue> &queue)
-    : runtime_(runtime), queue_(queue), timeoutsQueueState_(std::make_shared<TimeoutsQueueState>()), name_(name) {}
+EventLoop::EventLoop(const std::string &name, const std::weak_ptr<const WorkletRuntime> &workletRuntime)
+    : workletRuntime_(workletRuntime), timeoutsQueueState_(std::make_shared<TimeoutsQueueState>()), name_(name) {}
 
 EventLoop::~EventLoop() {
   {
@@ -76,16 +74,27 @@ void EventLoop::run() {
 }
 
 void EventLoop::pushTask(std::function<void(jsi::Runtime &rt)> &&job) {
-  queue_->push([weakRuntime = std::weak_ptr<jsi::Runtime>{runtime_}, job = std::move(job)] {
-    if (auto runtime = weakRuntime.lock()) {
-      job(*runtime);
-    }
-  });
+  if (const auto workletRuntime = workletRuntime_.lock()) {
+    workletRuntime->schedule(std::move(job));
+  }
+}
+
+void EventLoop::abortPending() {
+  std::vector<Timeout> pendingTimeouts;
+  {
+    std::unique_lock<std::mutex> lock(timeoutsQueueState_->mutex);
+    timeoutsQueueState_->running = false;
+    std::swap(pendingTimeouts, timeoutsQueueState_->queue);
+  }
+  timeoutsQueueState_->cv.notify_all();
 }
 
 void EventLoop::pushTimeout(std::function<void(jsi::Runtime &rt)> &&job, int64_t delay) {
   {
     std::unique_lock<std::mutex> lock(timeoutsQueueState_->mutex);
+    if (!timeoutsQueueState_->running) {
+      return;
+    }
     const auto targetTime = getCurrentTimeInMs() + delay;
     const auto timeout = Timeout{std::move(job), targetTime};
     auto &queue = timeoutsQueueState_->queue;

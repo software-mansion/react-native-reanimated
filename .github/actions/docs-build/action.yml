@@ -13,6 +13,30 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    - name: Check docs packages share dependency versions
+      shell: bash
+      run: node ./scripts/validate-docs-versions.js
+    - name: Check released versions have docs versions
+      shell: bash
+      env:
+        TARGET_BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+      run: |
+        if [ "${TARGET_BRANCH#refs/heads/}" != main ]; then
+          echo "Skipped: the docs are published from main, and $TARGET_BRANCH is not main."
+          exit 0
+        fi
+        node --experimental-strip-types ./scripts/validate-docs-released-versions.mts
+    - name: Check old docs URLs keep working after the next docs version
+      shell: bash
+      env:
+        TARGET_BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+      run: |
+        if [ "${TARGET_BRANCH#refs/heads/}" != main ]; then
+          echo "Skipped: the docs are published from main, and $TARGET_BRANCH is not main."
+          exit 0
+        fi
+        node --experimental-strip-types ./scripts/validate-docs-redirects.mts
+
     - name: Lint check Reanimated docs
       shell: bash
       working-directory: ${{ inputs.REANIMATED_DOCS_DIR }}
@@ -21,11 +45,30 @@ runs:
       shell: bash
       working-directory: ${{ inputs.REANIMATED_DOCS_DIR }}
       run: yarn build
+    - name: Check Reanimated docs llms.txt
+      shell: bash
+      working-directory: ${{ inputs.REANIMATED_DOCS_DIR }}
+      run: |
+        file=build/llms.txt
+        if [ ! -s "$file" ]; then
+          echo "::error::$file is missing or empty"
+          exit 1
+        fi
+        count=$(grep -cE '^- \[[^]]+\]\(https://docs\.swmansion\.com/react-native-reanimated/docs/[^)]*\)' "$file" || true)
+        if [ "$count" -eq 0 ]; then
+          echo "::error::$file lists no documentation pages"
+          exit 1
+        fi
+        echo "llms.txt lists $count documentation pages"
 
     - name: Lint check Worklets docs
       shell: bash
       working-directory: ${{ inputs.WORKLETS_DOCS_DIR }}
       run: yarn lint
+    - name: Test the Worklets docs threading simulation
+      shell: bash
+      working-directory: ${{ inputs.WORKLETS_DOCS_DIR }}
+      run: yarn test
     - name: Build Worklets docs
       shell: bash
       working-directory: ${{ inputs.WORKLETS_DOCS_DIR }}

@@ -36,6 +36,15 @@ export type Synchronizable<TValue = unknown> = SerializableRef<TValue> &
     unlock(): void;
   };
 
+export type FixedSynchronizable<TValue extends number | boolean> =
+  Synchronizable<TValue> & {
+    setDirty(value: TValue): void;
+  };
+
+export type SynchronizableConfig = {
+  fixedType?: boolean;
+};
+
 /**
  * Registration data for
  * [registerCustomSerializable](https://docs.swmansion.com/react-native-worklets/docs/memory/registerCustomSerializable)
@@ -63,7 +72,7 @@ export type RegistrationData<TValue extends object, TPacked = unknown> = {
   pack: (value: TValue) => TPacked;
   /**
    * A worklet that unpacks the packed value, after it's been deserialized from
-   * it's packed form, back into the JavaScript value of type `TValue`.
+   * its packed form, back into the JavaScript value of type `TValue`.
    */
   unpack: (value: TPacked) => TValue;
 };
@@ -184,3 +193,8 @@ export type ShareableConfig<TValue, THostDecorated, TGuestDecorated> = {
    */
   initSynchronously?: boolean;
 };
+
+export interface RemoteFunction extends SerializableRef {
+  /** Defined when extracted on a Guest Runtime. */
+  __remoteFunction: true | undefined;
+}

@@ -1,4 +1,4 @@
-#include <react/debug/react_native_assert.h>
+#include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/Tools/JSScheduler.h>
 
 #include <utility>
@@ -16,6 +16,14 @@ bool JSScheduler::canInvokeSyncOnJS() {
 void JSScheduler::invokeSyncOnJS(const Job &job) {
   react_native_assert(canInvokeSyncOnJS() && "JSScheduler::invokeSyncOnJS should only be called from the JS thread");
   job(rnRuntime_);
+}
+
+void JSScheduler::runSyncOnJS(const Job &job) {
+  if (canInvokeSyncOnJS()) {
+    job(rnRuntime_);
+    return;
+  }
+  jsCallInvoker_->invokeSync([&job](jsi::Runtime &rt) { job(rt); });
 }
 
 } // namespace worklets

@@ -4,14 +4,17 @@ title: Feature flags
 sidebar_label: Feature flags
 ---
 
+# Feature flags
+
 Feature flags allow developers to opt-in for experimental changes or opt-out from recent changes that have already been made default. Feature flags serve as a tool for incremental rollout of new implementation without affecting the general stability of the library, allowing to gather feedback from early adopters. There are two types of feature flags: static and dynamic.
 
 ## Summary of available feature flags
 
-| Feature flag name                                                  |              Type               | Added in | Removed in | Default value |
-| ------------------------------------------------------------------ | :-----------------------------: | :------: | :--------: | :-----------: |
-| [`FETCH_PREVIEW_ENABLED`](#fetch_preview_enabled-)                 | [static](#static-feature-flags) |  0.8.0   |  –   |    `false`    |
-| [`IOS_DYNAMIC_FRAMERATE_ENABLED`](#ios_dynamic_framerate_enabled-) | [static](#static-feature-flags) |  0.6.0   |  –   |    `true`     |
+| Feature flag name                                                          |              Type               | Added in | Removed in | Default value |
+| -------------------------------------------------------------------------- | :-----------------------------: | :------: | :--------: | :-----------: |
+| [`IOS_DYNAMIC_FRAMERATE_ENABLED`](#ios_dynamic_framerate_enabled)         | [static](#static-feature-flags) |  0.6.0   |  –   |    `true`     |
+| [`FETCH_PREVIEW_ENABLED`](#fetch_preview_enabled)                         | [static](#static-feature-flags) |  0.8.0   |  0.13.0   |    `false`    |
+| [`ENABLE_CROSS_RUNTIME_STACK_TRACES`](#enable_cross_runtime_stack_traces) | [static](#static-feature-flags) |  0.9.0   |  –   |    `true`     |
 
 :::info
 
@@ -21,14 +24,77 @@ Feature flags available in `react-native-reanimated` are listed [on this page](h
 
 ## Description of available feature flags
 
-### `FETCH_PREVIEW_ENABLED` <AvailableFrom version="0.8.0" />
-
-This feature flag enables the [preview of fetch API on Worklet Runtimes](/docs/bundleMode/usage#running-network-requests-in-worklets) in the [Bundle Mode](/docs/bundleMode/). Make sure to follow the rest of the [setup instructions](/docs/bundleMode/setup/) after enabling this flag.
-**This flag only takes effect in Bundle Mode.**
-
-### `IOS_DYNAMIC_FRAMERATE_ENABLED` <AvailableFrom version="0.6.0" />
+<Badges version="0.6.0">
+### `IOS_DYNAMIC_FRAMERATE_ENABLED`
+</Badges>
 
 This feature flags is supposed to improve the visual perception and perceived smoothness of computationally expensive animations. When enabled, the frame rate will be automatically adjusted for current workload of the UI thread. For instance, if the device fails to run animations in 120 fps which would usually results in irregular frame drops, the mechanism will fallback to stable 60 fps. For more details, see [PR #7624](https://github.com/software-mansion/react-native-reanimated/pull/7624).
+
+<Badges version="0.8.0">
+### `FETCH_PREVIEW_ENABLED`
+</Badges>
+
+**Removed in 0.13.0.** The [networking API on Worklet Runtimes](../bundleMode/usage.mdx#running-network-requests-in-worklets) is enabled by default in [Bundle Mode](../bundleMode/overview.mdx) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](../threading/createWorkletRuntime.mdx#enablenetworking) to `createWorkletRuntime`.
+
+<Badges version="0.9.0">
+### `ENABLE_CROSS_RUNTIME_STACK_TRACES`
+</Badges>
+
+When enabled, the JavaScript call site that schedules a worklet function (via `scheduleOnUI`, `scheduleOnRuntime` and similar) is captured and attached to the worklet function. If the worklet function then throws on the worklet runtime, the resulting error stack is stitched together with the original scheduling stack so the LogBox entry points back to the line that scheduled it, rather than ending at the worklet runtime boundary. This makes errors thrown deep inside worklet functions much easier to trace back to their origin in your app code.
+
+This flag only takes effect in development builds (`__DEV__`). In release builds, capturing the scheduling stack is skipped regardless of the flag value to avoid the runtime overhead.
+
+**Capturing extra stack trace data can significantly hurt performance in code paths that perform many async/worklet scheduling calls. We recommend opting out of this flag in those situations.**
+
+Given the following snippet:
+
+```tsx
+import { scheduleOnUI } from 'react-native-worklets';
+
+function hardToDebug(callback: () => void) {
+  'worklet';
+  callback();
+}
+
+function functionThatThrows() {
+  'worklet';
+  throw new Error("I'm not!");
+}
+
+function functionThatDoesntThrow() {
+  'worklet';
+  console.log("I'm okay");
+}
+
+export default function App() {
+  // Which invocation throws?
+  scheduleOnUI(hardToDebug, functionThatDoesntThrow);
+  scheduleOnUI(hardToDebug, functionThatThrows);
+  scheduleOnUI(hardToDebug, functionThatDoesntThrow);
+  return null;
+}
+```
+
+The call stack reported in LogBox differs depending on whether the flag is enabled:
+
+<div style={{display: 'flex', gap: '16px', alignItems: 'flex-start'}}>
+<div style={{flex: 1}}>
+
+**Enabled**
+
+![Cross-runtime stack trace with flag enabled](/img/cross-runtime-stack-trace-enabled.png)
+
+</div>
+<div style={{flex: 1}}>
+
+**Disabled**
+
+![Cross-runtime stack trace with flag disabled](/img/cross-runtime-stack-trace-disabled.png)
+
+</div>
+</div>
+
+The frames without the `[UI]:` prefix (`enqueueUI`, `scheduleOnUI`, `App`, ...) are the ones contributed by this feature. They come from the RN runtime call site that scheduled the worklet function. Without the flag, the stack stops at the worklet runtime boundary and only the `[UI]:` frames are visible.
 
 ## Static feature flags
 
@@ -51,10 +117,10 @@ Static flags are intended to be resolved during code compilation and cannot be c
 2. Rebuild the native app
 
 :::warning
-Static feature flags are not supported in environments where Worklets is prebuilt with the default configuration of flags, like for instance in [Expo Go](https://expo.dev/go) and [RNRepo](https://rnrepo.org/).
+Static feature flags are not supported in environments where the Worklets library is prebuilt with the default configuration of flags, like for instance in [Expo Go](https://expo.dev/go) and [RNRepo](https://rnrepo.org/).
 
 - It's not possible to modify static feature flags in Expo Go. Please consider using [Expo Prebuild](https://docs.expo.dev/workflow/continuous-native-generation/) instead.
-- If your project uses RNRepo, you need to force building Worklets from source by adding it to the deny list as described in [RNRepo's documentation](https://github.com/software-mansion/rnrepo/blob/main/TROUBLESHOOTING.md#deny-list-configuration).
+- If your project uses RNRepo, you need to force building the Worklets library from source by adding it to the deny list as described in [RNRepo's documentation](https://github.com/software-mansion/rnrepo/blob/main/TROUBLESHOOTING.md#deny-list-configuration).
 
 :::
 

@@ -1,24 +1,13 @@
 'use strict';
 
-import { scheduleOnUI } from 'react-native-worklets';
-
-import { IS_JEST, SHOULD_BE_USE_WEB } from './common';
+import { IS_JEST } from './common';
 import type {
+  Mapper,
+  MapperExtractedInputs,
   MapperOutputs,
   MapperRawInputs,
-  SharedValue,
 } from './commonTypes';
 import { isSharedValue } from './isSharedValue';
-
-type MapperExtractedInputs = SharedValue[];
-
-type Mapper = {
-  id: number;
-  dirty: boolean;
-  worklet: () => void;
-  inputs: MapperExtractedInputs;
-  outputs?: MapperOutputs;
-};
 
 function createMapperRegistry() {
   'worklet';
@@ -97,19 +86,22 @@ function createMapperRegistry() {
     if (processingMappers) {
       return;
     }
+    let wasInterrupted = false;
     try {
       processingMappers = true;
       if (mappers.size !== sortedMappers.length) {
         updateMappersOrder();
       }
       if (isAnyMapperDirty) {
+        isAnyMapperDirty = false;
+        wasInterrupted = true;
         for (const mapper of sortedMappers) {
           if (mapper.dirty) {
             mapper.dirty = false;
             mapper.worklet();
           }
         }
-        isAnyMapperDirty = false;
+        wasInterrupted = false;
       }
     } finally {
       processingMappers = false;
@@ -118,24 +110,27 @@ function createMapperRegistry() {
       for (const finalizer of finalizers) {
         finalizer();
       }
+      if (wasInterrupted && sortedMappers.some((mapper) => mapper.dirty)) {
+        isAnyMapperDirty = true;
+        requestRunAfterInterruption();
+      }
     }
   }
 
-  const schedulingFunction = SHOULD_BE_USE_WEB
-    ? requestAnimationFrame
-    : globalThis.requestAnimationFrameFinalizer;
+  function requestRunAfterInterruption() {
+    if (IS_JEST) {
+      mapperRun();
+    } else if (!runRequested) {
+      schedulingFunction(scheduledMapperRun);
+      runRequested = true;
+    }
+  }
+
+  const schedulingFunction = requestAnimationFrame;
 
   function scheduledMapperRun() {
     runRequested = false;
     mapperRun();
-    if (!SHOULD_BE_USE_WEB) {
-      // We always run mappers on native.
-      schedulingFunction(scheduledMapperRun);
-    }
-  }
-
-  if (!SHOULD_BE_USE_WEB) {
-    schedulingFunction(scheduledMapperRun);
   }
 
   global.__mapperRun = mapperRun;
@@ -216,14 +211,10 @@ function createMapperRegistry() {
         sv.addListener(mapper.id, () => {
           mapper.dirty = true;
           isAnyMapperDirty = true;
-          if (SHOULD_BE_USE_WEB) {
-            maybeRequestUpdates();
-          }
+          maybeRequestUpdates();
         });
       }
-      if (SHOULD_BE_USE_WEB) {
-        maybeRequestUpdates();
-      }
+      maybeRequestUpdates();
     },
     stop: (mapperID: number) => {
       const mapper = mappers.get(mapperID);
@@ -248,7 +239,7 @@ export function startMapper(
 ): number {
   const mapperID = (MAPPER_ID += 1);
 
-  scheduleOnUI(() => {
+  requestAnimationFrame(() => {
     let mapperRegistry = global.__mapperRegistry;
     if (mapperRegistry === undefined) {
       mapperRegistry = global.__mapperRegistry = createMapperRegistry();
@@ -260,8 +251,7 @@ export function startMapper(
 }
 
 export function stopMapper(mapperID: number): void {
-  scheduleOnUI(() => {
-    const mapperRegistry = global.__mapperRegistry;
-    mapperRegistry?.stop(mapperID);
+  requestAnimationFrame(() => {
+    global.__mapperRegistry?.stop(mapperID);
   });
 }

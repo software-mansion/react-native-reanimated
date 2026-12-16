@@ -1,9 +1,11 @@
 #include <reanimated/CSS/progress/TransitionProgressProvider.h>
 
+#include <algorithm>
 #include <limits>
 #include <memory>
 #include <string>
 #include <unordered_set>
+#include <utility>
 
 namespace reanimated::css {
 
@@ -13,17 +15,20 @@ TransitionPropertyProgressProvider::TransitionPropertyProgressProvider(
     const double timestamp,
     const double duration,
     const double delay,
-    const EasingFunction &easingFunction)
-    : RawProgressProvider(timestamp, duration, delay), easingFunction_(easingFunction) {}
+    EasingConfig easing)
+    : TimeProgressProvider(timestamp, duration, delay),
+      easing_(std::move(easing)),
+      easingFunction_(getEasingFunctionFromConfig(easing_)) {}
 
 TransitionPropertyProgressProvider::TransitionPropertyProgressProvider(
     const double timestamp,
     const double duration,
     const double delay,
-    const EasingFunction &easingFunction,
+    EasingConfig easing,
     const double reversingShorteningFactor)
-    : RawProgressProvider(timestamp, duration, delay),
-      easingFunction_(easingFunction),
+    : TimeProgressProvider(timestamp, duration, delay),
+      easing_(std::move(easing)),
+      easingFunction_(getEasingFunctionFromConfig(easing_)),
       reversingShorteningFactor_(reversingShorteningFactor) {}
 
 double TransitionPropertyProgressProvider::getGlobalProgress() const {
@@ -41,17 +46,70 @@ double TransitionPropertyProgressProvider::getRemainingDelay(const double timest
   return delay_ - (timestamp - creationTimestamp_);
 }
 
-double TransitionPropertyProgressProvider::getReversingShorteningFactor() const {
-  return reversingShorteningFactor_;
+TransitionTiming TransitionPropertyProgressProvider::getTiming() const {
+  return {reversingShorteningFactor_, creationTimestamp_ + delay_, duration_, delay_, easing_};
+}
+
+void TransitionPropertyProgressProvider::setMilestoneReporter(RunLifecycle::Reporter reporter) {
+  lifecycle_.setMilestoneReporter(std::move(reporter));
+  lifecycle_.reachPhase(computePhase());
+}
+
+void TransitionPropertyProgressProvider::abort(const double timestamp) {
+  // A cancel can arrive at a timestamp the provider has not been ticked to, and
+  // the run still owes the milestones it crossed in between. Advancing first
+  // also lets a run that has since finished report its end instead of a cancel.
+  update(timestamp);
+  cancelTimestamp_ = timestamp;
+  lifecycle_.abort();
+}
+
+void TransitionPropertyProgressProvider::update(const double timestamp) {
+  TimeProgressProvider::update(timestamp);
+  lifecycle_.reachPhase(computePhase());
+}
+
+RunPhase TransitionPropertyProgressProvider::computePhase() const {
+  switch (getState()) {
+    case TransitionProgressState::Pending:
+      return RunPhase::Before;
+    case TransitionProgressState::Running:
+      return RunPhase::Active;
+    case TransitionProgressState::Idle:
+      return RunPhase::After;
+  }
+  return RunPhase::Idle;
+}
+
+double TransitionPropertyProgressProvider::elapsedTimeAt(const MilestoneTime time) const {
+  switch (time) {
+    case MilestoneTime::IntervalStart:
+      return intervalStart();
+    case MilestoneTime::IntervalEnd:
+      return duration_;
+    case MilestoneTime::ActiveTime:
+      return std::max(0.0, cancelTimestamp_ - (creationTimestamp_ + delay_));
+    case MilestoneTime::IterationStart:
+    case MilestoneTime::IterationEnd:
+      // A transition has no iterations, so it never reaches a boundary.
+      return 0;
+  }
+}
+
+double TransitionPropertyProgressProvider::intervalStart() const {
+  // A negative delay starts the transition partway through, and the web reports
+  // that offset capped to the duration.
+  return std::min(std::max(0.0, -delay_), duration_);
 }
 
 TransitionProgressState TransitionPropertyProgressProvider::getState() const {
+  // rawProgress_ is empty until the property's delay has passed
+  // (TimeProgressProvider::update resets it while timestamp < creationTimestamp + delay)
   if (!rawProgress_.has_value()) {
     return TransitionProgressState::Pending;
   }
-  const auto rawProgress = rawProgress_.value();
-  if (rawProgress >= 1) {
-    return TransitionProgressState::Finished;
+  if (rawProgress_.value() >= 1) {
+    return TransitionProgressState::Idle;
   }
   return TransitionProgressState::Running;
 }
@@ -70,12 +128,14 @@ double TransitionPropertyProgressProvider::getElapsedTime(const double timestamp
 // TransitionProgressProvider
 
 TransitionProgressState TransitionProgressProvider::getState() const {
-  for (const auto &[_, propertyProgressProvider] : propertyProgressProviders_) {
-    if (propertyProgressProvider->getState() == TransitionProgressState::Running) {
-      return TransitionProgressState::Running;
+  for (const auto &[_, progressProvider] : propertyProgressProviders_) {
+    const auto state = progressProvider->getState();
+    if (state != TransitionProgressState::Idle) {
+      return state;
     }
   }
-  return TransitionProgressState::Pending;
+
+  return TransitionProgressState::Idle;
 }
 
 double TransitionProgressProvider::getMinDelay(const double timestamp) const {
@@ -102,39 +162,87 @@ std::unordered_set<std::string> TransitionProgressProvider::getRemovedProperties
   return removedProperties_;
 }
 
-void TransitionProgressProvider::runProgressProvider(
-    const std::string &propertyName,
-    const CSSTransitionPropertySettings &settings,
-    const bool isReversed,
-    const double timestamp) {
-  const auto it = propertyProgressProviders_.find(propertyName);
+void TransitionProgressProvider::setMilestoneReporter(MilestoneReporter reporter) {
+  reporter_ = std::move(reporter);
 
-  if (it != propertyProgressProviders_.end()) {
-    const auto &progressProvider = it->second;
-    progressProvider->update(timestamp);
-
-    if (isReversed && progressProvider->getState() != TransitionProgressState::Finished) {
-      // Create reversing shortening progress provider for interrupted reversing transition
-      propertyProgressProviders_.insert_or_assign(
-          propertyName, createReversingShorteningProgressProvider(timestamp, settings, *progressProvider));
-      return;
-    }
+  for (const auto &[propertyName, propertyProgressProvider] : propertyProgressProviders_) {
+    observeProperty(propertyName, *propertyProgressProvider);
   }
-
-  // Create progress provider with the new settings
-  propertyProgressProviders_.insert_or_assign(
-      propertyName,
-      std::make_shared<TransitionPropertyProgressProvider>(
-          timestamp, settings.duration, settings.delay, settings.easingFunction));
 }
 
-void TransitionProgressProvider::removeProperty(const std::string &propertyName) {
-  propertyProgressProviders_.erase(propertyName);
+void TransitionProgressProvider::observeProperty(
+    const std::string &propertyName,
+    TransitionPropertyProgressProvider &provider) {
+  if (!reporter_) {
+    provider.setMilestoneReporter(nullptr);
+    return;
+  }
+
+  // The lambda lives inside the provider, so capturing it by reference is safe.
+  provider.setMilestoneReporter(
+      [this, propertyName, &provider](const RunMilestone milestone, const MilestoneTime time) {
+        reporter_(milestone, propertyName, provider.elapsedTimeAt(time));
+      });
+}
+
+void TransitionProgressProvider::runProgressProvider(
+    const std::string &propertyName,
+    const bool isReversed,
+    const double timestamp) {
+
+  const auto settings = getPropertySettings(propertyName);
+
+  const auto providerIt = propertyProgressProviders_.find(propertyName);
+  std::shared_ptr<TransitionPropertyProgressProvider> provider;
+
+  if (providerIt != propertyProgressProviders_.end()) {
+    const auto &progressProvider = providerIt->second;
+    progressProvider->update(timestamp);
+
+    if (isReversed && progressProvider->getState() != TransitionProgressState::Idle) {
+      // Create reversing shortening progress provider for interrupted reversing transition
+      provider = createReversingShorteningProgressProvider(timestamp, settings, *progressProvider);
+    }
+
+    progressProvider->abort(timestamp);
+  }
+
+  if (!provider) {
+    // Create progress provider with the new settings
+    provider = std::make_shared<TransitionPropertyProgressProvider>(
+        timestamp, settings.duration, settings.delay, settings.easingConfig);
+  }
+
+  propertyProgressProviders_.insert_or_assign(propertyName, provider);
+  observeProperty(propertyName, *provider);
+}
+
+void TransitionProgressProvider::removeProperties(
+    const std::vector<std::string> &propertyNames,
+    const double timestamp) {
+  for (const auto &propertyName : propertyNames) {
+    removeProperty(propertyName, timestamp);
+  }
+}
+
+void TransitionProgressProvider::removeProperty(const std::string &propertyName, const double timestamp) {
+  const auto it = propertyProgressProviders_.find(propertyName);
+  if (it == propertyProgressProviders_.end()) {
+    return;
+  }
+  it->second->abort(timestamp);
+  propertyProgressProviders_.erase(it);
+}
+
+void TransitionProgressProvider::abort(const double timestamp) {
+  for (const auto &[_, provider] : propertyProgressProviders_) {
+    provider->abort(timestamp);
+  }
 }
 
 void TransitionProgressProvider::discardFinishedProgressProviders() {
   for (auto it = propertyProgressProviders_.begin(); it != propertyProgressProviders_.end();) {
-    if (it->second->getState() == TransitionProgressState::Finished) {
+    if (it->second->getState() == TransitionProgressState::Idle) {
       it = propertyProgressProviders_.erase(it);
     } else {
       ++it;
@@ -147,7 +255,7 @@ void TransitionProgressProvider::update(const double timestamp) {
 
   for (const auto &[propertyName, propertyProgressProvider] : propertyProgressProviders_) {
     propertyProgressProvider->update(timestamp);
-    if (propertyProgressProvider->getState() == TransitionProgressState::Finished) {
+    if (propertyProgressProvider->getState() == TransitionProgressState::Idle) {
       removedProperties_.insert(propertyName);
     }
   }
@@ -158,16 +266,31 @@ TransitionProgressProvider::createReversingShorteningProgressProvider(
     const double timestamp,
     const CSSTransitionPropertySettings &propertySettings,
     const TransitionPropertyProgressProvider &existingProgressProvider) {
-  const auto oldProgress = existingProgressProvider.getKeyframeProgress(0, 1);
-  const auto oldReversingShorteningFactor = existingProgressProvider.getReversingShorteningFactor();
-  auto newReversingShorteningFactor = oldProgress * oldReversingShorteningFactor + (1 - oldReversingShorteningFactor);
+  const auto timing = reverseTiming(
+      existingProgressProvider.getTiming(),
+      timestamp,
+      propertySettings.duration,
+      propertySettings.delay,
+      propertySettings.easingConfig);
 
   return std::make_shared<TransitionPropertyProgressProvider>(
-      timestamp,
-      propertySettings.duration * newReversingShorteningFactor,
-      propertySettings.delay < 0 ? newReversingShorteningFactor * propertySettings.delay : propertySettings.delay,
-      propertySettings.easingFunction,
-      newReversingShorteningFactor);
+      timestamp, timing.duration, timing.delay, timing.easing, timing.reversingFactor);
+}
+
+void TransitionProgressProvider::setPropertySettings(const PropertiesSettingsMap &changedPropertiesSettings) {
+  for (const auto &[propertyName, propertySettings] : changedPropertiesSettings) {
+    propertySettings_[propertyName] = propertySettings;
+  }
+}
+
+CSSTransitionPropertySettings TransitionProgressProvider::getPropertySettings(const std::string &propertyName) const {
+  const auto it = propertySettings_.find(propertyName);
+  if (it == propertySettings_.end()) {
+    // A pseudo toggle can run a property whose settings never parsed, e.g. a discrete
+    // property without allowDiscrete.
+    return CSSTransitionPropertySettings{};
+  }
+  return it->second;
 }
 
 } // namespace reanimated::css

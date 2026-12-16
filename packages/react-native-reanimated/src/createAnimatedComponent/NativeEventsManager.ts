@@ -1,50 +1,53 @@
 'use strict';
+import { findHostInstance } from '../platform-specific/findHostInstance';
 import { findNodeHandle } from '../platformFunctions/findNodeHandle';
 import { WorkletEventHandler } from '../WorkletEventHandler';
 import type {
-  AnimatedComponentProps,
   AnimatedComponentRef,
   INativeEventsManager,
   InitialComponentProps,
   ManagedAnimatedComponent,
+  Options,
 } from './commonTypes';
 import { has } from './utils';
 
 export class NativeEventsManager implements INativeEventsManager {
   readonly #managedComponent: ManagedAnimatedComponent;
-  readonly #componentOptions?: ComponentOptions;
+  readonly #componentOptions?: ComponentOptions | undefined;
   #eventViewTag = -1;
+  #registeredProps: ManagedAnimatedComponent['props'];
 
   constructor(component: ManagedAnimatedComponent, options?: ComponentOptions) {
     this.#managedComponent = component;
+    this.#registeredProps = component.props;
     this.#componentOptions = options;
     this.#eventViewTag = this.getEventViewTag();
   }
 
   public attachEvents() {
-    executeForEachEventHandler(this.#managedComponent.props, (key, handler) => {
+    this.#registeredProps = this.#managedComponent.props;
+    if (this.#eventViewTag === -1) {
+      return;
+    }
+    executeForEachEventHandler(this.#registeredProps, (key, handler) => {
       handler.registerForEvents(this.#eventViewTag, key);
     });
   }
 
   public detachEvents() {
-    executeForEachEventHandler(
-      this.#managedComponent.props,
-      (_key, handler) => {
-        handler.unregisterFromEvents(this.#eventViewTag);
-      }
-    );
+    executeForEachEventHandler(this.#registeredProps, (key, handler) => {
+      handler.unregisterFromEvents(this.#eventViewTag, key);
+    });
   }
 
-  public updateEvents(
-    prevProps: AnimatedComponentProps<InitialComponentProps>
-  ) {
+  public updateEvents(prevProps = this.#registeredProps) {
+    this.#registeredProps = this.#managedComponent.props;
     const computedEventTag = this.getEventViewTag(true);
     // If the event view tag changes, we need to completely re-mount all events
     if (this.#eventViewTag !== computedEventTag) {
       // Remove all bindings from previous props that ran on the old viewTag
-      executeForEachEventHandler(prevProps, (_key, handler) => {
-        handler.unregisterFromEvents(this.#eventViewTag);
+      executeForEachEventHandler(prevProps, (key, handler) => {
+        handler.unregisterFromEvents(this.#eventViewTag, key);
       });
       // We don't need to unregister from current (new) props, because their events weren't registered yet
       // Replace the view tag
@@ -54,25 +57,19 @@ export class NativeEventsManager implements INativeEventsManager {
       return;
     }
 
+    if (this.#eventViewTag === -1) {
+      return;
+    }
+
     executeForEachEventHandler(prevProps, (key, prevHandler) => {
-      const newProp = this.#managedComponent.props[key];
-      if (!newProp) {
-        // Prop got deleted
-        prevHandler.unregisterFromEvents(this.#eventViewTag);
-      } else if (
-        isWorkletEventHandler(newProp) &&
-        newProp.workletEventHandler !== prevHandler
-      ) {
-        // Prop got changed
-        prevHandler.unregisterFromEvents(this.#eventViewTag);
-        newProp.workletEventHandler.registerForEvents(this.#eventViewTag);
+      if (workletEventHandlerOf(this.#registeredProps[key]) !== prevHandler) {
+        prevHandler.unregisterFromEvents(this.#eventViewTag, key);
       }
     });
 
-    executeForEachEventHandler(this.#managedComponent.props, (key, handler) => {
-      if (!prevProps[key]) {
-        // Prop got added
-        handler.registerForEvents(this.#eventViewTag);
+    executeForEachEventHandler(this.#registeredProps, (key, handler) => {
+      if (workletEventHandlerOf(prevProps[key]) !== handler) {
+        handler.registerForEvents(this.#eventViewTag, key);
       }
     });
   }
@@ -97,7 +94,7 @@ export class NativeEventsManager implements INativeEventsManager {
     if (this.#componentOptions?.setNativeProps) {
       // This case ensures backward compatibility with components that
       // have their own setNativeProps method passed as an option.
-      return findNodeHandle(this.#managedComponent) ?? -1;
+      return this.#managedComponent.getComponentViewTag();
     }
     if (!componentUpdate) {
       // On the first render of a component, we may already receive a resolved view tag.
@@ -107,24 +104,22 @@ export class NativeEventsManager implements INativeEventsManager {
       return componentAnimatedRef.__nativeTag ?? -1;
     }
     /*
-      When a component is updated, a child could potentially change and have a different 
+      When a component is updated, a child could potentially change and have a different
       view tag. This can occur with a GestureDetector component.
     */
-    return findNodeHandle(componentAnimatedRef) ?? -1;
+    if (!componentAnimatedRef) {
+      return -1;
+    }
+    return (
+      findHostInstance(this.#managedComponent)?.__nativeTag ??
+      findNodeHandle(componentAnimatedRef) ??
+      -1
+    );
   }
 }
 
-function isWorkletEventHandler(
-  prop: unknown
-): prop is WorkletEventHandlerHolder {
-  return (
-    has('workletEventHandler', prop) &&
-    prop.workletEventHandler instanceof WorkletEventHandler
-  );
-}
-
 function executeForEachEventHandler(
-  props: AnimatedComponentProps<InitialComponentProps>,
+  props: ManagedAnimatedComponent['props'],
   callback: (
     key: string,
     handler: InstanceType<typeof WorkletEventHandler>
@@ -138,12 +133,20 @@ function executeForEachEventHandler(
   }
 }
 
-type ComponentOptions = {
-  setNativeProps?: (
-    ref: AnimatedComponentRef,
-    props: InitialComponentProps
-  ) => void;
-};
+function workletEventHandlerOf(prop: unknown) {
+  return isWorkletEventHandler(prop) ? prop.workletEventHandler : undefined;
+}
+
+function isWorkletEventHandler(
+  prop: unknown
+): prop is WorkletEventHandlerHolder {
+  return (
+    has('workletEventHandler', prop) &&
+    prop.workletEventHandler instanceof WorkletEventHandler
+  );
+}
+
+type ComponentOptions = Pick<Options<InitialComponentProps>, 'setNativeProps'>;
 
 type WorkletEventHandlerHolder = {
   workletEventHandler: InstanceType<typeof WorkletEventHandler>;

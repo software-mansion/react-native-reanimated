@@ -17,10 +17,6 @@ OperationsStyleInterpolator::OperationsStyleInterpolator(
       defaultStyleValueDynamic_(defaultStyleValueDynamic),
       reversingAdjustedStartValue_(std::nullopt) {}
 
-folly::dynamic OperationsStyleInterpolator::getStyleValue(const std::shared_ptr<const ShadowNode> &shadowNode) const {
-  return viewStylesRepository_->getStyleProp(shadowNode->getTag(), propertyPath_);
-}
-
 folly::dynamic OperationsStyleInterpolator::getResetStyle(const std::shared_ptr<const ShadowNode> &shadowNode) const {
   auto styleValue = getStyleValue(shadowNode);
 
@@ -119,6 +115,20 @@ bool OperationsStyleInterpolator::updateKeyframes(
   return equalsReversingAdjustedStartValue;
 }
 
+bool OperationsStyleInterpolator::updateKeyframes(const folly::dynamic &fromValue, const folly::dynamic &toValue) {
+  const auto fromOperations = parseStyleOperations(fromValue);
+  const auto toOperations = parseStyleOperations(toValue);
+
+  const auto equalsReversingAdjustedStartValue = areStyleOperationsEqual(toOperations, reversingAdjustedStartValue_);
+  reversingAdjustedStartValue_ = keyframes_.empty() ? fromOperations : keyframes_[0]->toOperations;
+
+  keyframes_.clear();
+  keyframes_.reserve(1);
+  keyframes_.emplace_back(createStyleOperationsKeyframe(0, 1, fromOperations, toOperations));
+
+  return equalsReversingAdjustedStartValue;
+}
+
 std::optional<StyleOperations> OperationsStyleInterpolator::parseStyleOperations(
     jsi::Runtime &rt,
     const jsi::Value &values) const {
@@ -140,7 +150,7 @@ std::optional<StyleOperations> OperationsStyleInterpolator::parseStyleOperations
 }
 
 std::optional<StyleOperations> OperationsStyleInterpolator::parseStyleOperations(const folly::dynamic &values) const {
-  if (values.empty()) {
+  if (values.isNull()) {
     return std::nullopt;
   }
 

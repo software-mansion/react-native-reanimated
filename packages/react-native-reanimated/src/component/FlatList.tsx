@@ -11,11 +11,14 @@ import { FlatList } from 'react-native';
 
 import type { AnimatedStyle, ILayoutAnimationBuilder } from '../commonTypes';
 import { createAnimatedComponent } from '../createAnimatedComponent';
+import type { CSSCallbackProps } from '../css/types';
 import type { AnimatedProps } from '../helperTypes';
 import { LayoutAnimationConfig } from './LayoutAnimationConfig';
 import { AnimatedView } from './View';
 
-const AnimatedFlatList = createAnimatedComponent(FlatList);
+const AnimatedFlatList =
+  /* is-tree-shakable-suppress */
+  createAnimatedComponent(FlatList);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface CellRendererComponentProps<ItemT = any> {
@@ -57,18 +60,18 @@ const createCellRendererComponent = (
 };
 
 interface ReanimatedFlatListPropsWithLayout<T>
-  extends AnimatedProps<FlatListProps<T>> {
+  extends AnimatedProps<FlatListProps<T>>, CSSCallbackProps {
   /**
    * Lets you pass layout animation directly to the FlatList item. Works only
    * with a single-column `Animated.FlatList`, `numColumns` property cannot be
    * greater than 1.
    */
-  itemLayoutAnimation?: ILayoutAnimationBuilder;
+  itemLayoutAnimation?: ILayoutAnimationBuilder | undefined;
   /**
    * Lets you skip entering and exiting animations of FlatList items when on
    * FlatList mount or unmount.
    */
-  skipEnteringExitingAnimations?: boolean;
+  skipEnteringExitingAnimations?: boolean | undefined;
   /** Property `CellRendererComponent` is not supported in `Animated.FlatList`. */
   CellRendererComponent?: never;
   /**
@@ -76,14 +79,14 @@ interface ReanimatedFlatListPropsWithLayout<T>
    * rendered and its index and returns animated view styles.
    */
   CellRendererComponentStyle?:
-    | StyleProp<AnimatedStyle<StyleProp<ViewStyle>>>
+    | StyleProp<AnimatedStyle<ViewStyle>>
     | (({
         item,
         index,
       }: {
         item: T;
         index: number;
-      }) => StyleProp<AnimatedStyle<StyleProp<ViewStyle>>>)
+      }) => StyleProp<AnimatedStyle<ViewStyle>>)
     | undefined;
 }
 
@@ -98,13 +101,15 @@ interface AnimatedFlatListComplement<T> extends FlatList<T> {
 // We need explicit any here, because this is the exact same type that is used in React Native types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const FlatListRender = function <Item = any>(
-  props: ReanimatedFlatListPropsWithLayout<Item>,
-  ref: React.Ref<FlatList>
+  props: ReanimatedFlatListPropsWithLayout<Item> & {
+    ref?: React.Ref<FlatList> | undefined;
+  }
 ) {
   const {
     itemLayoutAnimation,
     skipEnteringExitingAnimations,
     CellRendererComponentStyle,
+    ref,
     ...restProps
   } = props;
 
@@ -158,7 +163,7 @@ export const ReanimatedFlatList = FlatListRender as <
   ItemT = any,
 >(
   props: ReanimatedFlatListPropsWithLayout<ItemT> & {
-    ref?: React.Ref<FlatList>;
+    ref?: React.Ref<FlatList> | undefined;
   }
 ) => React.ReactElement;
 

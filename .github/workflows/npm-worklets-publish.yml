@@ -11,6 +11,8 @@ on:
       - '.github/workflows/npm-package-publish.yml'
       - '.github/actions/npm-package-publish/**'
   pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/npm-worklets-publish.yml'
       - '.github/workflows/npm-package-publish.yml'
@@ -18,6 +20,7 @@ on:
   merge_group:
     branches:
       - main
+  workflow_call:
   workflow_dispatch:
     inputs:
       publish:
@@ -51,12 +54,64 @@ on:
     - cron: '27 23 * * *' # at 23:27 every day
 
 jobs:
+  build-oxc-plugin:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: darwin
+            os: namespace-profile-ios
+          - name: linux-arm64
+            os: namespace-profile-linux-arm64
+          - name: win32
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - name: Build Oxc plugin (darwin)
+        if: matrix.name == 'darwin'
+        working-directory: packages/react-native-worklets/plugin-oxc
+        run: node --experimental-strip-types scripts/build-all.mts
+      - name: Build Oxc plugin (linux-arm64)
+        if: matrix.name == 'linux-arm64'
+        working-directory: packages/react-native-worklets/plugin-oxc
+        run: cargo build --release && node --experimental-strip-types scripts/post-build.mts release
+      - name: Build Oxc plugin (win32)
+        if: matrix.name == 'win32'
+        working-directory: packages/react-native-worklets/plugin-oxc
+        run: |
+          cargo install --locked cargo-xwin
+          for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+            rustup target add "$target"
+            cargo xwin build --release --target "$target"
+            CARGO_BUILD_TARGET="$target" node --experimental-strip-types scripts/post-build.mts release
+          done
+      - name: Upload Oxc plugin
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: oxc-plugin-${{ matrix.name }}
+          path: packages/react-native-worklets/plugin-oxc/*.node
+          if-no-files-found: error
+
   npm-worklets-publish:
-    uses: ./.github/workflows/npm-package-publish.yml
+    needs: build-oxc-plugin
+    uses: $/.github/workflows/npm-package-publish.yml
     with:
+      runs-on: ubuntu-22.04
+      artifacts-pattern: oxc-plugin-*
+      artifacts-path: packages/react-native-worklets/plugin-oxc
       package-name: 'react-native-worklets'
       package-json-path: 'packages/react-native-worklets/package.json'
       release-type: ${{ github.event_name == 'schedule' && 'nightly' || inputs.release-type || 'nightly' }}
       version: ${{ inputs.version }}
       npm-tag: ${{ inputs.npm-tag }}
-      publish: ${{ inputs.publish || false }}
+      publish: ${{ github.event_name == 'schedule' || inputs.publish || false }}

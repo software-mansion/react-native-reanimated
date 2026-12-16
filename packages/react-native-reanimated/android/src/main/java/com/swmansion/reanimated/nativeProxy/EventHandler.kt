@@ -2,23 +2,23 @@ package com.swmansion.reanimated.nativeProxy
 
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
-import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
-import com.facebook.react.uimanager.UIManagerModule
 import com.facebook.react.uimanager.events.RCTModernEventEmitter
+import com.swmansion.reanimated.resolveCustomEventName
 
 @DoNotStrip
 class EventHandler : RCTModernEventEmitter {
     @field:DoNotStrip
     private val mHybridData: HybridData
 
-    var mCustomEventNamesResolver: UIManagerModule.CustomEventNamesResolver? = null
+    internal var nativeCallGuard: (() -> Unit) -> Unit = { it() }
 
     @DoNotStrip
     private constructor(hybridData: HybridData) {
         mHybridData = hybridData
     }
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun receiveEvent(
         surfaceId: Int,
         targetTag: Int,
@@ -28,40 +28,23 @@ class EventHandler : RCTModernEventEmitter {
         params: WritableMap?,
         category: Int,
     ) {
-        val resolvedEventName = mCustomEventNamesResolver!!.resolveCustomEventName(eventName) ?: eventName
-        receiveEvent(resolvedEventName, targetTag, params)
+        handle(eventName, targetTag, params, isInsideEventDispatch = true)
     }
 
-    override fun receiveEvent(
-        surfaceId: Int,
+    internal fun handle(
+        eventName: String,
         targetTag: Int,
-        eventName: String,
         params: WritableMap?,
+        isInsideEventDispatch: Boolean,
     ) {
-        val resolvedEventName = mCustomEventNamesResolver!!.resolveCustomEventName(eventName) ?: eventName
-        receiveEvent(resolvedEventName, targetTag, params)
-    }
-
-    override fun receiveEvent(
-        targetTag: Int,
-        eventName: String,
-        params: WritableMap?,
-    ) {
-        val resolvedEventName = mCustomEventNamesResolver!!.resolveCustomEventName(eventName) ?: eventName
-        receiveEvent(resolvedEventName, targetTag, params)
-    }
-
-    override fun receiveTouches(
-        eventName: String,
-        touches: WritableArray,
-        changedIndices: WritableArray,
-    ) {
-        // not interested in processing touch events this way, we process raw events only
+        val resolvedEventName = resolveCustomEventName(eventName)
+        nativeCallGuard { receiveEvent(resolvedEventName, targetTag, params, isInsideEventDispatch) }
     }
 
     external fun receiveEvent(
         eventName: String,
         emitterReactTag: Int,
         event: WritableMap?,
+        isInsideEventDispatch: Boolean,
     )
 }

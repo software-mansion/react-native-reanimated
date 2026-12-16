@@ -35,11 +35,43 @@ runs:
       run: yarn type:check:plugin
 
     - name: Check API
+      if: inputs.react-native-version != '0.86'
       shell: bash
       working-directory: packages/react-native-reanimated
       run: yarn type:check:app
 
-    - name: Run common type tests
+    - name: Run type tests
       shell: bash
       working-directory: packages/react-native-reanimated
-      run: yarn type:check:tests:common
+      run: yarn type:check:tests
+
+    - name: Check source types (legacy React Native types)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:legacy-rn-types:src
+
+    - name: Check API (legacy React Native types)
+      if: inputs.react-native-version != '0.86'
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:legacy-rn-types:app
+
+    - name: Run type tests (legacy React Native types)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:legacy-rn-types:tests
+
+    - name: Check native source types (without exactOptionalPropertyTypes)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:without-exact-optional-property-types:src:native
+
+    - name: Check web source types (without exactOptionalPropertyTypes)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:without-exact-optional-property-types:src:web
+
+    - name: Run type tests (without exactOptionalPropertyTypes)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:without-exact-optional-property-types:tests

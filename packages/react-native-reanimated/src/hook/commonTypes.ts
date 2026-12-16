@@ -8,7 +8,7 @@ import type {
   TextStyle,
   ViewStyle,
 } from 'react-native';
-import type { WorkletFunction } from 'react-native-worklets';
+import type { ShareableHost, WorkletFunction } from 'react-native-worklets';
 
 import type { Maybe } from '../common';
 import type {
@@ -34,6 +34,9 @@ export type MaybeObserverCleanup = (() => void) | undefined;
 
 export type AnimatedRefObserver = (tag: number | null) => MaybeObserverCleanup;
 
+/** Removes the observer registered via `AnimatedRef.observe`. */
+type ObserverUnsubscribe = () => void;
+
 export type ExtractElementRef<TRef> = TRef extends ElementType
   ? ComponentRef<TRef> extends never // Ensure that ref type is explicitly defined (is not any)
     ? TRef
@@ -54,20 +57,13 @@ export type AnimatedRef<TRef extends InstanceOrElement = HostInstance> = {
     | ShadowNodeWrapper // Native
     | HTMLElement; // web
   current: AnimatedRefCurrent<TRef> | null;
-  observe: (observer: AnimatedRefObserver) => void;
+  observe: (observer: AnimatedRefObserver) => ObserverUnsubscribe;
   getTag?: () => Maybe<number>;
 };
 
-// Might make that type generic if it's ever needed.
-export type AnimatedRefOnJS = AnimatedRef<InternalHostInstance>;
+export type AnimatedRefOnRN = AnimatedRef<InternalHostInstance>;
 
-/**
- * `AnimatedRef` is mapped to this type on the UI thread via a serializable
- * handle.
- */
-export type AnimatedRefOnUI = {
-  (): number | ShadowNodeWrapper | null;
-};
+export type AnimatedRefOnUI = ShareableHost<ShadowNodeWrapper | null>;
 
 type ReanimatedPayload = {
   eventName: string;
@@ -102,8 +98,8 @@ export interface IWorkletEventHandler<Event extends object> {
     newWorklet: (event: ReanimatedEvent<Event>) => void,
     newEvents: string[]
   ) => void;
-  registerForEvents: (viewTag: number, fallbackEventName?: string) => void;
-  unregisterFromEvents: (viewTag: number) => void;
+  registerForEvents: (viewTag: number, propName?: string) => void;
+  unregisterFromEvents: (viewTag: number, propName?: string) => void;
 }
 
 export interface AnimatedStyleHandle<Style = DefaultStyle> {
@@ -115,8 +111,9 @@ export interface AnimatedStyleHandle<Style = DefaultStyle> {
   styleUpdaterContainer: StyleUpdaterContainer;
 }
 
-export interface JestAnimatedStyleHandle<Style = DefaultStyle>
-  extends AnimatedStyleHandle<Style> {
+export interface JestAnimatedStyleHandle<
+  Style = DefaultStyle,
+> extends AnimatedStyleHandle<Style> {
   jestAnimatedValues: RefObject<AnimatedStyle<Style>>;
   toJSON: () => string;
 }

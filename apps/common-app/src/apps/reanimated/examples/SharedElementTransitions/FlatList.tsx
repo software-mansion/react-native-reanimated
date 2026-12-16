@@ -1,20 +1,13 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
-import type {
-  ListRenderItemInfo,
-  TouchableWithoutFeedbackProps,
-} from 'react-native';
-import {
-  Button,
-  FlatList,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import type { ListRenderItemInfo } from 'react-native';
+import { Button, FlatList, StyleSheet, Text, View } from 'react-native';
+import { Touchable } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
+
 import photo from './assets/image.jpg';
+import { withSharedTransitionBoundary } from './withSharedTransitionBoundary';
 
 type Optional<T, K extends keyof T> = Pick<Partial<T>, K> & Omit<T, K>;
 
@@ -48,11 +41,11 @@ const DATA: Item[] = [
 ];
 
 interface ItemProps extends ListItemWithParent<Item> {
-  onPress: TouchableWithoutFeedbackProps['onPress'];
+  onPress: () => void;
 }
 
 const Item = ({ item, parentItem, onPress }: ItemProps) => (
-  <TouchableOpacity onPress={onPress}>
+  <Touchable activeOpacity={0.2} onPress={onPress}>
     <Text style={styles.title}>{item.title}</Text>
     <Animated.View
       style={styles.item}
@@ -63,10 +56,12 @@ const Item = ({ item, parentItem, onPress }: ItemProps) => (
         style={styles.itemImage}
       />
     </Animated.View>
-  </TouchableOpacity>
+  </Touchable>
 );
 
-function Screen1({ navigation }: NativeStackScreenProps<ParamList, 'Screen1'>) {
+function Screen1Content({
+  navigation,
+}: NativeStackScreenProps<ParamList, 'Screen1'>) {
   const renderItem = ({ item, parentItem }: ListItemWithParent<Item>) => {
     return (
       <Item
@@ -103,7 +98,7 @@ function Screen1({ navigation }: NativeStackScreenProps<ParamList, 'Screen1'>) {
   );
 }
 
-function Screen2({
+function Screen2Content({
   route,
   navigation,
 }: NativeStackScreenProps<ParamList, 'Screen2'>) {
@@ -118,6 +113,9 @@ function Screen2({
     </View>
   );
 }
+
+const Screen1 = withSharedTransitionBoundary(Screen1Content);
+const Screen2 = withSharedTransitionBoundary(Screen2Content);
 
 export default function FlatListExample() {
   return (

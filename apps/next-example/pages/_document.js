@@ -1,9 +1,9 @@
-import { Children } from 'react';
 import Document, { Html, Head, Main, NextScript } from 'next/document';
+import { Children } from 'react';
 import { AppRegistry } from 'react-native';
 
 // Follows the setup for react-native-web:
-// https://necolas.github.io/react-native-web/docs/setup/#root-element
+// https://react.github.io/react-native-web/docs/setup/#root-element
 // Plus additional React Native scroll and text parity styles for various
 // browsers.
 // Force Next-generated DOM elements to fill their parent's height

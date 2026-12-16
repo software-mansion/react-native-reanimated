@@ -12,6 +12,7 @@ import type {
 } from '../commonTypes';
 import type { SkipEnteringContext } from '../component/LayoutAnimationConfig';
 import type { BaseAnimationBuilder } from '../layoutReanimation';
+import type { ReanimatedKeyframe } from '../layoutReanimation/animationBuilder/Keyframe';
 import type { SharedTransition } from '../layoutReanimation/SharedTransition';
 import type { ViewDescriptorsSet } from '../ViewDescriptorsSet';
 
@@ -21,14 +22,16 @@ export interface AnimatedProps extends Record<string, unknown> {
   styleUpdaterContainer?: StyleUpdaterContainer;
 }
 
+export type AnimatableDOMElement = HTMLElement | SVGElement;
+
 export interface ViewInfo {
   viewTag: number | AnimatedComponentRef | HTMLElement | null;
   shadowNodeWrapper: ShadowNodeWrapper | null;
   // The React Native view class name for the host component
   // (e.g. "RCTText" for Text). See getViewInfo.ts for the full naming
   // convention used in CSS.
-  reactViewName?: string;
-  DOMElement?: HTMLElement | null;
+  reactViewName?: string | undefined;
+  DOMElement?: AnimatableDOMElement | null;
 }
 
 export interface IInlinePropManager {
@@ -68,7 +71,7 @@ export interface IJSPropsUpdater {
 export interface INativeEventsManager {
   attachEvents(): void;
   detachEvents(): void;
-  updateEvents(prevProps: AnimatedComponentProps<InitialComponentProps>): void;
+  updateEvents(prevProps?: AnimatedComponentProps<InitialComponentProps>): void;
 }
 
 export type LayoutAnimationStaticContext = {
@@ -95,14 +98,14 @@ export type AnimatedComponentProps<
     | BaseAnimationBuilder
     | typeof BaseAnimationBuilder
     | EntryExitAnimationFunction
-    | Keyframe
+    | ReanimatedKeyframe
   ) &
     LayoutAnimationStaticContext;
   exiting?: (
     | BaseAnimationBuilder
     | typeof BaseAnimationBuilder
     | EntryExitAnimationFunction
-    | Keyframe
+    | ReanimatedKeyframe
   ) &
     LayoutAnimationStaticContext;
 };
@@ -111,7 +114,7 @@ export type LayoutAnimationOrBuilder = (
   | BaseAnimationBuilder
   | typeof BaseAnimationBuilder
   | EntryExitAnimationFunction
-  | Keyframe
+  | ReanimatedKeyframe
   | ILayoutAnimationBuilder
 ) &
   LayoutAnimationStaticContext;
@@ -124,21 +127,30 @@ export interface AnimatedComponentRef extends Component {
   elementRef?: React.RefObject<HTMLElement>;
 }
 
+export type Options<P> = {
+  setNativeProps?: ((ref: AnimatedComponentRef, props: P) => void) | undefined;
+  jsProps?: string[] | undefined;
+};
+
 export interface IAnimatedComponentInternalBase {
   ChildComponent: AnyComponent;
   _componentRef: AnimatedComponentRef | HTMLElement | null;
-  _hasAnimatedRef: boolean;
-  _viewInfo?: ViewInfo;
+  _viewInfo?: ViewInfo | undefined;
 
   /**
-   * Used for Layout Animations and Animated Styles. It is not related to event
-   * handling.
+   * Re-resolves `getAnimatableRef()` of the wrapped component so event
+   * registration follows the host instance it currently points at.
+   */
+  _refreshComponentRef: () => void;
+
+  /**
+   * Resolves the tag of the host view backing this component. Used for Layout
+   * Animations, Animated Styles and event registration.
    */
   getComponentViewTag: () => number;
 }
 
-export interface IAnimatedComponentInternal
-  extends IAnimatedComponentInternalBase {
+export interface IAnimatedComponentInternal extends IAnimatedComponentInternalBase {
   _animatedStyles: StyleProps[];
   _prevAnimatedStyles: StyleProps[];
   _animatedProps: Partial<AnimatedComponentProps<AnimatedProps>>[];
@@ -153,7 +165,7 @@ export interface IAnimatedComponentInternal
   _NativeEventsManager?: INativeEventsManager;
   context: React.ContextType<typeof SkipEnteringContext>;
   setNativeProps: (props: StyleProps) => void;
-  _syncStylePropsBackToReact: (props: StyleProps) => void;
+  _syncStylePropsBackToReact: (props: StyleProps, style: StyleProps) => void;
 }
 
 export type NestedArray<T> = T | NestedArray<T>[];

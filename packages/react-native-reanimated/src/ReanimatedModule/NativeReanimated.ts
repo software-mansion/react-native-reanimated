@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-empty-function */
 'use strict';
 
 import type { SerializableRef, WorkletFunction } from 'react-native-worklets';
@@ -7,25 +6,25 @@ import {
   getUISchedulerHolder,
 } from 'react-native-worklets';
 
-import { SHOULD_BE_USE_WEB } from '../common';
+import { IS_JEST } from '../common';
 import type {
   InternalHostInstance,
   LayoutAnimationBatchItem,
+  SensorValue,
   SettledUpdate,
   ShadowNodeWrapper,
   StyleProps,
-  Value3D,
-  ValueRotation,
 } from '../commonTypes';
 import type {
   CSSAnimationUpdates,
+  CSSEventHandler,
+  CSSPseudoStyleConfig,
   CSSTransitionConfig,
   NormalizedCSSAnimationKeyframesConfig,
 } from '../css/native';
 import { getShadowNodeWrapperFromRef } from '../fabricUtils';
 import { checkCppVersion } from '../platform-specific/checkCppVersion';
 import { jsVersion } from '../platform-specific/jsVersion';
-import { assertWorkletsVersion } from '../platform-specific/workletsVersion';
 import { ReanimatedTurboModule } from '../specs';
 import type {
   IReanimatedModule,
@@ -58,20 +57,17 @@ class NativeReanimatedModule implements IReanimatedModule {
     // These checks have to split since version checking depend on the execution order
     if (__DEV__) {
       assertSingleReanimatedInstance();
-      assertWorkletsVersion();
+      // Required lazily so that Metro drops the check, Worklets' package.json and
+      // semver from production bundles when inlineRequires is off.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+      require('../platform-specific/workletsVersion').assertWorkletsVersion();
     }
     global._REANIMATED_VERSION_JS = jsVersion;
 
-    if (ReanimatedTurboModule) {
-      const status = installTurboModule();
-      if (!status) {
-        // This path means that React Native has failed on reload.
-        // We don't want to throw any errors to not mislead the users
-        // that the problem is related to Reanimated.
-        // We install a DummyReanimatedModuleProxy instead.
-        this.#reanimatedModuleProxy = new DummyReanimatedModuleProxy();
-        return;
-      }
+    if (ReanimatedTurboModule && !installTurboModule()) {
+      throw new Error(
+        '[Reanimated] Failed to install the native module because React Native has no active surface on its discarded instance. This happens when the app is reloaded while a previous reload is still in progress, for example during an OTA update immediately upon launch. No action is required; the app will continue to function as usual.'
+      );
     }
 
     if (global.__reanimatedModuleProxy === undefined) {
@@ -80,7 +76,7 @@ class NativeReanimatedModule implements IReanimatedModule {
 See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#native-part-of-reanimated-doesnt-seem-to-be-initialized for more details.`
       );
     }
-    if (__DEV__ && !globalThis.RN$Bridgeless && !SHOULD_BE_USE_WEB) {
+    if (__DEV__ && !globalThis.RN$Bridgeless && !IS_JEST) {
       throw new Error(
         '[Reanimated] Reanimated 4 supports only the React Native New Architecture and web.'
       );
@@ -91,11 +87,15 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     this.#reanimatedModuleProxy = global.__reanimatedModuleProxy;
   }
 
+  isSensorAvailable(sensorType: number) {
+    return this.#reanimatedModuleProxy.isSensorAvailable(sensorType);
+  }
+
   registerSensor(
     sensorType: number,
     interval: number,
     iosReferenceFrame: number,
-    handler: SerializableRef<(data: Value3D | ValueRotation) => void>
+    handler: SerializableRef<(data: SensorValue) => void>
   ) {
     return this.#reanimatedModuleProxy.registerSensor(
       sensorType,
@@ -129,7 +129,7 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     viewTag: number,
     propName: string,
     component: InternalHostInstance,
-    callback?: (result: T) => void
+    callback: (result: T) => void
   ) {
     const shadowNodeWrapper = getShadowNodeWrapperFromRef(component);
     return this.#reanimatedModuleProxy.getViewProp(
@@ -182,6 +182,16 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     this.#reanimatedModuleProxy.setViewStyle(viewTag, style);
   }
 
+  setCSSEventHandler(handler: CSSEventHandler) {
+    this.#reanimatedModuleProxy.setCSSEventHandler(handler);
+  }
+
+  createDetachedShadowNodeWrapper(shadowNodeWrapper: ShadowNodeWrapper) {
+    return this.#reanimatedModuleProxy.createDetachedShadowNodeWrapper(
+      shadowNodeWrapper
+    );
+  }
+
   markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper) {
     this.#reanimatedModuleProxy.markNodeAsRemovable(shadowNodeWrapper);
   }
@@ -227,11 +237,13 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
 
   runCSSTransition(
     shadowNodeWrapper: ShadowNodeWrapper,
-    transitionConfig: CSSTransitionConfig
+    transitionConfig: CSSTransitionConfig,
+    eventMask: number
   ): void {
     this.#reanimatedModuleProxy.runCSSTransition(
       shadowNodeWrapper,
-      transitionConfig
+      transitionConfig,
+      eventMask
     );
   }
 
@@ -239,50 +251,29 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     this.#reanimatedModuleProxy.unregisterCSSTransition(viewTag);
   }
 
-  getSettledUpdates(): SettledUpdate[] {
-    return this.#reanimatedModuleProxy.getSettledUpdates();
-  }
-}
-
-class DummyReanimatedModuleProxy implements ReanimatedModuleProxy {
-  configureLayoutAnimationBatch(): void {}
-  setShouldAnimateExitingForTag(): void {}
-  getStaticFeatureFlag(): boolean {
-    return false;
-  }
-  setDynamicFeatureFlag(): void {}
-  subscribeForKeyboardEvents(): number {
-    return -1;
+  getSettledUpdates(
+    isViewRegistered: (viewTag: number) => boolean
+  ): SettledUpdate[] {
+    return this.#reanimatedModuleProxy.getSettledUpdates(isViewRegistered);
   }
 
-  unsubscribeFromKeyboardEvents(): void {}
-  setViewStyle(): void {}
-  markNodeAsRemovable(): void {}
-  unmarkNodeAsRemovable(): void {}
-  registerCSSKeyframes(): void {}
-  unregisterCSSKeyframes(): void {}
-  applyCSSAnimations(): void {}
-  registerCSSAnimations(): void {}
-  updateCSSAnimations(): void {}
-  unregisterCSSAnimations(): void {}
-  runCSSTransition(): void {}
-  unregisterCSSTransition(): void {}
-  registerSensor(): number {
-    return -1;
+  hasPendingSettledUpdates(
+    isViewRegistered: (viewTag: number) => boolean
+  ): boolean {
+    return this.#reanimatedModuleProxy.hasPendingSettledUpdates(
+      isViewRegistered
+    );
   }
 
-  unregisterSensor(): void {}
-  registerEventHandler(): number {
-    return -1;
+  registerPseudoStyles(
+    shadowNodeWrapper: ShadowNodeWrapper,
+    config: CSSPseudoStyleConfig
+  ) {
+    this.#reanimatedModuleProxy.registerPseudoStyles(shadowNodeWrapper, config);
   }
 
-  unregisterEventHandler(): void {}
-  getViewProp() {
-    return null!;
-  }
-
-  getSettledUpdates(): SettledUpdate[] {
-    return [];
+  unregisterPseudoStyles(viewTag: number) {
+    this.#reanimatedModuleProxy.unregisterPseudoStyles(viewTag);
   }
 }
 
@@ -294,7 +285,7 @@ function installTurboModule() {
   globalThis.__UI_WORKLET_RUNTIME_HOLDER = getUIRuntimeHolder();
   globalThis.__UI_SCHEDULER_HOLDER = getUISchedulerHolder();
   const status = ReanimatedTurboModule!.installTurboModule();
-  delete globalThis.__UI_WORKLET_RUNTIME_HOLDER;
-  delete globalThis.__UI_SCHEDULER_HOLDER;
+  Reflect.deleteProperty(globalThis, '__UI_WORKLET_RUNTIME_HOLDER');
+  Reflect.deleteProperty(globalThis, '__UI_SCHEDULER_HOLDER');
   return status;
 }

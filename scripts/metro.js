@@ -44,13 +44,14 @@ function getMonorepoMetroOptions(modulesToFilter, appDir, defaultConfig) {
  */
 function getModuleBlocklist(moduleNames, defaultConfig) {
   const blockList = moduleNames.reduce(
-    (acc /** @type {RegExp[]} */, moduleName) => {
+    (/** @type {RegExp[]} */ acc, /** @type {string} */ moduleName) => {
       blockedDirs.forEach((dir) => {
         acc.push(getBlockRegex(dir, moduleName));
       });
+      acc.push(getWorkspaceBlockRegex(moduleName));
       return acc;
     },
-    /** @type {RegExp[]} */ ([])
+    []
   );
   const mergedBlockList = [
     ...blockList.concat(defaultConfig?.resolver?.blockList ?? []),
@@ -66,6 +67,19 @@ function getModuleBlocklist(moduleNames, defaultConfig) {
 function getBlockRegex(directoryName, moduleName) {
   return new RegExp(
     `^${path.join(directoryName, 'node_modules', moduleName)}\\/.*$`
+  );
+}
+
+/**
+ * Workspace packages are symlinked into `node_modules`, so Metro resolves them
+ * through their real path, which `getBlockRegex` never matches.
+ *
+ * @param {string} moduleName
+ * @returns {RegExp}
+ */
+function getWorkspaceBlockRegex(moduleName) {
+  return new RegExp(
+    `^${path.join(monorepoRoot, 'packages', moduleName)}\\/.*$`
   );
 }
 

@@ -10,6 +10,9 @@ on:
   workflow_call:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   read-compatibility-json:
     if: github.repository == 'software-mansion/react-native-reanimated'
@@ -17,17 +20,27 @@ jobs:
     outputs:
       react-native-versions: ${{ steps.set-outputs.outputs.react-native-versions }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          sparse-checkout: |
+            /.nvmrc
+            /.github/workflows/helper
+            /packages/react-native-reanimated/compatibility.json
+          sparse-checkout-cone-mode: false
+      - name: Setup Node
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610
+        with:
+          node-version-file: '.nvmrc'
       - name: Read compatibility.json
-        run: node .github/workflows/helper/read-compatibility.js
+        run: node --experimental-strip-types .github/workflows/helper/read-compatibility.ts
       - name: Set outputs
         id: set-outputs
         run: |
           cat /tmp/react-native-versions.json >> $GITHUB_OUTPUT
 
   reanimated-compatibility-check-nightly:
-    if: ${{github.repository == 'software-mansion/react-native-reanimated' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'Check compatibility'))}}
-    runs-on: ${{matrix.platform == 'iOS' && 'macos-26' || 'ubuntu-latest'}}
+    if: github.repository == 'software-mansion/react-native-reanimated' && github.event_name != 'pull_request'
+    runs-on: ${{matrix.platform == 'iOS' && 'namespace-profile-ios' || 'ubuntu-latest'}}
     needs: read-compatibility-json
     strategy:
       matrix:
@@ -42,21 +55,24 @@ jobs:
       cancel-in-progress: true
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up JDK 18
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Set up JDK 17
         if: ${{ matrix.platform == 'Android' }}
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@17f84c3641ba7b8f6deff6309fc4c864478f5d62
         with:
           distribution: 'zulu'
-          java-version: '18'
+          java-version: '17'
+
+      - name: Set up Gradle network access
+        if: ${{ matrix.platform == 'Android' }}
+        uses: $/.github/actions/setup-gradle-network
       - name: Setup Node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610
         with:
-          node-version: 24
-      - uses: ruby/setup-ruby@v1
+          node-version-file: '.nvmrc'
+      - uses: ruby/setup-ruby@6aaa311d81eba98ae12eaffbcb63296ace0efcde
         if: ${{ matrix.platform == 'iOS' }}
         with:
-          ruby-version: '3.3' # Not needed with a `.ruby-version` or `.tool-versions`
           bundler-cache: true # runs 'bundle install' and caches installed gems automatically
       - name: Check if react-native version exists
         id: check-react-native-version
@@ -66,12 +82,23 @@ jobs:
               echo "SKIP_BUILD=true" >> $GITHUB_OUTPUT
             fi
 
+      - name: Check SPM eligibility
+        id: spm-eligibility
+        run: |
+          RN_MINOR="$(echo "${{ matrix.react-native-version }}" | cut -d. -f2)"
+          if [ "$RN_MINOR" -ge 87 ]; then
+            echo "run_spm=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_spm=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run Reanimated Compatibility Check
         if: ${{ steps.check-react-native-version.outputs.SKIP_BUILD != 'true' }}
-        uses: ./.github/actions/reanimated-compatibility-check-build
+        uses: $/.github/actions/reanimated-compatibility-check-build
         with:
           react-native-versions: ${{ matrix.react-native-version }}
           platform: ${{ matrix.platform }}
           mode: ${{ matrix.mode }}
           github-sha: ${{ github.sha }}
           app-name: ${{ env.APP_NAME }}
+          run-spm: ${{ matrix.platform == 'iOS' && steps.spm-eligibility.outputs.run_spm == 'true' }}

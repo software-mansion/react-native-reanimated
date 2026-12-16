@@ -1,5 +1,5 @@
 'use strict';
-import type { PlainStyle } from '../../types';
+import type { AllStyleProps } from '../../style/types';
 import {
   boxShadowBuilder,
   processTransform,
@@ -7,6 +7,7 @@ import {
   textShadowBuilder,
 } from './builders';
 import {
+  processBackgroundImageWeb,
   processBoxShadowWeb,
   processColor,
   processFilterWeb,
@@ -21,7 +22,7 @@ import type { PropsBuilderConfig } from './types';
 
 const colorAttributes = { process: processColor };
 
-export const PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
+export const PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   /** Layout and Positioning */
   // FLEXBOX
   flex: true,
@@ -126,6 +127,12 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   borderLeftColor: colorAttributes,
   borderStartColor: { as: 'borderLeftColor' },
   borderBlockColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndColor: colorAttributes,
   // Other
   outlineColor: colorAttributes,
   shadowColor: boxShadowBuilder,
@@ -166,14 +173,27 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   borderWidth: 'px',
   // top
   borderTopWidth: 'px',
-  borderStartWidth: { as: 'borderLeftWidth' },
+  // @ts-ignore Available since RN 0.90
+  borderBlockStartWidth: 'px',
   // bottom
   borderBottomWidth: 'px',
-  borderEndWidth: { as: 'borderRightWidth' },
+  // @ts-ignore Available since RN 0.90
+  borderBlockEndWidth: 'px',
   // left
   borderLeftWidth: 'px',
   // right
   borderRightWidth: 'px',
+  // logical
+  borderStartWidth: { as: 'borderLeftWidth' },
+  borderEndWidth: { as: 'borderRightWidth' },
+  // @ts-ignore Available since RN 0.90
+  borderBlockWidth: 'px',
+  // @ts-ignore Available since RN 0.90
+  borderInlineWidth: 'px',
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartWidth: 'px',
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndWidth: 'px',
 
   // Decoration
   borderCurve: true,
@@ -192,8 +212,13 @@ export const PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   backfaceVisibility: true,
   opacity: true,
   mixBlendMode: true,
-  // eslint-disable-next-line camelcase
-  experimental_backgroundImage: false, // TODO
+  // @ts-ignore Available since RN 0.87
+  backgroundImage: { process: processBackgroundImageWeb },
+  // eslint-disable-next-line eslint-core/camelcase
+  experimental_backgroundImage: {
+    name: 'backgroundImage',
+    process: processBackgroundImageWeb,
+  },
 
   /** Typography */
   // Font

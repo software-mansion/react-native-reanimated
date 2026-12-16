@@ -7,6 +7,64 @@ const darkCodeTheme = require('./src/theme/CodeBlock/highlighting-dark.js');
 const webpack = require('webpack');
 const path = require('path');
 
+const {
+  topbarBannerReservationScript,
+} = require('@swmansion/t-rex-ui/topbar-banner');
+// @ts-expect-error -- .ts extension is intentional; not type-checked by tsc here.
+const { TOP_BAR_BANNER } = require('./src/components/topbarBanner.config.ts');
+
+const firstBannerZone = TOP_BAR_BANNER.zones[0];
+const bannerReservationHeadTags = firstBannerZone
+  ? [
+      {
+        tagName: 'script',
+        attributes: { type: 'text/javascript' },
+        innerHTML: topbarBannerReservationScript(
+          firstBannerZone.zoneId,
+          firstBannerZone.contentId,
+          TOP_BAR_BANNER.hiddenPaths
+        ),
+      },
+    ]
+  : [];
+
+const ORGANIZATION_ID = 'https://swmansion.com/#organization';
+
+// same @id as swmansion.com, so engines read one company across both domains
+const structuredDataHeadTag = {
+  tagName: 'script',
+  attributes: { type: 'application/ld+json' },
+  innerHTML: JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': ORGANIZATION_ID,
+        name: 'Software Mansion',
+        url: 'https://swmansion.com',
+        sameAs: [
+          'https://github.com/software-mansion',
+          'https://www.linkedin.com/company/software-mansion/',
+          'https://twitter.com/swmansion',
+          'https://www.youtube.com/c/SoftwareMansion',
+        ],
+      },
+      {
+        '@type': 'SoftwareSourceCode',
+        name: 'React Native Worklets',
+        description:
+          'Multithreading engine for React Native apps and libraries.',
+        codeRepository:
+          'https://github.com/software-mansion/react-native-reanimated',
+        programmingLanguage: ['TypeScript', 'C++'],
+        runtimePlatform: 'React Native',
+        author: { '@id': ORGANIZATION_ID },
+        maintainer: { '@id': ORGANIZATION_ID },
+      },
+    ],
+  }).replace(/</g, '\\u003c'),
+};
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title:
@@ -18,10 +76,14 @@ const config = {
 
   baseUrl: '/react-native-worklets/',
 
+  trailingSlash: true,
+
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
   organizationName: 'software-mansion', // Usually your GitHub org/user name.
   projectName: 'react-native-worklets', // Usually your repo name.
+
+  headTags: [...bannerReservationHeadTags, structuredDataHeadTag],
 
   scripts: [],
 
@@ -33,6 +95,11 @@ const config = {
   },
 
   themes: ['@docusaurus/theme-mermaid'],
+
+  clientModules:
+    process.env.NODE_ENV === 'development'
+      ? [require.resolve('./src/clientModules/devFigureLabels.ts')]
+      : [],
 
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
@@ -50,20 +117,40 @@ const config = {
         docs: {
           breadcrumbs: false,
           sidebarPath: require.resolve('./sidebars.js'),
-          sidebarCollapsible: false,
+          sidebarCollapsible: true,
+          sidebarCollapsed: false,
           editUrl:
             'https://github.com/software-mansion/react-native-reanimated/edit/main/docs/docs-worklets',
-          versions: { current: { label: '0.x' } },
+          lastVersion: '0.14',
+          versions: {
+            current: {
+              label: 'Unreleased',
+              path: 'unreleased',
+              banner: 'unreleased',
+              noIndex: true,
+            },
+            '1.0': {
+              label: '1.0 (beta)',
+              banner: 'none',
+              noIndex: true,
+            },
+            0.14: { label: '0.14', banner: 'none' },
+            0.13: { label: '0.13', banner: 'none' },
+            '0.10-0.12': { label: '0.10-0.12', banner: 'none' },
+            0.9: { label: '0.9', banner: 'none' },
+          },
         },
         theme: { customCss: require.resolve('./src/css/index.css') },
       }),
     ],
+    [require.resolve('./plugins/preset'), { collapsibleSidebar: true }],
   ],
   themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */
     ({
       image: 'img/og-image.png',
       colorMode: { respectPrefersColorScheme: true },
+      docs: { sidebar: { hideable: true } },
       metadata: [
         { name: 'og:image:width', content: '1200' },
         { name: 'og:image:height', content: '630' },
@@ -112,10 +199,11 @@ const config = {
         appId: 'EXKV34DSZ0',
         apiKey: 'b0df4e45a4bec8a2f79aa77da07b56bd',
         indexName: 'react-native-worklets',
-        contextualSearch: false,
+        contextualSearch: true,
       },
     }),
   plugins: [
+    require.resolve('./plugins/search'),
     ...[
       process.env.NODE_ENV === 'production' && '@docusaurus/plugin-debug',
       process.env.NODE_ENV === 'production' && [
@@ -125,6 +213,62 @@ const config = {
         },
       ],
     ].filter(Boolean),
+    [
+      '@docusaurus/plugin-client-redirects',
+      /** @type {import('@docusaurus/plugin-client-redirects').Options} */
+      ({
+        redirects: [
+          {
+            from: '/docs/category/fundamentals',
+            to: '/docs/category/concepts',
+          },
+          {
+            from: '/docs/category/worklets-plugin',
+            to: '/docs/worklets-plugin/about',
+          },
+          {
+            from: '/docs/fundamentals/closures',
+            to: '/docs/concepts/closures',
+          },
+          {
+            from: '/docs/fundamentals/getting-started',
+            to: '/docs/',
+          },
+          {
+            from: '/docs/fundamentals/glossary',
+            to: '/docs/category/concepts',
+          },
+          {
+            from: '/docs/fundamentals/runtimeKinds',
+            to: '/docs/concepts/runtimeKinds',
+          },
+          {
+            from: '/docs/fundamentals/sharing-memory',
+            to: '/docs/concepts/sharing-memory',
+          },
+          {
+            from: '/docs/getting-started',
+            to: '/docs/',
+          },
+          {
+            from: '/docs/unreleased/getting-started',
+            to: '/docs/unreleased/',
+          },
+          {
+            from: '/docs/worklets-babel-plugin/about',
+            to: '/docs/worklets-plugin/about',
+          },
+          {
+            from: '/docs/worklets-babel-plugin/plugin-options',
+            to: '/docs/worklets-plugin/plugin-options',
+          },
+          {
+            from: '/docs/category/worklets-babel-plugin',
+            to: '/docs/worklets-plugin/about',
+          },
+        ],
+      }),
+    ],
     function svgModulePlugin() {
       return {
         name: 'svg-module-plugin',
@@ -171,9 +315,31 @@ const config = {
             ],
             module: {
               rules: [
+                {
+                  test: /(?:src[\\/]simulation[\\/]snippets|docs[\\/].*[\\/]_[^\\/]+)[\\/][^\\/]+\.jsx?$/,
+                  enforce: 'pre',
+                  use: path.resolve(
+                    __dirname,
+                    'src/simulation/snippetNamesLoader.js'
+                  ),
+                },
                 { test: /\.txt$/, type: 'asset/source' },
                 { test: /\.tsx?$/, use: 'babel-loader' },
-                { test: /\.js$/, exclude: /\.yarn[\\/]unprocessed/, use: 'babel-loader' },
+                {
+                  test: /\.js$/,
+                  exclude: /\.yarn[\\/]unprocessed/,
+                  use: 'babel-loader',
+                },
+                {
+                  test: /\.m?js$/,
+                  resolve: {
+                    fullySpecified: false,
+                  },
+                },
+                {
+                  test: /react-native-(worklets|reanimated)[\\/]lib[\\/]module[\\/].*\.js$/,
+                  type: 'javascript/auto',
+                },
               ],
             },
             resolve: {

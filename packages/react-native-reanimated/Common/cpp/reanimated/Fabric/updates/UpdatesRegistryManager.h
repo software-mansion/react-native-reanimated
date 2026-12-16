@@ -3,10 +3,13 @@
 #include <reanimated/CSS/InterpolatorRegistry.h>
 #include <reanimated/CSS/registries/StaticPropsRegistry.h>
 
+#include <reanimated/Fabric/MountedRootsRegistry.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
+#include <atomic>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -17,9 +20,21 @@ using namespace css;
 
 class UpdatesRegistryManager {
  public:
-  explicit UpdatesRegistryManager(const std::shared_ptr<StaticPropsRegistry> &staticPropsRegistry);
+  class [[nodiscard]] ScopedLock {
+   public:
+    explicit ScopedLock(std::mutex &mutex);
+    ~ScopedLock();
 
-  std::lock_guard<std::mutex> lock() const;
+   private:
+    std::lock_guard<std::mutex> guard_;
+  };
+
+  UpdatesRegistryManager(
+      const std::shared_ptr<StaticPropsRegistry> &staticPropsRegistry,
+      const std::shared_ptr<MountedRootsRegistry> &mountedRootsRegistry);
+
+  ScopedLock lock() const;
+  static bool isLockedByCurrentThread();
 
   // TODO - ensure that other sublibraries can easily hook into this registry
   // manager (e.g. add priority to registries)
@@ -35,8 +50,13 @@ class UpdatesRegistryManager {
 
   void markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode);
   void unmarkNodeAsRemovable(Tag viewTag);
-  void handleNodeRemovals(const RootShadowNode &rootShadowNode);
+  std::vector<Tag> handleNodeRemovals(SurfaceId surfaceId);
   PropsMap collectProps();
+  void mergeRegistryProps(Tag viewTag, folly::dynamic &target);
+  std::optional<folly::dynamic> getRegistryProp(Tag viewTag, const char *propName) const;
+#ifdef ANDROID
+  void mergeRegistryProps(Tag viewTag, folly::dynamic &target, PropNamePredicate isIncluded);
+#endif
 
 #ifdef ANDROID
   bool hasPropsToRevert();
@@ -53,6 +73,7 @@ class UpdatesRegistryManager {
   RemovableShadowNodes removableShadowNodes_;
   std::vector<std::shared_ptr<UpdatesRegistry>> registries_;
   const std::shared_ptr<StaticPropsRegistry> staticPropsRegistry_;
+  const std::shared_ptr<MountedRootsRegistry> mountedRootsRegistry_;
 
 #ifdef ANDROID
   PropsToRevertMap propsToRevertMap_;

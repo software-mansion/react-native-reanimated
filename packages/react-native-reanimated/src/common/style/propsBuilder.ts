@@ -1,7 +1,6 @@
 'use strict';
 import type {
   ConfigPropertyAlias,
-  PlainStyle,
   UnknownRecord,
   ValueProcessor,
 } from '../types';
@@ -18,7 +17,7 @@ type PropsBuilderPropertyConfig<
   | {
       // value can have any type as it is passed to CPP where we can expect a different
       // type than in the React Native stylesheet (e.g. number for colors instead of string)
-      process: ValueProcessor<Required<TProps>[K], unknown>; // for custom value processing
+      process: ValueProcessor<Exclude<Required<TProps>[K], undefined>, unknown>; // for custom value processing
     };
 
 export type PropsBuilderConfig<P extends UnknownRecord = UnknownRecord> = {
@@ -50,6 +49,6 @@ export function createNativePropsBuilder<TProps extends UnknownRecord>(
 
 export type NativePropsBuilder = ReturnType<typeof createNativePropsBuilder>;
 
-export const stylePropsBuilder = createNativePropsBuilder<PlainStyle>(
+export const stylePropsBuilder = /* @__PURE__ */ createNativePropsBuilder(
   STYLE_PROPERTIES_CONFIG
 );

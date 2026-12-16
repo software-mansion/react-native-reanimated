@@ -8,6 +8,9 @@ import {
 import { removeElementAnimation } from '../../../common/web';
 import type { ReanimatedHTMLElement } from '../../../ReanimatedModule/js-reanimated';
 import type {
+  CSSAnimationCallbackProp,
+  CSSAnimationCallbacks,
+  CSSAnimationEvent,
   CSSAnimationKeyframes,
   CSSAnimationSettings,
   ExistingCSSAnimationProperties,
@@ -15,14 +18,18 @@ import type {
 } from '../../types';
 import { normalizeTimeUnit } from '../../utils';
 import { processKeyframeDefinitions } from '../animationParser';
-import {
-  configureWebCSSAnimations,
-  insertCSSAnimation,
-  removeCSSAnimation,
-} from '../domUtils';
+import { insertCSSAnimation, removeCSSAnimation } from '../domUtils';
 import { CSSKeyframesRuleImpl } from '../keyframes';
 import { normalizeIterationCount } from '../normalization';
 import { maybeAddSuffixes, parseTimingFunction } from '../utils';
+import { CSSCallbackListeners } from './CSSCallbackListeners';
+
+const ANIMATION_EVENT_NAME: Record<CSSAnimationCallbackProp, string> = {
+  onCSSAnimationStart: 'animationstart',
+  onCSSAnimationEnd: 'animationend',
+  onCSSAnimationIteration: 'animationiteration',
+  onCSSAnimationCancel: 'animationcancel',
+};
 
 const isCSSKeyframesRuleImpl = (
   keyframes: ExistingCSSAnimationProperties['animationName']
@@ -40,18 +47,45 @@ type ProcessedSettings = ConvertValuesToArrays<CSSAnimationSettings>;
 
 export default class CSSAnimationsManager implements ICSSAnimationsManager {
   private readonly element: ReanimatedHTMLElement;
+  private readonly svgElementTag: string;
 
   // Keys are processed keyframes
   private attachedAnimations: Record<string, ProcessedAnimation> = {};
   private unmountCleanupCalled = false;
+  private cleanupTimeout: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(element: ReanimatedHTMLElement) {
-    configureWebCSSAnimations();
+  private readonly callbackListeners: CSSCallbackListeners<
+    CSSAnimationCallbackProp,
+    CSSAnimationEvent
+  >;
 
+  constructor(element: ReanimatedHTMLElement, svgElementTag = '') {
     this.element = element;
+    this.svgElementTag = svgElementTag;
+    this.callbackListeners = new CSSCallbackListeners<
+      CSSAnimationCallbackProp,
+      CSSAnimationEvent
+    >(element, ANIMATION_EVENT_NAME, (event) => {
+      const animationEvent = event as AnimationEvent;
+      return {
+        animationName: animationEvent.animationName,
+        elapsedTime: animationEvent.elapsedTime,
+      };
+    });
   }
 
-  update(animationProperties: ExistingCSSAnimationProperties | null) {
+  update(
+    animationProperties: ExistingCSSAnimationProperties | null,
+    callbacks: CSSAnimationCallbacks | null = null
+  ) {
+    if (this.cleanupTimeout !== null) {
+      clearTimeout(this.cleanupTimeout);
+      this.cleanupTimeout = null;
+    }
+    // Keep listeners tied to callback presence (not animation presence) so an
+    // `animationcancel` emitted while detaching still reaches the user.
+    this.callbackListeners.sync(callbacks ?? {});
+
     if (!animationProperties) {
       this.detach();
       return;
@@ -81,7 +115,10 @@ export default class CSSAnimationsManager implements ICSSAnimationsManager {
       } else {
         // If keyframes was defined as an object, the additional processing is needed
         const keyframes = definition as CSSAnimationKeyframes;
-        const processedKeyframes = processKeyframeDefinitions(keyframes);
+        const processedKeyframes = processKeyframeDefinitions(
+          keyframes,
+          this.svgElementTag
+        );
 
         // If the animation with the same keyframes was already attached, we can reuse it
         // Otherwise, we need to create a new CSSKeyframesRule object
@@ -114,13 +151,17 @@ export default class CSSAnimationsManager implements ICSSAnimationsManager {
   }
 
   unmountCleanup(): void {
+    // Browsers dispatch `animationcancel` after the element leaves the DOM.
+    this.callbackListeners.scheduleDetach();
+
     if (!this.unmountCleanupCalled) {
       this.unmountCleanupCalled = true;
       // We use setTimeout to ensure that the animation is removed after the
       // component is unmounted (it puts the detach call at the end of the event loop)
       // We just remove the animation definition from the style sheet as there is no
       // need to clean up view props if it is removed from the DOM.
-      setTimeout(() => {
+      this.cleanupTimeout = setTimeout(() => {
+        this.cleanupTimeout = null;
         this.removeAnimationsFromStyleSheet(
           Object.values(this.attachedAnimations)
         );
@@ -186,7 +227,8 @@ export default class CSSAnimationsManager implements ICSSAnimationsManager {
     const animationDelays = animationSettings.animationDelay ?? [];
     this.element.style.animationDelay = processedAnimations
       .map(({ elapsedTime }, i) => {
-        const providedDelay = animationDelays[i] ?? 0;
+        // Repeat delays as CSS does before applying each animation's elapsed time.
+        const providedDelay = animationDelays[i % animationDelays.length] ?? 0;
         return maybeAddSuffix(
           elapsedTime
             ? (normalizeTimeUnit(providedDelay) ?? 0) - elapsedTime

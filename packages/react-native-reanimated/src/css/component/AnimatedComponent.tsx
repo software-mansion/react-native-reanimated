@@ -4,37 +4,41 @@ import { Component } from 'react';
 import type { StyleProp } from 'react-native';
 import { Platform, StyleSheet } from 'react-native';
 
-import type { AnyComponent, AnyRecord, PlainStyle } from '../../common';
-import { IS_JEST, SHOULD_BE_USE_WEB } from '../../common';
+import type { AnyComponent, UnknownRecord } from '../../common';
+import { IS_JEST } from '../../common';
+import type { ShadowNodeWrapper } from '../../commonTypes';
 import type {
-  InternalHostInstance,
-  ShadowNodeWrapper,
-} from '../../commonTypes';
-import type {
+  AnimatableDOMElement,
   AnimatedComponentRef,
   IAnimatedComponentInternalBase,
   ViewInfo,
 } from '../../createAnimatedComponent/commonTypes';
-import { getViewInfo } from '../../createAnimatedComponent/getViewInfo';
-import { getShadowNodeWrapperFromRef } from '../../fabricUtils';
-import { findHostInstance } from '../../platform-specific/findHostInstance';
-import { markNodeAsRemovable, unmarkNodeAsRemovable } from '../native';
+import type { DefaultStyle } from '../../hook/commonTypes';
+import { assignRef } from '../../reactUtils';
 import { CSSManager } from '../platform';
 import type { CSSStyle } from '../types';
-import { filterNonCSSStyleProps } from './utils';
+import { filterCSSProps } from './utils';
 
-export type AnimatedComponentProps = Record<string, unknown> & {
+export type AnimatedComponentProps = UnknownRecord & {
   ref?: Ref<Component>;
-  style?: StyleProp<PlainStyle>;
+  style?: StyleProp<DefaultStyle>;
 };
+
+// The element classes do not exist off the DOM (SSR, native Jest project).
+function isAnimatableDOMElement(value: unknown): value is AnimatableDOMElement {
+  return (
+    (typeof HTMLElement !== 'undefined' && value instanceof HTMLElement) ||
+    (typeof SVGElement !== 'undefined' && value instanceof SVGElement)
+  );
+}
 
 // TODO - change these ugly underscore prefixed methods and properties to real
 // private/protected ones when possible (when changes from this repo are merged
 // to the main one)
 export default class AnimatedComponent<
-    P extends AnyRecord = AnimatedComponentProps,
-    S extends AnyRecord = Record<string, unknown>,
-  >
+  P extends UnknownRecord = AnimatedComponentProps,
+  S extends object = UnknownRecord,
+>
   extends Component<P, S>
   implements IAnimatedComponentInternalBase
 {
@@ -42,13 +46,13 @@ export default class AnimatedComponent<
 
   _CSSManager?: CSSManager;
 
-  _viewInfo?: ViewInfo;
+  _viewInfo?: ViewInfo | undefined;
   _cssStyle: CSSStyle = {}; // RN style object with Reanimated CSS properties
   _componentRef: AnimatedComponentRef | HTMLElement | null = null;
-  _hasAnimatedRef = false;
-  // Used only on web
-  _componentDOMRef: HTMLElement | null = null;
+  _rawComponentRef: Component | HTMLElement | null = null;
+  _componentDOMRef: AnimatableDOMElement | null = null;
   _willUnmount: boolean = false;
+  _forwardedRefCleanup?: (() => void) | undefined;
 
   constructor(ChildComponent: AnyComponent, props: P) {
     super(props);
@@ -68,110 +72,155 @@ export default class AnimatedComponent<
       return this._viewInfo;
     }
 
-    let viewTag: number | typeof this._componentRef;
-    let shadowNodeWrapper: ShadowNodeWrapper | null = null;
-    let DOMElement: HTMLElement | null = null;
-    let reactViewName: string | undefined;
-
-    if (SHOULD_BE_USE_WEB) {
-      // At this point we assume that `_setComponentRef` was already called and `_component` is set.
-      // `this._component` on web represents HTMLElement of our component, that's why we use casting
-      // TODO - implement a valid solution later on - this is a temporary fix
-      viewTag = this._componentRef;
-      DOMElement = this._componentDOMRef;
-    } else {
-      const hostInstance = findHostInstance(this);
-      if (!hostInstance) {
-        /* 
-          findHostInstance can return null for a component that doesn't render anything 
-          (render function returns null). Example: 
-          svg Stop: https://github.com/react-native-svg/react-native-svg/blob/develop/src/elements/Stop.tsx
-        */
-        throw new Error(
-          '[Reanimated] Cannot find host instance for this component. Maybe it renders nothing?'
-        );
-      }
-
-      const viewInfo = getViewInfo(hostInstance);
-      viewTag = viewInfo.viewTag ?? -1;
-      reactViewName = viewInfo.reactViewName;
-      shadowNodeWrapper = getShadowNodeWrapperFromRef(
-        this as InternalHostInstance,
-        hostInstance
-      );
-    }
-    this._viewInfo = { viewTag, shadowNodeWrapper, reactViewName };
-    if (DOMElement) {
-      this._viewInfo.DOMElement = DOMElement;
-    }
+    this._viewInfo = this._resolveViewInfo();
 
     return this._viewInfo;
   }
 
-  _setComponentRef = (ref: Component | HTMLElement) => {
-    const forwardedRef = this.props.forwardedRef;
-    // Forward to user ref prop (if one has been specified)
-    if (typeof forwardedRef === 'function') {
-      // Handle function-based refs. String-based refs are handled as functions.
-      forwardedRef(ref);
-    } else if (typeof forwardedRef === 'object' && forwardedRef) {
-      // Handle createRef-based refs
-      forwardedRef.current = ref;
+  _resolveViewInfo(): ViewInfo {
+    const shadowNodeWrapper: ShadowNodeWrapper | null = null;
+    const reactViewName: string | undefined = undefined;
+
+    // At this point we assume that `_setComponentRef` was already called and `_componentRef` is set.
+    // `this._componentRef` on web represents HTMLElement of our component, that's why we use casting
+    // TODO - implement a valid solution later on - this is a temporary fix
+    const viewTag = this._componentRef;
+    const DOMElement = this._componentDOMRef;
+
+    const viewInfo: ViewInfo = { viewTag, shadowNodeWrapper, reactViewName };
+    if (DOMElement) {
+      viewInfo.DOMElement = DOMElement;
     }
+
+    return viewInfo;
+  }
+
+  _setComponentRef = (ref: Component | HTMLElement) => {
+    // Forward to user ref prop (if one has been specified)
+    const forwardedRef = this.props.forwardedRef as Ref<
+      Component | HTMLElement
+    >;
 
     if (!ref) {
       // component has been unmounted
+      if (this._forwardedRefCleanup) {
+        this._forwardedRefCleanup();
+        this._forwardedRefCleanup = undefined;
+      } else {
+        assignRef(forwardedRef, null);
+      }
       return;
     }
-    if (ref !== this._componentRef) {
-      this._componentRef = this._resolveComponentRef(ref);
-      // if ref is changed, reset viewInfo
-      this._viewInfo = undefined;
+
+    this._forwardedRefCleanup = assignRef(forwardedRef, ref);
+    if (ref !== this._rawComponentRef) {
+      this._rawComponentRef = ref;
+      const resolved = this._resolveComponentRef(ref);
+
+      if (resolved !== this._componentRef) {
+        this._updateComponentRef(resolved);
+      }
     }
     this._onSetLocalRef();
   };
 
+  _refreshComponentRef() {
+    // A component exposing `getAnimatableRef` may point at a different host
+    // instance than when its ref was set (its own child may have been replaced),
+    // while React never calls `_setComponentRef` again.
+    const rawRef = this._rawComponentRef as AnimatedComponentRef | null;
+
+    if (!rawRef?.getAnimatableRef) {
+      return;
+    }
+
+    const resolved = this._resolveComponentRef(rawRef);
+
+    if (resolved !== this._componentRef) {
+      this._updateComponentRef(resolved);
+    }
+  }
+
+  _updateComponentRef(componentRef: AnimatedComponentRef | HTMLElement | null) {
+    const previousViewInfo = this._viewInfo;
+    this._componentRef = componentRef;
+
+    if (previousViewInfo === undefined) {
+      return;
+    }
+
+    // A new ref (e.g. a fresh imperative handle) may still resolve to the same host.
+    const viewInfo = this._resolveViewInfo();
+
+    if (viewInfo.viewTag === previousViewInfo.viewTag) {
+      this._viewInfo = viewInfo;
+      return;
+    }
+
+    // Release the previous host's bindings while its view info is still cached.
+    this._detachHostBindings(previousViewInfo);
+
+    this._viewInfo = viewInfo;
+
+    if (this._CSSManager) {
+      this._CSSManager.unmountCleanup();
+      this._CSSManager = this._createCSSManager();
+      this._CSSManager.update(this._cssStyle, this.props);
+    }
+
+    // Bind here as well: the ref callback may fire without an update of this component.
+    this._attachHostBindings();
+  }
+
+  _detachHostBindings(_previousViewInfo: ViewInfo) {
+    // Called with the previous host's view info right before the component is
+    // pointed at a new host. Subclasses release what they bound to that view.
+  }
+
+  _attachHostBindings() {
+    // Subclasses bind to the new host what `_detachHostBindings` released.
+  }
+
+  _createCSSManager() {
+    return new CSSManager(
+      this._getViewInfo(),
+      // `react-native-svg`'s web classes don't set `static displayName`
+      // (only the native side does), so fall back to the class `name` which
+      // matches the React `displayName` pattern used elsewhere.
+      this.ChildComponent.displayName ?? this.ChildComponent.name
+    );
+  }
+
   _resolveComponentRef = (ref: Component | HTMLElement | null) => {
-    const componentRef = ref as AnimatedComponentRef;
+    let componentRef = ref as AnimatedComponentRef | null;
     // Component can specify ref which should be animated when animated version of the component is created.
     // Otherwise, we animate the component itself.
-    if (componentRef && componentRef.getAnimatableRef) {
-      this._hasAnimatedRef = true;
-      return componentRef.getAnimatableRef();
+    if (componentRef?.getAnimatableRef) {
+      componentRef = componentRef.getAnimatableRef();
     }
     // Case for SVG components on Web
-    if (SHOULD_BE_USE_WEB) {
-      if (componentRef && componentRef.elementRef) {
-        this._componentDOMRef = componentRef.elementRef.current;
-      } else {
-        this._componentDOMRef = ref as HTMLElement;
-      }
+    if (componentRef?.elementRef) {
+      this._componentDOMRef = componentRef.elementRef.current;
+    } else {
+      this._componentDOMRef = isAnimatableDOMElement(componentRef)
+        ? componentRef
+        : null;
     }
     return componentRef;
   };
 
   _updateStyles(props: P) {
-    this._cssStyle = StyleSheet.flatten(props.style) ?? {};
+    this._cssStyle = (StyleSheet.flatten(
+      props.style as StyleProp<DefaultStyle>
+    ) ?? {}) as CSSStyle;
   }
 
   componentDidMount() {
     this._updateStyles(this.props);
 
-    const viewTag = this._viewInfo?.viewTag;
-    if (
-      !SHOULD_BE_USE_WEB &&
-      this._willUnmount &&
-      typeof viewTag === 'number'
-    ) {
-      unmarkNodeAsRemovable(viewTag);
-    }
-
     if (!IS_JEST) {
-      this._CSSManager ??= new CSSManager(
-        this._getViewInfo(),
-        this.ChildComponent.displayName
-      );
-      this._CSSManager?.update(this._cssStyle);
+      this._CSSManager ??= this._createCSSManager();
+      this._CSSManager?.update(this._cssStyle, this.props);
     }
 
     this._willUnmount = false;
@@ -182,16 +231,6 @@ export default class AnimatedComponent<
       this._CSSManager.unmountCleanup();
     }
 
-    const wrapper = this._viewInfo?.shadowNodeWrapper;
-    if (!SHOULD_BE_USE_WEB && wrapper) {
-      // Mark node as removable on the native (C++) side, but only actually remove it
-      // when it no longer exists in the Shadow Tree. This ensures proper cleanup of
-      // animations/transitions/props while handling cases where the node might be
-      // remounted (e.g., when frozen) after componentWillUnmount is called.
-
-      markNodeAsRemovable(wrapper);
-    }
-
     this._willUnmount = true;
   }
 
@@ -199,7 +238,7 @@ export default class AnimatedComponent<
     this._updateStyles(nextProps);
 
     if (this._CSSManager) {
-      this._CSSManager.update(this._cssStyle);
+      this._CSSManager.update(this._cssStyle, nextProps);
     }
 
     // TODO - maybe check if the render is necessary instead of always returning true
@@ -216,9 +255,8 @@ export default class AnimatedComponent<
 
     return (
       <ChildComponent
-        {...(props ?? this.props)}
+        {...filterCSSProps(props ?? this.props)}
         {...platformProps}
-        style={filterNonCSSStyleProps(props?.style ?? this.props.style)}
         // Casting is used here, because ref can be null - in that case it cannot be assigned to HTMLElement.
         // After spending some time trying to figure out what to do with this problem, we decided to leave it this way
         ref={this._setComponentRef as (ref: Component) => void}

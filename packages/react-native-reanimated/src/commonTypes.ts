@@ -11,10 +11,14 @@ import type {
 } from 'react-native';
 import type { SerializableRef, WorkletFunction } from 'react-native-worklets';
 
-import type { AnyRecord, Maybe } from './common';
-import type { CSSAnimationProperties, CSSTransitionProperties } from './css';
+import type { Maybe, MutuallyExclusiveUnion } from './common';
+import type { CSSStyle } from './css';
 import type { EasingFunctionFactory } from './Easing';
-import type { AnimatedStyleHandle, DefaultStyle } from './hook/commonTypes';
+import type { AnimatedStyleHandle, Descriptor } from './hook/commonTypes';
+
+export interface ViewDescriptorsWrapper {
+  value: Readonly<Descriptor[]>;
+}
 
 type LayoutAnimationOptions =
   | 'originX'
@@ -42,19 +46,16 @@ export interface KeyframeProps extends StyleProps {
   easing?: EasingFunction | EasingFunctionFactory;
 }
 
-type FirstFrame =
-  | {
-      0: KeyframeProps & { easing?: never };
-      from?: never;
-    }
-  | {
-      0?: never;
-      from: KeyframeProps & { easing?: never };
-    };
+// `easing` describes the transition into a keyframe, so the first frame can't have it.
+type FirstKeyframe = KeyframeProps & { easing?: never };
 
-type LastFrame =
-  | { 100?: KeyframeProps; to?: never }
-  | { 100?: never; to: KeyframeProps };
+type FirstFrame = MutuallyExclusiveUnion<
+  [{ 0: FirstKeyframe }, { from: FirstKeyframe }]
+>;
+
+type LastFrame = MutuallyExclusiveUnion<
+  [{ 100?: KeyframeProps }, { to: KeyframeProps }]
+>;
 
 export type ValidKeyframeProps = FirstFrame &
   LastFrame &
@@ -68,7 +69,7 @@ export type MaybeInvalidKeyframeProps = Record<number, KeyframeProps> & {
 export type LayoutAnimation = {
   initialValues: StyleProps;
   animations: StyleProps;
-  callback?: (finished: boolean) => void;
+  callback?: ((finished: boolean) => void) | undefined;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,9 +96,13 @@ export enum LayoutAnimationType {
   ENTERING = 1,
   EXITING = 2,
   LAYOUT = 3,
+  /** Keyed by view tag. */
   SHARED_ELEMENT_TRANSITION = 4,
+  /** Keyed by placeholder nativeID until the view mounts. */
   SHARED_ELEMENT_TRANSITION_NATIVE_ID = 5,
+  /** Keyed by view tag. */
   SHARED_ELEMENT_TRANSITION_PROGRESS = 6,
+  /** Keyed by placeholder nativeID until the view mounts. */
   SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID = 7,
 }
 
@@ -112,6 +117,11 @@ export type LayoutAnimationStartFunction = (
   config: (arg: Partial<LayoutAnimationValues>) => LayoutAnimation
 ) => void;
 
+export type LayoutAnimationsManager = {
+  start: LayoutAnimationStartFunction;
+  stop: (tag: number) => void;
+};
+
 export interface ILayoutAnimationBuilder {
   build: () => LayoutAnimationFunction;
 }
@@ -124,7 +134,7 @@ export interface BaseLayoutAnimationConfig {
   dampingRatio?: number;
   mass?: number;
   stiffness?: number;
-  overshootClamping?: number;
+  overshootClamping?: boolean;
   energyThreshold?: number;
 }
 
@@ -166,11 +176,21 @@ export type StylePropsWithArrayTransform = StyleProps & {
 export interface LayoutAnimationBatchItem {
   viewTag: number;
   type: LayoutAnimationType;
-  config: SerializableRef<Keyframe | LayoutAnimationFunction> | undefined;
-  sharedTransitionTag?: string;
+  config: SerializableRef | undefined;
+  sharedTransitionTag?: string | undefined;
+  sharedTransitionCallback?: SerializableRef | undefined;
+  sharedTransitionContentFade?:
+    | {
+        fadeIn: SerializableRef<EntryExitAnimationFunction>;
+        fadeOutEnd: number;
+      }
+    | undefined;
+  sharedTransitionFollowsTarget?: boolean | undefined;
 }
 
-export type RequiredKeys<T, K extends keyof T> = T & Required<Pick<T, K>>;
+export type RequiredKeys<T, K extends keyof T> = T & {
+  [P in K]-?: Exclude<T[P], undefined>;
+};
 
 export interface StyleProps extends ViewStyle, TextStyle {
   originX?: number;
@@ -204,7 +224,7 @@ export interface SharedValue<Value = unknown> {
  * Instead of refactoring the code with small chances of success, we just
  * disable contravariance for `SharedValue` in this problematic case.
  */
-type SharedValueDisableContravariance<Value = unknown> = Omit<
+export type SharedValueDisableContravariance<Value = unknown> = Omit<
   SharedValue<Value>,
   'set' | 'modify'
 >;
@@ -221,15 +241,25 @@ export interface Mutable<Value = unknown> extends SharedValue<Value> {
    */
   _value: Value;
   /**
-   * Defined only when enabled with a feature flag
-   * `USE_SYNCHRONIZABLE_FOR_MUTABLES`.
+   * Defined on the UI Runtime host mutable and as a no-op on web and Guest
+   * mutables.
    */
-  setDirty?: (dirty: boolean) => void;
+  setDirtyFlag: (dirty: boolean) => void;
 }
 
 export type MapperRawInputs = unknown[];
 
 export type MapperOutputs = SharedValue[];
+
+export type MapperExtractedInputs = SharedValue[];
+
+export type Mapper = {
+  id: number;
+  dirty: boolean;
+  worklet: () => void;
+  inputs: MapperExtractedInputs;
+  outputs?: MapperOutputs | undefined;
+};
 
 export type MapperRegistry = {
   start: (
@@ -268,19 +298,23 @@ export type AnimatableValue = Animatable | AnimatableValueObject;
 export interface AnimationObject<T = AnimatableValue> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   [key: string]: any;
-  callback?: AnimationCallback;
-  current?: T;
+  callback?: AnimationCallback | undefined;
+  current?: T | undefined;
   toValue?: AnimationObject<T>['current'];
   startValue?: AnimationObject<T>['current'];
   finished?: boolean;
-  strippedCurrent?: number;
+  strippedCurrent?: number | undefined;
   cancelled?: boolean;
-  reduceMotion?: boolean;
+  reduceMotion?: boolean | undefined;
 
-  __prefix?: string;
-  __suffix?: string;
+  __prefix?: string | undefined;
+  __suffix?: string | undefined;
+  __startTimestamp?: Timestamp | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onFrame: (animation: any, timestamp: Timestamp) => boolean;
+  // Moves the start set by `onStart`, until the animation has advanced past it.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  setStartTime?: (animation: any, timestamp: Timestamp) => void;
   onStart: (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     nextAnimation: any,
@@ -294,6 +328,7 @@ export interface AnimationObject<T = AnimatableValue> {
 
 export interface Animation<T extends AnimationObject> extends AnimationObject {
   onFrame: (animation: T, timestamp: Timestamp) => boolean;
+  setStartTime?: (animation: T, timestamp: Timestamp) => void;
   onStart: (
     nextAnimation: T,
     current: AnimatableValue,
@@ -324,7 +359,7 @@ export type SensorConfig = {
   iosReferenceFrame: IOSReferenceFrame;
 };
 
-export type AnimatedSensor<T extends Value3D | ValueRotation> = {
+export type AnimatedSensor<T extends SensorValue> = {
   sensor: SharedValue<T>;
   unregister: () => void;
   isAvailable: boolean;
@@ -361,6 +396,16 @@ export type ValueRotation = {
   interfaceOrientation: InterfaceOrientation;
 };
 
+export type SensorValueMap = {
+  [SensorType.ACCELEROMETER]: Value3D;
+  [SensorType.GYROSCOPE]: Value3D;
+  [SensorType.GRAVITY]: Value3D;
+  [SensorType.MAGNETIC_FIELD]: Value3D;
+  [SensorType.ROTATION]: ValueRotation;
+};
+
+export type SensorValue = SensorValueMap[SensorType];
+
 export enum InterfaceOrientation {
   ROTATION_0 = 0,
   ROTATION_90 = 90,
@@ -374,7 +419,9 @@ export type ShadowNodeWrapper = {
 
 export type SettledUpdate = {
   viewTag: number;
-  styleProps: StyleProps | null;
+  props: StyleProps;
+  style: StyleProps;
+  keysLastWrittenByAnimatedStyle: string[];
 };
 
 export enum KeyboardState {
@@ -411,8 +458,8 @@ export interface MeasuredDimensions {
 }
 
 export interface AnimatedKeyboardOptions {
-  isStatusBarTranslucentAndroid?: boolean;
-  isNavigationBarTranslucentAndroid?: boolean;
+  isStatusBarTranslucentAndroid?: boolean | undefined;
+  isNavigationBarTranslucentAndroid?: boolean | undefined;
 }
 
 /**
@@ -455,12 +502,10 @@ type MaybeSharedValueRecursive<Value> = Value extends readonly (infer Item)[]
           }
     : MaybeSharedValue<Value>;
 
-// Ideally we want AnimatedStyle to not be generic, but there are
-// so many dependencies on it being generic that it's not feasible at the moment.
-export type AnimatedStyle<Style = DefaultStyle> =
-  | (Style & Partial<CSSAnimationProperties> & Partial<CSSTransitionProperties>) // TODO - maybe add css animation config somewhere else
-  | MaybeSharedValueRecursive<Style>
-  | AnimatedStyleHandle<Style>;
+export type AnimatedStyle<TStyle> =
+  | CSSStyle<TStyle>
+  | MaybeSharedValueRecursive<TStyle>
+  | AnimatedStyleHandle<TStyle>;
 
 export type AnimatedTransform = MaybeSharedValueRecursive<
   TransformsStyle['transform']
@@ -492,7 +537,7 @@ export type InternalHostInstance = Partial<
     >;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     getScrollableNode: () => any;
-    __internalInstanceHandle: AnyRecord;
+    __internalInstanceHandle: Record<string, unknown>;
   }
 >;
 

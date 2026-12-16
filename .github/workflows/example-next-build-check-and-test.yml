@@ -2,17 +2,11 @@ name: Example Next build check and tests
 env:
   YARN_ENABLE_HARDENED_MODE: 0
 on:
-  pull_request:
-    paths:
-      - .github/workflows/example-next-build-check-and-test.yml
-      - 'packages/react-native-reanimated/src/**'
-      - 'packages/react-native-worklets/src/**'
-      - 'apps/next-example/**'
-  push:
-    branches:
-      - main
   workflow_call:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   example-next-build-check-and-test:
@@ -24,13 +18,18 @@ jobs:
       WORKING_DIRECTORY: apps/next-example
     steps:
       - name: Checkout Git repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Use Node.js
-        uses: actions/setup-node@v4
-        with:
-          cache: yarn
+        id: setup-node
+        uses: $/.github/actions/setup-node-yarn
       - name: Install monorepo node dependencies
         run: yarn install --immutable
+      - name: Save Yarn cache
+        uses: $/.github/actions/save-yarn-cache
+        with:
+          cache-hit: ${{ steps.setup-node.outputs.cache-hit }}
+          cache-primary-key: ${{ steps.setup-node.outputs.cache-primary-key }}
+          cache-path: ${{ steps.setup-node.outputs.cache-path }}
       - name: Build packages
         run: yarn build
       - name: Install Cypress dependencies

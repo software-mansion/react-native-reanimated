@@ -1,26 +1,31 @@
 'use strict';
 
 import {
-  disallowRNImports,
-  mockTurboModuleRegistry,
-  silenceHMRWarnings,
-} from '../bundleMode/metroOverrides';
-import { initializeNetworking } from '../bundleMode/network';
+  getLazyBundleRegistry,
+  installLazyBundleLoader,
+  installLazyBundlePropagation,
+  installLazyBundleRegistrar,
+  makeLazyBundleRegistrar,
+} from '../bundleMode/lazyBundles';
+import { silenceHMRWarnings } from '../bundleMode/metroOverrides';
+import { forwardModuleUpdatesToWorkletRuntimes } from '../bundleMode/moduleUpdates';
 import { registerReportFatalRemoteError } from '../debug/errors';
-import { getStaticFeatureFlag } from '../featureFlags/featureFlags';
 import { bundleValueUnpacker } from '../memory/bundleUnpacker';
 import { installCustomSerializableUnpacker } from '../memory/customSerializableUnpacker';
+import { installRemoteFunctionUnpacker } from '../memory/remoteFunctionUnpacker';
 import { makeShareableCloneOnUIRecursive } from '../memory/serializable';
 import { installShareableGuestUnpacker } from '../memory/shareableGuestUnpacker';
 import { installShareableHostUnpacker } from '../memory/shareableHostUnpacker';
 import { installSynchronizableUnpacker } from '../memory/synchronizableUnpacker';
 import { installValueUnpacker } from '../memory/valueUnpacker';
+import { installNetworking } from '../networking/install';
+import { setupQueueMicrotask } from '../runLoop/common/queueMicrotaskPolyfill';
 import { setupSetImmediate } from '../runLoop/common/setImmediatePolyfill';
 import { setupSetInterval } from '../runLoop/common/setIntervalPolyfill';
 import { setupRequestAnimationFrame } from '../runLoop/uiRuntime/requestAnimationFrame';
 import { setupSetTimeout } from '../runLoop/uiRuntime/setTimeoutPolyfill';
 import { RuntimeKind } from '../runtimeKind';
-import { runOnUISync, scheduleOnRN, setupMicrotasks } from '../threads';
+import { runOnUISync, scheduleOnRN } from '../threads';
 import type { ValueUnpacker } from '../types';
 import { isWorkletFunction } from '../workletFunction';
 import { WorkletsModule } from '../WorkletsModule/NativeWorklets';
@@ -128,6 +133,17 @@ export function init() {
   }
   initialized = true;
 
+  if (__DEV__) {
+    const testWorklet = () => {
+      'worklet';
+    };
+    if (!isWorkletFunction(testWorklet)) {
+      throw new Error(
+        `[Worklets] Failed to create a worklet. See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#failed-to-create-a-worklet for more details.`
+      );
+    }
+  }
+
   initializeRuntime();
 
   if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
@@ -149,22 +165,18 @@ function initializeRuntime() {
   installCustomSerializableUnpacker();
   installShareableHostUnpacker();
   installShareableGuestUnpacker();
+  installRemoteFunctionUnpacker();
 }
 
 /** A function that should be run only on React Native runtime. */
 function initializeRNRuntime() {
-  if (__DEV__) {
-    const testWorklet = () => {
-      'worklet';
-    };
-    if (!isWorkletFunction(testWorklet)) {
-      throw new Error(
-        `[Worklets] Failed to create a worklet. See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#failed-to-create-a-worklet for more details.`
-      );
-    }
-  }
-
   registerReportFatalRemoteError();
+  setupSerializer();
+
+  if (__DEV__ && globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    installLazyBundlePropagation();
+    forwardModuleUpdatesToWorkletRuntimes();
+  }
 }
 
 /** A function that should be run only on Worklet runtimes. */
@@ -172,12 +184,12 @@ function initializeWorkletRuntime() {
   if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     if (__DEV__) {
       silenceHMRWarnings();
-      disallowRNImports();
     }
 
-    if (getStaticFeatureFlag('FETCH_PREVIEW_ENABLED')) {
-      mockTurboModuleRegistry();
-      initializeNetworking();
+    installNetworking();
+
+    if (__DEV__) {
+      installLazyBundleLoader();
     }
   }
 }
@@ -198,21 +210,19 @@ function installRNBindingsOnUIRuntime() {
       ? null
       : getMemorySafeCapturableConsole();
 
+  const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
+
   runOnUISync(() => {
     'worklet';
-    /**
-     * TODO: Move `setupMicrotasks` and `setupRequestAnimationFrame` to a
-     * separate function once we have a better way to distinguish between
-     * Worklet Runtimes.
-     */
-
     if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
       setupConsole(runtimeBoundCapturableConsole!);
     } else if (__DEV__) {
       setupConsoleForwarding(runtimeBoundCapturableConsole!);
+      installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
     }
 
-    setupMicrotasks();
+    setupQueueMicrotask();
     setupRequestAnimationFrame();
     setupSetTimeout();
     setupSetImmediate();

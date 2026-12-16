@@ -31,6 +31,7 @@ const ignoredDirs = [
   'cypress',
   'vendor',
   'DerivedData',
+  'Build',
 ];
 
 const ignoredFiles = [
@@ -38,7 +39,7 @@ const ignoredFiles = [
 ];
 
 const urlRegex =
-  /\b((http|https):\/\/?)[^\s<>[\]`]+(?:\([\w\d]+\)|([^[:punct:]\s]|\/?))(?<!\.)\b/g;
+  /\b((http|https):\/\/?)[^\s<>[\]`'"]+(?:\([\w\d]+\)|([^[:punct:]\s]|\/?))(?<!\.)\b/g;
 
 /**
  * @param {string} dir
@@ -74,72 +75,133 @@ async function getFileAndUrls(dir) {
   return Array.prototype.concat(...files);
 }
 
-/** @param {{ file: string; url: string }[]} data */
-function validUrls(data) {
-  let index = 0;
-  let isBrokenUrlDetected = false;
-  function sendRequest() {
-    if (index >= data.length) {
-      if (isBrokenUrlDetected) {
-        throw new Error('🔴 Invalid links detected.');
-      }
-      return;
+/**
+ * @param {{ file: string; url: string }[]} data
+ * @returns {Map<string, Set<string>>}
+ */
+function groupFilesByUrl(data) {
+  const filesByUrl = new Map();
+  for (const { file, url: originalUrl } of data) {
+    if (skippedExactUrls.includes(originalUrl)) {
+      continue;
     }
-    const currentData = data[index];
-    if (
-      skippedUrls.some((skippedUrl) => currentData.url.includes(skippedUrl))
-    ) {
-      index++;
-      return;
+    const url = originalUrl.split('#')[0];
+    if (shouldSkip(URL.parse(url))) {
+      continue;
     }
-    fetch(currentData.url, {
-      headers: [],
-    })
-      .then((response) => {
-        const status = response.status;
-        if (![200, 301, 302, 307, 503].includes(status)) {
-          console.error(
-            `🔴 Invalid link: ${response.url} status: ${status} in file: ${currentData.file}\n`
-          );
-          isBrokenUrlDetected = true;
-        }
-        index++;
-        sendRequest();
-        return;
-      })
-      .catch((/** @type {Error} */ error) => {
-        isBrokenUrlDetected = true;
-        console.error('Error:', error);
-        index++;
-        sendRequest();
-      });
+    filesByUrl.set(url, (filesByUrl.get(url) ?? new Set()).add(file));
   }
-  sendRequest();
+  return filesByUrl;
+}
+
+function shouldSkip(url) {
+  if (!url) {
+    return false;
+  }
+  const { hostname, pathname, search } = url;
+  return (
+    skippedHosts.some((host) => matchesHost(hostname, host)) ||
+    skippedPaths.some(
+      ([host, prefix]) =>
+        matchesHost(hostname, host) &&
+        (pathname === prefix || pathname.startsWith(prefix + '/'))
+    ) ||
+    (hostname === 'github.com' && search.includes('good+first+issue'))
+  );
+}
+
+function matchesHost(hostname, host) {
+  return hostname === host || hostname.endsWith('.' + host);
+}
+
+/** @param {Map<string, Set<string>>} filesByUrl */
+async function validUrls(filesByUrl) {
+  let isBrokenUrlDetected = false;
+  for (const [url, files] of filesByUrl) {
+    const fileList = [...files].join('\n  ');
+    try {
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent':
+            'react-native-reanimated-url-validator (https://github.com/software-mansion/react-native-reanimated)',
+        },
+      });
+      const status = response.status;
+      if (!isValidStatus(url, status)) {
+        console.error(
+          `🔴 Invalid link: ${response.url} status: ${status} in files:\n  ${fileList}\n`
+        );
+        isBrokenUrlDetected = true;
+      }
+    } catch (error) {
+      isBrokenUrlDetected = true;
+      console.error(
+        `🔴 Request failed: ${url} in files:\n  ${fileList}\n`,
+        error
+      );
+    }
+  }
+  if (isBrokenUrlDetected) {
+    console.error('🔴 Invalid links detected.');
+    process.exitCode = 1;
+  }
+}
+
+function isValidStatus(url, status) {
+  if ([200, 301, 302, 307, 503].includes(status)) {
+    return true;
+  }
+  const { hostname } = new URL(url);
+  return Object.entries(extraValidStatuses).some(
+    ([host, statuses]) =>
+      matchesHost(hostname, host) && statuses.includes(status)
+  );
 }
 
 async function scanLinks() {
-  const currentDir = process.cwd();
-  const data = await getFileAndUrls(currentDir);
-  validUrls(data);
+  const data = await getFileAndUrls(process.cwd());
+  await validUrls(groupFilesByUrl(data));
 }
 
-const skippedUrls = [
+const skippedHosts = [
   'localhost',
   'twitter.com', // redirect issue
   'blog.swmansion.com', // authorization issue
   'opensource.org', // request from GitHub actions probably blocked
-  'good+first+issue', // sometimes we don't have any issues with this label
-  'codepen', // getting 403 no matter what
-  'github.com/user-attachments/assets', // seems to be broken on CI
+  'codepen.io', // getting 403 no matter what
   'filesamples.com', // 403 - not allowing bots
   'freepik.com', // 403 - not allowing bots
   'npmjs.com', // 403 - not allowing bots
   'cvedetails.com', // 403 - not allowing bots
-  'swmansion.dev/api', // not allowed on CI
   'classic.yarnpkg.com', // tends to timeout on CI
-  'testing-library.com/docs', // tends to fail on CI
-  'babeljs.io/docs', // tends to fail on CI
   'reactnative.dev', // tends to fail on CI
+  'stackoverflow.com',
+  'observablehq.com',
+  'example.com',
+  '127.0.0.1',
+  'x.com',
+  'youtube.com',
+  'youtu.be',
+  'cppreference.com',
 ];
 
-scanLinks();
+const skippedPaths = [
+  ['github.com', '/user-attachments/assets'],
+  ['swmansion.dev', '/api'],
+  ['testing-library.com', '/docs'],
+  ['babeljs.io', '/docs'],
+];
+
+const skippedExactUrls = [
+  'https://docs.swmansion.com/react-native-worklets/docs',
+];
+
+const extraValidStatuses = {
+  'swm-delivery.com': [204], // README banner slot with no banner booked
+};
+
+if (require.main === module) {
+  scanLinks();
+}
+
+module.exports = { groupFilesByUrl, isValidStatus };

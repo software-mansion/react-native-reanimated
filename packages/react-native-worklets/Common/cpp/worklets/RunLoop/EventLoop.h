@@ -1,18 +1,20 @@
 #pragma once
 
 #include <jsi/jsi.h>
-#include <worklets/RunLoop/AsyncQueue.h>
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <memory>
-#include <queue>
+#include <mutex>
 #include <string>
 #include <vector>
 
 using namespace facebook;
 
 namespace worklets {
+
+class WorkletRuntime;
 
 struct Timeout {
   std::function<void(jsi::Runtime &rt)> callback;
@@ -31,18 +33,15 @@ struct TimeoutsQueueState {
 
 class EventLoop : public std::enable_shared_from_this<EventLoop> {
  public:
-  EventLoop(
-      const std::string &name,
-      const std::shared_ptr<jsi::Runtime> &runtime,
-      const std::shared_ptr<AsyncQueue> &queue);
+  EventLoop(const std::string &name, const std::weak_ptr<const WorkletRuntime> &workletRuntime);
   ~EventLoop();
   void run();
   void pushTask(std::function<void(jsi::Runtime &rt)> &&job);
   void pushTimeout(std::function<void(jsi::Runtime &rt)> &&job, int64_t delay);
+  void abortPending();
 
  private:
-  const std::shared_ptr<jsi::Runtime> runtime_;
-  const std::shared_ptr<AsyncQueue> queue_;
+  const std::weak_ptr<const WorkletRuntime> workletRuntime_;
   const std::shared_ptr<TimeoutsQueueState> timeoutsQueueState_;
   const std::string name_;
 

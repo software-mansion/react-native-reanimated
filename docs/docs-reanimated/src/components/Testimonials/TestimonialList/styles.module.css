@@ -3,7 +3,17 @@
   flex-direction: column;
 }
 
+/*
+Every slide sits in the same grid cell, so the section keeps the height of the tallest one
+whichever is shown, and a shorter one is centred in it.
+*/
+.slideStack {
+  display: grid;
+}
+
 .testimonialSlide {
+  grid-area: 1 / 1;
+  align-self: center;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -17,7 +27,6 @@
 }
 
 .testimonialPair {
-  position: absolute;
   display: flex;
   flex-direction: row;
   gap: 3.5rem;
@@ -37,6 +46,8 @@
   cursor: pointer;
   height: 12px;
   width: 12px;
+  padding: 0;
+  border: none;
   background-color: var(--swm-navy-light-transparent);
   border-radius: 50%;
   display: inline-block;
@@ -61,4 +72,13 @@
   .testimonialPair {
     flex-direction: column;
   }
+}
+
+.dot:focus-visible {
+  outline: 2px solid var(--swm-navy-light-100);
+  outline-offset: 3px;
+}
+
+[data-theme='dark'] .dot:focus-visible {
+  outline-color: var(--swm-off-white);
 }

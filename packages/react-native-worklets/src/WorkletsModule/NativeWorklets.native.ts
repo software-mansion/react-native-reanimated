@@ -1,12 +1,18 @@
 'use strict';
 
+import { isBundleModeEnabled } from '../debug/bundleMode';
 import { checkCppVersion } from '../debug/checkCppVersion';
 import { jsVersion } from '../debug/jsVersion';
 import { installCustomSerializableUnpacker } from '../memory/customSerializableUnpacker';
+import { installRemoteFunctionUnpacker } from '../memory/remoteFunctionUnpacker';
 import { installShareableGuestUnpacker } from '../memory/shareableGuestUnpacker';
 import { installShareableHostUnpacker } from '../memory/shareableHostUnpacker';
 import { installSynchronizableUnpacker } from '../memory/synchronizableUnpacker';
-import type { SerializableRef, SynchronizableRef } from '../memory/types';
+import type {
+  RemoteFunction,
+  SerializableRef,
+  SynchronizableRef,
+} from '../memory/types';
 import { installValueUnpacker } from '../memory/valueUnpacker';
 import { isRNRuntime } from '../runtimeKind';
 import { WorkletsTurboModule } from '../specs';
@@ -24,15 +30,24 @@ class NativeWorklets implements IWorkletsModule {
   #serializableFalse: SerializableRef<boolean>;
 
   constructor() {
-    const bundleModeEnabled = globalThis._WORKLETS_BUNDLE_MODE_ENABLED ?? false;
+    const bundleModeEnabled = isBundleModeEnabled();
     globalThis._WORKLETS_VERSION_JS = jsVersion;
     const onRNRuntime = isRNRuntime();
-    if (globalThis.__workletsModuleProxy === undefined && onRNRuntime) {
-      WorkletsTurboModule?.installTurboModule(bundleModeEnabled);
-      if (!bundleModeEnabled) {
-        installUnpackers(globalThis.__workletsModuleProxy);
+    if (
+      globalThis.__workletsModuleProxy === undefined &&
+      onRNRuntime &&
+      WorkletsTurboModule != null
+    ) {
+      if (__DEV__ && !bundleModeEnabled) {
+        assertUnpackersTransformed();
       }
-      WorkletsTurboModule?.start();
+      WorkletsTurboModule.installTurboModule(bundleModeEnabled);
+      if (globalThis.__workletsModuleProxy !== undefined) {
+        if (!bundleModeEnabled) {
+          installUnpackers(globalThis.__workletsModuleProxy);
+        }
+        WorkletsTurboModule.start();
+      }
     }
     if (globalThis.__workletsModuleProxy === undefined) {
       throw new Error(
@@ -40,15 +55,8 @@ class NativeWorklets implements IWorkletsModule {
 See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting#native-part-of-worklets-doesnt-seem-to-be-initialized for more details.`
       );
     }
-    if (__DEV__) {
-      if (bundleModeEnabled) {
-        console.log(
-          '[Worklets] Bundle mode initialization: Downloaded the bundle for Worklet Runtimes.'
-        );
-      }
-      if (onRNRuntime) {
-        checkCppVersion();
-      }
+    if (__DEV__ && onRNRuntime) {
+      checkCppVersion();
     }
     this.#workletsModuleProxy = globalThis.__workletsModuleProxy;
     this.#serializableNull = this.#workletsModuleProxy.createSerializableNull();
@@ -60,20 +68,8 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
       this.#workletsModuleProxy.createSerializableBoolean(false);
   }
 
-  createSerializable<TValue>(
-    value: TValue,
-    shouldPersistRemote: boolean,
-    nativeStateSource?: object
-  ) {
-    return this.#workletsModuleProxy.createSerializable(
-      value,
-      shouldPersistRemote,
-      nativeStateSource
-    );
-  }
-
   createSerializableImport<TValue>(
-    from: string,
+    from: number,
     to: string
   ): SerializableRef<TValue> {
     return this.#workletsModuleProxy.createSerializableImport(from, to);
@@ -139,6 +135,10 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     );
   }
 
+  createSerializableArrayBuffer(arrayBuffer: ArrayBuffer) {
+    return this.#workletsModuleProxy.createSerializableArrayBuffer(arrayBuffer);
+  }
+
   createSerializableMap<TKey, TValue>(
     keys: TKey[],
     values: TValue[]
@@ -152,21 +152,71 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     return this.#workletsModuleProxy.createSerializableSet(values);
   }
 
-  createSerializableInitializer(obj: object) {
-    return this.#workletsModuleProxy.createSerializableInitializer(obj);
+  createSerializableError(
+    name: string,
+    message: string,
+    stack: string | undefined
+  ): SerializableRef<Error> {
+    return this.#workletsModuleProxy.createSerializableError(
+      name,
+      message,
+      stack
+    );
   }
 
-  createSerializableFunction<TArgs extends unknown[], TReturn>(
-    func: (...args: TArgs) => TReturn
+  createSerializableRegExp(
+    pattern: string,
+    flags: string
+  ): SerializableRef<RegExp> {
+    return this.#workletsModuleProxy.createSerializableRegExp(pattern, flags);
+  }
+
+  createSerializableArrayBufferView<TValue extends ArrayBufferView>(
+    typeName: string,
+    buffer: ArrayBuffer,
+    byteOffset: number,
+    length: number
+  ): SerializableRef<TValue> {
+    return this.#workletsModuleProxy.createSerializableArrayBufferView<TValue>(
+      typeName,
+      buffer,
+      byteOffset,
+      length
+    );
+  }
+
+  createSerializableNonWorkletFunction<TArgs extends unknown[], TReturn>(
+    fun: (...args: TArgs) => TReturn,
+    functionName: string | undefined
+  ): SerializableRef<(...args: TArgs) => TReturn> {
+    return this.#workletsModuleProxy.createSerializableNonWorkletFunction(
+      fun,
+      functionName
+    );
+  }
+
+  createSerializableWorklet(
+    workletHash: number,
+    closure: SerializableRef | undefined,
+    initData: SerializableRef | undefined,
+    shouldPersistRemote: boolean
   ) {
-    return this.#workletsModuleProxy.createSerializableFunction(func);
-  }
-
-  createSerializableWorklet(worklet: object, shouldPersistRemote: boolean) {
     return this.#workletsModuleProxy.createSerializableWorklet(
-      worklet,
+      workletHash,
+      closure,
+      initData,
       shouldPersistRemote
     );
+  }
+
+  makeWeakSerializableRef(serializable: SerializableRef<unknown>): object {
+    return this.#workletsModuleProxy.makeWeakSerializableRef(serializable);
+  }
+
+  derefWeakSerializableRef(
+    marker: object
+  ): SerializableRef<unknown> | undefined {
+    return this.#workletsModuleProxy.derefWeakSerializableRef(marker);
   }
 
   createCustomSerializable(
@@ -194,8 +244,8 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     hostRuntimeId: number,
     initial: SerializableRef<TValue>,
     initSynchronously: boolean,
-    decorateHost: SerializableRef,
-    decorateRef: SerializableRef
+    decorateHost: SerializableRef | undefined,
+    decorateRef: SerializableRef | undefined
   ): SerializableRef<TValue> {
     return this.#workletsModuleProxy.createShareable(
       hostRuntimeId,
@@ -206,21 +256,44 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     );
   }
 
+  scheduleOnRN<TArgs extends unknown[]>(
+    fun: RemoteFunction | ((...args: TArgs) => unknown),
+    args: SerializableRef<TArgs> | undefined,
+    scheduleStack?: string
+  ): void {
+    this.#workletsModuleProxy.scheduleOnRN(fun, args, scheduleStack);
+  }
+
+  runOnRNSync<TArgs extends unknown[], TReturn>(
+    fun: RemoteFunction | SerializableRef | ((...args: TArgs) => unknown),
+    args: SerializableRef<TArgs> | undefined,
+    scheduleStack?: string
+  ): TReturn {
+    return this.#workletsModuleProxy.runOnRNSync(fun, args, scheduleStack);
+  }
+
   scheduleOnUI<TValue>(
     serializableArrayOfWorklets: SerializableRef<TValue[]>,
+    serializableArrayOfArguments: SerializableRef<unknown[]>,
     scheduleStacks: string[] | undefined
   ) {
     return this.#workletsModuleProxy.scheduleOnUI(
       serializableArrayOfWorklets,
+      serializableArrayOfArguments,
       scheduleStacks
     );
   }
 
   runOnUISync<TValue, TReturn>(
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
-    return this.#workletsModuleProxy.runOnUISync(worklet, scheduleStack);
+    return this.#workletsModuleProxy.runOnUISync(
+      worklet,
+      argumentsRef,
+      scheduleStack
+    );
   }
 
   createWorkletRuntime(
@@ -228,25 +301,37 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     initializer: SerializableRef<() => void>,
     useDefaultQueue: boolean,
     customQueue: object | undefined,
-    enableEventLoop: boolean
+    enableEventLoop: boolean,
+    enableLocking: boolean,
+    enableNetworking: boolean,
+    abortable: boolean
   ) {
     return this.#workletsModuleProxy.createWorkletRuntime(
       name,
       initializer,
       useDefaultQueue,
       customQueue,
-      enableEventLoop
+      enableEventLoop,
+      enableLocking,
+      enableNetworking,
+      abortable
     );
   }
 
   scheduleOnRuntime<TValue>(
     workletRuntime: WorkletRuntime,
     serializableWorklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    resolve?: SerializableRef,
+    reject?: SerializableRef,
+    scheduleStack?: string
   ) {
     return this.#workletsModuleProxy.scheduleOnRuntime(
       workletRuntime,
       serializableWorklet,
+      argumentsRef,
+      resolve,
+      reject,
       scheduleStack
     );
   }
@@ -254,23 +339,35 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   scheduleOnRuntimeWithId<TValue>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    resolve?: SerializableRef,
+    reject?: SerializableRef,
+    scheduleStack?: string
   ) {
     return this.#workletsModuleProxy.scheduleOnRuntimeWithId(
       runtimeId,
       worklet,
+      argumentsRef,
+      resolve,
+      reject,
       scheduleStack
     );
+  }
+
+  abortWorkletRuntime(runtimeId: number): boolean {
+    return this.#workletsModuleProxy.abortWorkletRuntime(runtimeId);
   }
 
   runOnRuntimeSync<TValue, TReturn>(
     workletRuntime: WorkletRuntime,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
     return this.#workletsModuleProxy.runOnRuntimeSync(
       workletRuntime,
       worklet,
+      argumentsRef,
       scheduleStack
     );
   }
@@ -278,17 +375,34 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
   runOnRuntimeSyncWithId<TValue, TReturn>(
     runtimeId: number,
     worklet: SerializableRef<TValue>,
-    scheduleStack: string | undefined
+    argumentsRef: SerializableRef<unknown[]> | undefined,
+    scheduleStack?: string
   ): TReturn {
     return this.#workletsModuleProxy.runOnRuntimeSyncWithId(
       runtimeId,
       worklet,
+      argumentsRef,
       scheduleStack
     );
   }
 
-  createSynchronizable<TValue>(value: TValue): SynchronizableRef<TValue> {
-    return this.#workletsModuleProxy.createSynchronizable(value);
+  handlePromise<TValue>(
+    resolveOrReject:
+      | ((value: TValue | PromiseLike<TValue>) => void)
+      | RemoteFunction,
+    valueOrError: SerializableRef<TValue>
+  ) {
+    return this.#workletsModuleProxy.handlePromise(
+      resolveOrReject,
+      valueOrError
+    );
+  }
+
+  createSynchronizable<TValue>(
+    value: SerializableRef<TValue> | number | boolean,
+    isFixed: boolean
+  ): SynchronizableRef<TValue> {
+    return this.#workletsModuleProxy.createSynchronizable(value, isFixed);
   }
 
   synchronizableGetDirty<TValue>(
@@ -307,9 +421,19 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 
   synchronizableSetBlocking<TValue>(
     synchronizableRef: SynchronizableRef<TValue>,
-    value: SerializableRef<TValue>
+    value: SerializableRef<TValue> | number | boolean
   ) {
     return this.#workletsModuleProxy.synchronizableSetBlocking(
+      synchronizableRef,
+      value
+    );
+  }
+
+  synchronizableSetDirty<TValue extends number | boolean>(
+    synchronizableRef: SynchronizableRef<TValue>,
+    value: TValue
+  ): void {
+    return this.#workletsModuleProxy.synchronizableSetDirty(
       synchronizableRef,
       value
     );
@@ -339,6 +463,14 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     this.#workletsModuleProxy.setDynamicFeatureFlag(name, value);
   }
 
+  isRuntimeAlive(runtimeId: number): boolean {
+    return this.#workletsModuleProxy.isRuntimeAlive(runtimeId);
+  }
+
+  getCurrentThreadId(): string {
+    return this.#workletsModuleProxy.getCurrentThreadId();
+  }
+
   getUIRuntimeHolder(): object {
     return this.#workletsModuleProxy.getUIRuntimeHolder();
   }
@@ -354,30 +486,70 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
 
 export const WorkletsModule: IWorkletsModule = new NativeWorklets();
 
+function assertUnpackersTransformed() {
+  if (
+    !(installValueUnpacker as WorkletFunction).__initData ||
+    !(installSynchronizableUnpacker as WorkletFunction).__initData ||
+    !(installCustomSerializableUnpacker as WorkletFunction).__initData ||
+    !(installShareableHostUnpacker as WorkletFunction).__initData ||
+    !(installShareableGuestUnpacker as WorkletFunction).__initData ||
+    !(installRemoteFunctionUnpacker as WorkletFunction).__initData
+  ) {
+    throw new Error(
+      `[Worklets] Failed to create a worklet. See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#failed-to-create-a-worklet for more details.`
+    );
+  }
+}
+
 function installUnpackers(workletsModuleProxy: WorkletsModuleProxy) {
-  workletsModuleProxy.loadUnpackers(
-    (installValueUnpacker as WorkletFunction).__initData!.code,
-    (installValueUnpacker as WorkletFunction).__initData!.location ?? '',
-    (installValueUnpacker as WorkletFunction).__initData!.sourceMap ?? '',
-    (installSynchronizableUnpacker as WorkletFunction).__initData!.code,
-    (installSynchronizableUnpacker as WorkletFunction).__initData!.location ??
-      '',
-    (installSynchronizableUnpacker as WorkletFunction).__initData!.sourceMap ??
-      '',
-    (installCustomSerializableUnpacker as WorkletFunction).__initData!.code,
-    (installCustomSerializableUnpacker as WorkletFunction).__initData!
-      .location ?? '',
-    (installCustomSerializableUnpacker as WorkletFunction).__initData!
-      .sourceMap ?? '',
-    (installShareableHostUnpacker as WorkletFunction).__initData!.code,
-    (installShareableHostUnpacker as WorkletFunction).__initData!.location ??
-      '',
-    (installShareableHostUnpacker as WorkletFunction).__initData!.sourceMap ??
-      '',
-    (installShareableGuestUnpacker as WorkletFunction).__initData!.code,
-    (installShareableGuestUnpacker as WorkletFunction).__initData!.location ??
-      '',
-    (installShareableGuestUnpacker as WorkletFunction).__initData!.sourceMap ??
-      ''
-  );
+  const value = (installValueUnpacker as WorkletFunction).__initData!;
+  const synchronizable = (installSynchronizableUnpacker as WorkletFunction)
+    .__initData!;
+  const customSerializable = (
+    installCustomSerializableUnpacker as WorkletFunction
+  ).__initData!;
+  const shareableHost = (installShareableHostUnpacker as WorkletFunction)
+    .__initData!;
+  const shareableGuest = (installShareableGuestUnpacker as WorkletFunction)
+    .__initData!;
+  const remoteFunction = (installRemoteFunctionUnpacker as WorkletFunction)
+    .__initData!;
+
+  if (value.bytecode !== undefined) {
+    if (__DEV__) {
+      throw new Error(
+        '[Worklets] Unpackers were compiled to Hermes bytecode in a development build, which is not supported.'
+      );
+    }
+    workletsModuleProxy.loadUnpackersWithBytecode(
+      value.bytecode,
+      synchronizable.bytecode!,
+      customSerializable.bytecode!,
+      shareableHost.bytecode!,
+      shareableGuest.bytecode!,
+      remoteFunction.bytecode!
+    );
+  } else {
+    workletsModuleProxy.loadUnpackersWithCode(
+      value.code!,
+      value.location ?? '',
+      value.sourceMap ?? '',
+      synchronizable.code!,
+      synchronizable.location ?? '',
+      synchronizable.sourceMap ?? '',
+      customSerializable.code!,
+      customSerializable.location ?? '',
+      customSerializable.sourceMap ?? '',
+      shareableHost.code!,
+      shareableHost.location ?? '',
+      shareableHost.sourceMap ?? '',
+      shareableGuest.code!,
+      shareableGuest.location ?? '',
+      shareableGuest.sourceMap ?? '',
+      remoteFunction.code!,
+      remoteFunction.location ?? '',
+      remoteFunction.sourceMap ?? '',
+      __DEV__
+    );
+  }
 }

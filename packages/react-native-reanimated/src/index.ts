@@ -48,7 +48,8 @@ export {
   withTiming,
 } from './animation';
 export type { ParsedColorArray } from './Colors';
-export { convertToRGBA, isColor } from './Colors';
+export { contrastColor, convertToRGBA, isColor } from './Colors';
+export type { LogData, LogFunction, LoggerConfig } from './common';
 export { ReanimatedLogLevel } from './common';
 export { DynamicColorIOS, PlatformColor, processColor } from './common';
 export type {
@@ -77,6 +78,8 @@ export type {
   LayoutAnimationType,
   MeasuredDimensions,
   SensorConfig,
+  SensorValue,
+  SensorValueMap,
   SharedValue,
   StyleProps,
   TransformArrayItem,
@@ -96,10 +99,11 @@ export type { PerformanceMonitorProps } from './component/PerformanceMonitor';
 export { PerformanceMonitor } from './component/PerformanceMonitor';
 export { ReducedMotionConfig } from './component/ReducedMotionConfig';
 export type { AnimatedScrollViewProps } from './component/ScrollView';
+export type { SharedTransitionBoundaryProps } from './component/SharedTransitionBoundary';
+export { SharedTransitionBoundary } from './component/SharedTransitionBoundary';
 export { configureReanimatedLogger } from './ConfigHelper';
 export {
   enableLayoutAnimations,
-  getViewProp,
   isConfigured,
   isReanimated3,
   makeMutable,
@@ -168,7 +172,13 @@ export {
   setUpTests,
   withReanimatedTimer,
 } from './jestUtils';
-export type { ReanimatedKeyframe } from './layoutReanimation';
+export type {
+  CustomSharedTransitionAnimation,
+  FadeContentConfig,
+  ProgressSharedTransitionAnimation,
+  ReanimatedKeyframe,
+  SharedTransitionAnimationsValues,
+} from './layoutReanimation';
 export {
   BaseAnimationBuilder,
   // Bounce
@@ -239,6 +249,7 @@ export {
   RotateOutUpRight,
   SequencedTransition,
   SharedTransition,
+  SharedTransitionType,
   SlideInDown,
   SlideInLeft,
   // Slide

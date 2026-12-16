@@ -1,9 +1,9 @@
-/* eslint-disable camelcase */
+/* eslint-disable eslint-core/camelcase */
 'use strict';
 import { IS_ANDROID } from '../constants';
-import type { PlainStyle } from '../types';
 import {
   processAspectRatio,
+  processBackgroundImage,
   processBoxShadow,
   processColor,
   processFilter,
@@ -12,14 +12,16 @@ import {
   processInset,
   processInsetBlock,
   processInsetInline,
+  processObjectFit,
   processTransform,
   processTransformOrigin,
+  processVerticalAlign,
 } from './processors';
-import type { PropsBuilderConfig } from './types';
+import type { AllStyleProps, PropsBuilderConfig } from './types';
 
 const colorAttributes = { process: processColor };
 
-export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
+export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<AllStyleProps> = {
   /** Layout and Positioning */
   // FLEXBOX
   flex: true,
@@ -125,6 +127,12 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   borderLeftColor: colorAttributes,
   borderStartColor: colorAttributes,
   borderBlockColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartColor: colorAttributes,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndColor: colorAttributes,
   // Other
   outlineColor: colorAttributes,
   shadowColor: colorAttributes,
@@ -165,17 +173,30 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   borderWidth: true,
   // top
   borderTopWidth: true,
-  borderStartWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockStartWidth: true,
   // bottom
   borderBottomWidth: true,
-  borderEndWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockEndWidth: true,
   // left
   borderLeftWidth: true,
   // right
   borderRightWidth: true,
+  // logical
+  borderStartWidth: true,
+  borderEndWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderBlockWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineStartWidth: true,
+  // @ts-ignore Available since RN 0.90
+  borderInlineEndWidth: true,
 
   // Decoration
-  borderCurve: false,
+  borderCurve: true,
   borderStyle: true,
 
   // OUTLINES
@@ -192,13 +213,21 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   opacity: true,
   mixBlendMode: true,
 
-  experimental_backgroundImage: false, // TODO
+  // @ts-ignore Available since RN 0.87
+  backgroundImage: { process: processBackgroundImage },
+  experimental_backgroundImage: { process: processBackgroundImage },
   // @ts-ignore This type doesn't exist on non-strict-api
   experimental_backgroundPosition: false, // TODO
+  // @ts-ignore Available since RN 0.88
+  backgroundPosition: false, // TODO
   // @ts-ignore This type doesn't exist on non-strict-api
   experimental_backgroundSize: false, // TODO
+  // @ts-ignore Available since RN 0.88
+  backgroundSize: false, // TODO
   // @ts-ignore This type doesn't exist on non-strict-api
   experimental_backgroundRepeat: false, // TODO
+  // @ts-ignore Available since RN 0.88
+  backgroundRepeat: false, // TODO
 
   /** Typography */
   // Font
@@ -206,11 +235,13 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   fontSize: true,
   fontStyle: true,
   fontVariant: true,
+  // @ts-ignore Available since RN 0.88
+  fontVariationSettings: false, // TODO
   fontWeight: { process: processFontWeight },
   // Alignment
   textAlign: true,
   textAlignVertical: true,
-  verticalAlign: false,
+  verticalAlign: { process: processVerticalAlign },
   // Decoration
   letterSpacing: true,
   lineHeight: true,
@@ -219,13 +250,15 @@ export const STYLE_PROPERTIES_CONFIG: PropsBuilderConfig<PlainStyle> = {
   textDecorationStyle: true,
   // Others
   userSelect: true,
-  writingDirection: false,
+  writingDirection: true,
+  // @ts-ignore Available since RN 0.89
+  experimental_textWidthMode: false, // TODO
   includeFontPadding: true,
 
   /** Others */
   // Image
   resizeMode: true,
-  objectFit: false,
+  objectFit: { process: processObjectFit },
   // Cursor
   cursor: true,
   pointerEvents: true,

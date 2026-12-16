@@ -12,7 +12,7 @@ import type {
 } from '../commonTypes';
 import type { StyleLayoutAnimation } from './commonTypes';
 import { withTiming } from './timing';
-import { defineAnimation, isValidLayoutAnimationProp } from './util';
+import { defineAnimation } from './util';
 
 // resolves path to value for nested objects
 // if path cannot be resolved returns undefined
@@ -71,12 +71,17 @@ interface NestedObjectEntry<T> {
   path: (string | number)[];
 }
 
+export type MovableStyleLayoutAnimation = StyleLayoutAnimation &
+  Required<Pick<StyleLayoutAnimation, 'setStartTime'>>;
+
 export function withStyleAnimation(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  styleAnimations: AnimatedStyle<any>
-): StyleLayoutAnimation {
+  styleAnimations: AnimatedStyle<any>,
+  callback?: (finished: boolean) => void,
+  startFromPreviousAnimation = false
+): MovableStyleLayoutAnimation {
   'worklet';
-  return defineAnimation<StyleLayoutAnimation>({}, () => {
+  return defineAnimation<MovableStyleLayoutAnimation>({}, () => {
     'worklet';
 
     const onFrame = (
@@ -186,7 +191,12 @@ export function withStyleAnimation(
             currentEntry.path
           );
           let prevVal = resolvePath(value, currentEntry.path);
-          if (prevAnimation && !prevVal) {
+          if (
+            prevAnimation &&
+            (prevVal === undefined ||
+              (startFromPreviousAnimation &&
+                (prevAnimation as AnimationObject).onStart !== undefined))
+          ) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             prevVal = (prevAnimation as any).current;
           }
@@ -196,15 +206,6 @@ export function withStyleAnimation(
                 `Initial values for animation are missing for property ${currentEntry.path.join(
                   '.'
                 )}`
-              );
-            }
-            const propName = currentEntry.path[0];
-            if (
-              typeof propName === 'string' &&
-              !isValidLayoutAnimationProp(propName.trim())
-            ) {
-              logger.warn(
-                `'${propName}' property is not officially supported for layout animations. It may not work as expected.`
               );
             }
           }
@@ -236,7 +237,31 @@ export function withStyleAnimation(
       }
     };
 
-    const callback = (finished: boolean): void => {
+    // A finished property keeps the start it finished with, which a retarget
+    // reads to decide whether it continues that property's animation.
+    const setStartTime = (
+      animation: StyleLayoutAnimation,
+      now: Timestamp
+    ): void => {
+      const entriesToCheck: NestedObjectValues<AnimationObject>[] = [
+        animation.styleAnimations,
+      ];
+      while (entriesToCheck.length > 0) {
+        const entry = entriesToCheck.pop();
+        if (Array.isArray(entry)) {
+          entriesToCheck.push(...entry);
+        } else if (typeof entry !== 'object' || entry === null) {
+          continue;
+        } else if (entry.onFrame === undefined) {
+          entriesToCheck.push(...Object.values(entry));
+        } else if (!entry.finished) {
+          const styleAnimation = entry as AnimationObject;
+          styleAnimation.setStartTime?.(styleAnimation, now);
+        }
+      }
+    };
+
+    const styleAnimationCallback = (finished: boolean): void => {
       if (!finished) {
         const animationsToCheck: NestedObjectValues<AnimationObject>[] = [
           styleAnimations,
@@ -267,15 +292,17 @@ export function withStyleAnimation(
           }
         }
       }
+      callback?.(finished);
     };
 
     return {
       isHigherOrder: true,
       onFrame,
+      setStartTime,
       onStart,
       current: {},
       styleAnimations,
-      callback,
-    } as StyleLayoutAnimation;
+      callback: styleAnimationCallback,
+    } as MovableStyleLayoutAnimation;
   });
 }

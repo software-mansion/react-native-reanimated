@@ -8,7 +8,7 @@ import type { SpringConfig } from './springConfigs';
 export type DefaultSpringConfig = {
   [K in keyof Required<SpringConfig>]: K extends 'reduceMotion' | 'clamp'
     ? Required<SpringConfig>[K] | undefined
-    : Required<SpringConfig>[K];
+    : Exclude<Required<SpringConfig>[K], undefined>;
 };
 export type WithSpringConfig = SpringConfig;
 
@@ -30,8 +30,10 @@ export interface SpringAnimation extends Animation<SpringAnimation> {
   initialEnergy: number;
 }
 
-export interface InnerSpringAnimation
-  extends Omit<SpringAnimation, 'toValue' | 'current'> {
+export interface InnerSpringAnimation extends Omit<
+  SpringAnimation,
+  'toValue' | 'current'
+> {
   toValue: number;
   current: number;
 }
@@ -52,8 +54,8 @@ export function checkIfConfigIsValid(config: DefaultSpringConfig): boolean {
   }
 
   if (
-    config.clamp?.min &&
-    config.clamp?.max &&
+    config.clamp?.min !== undefined &&
+    config.clamp.max !== undefined &&
     config.clamp.min > config.clamp.max
   ) {
     errorMessage += `, clamp.min should be lower than clamp.max, got clamp: {min: ${config.clamp.min}, max: ${config.clamp.max}} `;
@@ -64,25 +66,6 @@ export function checkIfConfigIsValid(config: DefaultSpringConfig): boolean {
   }
 
   return errorMessage === '';
-}
-
-export function safeMergeConfigs<TConfig extends object>(
-  defaults: TConfig,
-  userConfig?: Partial<TConfig>
-): TConfig {
-  'worklet';
-  if (!userConfig) {
-    return defaults;
-  }
-
-  const filtered = Object.fromEntries(
-    Object.entries(userConfig).filter(([, v]) => v !== undefined)
-  ) as Partial<TConfig>;
-
-  return {
-    ...defaults,
-    ...filtered,
-  };
 }
 
 function bisectRoot({
@@ -138,7 +121,7 @@ export function initialCalculations(
      * https://courses.lumenlearning.com/suny-osuniversityphysics/chapter/15-5-damped-oscillations/
      */
     const omega0 = Math.sqrt(stiffness / m);
-    const omega1 = omega0 * Math.sqrt(1 - zeta ** 2);
+    const omega1 = zeta < 1 ? omega0 * Math.sqrt(1 - zeta ** 2) : 0;
 
     return { zeta, omega0, omega1 };
   } else {
@@ -146,7 +129,7 @@ export function initialCalculations(
 
     const zeta = c / (2 * Math.sqrt(k * m)); // damping ratio
     const omega0 = Math.sqrt(k / m); // undamped angular frequency of the oscillator (rad/ms)
-    const omega1 = omega0 * Math.sqrt(1 - zeta ** 2); // exponential decay
+    const omega1 = zeta < 1 ? omega0 * Math.sqrt(1 - zeta ** 2) : 0; // exponential decay
 
     return { zeta, omega0, omega1 };
   }
@@ -159,7 +142,7 @@ export function initialCalculations(
  */
 export function scaleZetaToMatchClamps(
   animation: SpringAnimation,
-  clamp: { min?: number; max?: number }
+  clamp: { min?: number | undefined; max?: number | undefined }
 ): number {
   'worklet';
   const { zeta, toValue, startValue } = animation;
@@ -250,10 +233,10 @@ export function calculateNewStiffnessToMatchDuration(
    * to find the asymptote and estimate the damping that gives us the expected
    * duration
    *
-   *             ⎛ ⎛ c⎞           ⎞
-   *             ⎜-⎜──⎟ ⋅ duration⎟
-   *             ⎝ ⎝2m⎠           ⎠
-   *        A ⋅ e                   = threshold
+   *          ⎛ ⎛ c⎞           ⎞
+   *          ⎜-⎜──⎟ ⋅ duration⎟
+   *          ⎝ ⎝2m⎠           ⎠
+   *     A ⋅ e                   = threshold
    */
   const {
     dampingRatio: zeta,

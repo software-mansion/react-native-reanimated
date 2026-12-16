@@ -2,35 +2,6 @@ name: Android validation
 env:
   YARN_ENABLE_HARDENED_MODE: 0
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/android-validation.yml'
-      - '.github/actions/android-validation/**'
-      - '.github/actions/setup-cpp-lint/**'
-      - 'packages/react-native-reanimated/android/src/main/java/**'
-      - 'packages/react-native-reanimated/android/build.gradle'
-      - 'packages/react-native-reanimated/scripts/cpplint.sh'
-      - 'packages/react-native-reanimated/Common/cpp/**'
-      - 'packages/react-native-worklets/android/src/**'
-      - 'packages/react-native-worklets/android/build.gradle'
-      - 'packages/react-native-worklets/Common/**'
-  pull_request:
-    paths:
-      - '.github/workflows/android-validation.yml'
-      - '.github/actions/android-validation/**'
-      - '.github/actions/setup-cpp-lint/**'
-      - 'packages/react-native-reanimated/android/src/main/java/**'
-      - 'packages/react-native-reanimated/android/build.gradle'
-      - 'packages/react-native-reanimated/scripts/cpplint.sh'
-      - 'packages/react-native-reanimated/Common/cpp/**'
-      - 'packages/react-native-worklets/android/src/**'
-      - 'packages/react-native-worklets/android/build.gradle'
-      - 'packages/react-native-worklets/Common/**'
-  merge_group:
-    branches:
-      - main
   workflow_call:
     inputs:
       package:
@@ -38,6 +9,9 @@ on:
         required: false
         description: 'Package to validate (react-native-reanimated or react-native-worklets). If not specified, validates both.'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   android-validation:
@@ -52,9 +26,9 @@ jobs:
       cancel-in-progress: true
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
       - name: Run Android validation
-        uses: ./.github/actions/android-validation
+        uses: $/.github/actions/android-validation
         with:
           package-dir: packages/${{ matrix.package }}

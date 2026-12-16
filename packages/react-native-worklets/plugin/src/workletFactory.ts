@@ -2,15 +2,17 @@ import type { NodePath } from '@babel/core';
 import generate from '@babel/generator';
 import type { Binding } from '@babel/traverse';
 import type {
+  ArrayExpression,
   BlockStatement,
   ExpressionStatement,
   FunctionExpression,
-  ObjectExpression,
+  Identifier,
   ReturnStatement,
   VariableDeclaration,
 } from '@babel/types';
 import {
   arrayExpression,
+  arrayPattern,
   assignmentExpression,
   blockStatement,
   cloneNode,
@@ -26,7 +28,6 @@ import {
   newExpression,
   numericLiteral,
   objectExpression,
-  objectPattern,
   objectProperty,
   returnStatement,
   stringLiteral,
@@ -35,17 +36,17 @@ import {
   variableDeclarator,
 } from '@babel/types';
 import { strict as assert } from 'assert';
-import { basename, relative } from 'path';
+import { basename, dirname, relative, sep } from 'path';
 
 import { getClosure } from './closure';
-import { generateWorkletFile } from './generate';
+import { generateWorkletModule } from './generate';
+import { compileWorkletToHbc } from './hermesBytecode';
 import { workletTransformSync } from './transform';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-import { workletClassFactorySuffix } from './types';
+import { moduleScopeReservedNames, workletClassFactorySuffix } from './types';
 import { isRelease } from './utils';
-import { buildWorkletString } from './workletStringCode';
+import { buildWorkletString, shiftFirstLine } from './workletStringCode';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-require-imports
 const REAL_VERSION = require('../../package.json').version;
 
 const MOCK_VERSION = 'x.y.z';
@@ -55,8 +56,8 @@ export function makeWorkletFactory(
   state: WorkletsPluginPass
 ): {
   factory: FunctionExpression;
-  factoryCallParamPack: ObjectExpression;
-  workletHash: number;
+  factoryCallParamPack: ArrayExpression;
+  workletModuleSpecifier: string | undefined;
 } {
   // Returns a new FunctionExpression which is a workletized version of provided
   // FunctionDeclaration, FunctionExpression, ArrowFunctionExpression or ObjectMethod.
@@ -68,22 +69,33 @@ export function makeWorkletFactory(
 
   // We use copy because some of the plugins don't update bindings and
   // some even break them
-  assert(
-    state.file.opts.filename,
-    '[Reanimated] `state.file.opts.filename` is undefined.'
-  );
+  assert(state.file.opts.filename, '`state.file.opts.filename` is undefined.');
 
-  const codeObject = generate(fun.node, {
-    sourceMaps: true,
-    sourceFileName: state.file.opts.filename,
-  });
+  const codeObject = generate(
+    isObjectMethod(fun.node)
+      ? functionExpression(
+          null,
+          fun.node.params,
+          fun.node.body,
+          fun.node.generator,
+          fun.node.async
+        )
+      : fun.node,
+    {
+      sourceMaps: true,
+      sourceFileName: state.file.opts.filename,
+    }
+  );
 
   // We need to add a newline at the end, because there could potentially be a
   // comment after the function that gets included here, and then the closing
   // bracket would become part of the comment thus resulting in an error, since
   // there is a missing closing bracket.
-  codeObject.code =
-    '(' + (fun.isObjectMethod() ? 'function ' : '') + codeObject.code + '\n)';
+  const prefix = '(';
+  codeObject.code = prefix + codeObject.code + '\n)';
+  if (codeObject.map) {
+    codeObject.map = shiftFirstLine(codeObject.map, prefix.length);
+  }
 
   const transformed = workletTransformSync(codeObject.code, {
     extraPlugins: [...extraPlugins, ...(state.opts.extraPlugins ?? [])],
@@ -95,20 +107,17 @@ export function makeWorkletFactory(
     inputSourceMap: codeObject.map,
   });
 
-  assert(transformed, '[Reanimated] `transformed` is undefined.');
-  assert(transformed.ast, '[Reanimated] `transformed.ast` is undefined.');
+  assert(transformed, '`transformed` is undefined.');
+  assert(transformed.ast, '`transformed.ast` is undefined.');
 
-  const {
-    closureVariables,
-    libraryBindingsToImport,
-    relativeBindingsToImport,
-  } = includeClosure
-    ? getClosure(fun, state)
-    : {
-        closureVariables: [],
-        libraryBindingsToImport: new Set<Binding>(),
-        relativeBindingsToImport: new Set<Binding>(),
-      };
+  const { closureVariables, moduleBindingsToImport, relativeBindingsToImport } =
+    includeClosure
+      ? getClosure(fun, state)
+      : {
+          closureVariables: [],
+          moduleBindingsToImport: new Set<Binding>(),
+          relativeBindingsToImport: new Set<Binding>(),
+        };
 
   const clone = cloneNode(fun.node);
   const funExpression = isBlockStatement(clone.body)
@@ -121,7 +130,34 @@ export function makeWorkletFactory(
       )
     : clone;
 
-  const { workletName, reactName } = makeWorkletName(fun, state);
+  const { workletName, reactName: initialReactName } = makeWorkletName(
+    fun,
+    state
+  );
+  let reactName = initialReactName;
+  const reservedNames = new Set([
+    ...closureVariables.map((variable) => variable.name),
+    ...(state.opts.bundleMode
+      ? [...moduleBindingsToImport, ...relativeBindingsToImport].map(
+          (binding) => binding.identifier.name
+        )
+      : []),
+    ...outerReferenceNames(fun),
+    ...(state.opts.bundleMode ? moduleScopeReservedNames : []),
+    ...(!isRelease(state) && !state.opts.bundleMode ? ['_e', 'global'] : []),
+  ]);
+  while (reservedNames.has(reactName)) {
+    reactName = `_${reactName}`;
+  }
+  if (
+    reactName !== initialReactName &&
+    (isFunctionDeclaration(fun.node) || isFunctionExpression(fun.node)) &&
+    isIdentifier(fun.node.id) &&
+    isFunctionExpression(funExpression) &&
+    !funExpression.id
+  ) {
+    funExpression.id = identifier(fun.node.id.name);
+  }
 
   let mutatedClosureVariables;
   if (state.opts.bundleMode) {
@@ -138,10 +174,18 @@ export function makeWorkletFactory(
     state,
     mutatedClosureVariables,
     workletName,
-    transformed.map
+    codeObject.map
   );
-  assert(funString, '[Reanimated] `funString` is undefined.');
-  const workletHash = hash(funString);
+  assert(funString, '`funString` is undefined.');
+  const workletHash = state.opts.bundleMode
+    ? undefined
+    : hash(
+        makeWorkletHashKey(
+          fun,
+          state,
+          closureVariables.map((variable) => variable.name)
+        )
+      );
 
   let lineOffset = 1;
   if (closureVariables.length > 0) {
@@ -156,53 +200,69 @@ export function makeWorkletFactory(
   const pathForStringDefinitions = fun.parentPath.isProgram()
     ? fun
     : fun.findParent((path) => path.parentPath?.isProgram() ?? false);
-  assert(
-    pathForStringDefinitions,
-    '[Reanimated] `pathForStringDefinitions` is null.'
-  );
+  assert(pathForStringDefinitions, '`pathForStringDefinitions` is null.');
   assert(
     pathForStringDefinitions.parentPath,
-    '[Reanimated] `pathForStringDefinitions.parentPath` is null.'
+    '`pathForStringDefinitions.parentPath` is null.'
   );
 
   const initDataId =
-    pathForStringDefinitions.parentPath.scope.generateUidIdentifier(
-      `worklet_${workletHash}_init_data`
-    );
+    workletHash !== undefined && !state.opts.omitNativeOnlyData
+      ? pathForStringDefinitions.parentPath.scope.generateUidIdentifier(
+          `worklet_${workletHash}_init_data`
+        )
+      : undefined;
 
-  const initDataObjectExpression = objectExpression([
-    objectProperty(identifier('code'), stringLiteral(funString)),
-  ]);
+  const shouldEmitBytecode =
+    !!state.opts.hermesBytecode && isRelease(state) && initDataId !== undefined;
 
-  // When testing with jest I noticed that environment variables are set later
-  // than some functions are evaluated. E.g. this cannot be above this function
-  // because it would always evaluate to true.
-  const shouldInjectLocation = !isRelease();
+  const bytecode = shouldEmitBytecode
+    ? compileWorkletToHbc(funString, state)
+    : null;
+
+  const initDataObjectExpression = objectExpression(
+    bytecode
+      ? [
+          objectProperty(
+            identifier('bytecode'),
+            memberExpression(
+              newExpression(identifier('Uint8Array'), [
+                arrayExpression(
+                  Array.from(bytecode, (byte) => numericLiteral(byte))
+                ),
+              ]),
+              identifier('buffer')
+            )
+          ),
+        ]
+      : [objectProperty(identifier('code'), stringLiteral(funString))]
+  );
+
+  const shouldInjectLocation = !isRelease(state);
   if (shouldInjectLocation) {
     let location = state.file.opts.filename;
     if (state.opts.relativeSourceLocation) {
       location = relative(state.cwd, location);
       // It seems there is no designated option to use relative paths in generated sourceMap
       sourceMapString = sourceMapString?.replace(
-        state.file.opts.filename,
-        location
+        toPosix(state.file.opts.filename),
+        toPosix(location)
       );
     }
+    location = toPosix(location);
 
     initDataObjectExpression.properties.push(
       objectProperty(identifier('location'), stringLiteral(location))
     );
   }
 
-  if (sourceMapString) {
+  if (!bytecode && sourceMapString) {
     initDataObjectExpression.properties.push(
       objectProperty(identifier('sourceMap'), stringLiteral(sourceMapString))
     );
   }
 
-  const shouldIncludeInitData = !state.opts.omitNativeOnlyData;
-
-  if (shouldIncludeInitData && !state.opts.bundleMode) {
+  if (initDataId) {
     const initDataDeclaration = variableDeclaration('const', [
       variableDeclarator(initDataId, initDataObjectExpression),
     ]);
@@ -217,11 +277,11 @@ export function makeWorkletFactory(
 
   assert(
     !isFunctionDeclaration(funExpression),
-    '[Reanimated] `funExpression` is a `FunctionDeclaration`.'
+    '`funExpression` is a `FunctionDeclaration`.'
   );
   assert(
     !isObjectMethod(funExpression),
-    '[Reanimated] `funExpression` is an `ObjectMethod`.'
+    '`funExpression` is an `ObjectMethod`.'
   );
 
   const statements: Array<
@@ -230,50 +290,55 @@ export function makeWorkletFactory(
     variableDeclaration('const', [
       variableDeclarator(identifier(reactName), funExpression),
     ]),
-    expressionStatement(
-      assignmentExpression(
-        '=',
-        memberExpression(identifier(reactName), identifier('__closure'), false),
-        objectExpression(
-          closureVariables.map((variable) =>
-            !state.opts.bundleMode &&
-            variable.name.endsWith(workletClassFactorySuffix)
-              ? objectProperty(
-                  identifier(variable.name),
-                  memberExpression(
-                    identifier(
-                      variable.name.slice(
-                        0,
-                        variable.name.length - workletClassFactorySuffix.length
+    ...(closureVariables.length > 0
+      ? [
+          expressionStatement(
+            assignmentExpression(
+              '=',
+              memberExpression(
+                identifier(reactName),
+                identifier('__closure'),
+                false
+              ),
+              arrayExpression(
+                closureVariables.map((variable) =>
+                  !state.opts.bundleMode &&
+                  variable.name.endsWith(workletClassFactorySuffix)
+                    ? memberExpression(
+                        identifier(
+                          variable.name.slice(
+                            0,
+                            variable.name.length -
+                              workletClassFactorySuffix.length
+                          )
+                        ),
+                        identifier(variable.name)
                       )
-                    ),
-                    identifier(variable.name)
-                  )
+                    : cloneNode(variable, true)
                 )
-              : objectProperty(
-                  cloneNode(variable, true),
-                  cloneNode(variable, true),
-                  false,
-                  true
-                )
-          )
+              )
+            )
+          ),
+        ]
+      : []),
+  ];
+  if (workletHash !== undefined) {
+    statements.push(
+      expressionStatement(
+        assignmentExpression(
+          '=',
+          memberExpression(
+            identifier(reactName),
+            identifier('__workletHash'),
+            false
+          ),
+          numericLiteral(workletHash)
         )
       )
-    ),
-    expressionStatement(
-      assignmentExpression(
-        '=',
-        memberExpression(
-          identifier(reactName),
-          identifier('__workletHash'),
-          false
-        ),
-        numericLiteral(workletHash)
-      )
-    ),
-  ];
+    );
+  }
 
-  const shouldInjectVersion = !isRelease();
+  const shouldInjectVersion = !isRelease(state);
   if (shouldInjectVersion) {
     statements.push(
       expressionStatement(
@@ -289,7 +354,7 @@ export function makeWorkletFactory(
     );
   }
 
-  if (shouldIncludeInitData && !state.opts.bundleMode) {
+  if (initDataId) {
     statements.push(
       expressionStatement(
         assignmentExpression(
@@ -305,7 +370,7 @@ export function makeWorkletFactory(
     );
   }
 
-  if (!isRelease() && !state.opts.bundleMode) {
+  if (!isRelease(state) && !state.opts.bundleMode) {
     statements.unshift(
       variableDeclaration('const', [
         variableDeclarator(
@@ -352,47 +417,32 @@ export function makeWorkletFactory(
     return clonedId;
   });
 
-  if (shouldIncludeInitData && !state.opts.bundleMode) {
+  if (initDataId) {
     factoryParams.unshift(cloneNode(initDataId, true));
   }
 
-  const factoryParamObjectPattern = objectPattern(
-    factoryParams.map((param) =>
-      objectProperty(
-        cloneNode(param, true),
-        cloneNode(param, true),
-        false,
-        true
-      )
-    )
-  );
-
   const factory = functionExpression(
     identifier(workletName + 'Factory'),
-    [factoryParamObjectPattern],
+    factoryParams.length > 0
+      ? [arrayPattern(factoryParams.map((param) => cloneNode(param, true)))]
+      : [],
     blockStatement(statements)
   );
 
   const factoryCallArgs = factoryParams.map((param) => cloneNode(param, true));
 
-  const factoryCallParamPack = objectExpression(
-    factoryCallArgs.map((param) =>
-      objectProperty(
-        cloneNode(param, true),
-        cloneNode(param, true),
-        false,
-        true
-      )
-    )
-  );
+  const factoryCallParamPack = arrayExpression(factoryCallArgs);
 
+  let workletModuleSpecifier: string | undefined;
   if (state.opts.bundleMode) {
-    generateWorkletFile(
-      libraryBindingsToImport,
+    funExpression.loc = fun.node.loc;
+    factory.loc = fun.node.loc;
+    workletModuleSpecifier = generateWorkletModule(
+      moduleBindingsToImport,
       relativeBindingsToImport,
       factory,
-      workletHash,
-      state
+      state,
+      closureVariables.filter(({ name }) => moduleScopeReservedNames.has(name))
     );
   }
 
@@ -400,7 +450,7 @@ export function makeWorkletFactory(
   // to avoid further workletization inside the factory.
   factory.workletized = true;
 
-  return { factory, factoryCallParamPack, workletHash };
+  return { factory, factoryCallParamPack, workletModuleSpecifier };
 }
 
 function hasDirective(
@@ -444,7 +494,68 @@ function stripWorkletDirectives(fun: NodePath<WorkletizableFunction>): void {
 function shouldMockVersion(): boolean {
   // We don't want to pollute tests with current version number so we mock it
   // for all tests (except one)
-  return process.env.REANIMATED_JEST_SHOULD_MOCK_VERSION === '1';
+  return process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION === '1';
+}
+
+function makeWorkletHashKey(
+  fun: NodePath<WorkletizableFunction>,
+  state: WorkletsPluginPass,
+  closureNames: string[]
+): string {
+  const filename = state.file.opts.filename;
+  const root =
+    resolveWorkletsPackageDir() ?? state.file.opts.cwd ?? process.cwd();
+  const source = filename
+    ? relative(root, filename).split(sep).join('/')
+    : 'unknownFile';
+  const code = state.file.code;
+  const parts = [...fun.node.params, fun.node.body].map((node) =>
+    node.start == null || node.end == null
+      ? null
+      : code.slice(node.start, node.end)
+  );
+  if (parts.some((part) => part === null)) {
+    return `${source}#[${closureNames.join(',')}]${generate(fun.node, { compact: true }).code}`;
+  }
+  const body = parts.pop();
+  const prefix = `${fun.node.async ? 'async ' : ''}${fun.node.generator ? '*' : ''}`;
+  const isExpressionBody =
+    !isBlockStatement(fun.node.body) ||
+    fun.node.body.extra?.workletsExpressionBody === true;
+  const arrow = isExpressionBody ? '=>' : '';
+  return `${source}:${workletSelfName(fun)}[${closureNames.join(',')}]${prefix}(${parts.join(',')})${arrow}${body}`.replace(
+    /\r\n?/g,
+    '\n'
+  );
+}
+
+function workletSelfName(fun: NodePath<WorkletizableFunction>): string {
+  const methodName = workletMethodName(fun);
+  if (methodName !== null) {
+    return `.${methodName}`;
+  }
+  if (
+    (isFunctionDeclaration(fun.node) || isFunctionExpression(fun.node)) &&
+    isIdentifier(fun.node.id)
+  ) {
+    return fun.node.id.name;
+  }
+  return '';
+}
+
+let cachedWorkletsPackageDir: string | null | undefined;
+
+function resolveWorkletsPackageDir(): string | null {
+  if (cachedWorkletsPackageDir === undefined) {
+    try {
+      cachedWorkletsPackageDir = dirname(
+        require.resolve('react-native-worklets/package.json')
+      );
+    } catch {
+      cachedWorkletsPackageDir = null;
+    }
+  }
+  return cachedWorkletsPackageDir;
 }
 
 function hash(str: string): number {
@@ -464,6 +575,21 @@ function hash(str: string): number {
   return (hash1 >>> 0) * 4096 + (hash2 >>> 0);
 }
 
+function outerReferenceNames(fun: NodePath<WorkletizableFunction>): string[] {
+  const names = new Set<string>();
+  fun.traverse({
+    ReferencedIdentifier(path) {
+      const name = (path.node as Identifier).name;
+      const binding = path.scope.getBinding(name);
+      if (binding && (binding.path === fun || binding.path.isDescendant(fun))) {
+        return;
+      }
+      names.add(name);
+    },
+  });
+  return [...names];
+}
+
 function makeWorkletName(
   fun: NodePath<WorkletizableFunction>,
   state: WorkletsPluginPass
@@ -475,7 +601,7 @@ function makeWorkletName(
     source = basename(filepath);
 
     // Get the library name from the path.
-    const splitFilepath = filepath.split('/');
+    const splitFilepath = filepath.split(/[\\/]/);
     const nodeModulesIndex = splitFilepath.indexOf('node_modules');
     if (nodeModulesIndex !== -1) {
       const libraryName = splitFilepath[nodeModulesIndex + 1];
@@ -486,8 +612,9 @@ function makeWorkletName(
   const suffix = `${source}${state.workletNumber++}`;
   let reactName = '';
 
-  if (isObjectMethod(fun.node) && isIdentifier(fun.node.key)) {
-    reactName = fun.node.key.name;
+  const methodName = workletMethodName(fun);
+  if (methodName !== null) {
+    reactName = methodName;
   } else if (
     (isFunctionDeclaration(fun.node) || isFunctionExpression(fun.node)) &&
     isIdentifier(fun.node.id)
@@ -505,6 +632,10 @@ function makeWorkletName(
   return { workletName, reactName };
 }
 
+function toPosix(p: string): string {
+  return sep === '/' ? p : p.split(sep).join('/');
+}
+
 const extraPlugins = [
   require.resolve('@babel/plugin-transform-shorthand-properties'),
   require.resolve('@babel/plugin-transform-arrow-functions'),
@@ -515,3 +646,17 @@ const extraPlugins = [
     { loose: true },
   ],
 ];
+
+function workletMethodName(
+  fun: NodePath<WorkletizableFunction>
+): string | null {
+  if (
+    isObjectMethod(fun.node) &&
+    !fun.node.computed &&
+    isIdentifier(fun.node.key)
+  ) {
+    return fun.node.key.name;
+  }
+  const name: unknown = fun.node.extra?.workletsMethodName;
+  return typeof name === 'string' ? name : null;
+}

@@ -4,7 +4,7 @@ sidebar_position: 1
 
 # useSharedValue
 
-`useSharedValue` lets you define [shared values](/docs/fundamentals/glossary#shared-value) in your components.
+`useSharedValue` lets you define [shared values](../fundamentals/glossary.mdx#shared-value) in your components.
 
 ## Reference
 
@@ -47,7 +47,9 @@ function App() {
 
 The value you want to store initially in the shared value. It can be any JavaScript value like `number`, `string` or `boolean` but also data structures such as `array` and `object`.
 
-<AvailableFrom version={'4.4.0'}/> You can also pass a function as `initialValue`. It will be called once on mount and its return value used as the initial shared value. Useful when the initial value is expensive to compute.
+<Badges version="4.4.0">
+  You can also pass a function as `initialValue`. It will be called once on mount and its return value used as the initial shared value. Useful when the initial value is expensive to compute.
+</Badges>
 
 ```javascript
 const sv = useSharedValue(() => computeExpensiveInitialValue());
@@ -93,9 +95,9 @@ import SharedValueSrc from '!!raw-loader!@site/src/examples/SharedValue';
 
 - Don't store functions (including worklets) inside shared values. This is not supported and may lead to unexpected behavior.
 
-- When you read the `sv.value` on the [JavaScript thread](/docs/fundamentals/glossary#javascript-thread), the thread will get blocked until the value is fetched from the [UI thread](/docs/fundamentals/glossary#ui-thread). In most cases it will be negligible, but if the UI thread is busy or you are reading a value multiple times, the wait time needed to synchronize both threads may significantly increase.
+- When you read the `sv.value` on the [JavaScript thread](../fundamentals/glossary.mdx#javascript-thread), the thread will get blocked until the value is fetched from the [UI thread](../fundamentals/glossary.mdx#ui-thread). In most cases it will be negligible, but if the UI thread is busy or you are reading a value multiple times, the wait time needed to synchronize both threads may significantly increase.
 
-- When you change the `sv.value` the update will happen synchronously on the [UI thread](/docs/fundamentals/glossary#ui-thread). On the other hand, on the [JavaScript thread](/docs/fundamentals/glossary#javascript-thread) the update is asynchronous. This means when you try to immediately log the `value` after the change it will log the previously stored value.
+- When you change the `sv.value` the update will happen synchronously on the [UI thread](../fundamentals/glossary.mdx#ui-thread). On the other hand, on the [JavaScript thread](../fundamentals/glossary.mdx#javascript-thread) the update is asynchronous. This means when you try to immediately log the `value` after the change it will log the previously stored value.
 
 <Indent>
   ```javascript

@@ -12,6 +12,9 @@ on:
       - packages/react-native-worklets/compatibility.json
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   docs-publish:
     if: github.repository == 'software-mansion/react-native-reanimated'
@@ -21,12 +24,12 @@ jobs:
       WORKLETS_DOCS_DIR: docs/docs-worklets
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Install monorepo node dependencies
         run: yarn install
 
       - name: Build Reanimated and Worklets docs
-        uses: ./.github/actions/docs-build
+        uses: $/.github/actions/docs-build
         with:
           REANIMATED_DOCS_DIR: ${{ env.REANIMATED_DOCS_DIR }}
           WORKLETS_DOCS_DIR: ${{ env.WORKLETS_DOCS_DIR }}
@@ -41,7 +44,7 @@ jobs:
         run: yarn prepublish
 
       - name: Publish generated content to GitHub Pages
-        uses: JamesIves/github-pages-deploy-action@releases/v3
+        uses: JamesIves/github-pages-deploy-action@132898c54c57c7cc6b80eb3a89968de8fc283505
         with:
           FOLDER: ${{ env.REANIMATED_DOCS_DIR }}/build
           BRANCH: gh-pages

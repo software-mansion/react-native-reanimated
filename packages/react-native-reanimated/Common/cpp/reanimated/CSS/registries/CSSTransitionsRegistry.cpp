@@ -1,112 +1,186 @@
 #include <reanimated/CSS/registries/CSSTransitionsRegistry.h>
+#include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
+
+#include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace reanimated::css {
 
 CSSTransitionsRegistry::CSSTransitionsRegistry(
-    const GetAnimationTimestampFunction &getCurrentTimestamp,
-    const std::shared_ptr<ViewStylesRepository> &viewStylesRepository)
-    : getCurrentTimestamp_(getCurrentTimestamp), viewStylesRepository_(viewStylesRepository) {}
+    const std::shared_ptr<ViewStylesRepository> &viewStylesRepository,
+    const std::shared_ptr<OperationsLoop> &loop,
+    const std::shared_ptr<CSSPlatformTransitionProxy> &platformTransitionProxy,
+    const std::shared_ptr<CSSEventsEmitter> &eventsEmitter)
+    : viewStylesRepository_(viewStylesRepository),
+      loop_(loop),
+      platformTransitionProxy_(platformTransitionProxy),
+      eventsEmitter_(eventsEmitter) {}
 
-bool CSSTransitionsRegistry::isEmpty() const {
-  std::lock_guard<std::mutex> lock{mutex_};
-  // The registry is empty if has no registered animations and no updates
-  // stored in the updates registry
-  return updatesRegistry_.empty() && registry_.empty();
+bool CSSTransitionsRegistry::needsFlush() const {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  return !updatedTags_.empty();
 }
 
-bool CSSTransitionsRegistry::hasUpdates() const {
-  std::lock_guard<std::mutex> lock{mutex_};
-  return !runningTransitionTags_.empty() || !delayedTransitionsManager_.empty();
+void CSSTransitionsRegistry::updateConfigOrRun(
+    jsi::Runtime &rt,
+    const std::shared_ptr<const ShadowNode> &shadowNode,
+    CSSTransitionConfig &&config) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  const auto &transition = getOrCreateTransition(shadowNode);
+  auto initialUpdate = transition->run(rt, std::move(config), getUpdatesFromRegistry(transition->getViewTag()));
+  recordInitialUpdate(transition, initialUpdate);
+}
+
+void CSSTransitionsRegistry::setEventMask(
+    const std::shared_ptr<const ShadowNode> &shadowNode,
+    const CSSEventMask eventMask) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  getOrCreateTransition(shadowNode)->setEventMask(eventMask);
 }
 
 void CSSTransitionsRegistry::run(
-    jsi::Runtime &rt,
     const std::shared_ptr<const ShadowNode> &shadowNode,
-    const CSSTransitionConfig &config) {
-  std::lock_guard<std::mutex> lock{mutex_};
+    const PropertyValueDynamicDiffsMap &propertyDiffs) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  const auto &transition = getOrCreateTransition(shadowNode);
+  auto initialUpdate = transition->run(propertyDiffs, getUpdatesFromRegistry(transition->getViewTag()));
+  recordInitialUpdate(transition, initialUpdate);
+}
 
-  const auto viewTag = shadowNode->getTag();
+void CSSTransitionsRegistry::setPseudoLockedProperties(const Tag viewTag, const TransitionProperties &properties) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  const auto it = registry_.find(viewTag);
+  if (it != registry_.end()) {
+    it->second->setPseudoLockedProperties(properties);
+  }
+}
 
-  if (!registry_.contains(viewTag)) {
-    // Create new transition
-    auto transition = std::make_shared<CSSTransition>(shadowNode, viewStylesRepository_);
-    registry_.insert({viewTag, transition});
+void CSSTransitionsRegistry::reconcilePseudoStyledProperties(
+    const Tag viewTag,
+    const folly::dynamic &defaults,
+    const folly::dynamic &previousDefaults,
+    const TransitionProperties &lockedProperties) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  const auto it = registry_.find(viewTag);
+  if (it == registry_.end()) {
+    return;
+  }
+  auto updates = getUpdatesFromRegistry(viewTag);
+  if (updates.isNull() || updates.empty()) {
+    return;
   }
 
-  const auto &transition = registry_.at(viewTag);
-  const auto &lastUpdates = getUpdatesFromRegistry(shadowNode->getTag());
-  const auto timestamp = getCurrentTimestamp_();
+  const auto &transition = it->second;
+  const auto shadowNode = transition->getShadowNode();
+  PropertyValueDynamicDiffsMap corrections;
+  std::vector<std::string> evictedProperties;
 
-  auto initialUpdate = transition->run(rt, config, lastUpdates, timestamp);
+  for (const auto &[propKey, freshValue] : defaults.items()) {
+    const auto propName = propKey.asString();
+    if (lockedProperties.contains(propName) || updates.count(propName) == 0) {
+      continue;
+    }
+    if (freshValue.isNull()) {
+      // Styled only by the selector, so the resting value is whatever React renders.
+      updates.erase(propName);
+      evictedProperties.push_back(propName);
+    } else if (updates[propName] != freshValue) {
+      corrections.emplace(propName, std::make_pair(updates[propName], freshValue));
+    }
+  }
 
-  scheduleOrActivateTransition(transition);
-  updateInUpdatesRegistry(transition, initialUpdate);
+  // A property can leave the pseudo block while its selector stays, which does not unregister
+  // the tag and leaves it out of the defaults above.
+  if (previousDefaults.isObject()) {
+    for (const auto &propKey : previousDefaults.keys()) {
+      const auto propName = propKey.asString();
+      if (defaults.count(propName) != 0 || lockedProperties.contains(propName) || updates.count(propName) == 0) {
+        continue;
+      }
+      updates.erase(propName);
+      evictedProperties.push_back(propName);
+    }
+  }
+
+  if (!evictedProperties.empty()) {
+    // An in-flight transition would otherwise re-emit the evicted value on its next tick and
+    // pin the property again.
+    transition->removeProperties(evictedProperties, loop_->resolveTimestamp());
+    setInUpdatesRegistry(transition->getShadowNodeFamily(), updates);
+  }
+  if (!corrections.empty()) {
+    run(shadowNode, corrections);
+  }
+}
+
+void CSSTransitionsRegistry::flushUpdates(UpdatesBatch &updatesBatch) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  const auto tags = std::exchange(updatedTags_, {});
+  for (const auto viewTag : tags) {
+    const auto it = registry_.find(viewTag);
+    if (it == registry_.end()) {
+      continue;
+    }
+
+    auto &transition = it->second;
+    auto updates = transition->takeUpdates();
+    if (!updates.empty()) {
+      addUpdatesToBatch(transition->getShadowNodeFamily(), std::move(updates));
+    }
+  }
+
+  flush(updatesBatch);
+}
+
+void CSSTransitionsRegistry::flushUpdates(UpdatesBatchAnimatedProps &updatesBatch) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  const auto tags = std::exchange(updatedTags_, {});
+  for (const auto viewTag : tags) {
+    const auto it = registry_.find(viewTag);
+    if (it == registry_.end()) {
+      continue;
+    }
+
+    auto &transition = it->second;
+    auto updates = transition->takeUpdates();
+    if (!updates.empty()) {
+      // Legacy flushes merge each frame into the updates registry; animated-props flushes do not.
+      // Keep the registry current so the next transition reads a real "from" value, not the first frame only.
+      updateInUpdatesRegistry(transition, updates);
+      addRawPropsToAnimatedPropsBatch(transition->getShadowNodeFamily(), std::move(updates));
+    }
+  }
+
+  flush(updatesBatch);
+}
+
+CSSTransitionsRegistry::TransitionObserver::TransitionObserver(CSSTransitionsRegistry &owner) : owner_(owner) {}
+
+void CSSTransitionsRegistry::TransitionObserver::onTransitionUpdate(const Tag viewTag) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  owner_.updatedTags_.insert(viewTag);
+}
+
+void CSSTransitionsRegistry::TransitionObserver::onTransitionEvent(
+    const Tag viewTag,
+    const std::string &propertyName,
+    const CSSEventType type,
+    const double elapsedTimeMs) {
+  react_native_assert(UpdatesRegistryManager::isLockedByCurrentThread());
+  owner_.eventsEmitter_->emit(createCSSEvent(viewTag, type, propertyName, elapsedTimeMs));
 }
 
 void CSSTransitionsRegistry::removeTag(const Tag viewTag) {
+  const auto it = registry_.find(viewTag);
+  if (it != registry_.end()) {
+    it->second->cancel();
+  }
   removeFromUpdatesRegistry(viewTag);
-  delayedTransitionsManager_.remove(viewTag);
-  runningTransitionTags_.erase(viewTag);
   registry_.erase(viewTag);
-}
-
-void CSSTransitionsRegistry::update(const double timestamp) {
-  // Activate all delayed transitions that should start now
-  activateDelayedTransitions(timestamp);
-
-  // Iterate over active transitions and update them
-  for (auto it = runningTransitionTags_.begin(); it != runningTransitionTags_.end();) {
-    const auto &viewTag = *it;
-    const auto &transition = registry_[viewTag];
-
-    const folly::dynamic &updates = transition->update(timestamp);
-    if (!updates.empty()) {
-      addUpdatesToBatch(transition->getShadowNode()->getFamilyShared(), updates);
-    }
-
-    // We remove transition from running and schedule it when animation of one
-    // of properties has finished and the other one is still delayed
-    const auto &minDelay = transition->getMinDelay(timestamp);
-    if (minDelay > 0) {
-      delayedTransitionsManager_.add(timestamp + transition->getMinDelay(timestamp), viewTag);
-    }
-
-    if (transition->getState() != TransitionProgressState::Running) {
-      it = runningTransitionTags_.erase(it);
-    } else {
-      ++it;
-    }
-  }
-}
-
-void CSSTransitionsRegistry::activateDelayedTransitions(const double timestamp) {
-  while (!delayedTransitionsManager_.empty() && delayedTransitionsManager_.top().timestamp <= timestamp) {
-    const auto [_, viewTag] = delayedTransitionsManager_.pop();
-
-    // Add only these transitions which weren't removed in the meantime
-    if (registry_.find(viewTag) != registry_.end()) {
-      runningTransitionTags_.insert(viewTag);
-    }
-  }
-}
-
-void CSSTransitionsRegistry::scheduleOrActivateTransition(const std::shared_ptr<CSSTransition> &transition) {
-  const auto viewTag = transition->getViewTag();
-  const auto currentTimestamp = getCurrentTimestamp_();
-  const auto minDelay = transition->getMinDelay(currentTimestamp);
-
-  // Remove transition from delayed (if it is already added to delayed
-  // transitions)
-  delayedTransitionsManager_.remove(viewTag);
-
-  if (minDelay > 0) {
-    delayedTransitionsManager_.add(currentTimestamp + minDelay, viewTag);
-  } else {
-    runningTransitionTags_.insert(viewTag);
-  }
 }
 
 void CSSTransitionsRegistry::updateInUpdatesRegistry(
@@ -114,13 +188,14 @@ void CSSTransitionsRegistry::updateInUpdatesRegistry(
     const folly::dynamic &updates) {
   const auto &shadowNode = transition->getShadowNode();
   const auto &lastUpdates = getUpdatesFromRegistry(shadowNode->getTag());
-  const auto &transitionProperties = transition->getProperties();
+  if (updates.empty() && lastUpdates.empty()) {
+    return;
+  }
+  const auto &transitionProperties = transition->getLoopProperties();
 
   folly::dynamic filteredUpdates = folly::dynamic::object;
 
   if (!lastUpdates.empty()) {
-    // Otherwise, we keep only allowed properties from the last updates
-    // and update the object with the new transition starting values
     for (const auto &prop : transitionProperties) {
       if (lastUpdates.count(prop)) {
         filteredUpdates[prop] = lastUpdates[prop];
@@ -131,7 +206,34 @@ void CSSTransitionsRegistry::updateInUpdatesRegistry(
   // updated object contains only allowed properties so we don't need
   // to do additional filtering here
   filteredUpdates.update(updates);
-  setInUpdatesRegistry(shadowNode->getFamilyShared(), filteredUpdates);
+  if (filteredUpdates.empty()) {
+    removeFromUpdatesRegistry(shadowNode->getTag());
+  } else {
+    setInUpdatesRegistry(shadowNode->getFamilyShared(), filteredUpdates);
+  }
+}
+
+const std::shared_ptr<CSSTransition> &CSSTransitionsRegistry::getOrCreateTransition(
+    const std::shared_ptr<const ShadowNode> &shadowNode) {
+  const auto viewTag = shadowNode->getTag();
+  if (!registry_.contains(viewTag)) {
+    registry_.emplace(
+        viewTag,
+        std::make_shared<CSSTransition>(
+            shadowNode, viewStylesRepository_, platformTransitionProxy_, loop_, transitionObserver_));
+  }
+  return registry_.at(viewTag);
+}
+
+void CSSTransitionsRegistry::recordInitialUpdate(
+    const std::shared_ptr<CSSTransition> &transition,
+    const folly::dynamic &initialUpdate) {
+  // Filter even with no new updates: a run that moved a property off the loop
+  // must evict its retained value, which the commit hook would keep re-injecting.
+  updateInUpdatesRegistry(transition, initialUpdate);
+  if (!initialUpdate.empty()) {
+    updatedTags_.insert(transition->getViewTag());
+  }
 }
 
 } // namespace reanimated::css

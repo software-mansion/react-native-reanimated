@@ -1,5 +1,5 @@
 'use strict';
-import { createWebPropsBuilder } from '../propsBuilder';
+import { createWebPropsBuilder, webPropsBuilder } from '../propsBuilder';
 import { createWebRuleBuilder } from '../ruleBuilder';
 
 describe(createWebPropsBuilder, () => {
@@ -229,6 +229,49 @@ describe(createWebPropsBuilder, () => {
     });
   });
 
+  describe('build with includeUnprocessed', () => {
+    test('emits `initial` for undefined props when includeUnprocessed is set', () => {
+      const builder = createWebPropsBuilder({
+        width: 'px',
+        height: 'px',
+      });
+
+      const result = builder.build(
+        { width: 100, height: undefined },
+        { includeUnprocessed: true }
+      );
+
+      expect(result).toBe('width: 100px; height: initial');
+    });
+
+    test('combines the reset with the important flag', () => {
+      const builder = createWebPropsBuilder({
+        width: 'px',
+        height: 'px',
+      });
+
+      const result = builder.build(
+        { width: 100, height: undefined },
+        { includeUnprocessed: true, important: true }
+      );
+
+      expect(result).toBe(
+        'width: 100px !important; height: initial !important'
+      );
+    });
+
+    test('still drops undefined props when includeUnprocessed is not set', () => {
+      const builder = createWebPropsBuilder({
+        width: 'px',
+        height: 'px',
+      });
+
+      const result = builder.build({ width: 100, height: undefined });
+
+      expect(result).toBe('width: 100px');
+    });
+  });
+
   describe('build with mixed config', () => {
     test('handles combination of all config types', () => {
       const shadowBuilder = createWebRuleBuilder(
@@ -272,5 +315,37 @@ describe(createWebPropsBuilder, () => {
         expect(result).toContain(prop);
       });
     });
+  });
+});
+
+describe('webPropsBuilder', () => {
+  test('emits logical border props as logical CSS properties', () => {
+    const borders = {
+      borderLeftWidth: 1,
+      borderBlockWidth: 2,
+      borderBlockStartWidth: 3,
+      borderBlockEndWidth: 4,
+      borderInlineWidth: 5,
+      borderInlineStartWidth: 6,
+      borderInlineEndWidth: 7,
+      borderInlineColor: 'blue',
+      borderInlineStartColor: 'red',
+      borderInlineEndColor: 'blue',
+    };
+
+    expect(webPropsBuilder.build(borders)).toBe(
+      [
+        'border-left-width: 1px',
+        'border-block-width: 2px',
+        'border-block-start-width: 3px',
+        'border-block-end-width: 4px',
+        'border-inline-width: 5px',
+        'border-inline-start-width: 6px',
+        'border-inline-end-width: 7px',
+        'border-inline-color: blue',
+        'border-inline-start-color: red',
+        'border-inline-end-color: blue',
+      ].join('; ')
+    );
   });
 });

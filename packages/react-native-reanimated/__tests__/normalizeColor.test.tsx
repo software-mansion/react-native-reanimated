@@ -180,6 +180,7 @@ describe('Test `normalizeColor` function', () => {
       ['rgb(50,200,150, 45)', null],
       ['RGB(50,200,150)', null],
       ['rgb(50,200,150, 0.45)', null],
+      ['rgb(255255255)', null],
       ['rgb(0, 0, 255)', 0x0000ffff],
       ['rgb(0 0 255)', 0x0000ffff],
       ['rgb(100, 15, 69)', 0x640f45ff],
@@ -308,6 +309,11 @@ describe('Test `normalizeColor` function', () => {
       ['peachpuff', 0xffdab9ff],
       ['peachPuff', null],
       ['PeachPuff', null],
+      // Members of Object.prototype are not color names.
+      ['constructor', null],
+      ['toString', null],
+      ['hasOwnProperty', null],
+      ['__proto__', null],
     ])('normalizeColor(%s) = %p', (color, expectedColor) => {
       expect(normalizeColor(color)).toBe(expectedColor);
     });

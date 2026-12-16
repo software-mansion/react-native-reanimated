@@ -7,7 +7,7 @@ sidebar_position: 4
 import EnteringExitingAnimationSrc from '!!raw-loader!@site/src/examples/CustomEnteringExiting';
 import LayoutAnimationSrc from '!!raw-loader!@site/src/examples/CustomLayoutAnimation';
 
-Custom animations give you a full control over the Entering/Exiting animations and Layout transitions. However, they tend to be hard to understand and maintain. We recommend starting with predefined [Entering/Exiting](/docs/layout-animations/entering-exiting-animations), [Keyframes](/docs/layout-animations/keyframe-animations) and [Layout](/docs/layout-animations/layout-transitions) presets first before using custom animations.
+Custom animations give you a full control over the Entering/Exiting animations and Layout transitions. However, they tend to be hard to understand and maintain. We recommend starting with predefined [Entering/Exiting](./entering-exiting-animations.mdx), [Keyframes](./keyframe-animations.mdx) and [Layout](./layout-transitions.mdx) presets first before using custom animations.
 
 ## Reference
 
@@ -196,6 +196,7 @@ ios: '/react-native-reanimated/recordings/custom_animations/ios_layout_custom.mo
 
 ## Remarks
 
+- A custom layout transition of a `Text` can return `fontSize` in `initialValues` and `animations`. From React Native 0.89, the text draws that size. When the outer `Text` and its nested `Text`s keep the same strings in the same order, a nested `Text` with its own `fontSize` moves in step between its own old and new size; otherwise it scales with the outer one.
 - Each Reanimated component has a shared value that keeps the current animations assigned to that particular component. If you start a new animation for a specific property without providing an initial value for that property, the initial value will be taken from the last animation assigned to the component. The only exception is the `Entering` animation, as we have no way to get the previous animation values.
 
 ## Platform compatibility

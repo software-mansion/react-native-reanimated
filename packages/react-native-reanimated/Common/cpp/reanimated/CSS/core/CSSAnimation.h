@@ -2,50 +2,80 @@
 
 #include <reanimated/CSS/configs/CSSAnimationConfig.h>
 #include <reanimated/CSS/configs/CSSKeyframesConfig.h>
+#include <reanimated/CSS/core/CSSAnimationObserver.h>
+#include <reanimated/CSS/core/CSSPlatformAnimation.h>
+#include <reanimated/CSS/core/CSSPlatformAnimationFactory.h>
+#include <reanimated/CSS/events/CSSEvent.h>
+#include <reanimated/CSS/interpolation/styles/AnimationStyleInterpolator.h>
 #include <reanimated/CSS/progress/AnimationProgressProvider.h>
+#include <reanimated/Fabric/updates/OperationsLoop.h>
 
 #include <memory>
 #include <string>
 
 namespace reanimated::css {
 
+class CSSLoopAnimation;
+
 class CSSAnimation {
  public:
-  static constexpr double FALLBACK_INTERPOLATION_THRESHOLD = 0.5;
-
   CSSAnimation(
-      jsi::Runtime &rt,
-      std::shared_ptr<const ShadowNode> shadowNode,
+      Tag viewTag,
       std::string animationName,
       const CSSKeyframesConfig &cssKeyframesConfig,
       const CSSAnimationSettings &settings,
+      CSSAnimationObserver &observer,
+      const std::shared_ptr<CSSPlatformAnimationFactory> &platformAnimationFactory,
       double timestamp);
 
-  const std::string &getName() const;
-  std::shared_ptr<const ShadowNode> getShadowNode() const;
+  ~CSSAnimation();
 
-  double getStartTimestamp(double timestamp) const;
-  AnimationProgressState getState(double timestamp) const;
-  bool isReversed() const;
+  const std::string &getName() const {
+    return name_;
+  }
 
-  bool hasForwardsFillMode() const;
-  bool hasBackwardsFillMode() const;
+  AnimationProgressState getState() const;
 
-  folly::dynamic getCurrentInterpolationStyle() const;
+  bool hasForwardsFillMode() const {
+    return settings_->hasForwardsFillMode();
+  }
+
+  bool hasBackwardsFillMode() const {
+    return settings_->hasBackwardsFillMode();
+  }
+
   folly::dynamic getBackwardsFillStyle() const;
-  folly::dynamic getResetStyle() const;
+  folly::dynamic getCurrentInterpolationStyle(const std::shared_ptr<const ShadowNode> &shadowNode) const;
+  folly::dynamic getResetStyle(const std::shared_ptr<const ShadowNode> &shadowNode) const;
 
-  void run(double timestamp);
-  folly::dynamic update(double timestamp);
+  void setEventMask(CSSEventMask eventMask);
+
+  void schedule(OperationsLoop &loop);
+  void unschedule(OperationsLoop &loop);
+
   void updateSettings(const PartialCSSAnimationSettings &updatedSettings, double timestamp);
 
- private:
-  const std::string name_;
-  const std::shared_ptr<const ShadowNode> shadowNode_;
-  AnimationFillMode fillMode_;
+  void reportCancellation(double timestamp);
 
+ private:
+  const Tag viewTag_;
+  const std::string name_;
+  CSSAnimationObserver &observer_;
+  const CSSKeyframesConfig keyframesConfig_;
+  const std::shared_ptr<CSSAnimationSettings> settings_;
+  const std::shared_ptr<OperationsLoop> loop_;
   const std::shared_ptr<AnimationStyleInterpolator> styleInterpolator_;
-  const std::shared_ptr<AnimationProgressProvider> progressProvider_;
+  const std::shared_ptr<CSSLoopAnimation> loopAnimation_;
+  const std::shared_ptr<CSSPlatformAnimationFactory> platformAnimationFactory_;
+  std::shared_ptr<CSSPlatformAnimation> platformAnimation_;
+
+  CSSEventMask eventMask_{0};
+
+  bool isReversed() const;
+  void updatePropertyRouting();
+
+  void reportMilestone(RunMilestone milestone, double elapsedTimeMs);
+  void emitEvent(CSSEventType type, double elapsedTimeMs) const;
 };
 
 } // namespace reanimated::css

@@ -1,33 +1,24 @@
 import type { NodePath } from '@babel/core';
 import type {
-  ArrowFunctionExpression,
-  BlockStatement,
   ClassBody,
+  MemberExpression,
   ObjectExpression,
-  ObjectMethod,
   Program,
   Statement,
-  ThisExpression,
   VariableDeclaration,
 } from '@babel/types';
 import {
-  blockStatement,
   booleanLiteral,
   classProperty,
-  directive,
-  directiveLiteral,
   identifier,
   isAssignmentExpression,
-  isBlockStatement,
   isExpressionStatement,
   isIdentifier,
   isMemberExpression,
-  isObjectProperty,
-  objectProperty,
-  returnStatement,
+  isStringLiteral,
 } from '@babel/types';
 
-import { contextObjectMarker } from './contextObject';
+import { addWorkletDirectivesToPath } from './directives';
 import type { WorkletsPluginPass } from './types';
 import {
   isWorkletizableFunctionPath,
@@ -84,16 +75,9 @@ function processWorkletizableEntity(
   state: WorkletsPluginPass
 ) {
   if (isWorkletizableFunctionPath(nodePath)) {
-    if (nodePath.isArrowFunctionExpression()) {
-      replaceImplicitReturnWithBlock(nodePath.node);
-    }
-    appendWorkletDirective(nodePath.node.body as BlockStatement);
+    addWorkletDirectivesToPath(nodePath);
   } else if (isWorkletizableObjectPath(nodePath)) {
-    if (isImplicitContextObject(nodePath)) {
-      appendWorkletContextObjectMarker(nodePath.node);
-    } else {
-      processWorkletAggregator(nodePath, state);
-    }
+    processWorkletAggregator(nodePath, state);
   } else if (nodePath.isVariableDeclaration()) {
     processVariableDeclaration(nodePath, state);
   } else if (nodePath.isClassDeclaration()) {
@@ -128,80 +112,12 @@ function processWorkletAggregator(
   const properties = objectPath.get('properties');
   properties.forEach((property) => {
     if (property.isObjectMethod()) {
-      appendWorkletDirective(property.node.body);
+      addWorkletDirectivesToPath(property);
     } else if (property.isObjectProperty()) {
       const valuePath = property.get('value');
       processWorkletizableEntity(valuePath, state);
     }
   });
-}
-
-/**
- * Replaces implicit return statements with a block statement i.e.:
- *
- * `() => 1` becomes `() => { return 1 }`
- *
- * This is necessary because the worklet directive is only allowed on block
- * statements.
- */
-function replaceImplicitReturnWithBlock(path: ArrowFunctionExpression) {
-  if (!isBlockStatement(path.body)) {
-    path.body = blockStatement([returnStatement(path.body)]);
-  }
-}
-
-function appendWorkletDirective(node: BlockStatement) {
-  if (
-    !node.directives.some(
-      (functionDirective) => functionDirective.value.value === 'worklet'
-    )
-  ) {
-    node.directives.push(directive(directiveLiteral('worklet')));
-  }
-}
-
-function appendWorkletContextObjectMarker(objectExpression: ObjectExpression) {
-  if (
-    objectExpression.properties.some(
-      (value) =>
-        isObjectProperty(value) &&
-        isIdentifier(value.key) &&
-        value.key.name === contextObjectMarker
-    )
-  ) {
-    return;
-  }
-
-  objectExpression.properties.push(
-    objectProperty(identifier(`${contextObjectMarker}`), booleanLiteral(true))
-  );
-}
-
-export function isImplicitContextObject(
-  path: NodePath<ObjectExpression>
-): boolean {
-  const propertyPaths = path.get('properties');
-
-  return propertyPaths.some((propertyPath) => {
-    if (!propertyPath.isObjectMethod()) {
-      return false;
-    }
-
-    return hasThisExpression(propertyPath);
-  });
-}
-
-function hasThisExpression(path: NodePath<ObjectMethod>): boolean {
-  let result = false;
-
-  path.traverse({
-    ThisExpression(thisPath: NodePath<ThisExpression>) {
-      result = true;
-      thisPath.stop();
-    },
-  });
-
-  return result;
 }
 
 function appendWorkletClassMarker(classBody: ClassBody) {
@@ -234,7 +150,23 @@ function isCommonJSExport(statement: Statement) {
     isExpressionStatement(statement) &&
     isAssignmentExpression(statement.expression) &&
     isMemberExpression(statement.expression.left) &&
-    isIdentifier(statement.expression.left.object) &&
-    statement.expression.left.object.name === 'exports'
+    isCommonJSExportTarget(statement.expression.left)
   );
+}
+
+function isCommonJSExportTarget(target: MemberExpression): boolean {
+  const object = target.object;
+  if (isIdentifier(object)) {
+    return (
+      object.name === 'exports' ||
+      (object.name === 'module' && isExportsProperty(target))
+    );
+  }
+  return isMemberExpression(object) && isCommonJSExportTarget(object);
+}
+
+function isExportsProperty(target: MemberExpression): boolean {
+  return target.computed
+    ? isStringLiteral(target.property, { value: 'exports' })
+    : isIdentifier(target.property, { name: 'exports' });
 }

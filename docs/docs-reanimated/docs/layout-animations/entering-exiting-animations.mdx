@@ -10,7 +10,7 @@ import { useEnteringExitingPlayground } from '@site/src/components/InteractivePl
 
 Entering/Exiting animations let you animate elements when they are added to or removed from the view hierarchy.
 
-Reanimated comes with a bunch of predefined animations you can customize. For more advanced use-cases, you can use [Keyframes](/docs/layout-animations/keyframe-animations) or create your own [custom entering/exiting animations](/docs/layout-animations/custom-animations).
+Reanimated comes with a bunch of predefined animations you can customize. For more advanced use-cases, you can use [Keyframes](./keyframe-animations.mdx) or create your own [custom entering/exiting animations](./custom-animations.mdx).
 
 <InteractivePlayground usePlayground={useEnteringExitingPlayground}/>
 
@@ -22,13 +22,14 @@ Spring-based animations are yet to be introduced to the web. Due to that, playgr
 
 - We recommend using layout animation builders outside of components or with `useMemo` to ensure the best performance.
 - `withInitialValues` and `withTargetValues` are typed per preset, so only props specific to the animation preset are accepted (see each preset's _Values & Type definitions_ block).
-- <AvailableFrom version="4.4.0"/> For transforms, prefer flat top-level props like `{ translateX: 50 }` over `transform: [{ translateX: 50 }]`. The `transform: [{ ... }]` tuple form still works but is deprecated since `4.4.0`.
+- <Badges version="4.4.0"> For transforms, prefer flat top-level props like `{ translateX: 50 }` over `transform: [{ translateX: 50 }]`. The `transform: [{ ... }]` tuple form still works but is deprecated since 4.4.0.</Badges>
 - `withInitialValues` overrides the initial values of the animation (the state the element starts from).
-- <AvailableFrom version="4.4.0"/> `withTargetValues` overrides the target values of the animation (the state the element animates to).
+- <Badges version="4.8.0"> An exiting animation that interrupts a running layout animation, such as an entering one, starts each property that the running animation drives from its current value. This takes precedence over `withInitialValues`. On web, this applies only to `opacity` of predefined animations.</Badges>
+- <Badges version="4.4.0"> `withTargetValues` overrides the target values of the animation (the state the element animates to).</Badges>
 - _Values & Type definitions_ blocks after each animation preset show the exact type for both `withInitialValues` and `withTargetValues` (they accept the same props per preset). The deprecated `transform` prop also shows the order in which transforms are applied. In the flat form, object key order is ignored and the preset applies transforms in its built-in order.
 - If both forms are used, the flat prop wins for that transform slot; remaining slots fall back to the tuple value, then to the preset default. Mixing forms is supported but not recommended.
 - On the New Architecture:
-  - `nativeID` is used internally to configure entering animations, so overwriting it will result in entering animations not running. Some components (e.g. TouchableWithoutFeedback) overwrite `nativeID` of its children. To work around this issue wrap your animated children with a `View`.
+  - `nativeID` is used internally to configure entering animations, so a component with its own `nativeID` does not run its entering animation. Some components (e.g. `TouchableWithoutFeedback` with a `nativeID`) give their `nativeID` to their child. To work around this issue, put the `nativeID` on a `View` that wraps the animated component. <Badges version="4.8.0">`nativeID={undefined}` does not stop the entering animation.</Badges>
   - removing a non-animated view will trigger exiting animations in its children, but the non-animated view will not wait for the children's animations to finish. This is due to view flattening and can be mitigated by using `collapsable={false}`.
 
 ## Fade
@@ -112,7 +113,7 @@ Available fade animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name           | Config                            |
       | -------------- | --------------------------------- |
@@ -157,7 +158,7 @@ Available fade animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 FadeOutLeft.duration(500).easing(Easing.ease);
@@ -171,7 +172,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 FadeInUp.springify()
@@ -183,9 +184,9 @@ FadeInUp.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -207,7 +208,7 @@ FadeInDown.delay(500)
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Bounce
@@ -291,7 +292,7 @@ Available bounce animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name             | Config                                 |
       | ---------------- | -------------------------------------- |
@@ -353,7 +354,7 @@ BounceInDown.duration(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Flip
@@ -443,7 +444,7 @@ Available flip animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name            | Config                                                                      |
       | --------------- | --------------------------------------------------------------------------- |
@@ -513,7 +514,7 @@ Available flip animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 FlipOutYLeft.duration(500).easing(Easing.ease);
@@ -527,7 +528,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 FlipInXUp.springify()
@@ -539,9 +540,9 @@ FlipInXUp.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -563,7 +564,7 @@ FlipInEasyY.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## LightSpeed
@@ -631,7 +632,7 @@ Available lightspeed animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name                 | Config                                                             |
       | -------------------- | ------------------------------------------------------------------ |
@@ -660,7 +661,7 @@ Available lightspeed animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 LightSpeedOutLeft.duration(500).easing(Easing.ease);
@@ -674,7 +675,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 LightSpeedInLeft.springify()
@@ -686,9 +687,9 @@ LightSpeedInLeft.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -710,7 +711,7 @@ LightSpeedInRight.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Pinwheel
@@ -770,7 +771,7 @@ Available pinwheel animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name          | Config                                     |
       | ------------- | ------------------------------------------ |
@@ -797,7 +798,7 @@ Available pinwheel animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 PinwheelOut.duration(500).easing(Easing.ease);
@@ -811,7 +812,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 PinwheelIn.springify()
@@ -823,9 +824,9 @@ PinwheelIn.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -847,7 +848,7 @@ PinwheelIn.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Roll
@@ -913,7 +914,7 @@ Available roll animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name           | Config                                                   |
       | -------------- | -------------------------------------------------------- |
@@ -941,7 +942,7 @@ Available roll animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 RollOutLeft.duration(500).easing(Easing.ease);
@@ -955,7 +956,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 RollInLeft.springify()
@@ -967,9 +968,9 @@ RollInLeft.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -991,7 +992,7 @@ RollInRight.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Rotate
@@ -1071,7 +1072,7 @@ Available rotate animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name                 | Config                                                                                                                                                                  |
       | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1109,7 +1110,7 @@ Available rotate animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 RotateOutDownRight.duration(500).easing(Easing.ease);
@@ -1123,7 +1124,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 RotateInUpLeft.springify()
@@ -1135,9 +1136,9 @@ RotateInUpLeft.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -1159,7 +1160,7 @@ RotateInDownLeft.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Slide
@@ -1237,7 +1238,7 @@ Available slide animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name            | Config                                                                                     |
       | --------------- | ------------------------------------------------------------------------------------------ |
@@ -1267,7 +1268,7 @@ Available slide animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 SlideOutLeft.duration(500).easing(Easing.ease);
@@ -1281,7 +1282,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 SlideInUp.springify()
@@ -1293,9 +1294,9 @@ SlideInUp.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -1317,7 +1318,7 @@ SlideInDown.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Stretch
@@ -1383,7 +1384,7 @@ Available stretch animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name          | Config          |
       | ------------- | --------------- |
@@ -1417,7 +1418,7 @@ Available stretch animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 StretchOutX.duration(500).easing(Easing.ease);
@@ -1431,7 +1432,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 StretchInX.springify()
@@ -1443,9 +1444,9 @@ StretchInX.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -1467,7 +1468,7 @@ StretchInY.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Zoom
@@ -1569,7 +1570,7 @@ Available zoom animations:
     </TabItem>
 
     <TabItem value="target" label="Target values">
-      <AvailableFrom version="4.4.0"/> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.
+      <Badges version="4.4.0"> These are the default target values for each animation that can be customized with the `withTargetValues` modifier.</Badges>
 
       | Name              | Config                                            |
       | ----------------- | ------------------------------------------------- |
@@ -1633,7 +1634,7 @@ Available zoom animations:
 
 #### Time-based <Optional/>
 
-Time-based modifiers rely on [`withTiming`](/docs/animations/withTiming) function.
+Time-based modifiers rely on [`withTiming`](../animations/withTiming.mdx) function.
 
 ```javascript
 ZoomOutLeft.duration(500).easing(Easing.ease);
@@ -1647,7 +1648,7 @@ Time-based modifiers have no effect when `.springify()` is used.
 
 #### Spring-based <Optional/>
 
-Spring-based modifiers rely on [`withSpring`](/docs/animations/withSpring) function.
+Spring-based modifiers rely on [`withSpring`](../animations/withSpring.mdx) function.
 
 ```javascript
 ZoomInRotate.springify()
@@ -1659,9 +1660,9 @@ ZoomInRotate.springify()
 ```
 
 - `.springify()` enables the spring-based animation configuration.
-- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `10`.
-- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `1`.
-- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `100`.
+- `.damping(value: number)` decides how quickly a spring stops moving. Higher damping means the spring will come to rest faster. Defaults to `120`.
+- `.mass(value: number)` is the weight of the spring. Reducing this value makes the animation faster. Defaults to `4`.
+- `.stiffness(value: number)` decides how bouncy the spring is. Defaults to `900`.
 - `.overshootClamping(value: boolean)` decides whether a spring can bounce over the designated position. Defaults to `false`.
 - `.energyThreshold(value: number)` decides relative energy threshold below which the spring will snap without further oscillations. Defaults to `6e-9`.
 
@@ -1683,7 +1684,7 @@ ZoomIn.delay(500)
 - `.randomDelay()` randomizes the delay of the animation between `0` and the provided delay. Uses 1000 ms if delay wasn't provided.
 - `.reduceMotion(reduceMotion: ReduceMotion)` determines how the animation responds to the device's reduced motion accessibility setting.
 - `.withInitialValues(values)` overrides the initial values of the animation. Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
-- <AvailableFrom version="4.4.0"/> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).
+- <Badges version="4.4.0"> `.withTargetValues(values)` overrides the target values of the animation (the state the element animates to). Each preset accepts only the properties it animates (see the _Values & Type definitions_ block above).</Badges>
 - `.withCallback(callback: (finished: boolean) => void)` is the callback that will fire after the animation ends. Sets `finished` to `true` when animation ends without interruptions, and `false` otherwise.
 
 ## Platform compatibility
