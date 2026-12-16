@@ -16,7 +16,7 @@
 
 <script>!function(){try{var e=location.pathname;if(["/react-native-worklets/docs","/react-native-worklets/search"].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.react-native-worklets-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var a=document.documentElement;a.style.setProperty("--banner-height-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&a.style.setProperty("--banner-bg-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://swmansion.com/#organization","name":"Software Mansion","url":"https://swmansion.com","sameAs":["https://github.com/software-mansion","https://www.linkedin.com/company/software-mansion/","https://twitter.com/swmansion","https://www.youtube.com/c/SoftwareMansion"]},{"@type":"SoftwareSourceCode","name":"React Native Worklets","description":"Multithreading engine for React Native apps and libraries.","codeRepository":"https://github.com/software-mansion/react-native-reanimated","programmingLanguage":["TypeScript","C++"],"runtimePlatform":"React Native","author":{"@id":"https://swmansion.com/#organization"},"maintainer":{"@id":"https://swmansion.com/#organization"}}]}</script><link rel="stylesheet" href="/react-native-worklets/assets/css/styles.aff780ea.css">
-<script src="/react-native-worklets/assets/js/runtime~main.8f0b76c9.js" defer="defer"></script>
+<script src="/react-native-worklets/assets/js/runtime~main.abd21d51.js" defer="defer"></script>
 <script src="/react-native-worklets/assets/js/main.f5c222c4.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
@@ -42,7 +42,7 @@
 <h3 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="runtimeid">runtimeId<a href="#runtimeid" class="hash-link" aria-label="Direct link to runtimeId" title="Direct link to runtimeId">​</a></h3>
 <p>The id of the <a href="/react-native-worklets/docs/unreleased/concepts/runtimeKinds/#worker-runtime">Worker Runtime</a> to abort. You can get the id from the runtime object by accessing its <code>runtimeId</code> property.</p>
 <h2 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="returns">Returns<a href="#returns" class="hash-link" aria-label="Direct link to Returns" title="Direct link to Returns">​</a></h2>
-<p><code>true</code> if the runtime exists and is now aborted, also when it was already aborted before. <code>false</code> if no runtime has this id, for example because the runtime was already destroyed.</p>
+<p><code>true</code> if the runtime is now aborted, also when it was already aborted before. <code>false</code> if no runtime ever had this id, or if it was destroyed without an abort.</p>
 <h2 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="remarks">Remarks<a href="#remarks" class="hash-link" aria-label="Direct link to Remarks" title="Direct link to Remarks">​</a></h2>
 <ul>
 <li>Passing the id of the UI Runtime or of a runtime that isn&#x27;t abortable throws.</li>

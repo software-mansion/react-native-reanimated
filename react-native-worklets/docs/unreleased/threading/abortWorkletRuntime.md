@@ -38,7 +38,7 @@ The id of the [Worker Runtime](https://docs.swmansion.com/react-native-worklets/
 
 ## Returns
 
-`true` if the runtime exists and is now aborted, also when it was already aborted before. `false` if no runtime has this id, for example because the runtime was already destroyed.
+`true` if the runtime is now aborted, also when it was already aborted before. `false` if no runtime ever had this id, or if it was destroyed without an abort.
 
 ## Remarks
 

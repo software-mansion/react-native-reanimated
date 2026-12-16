@@ -16,7 +16,7 @@
 
 <script>!function(){try{var e=location.pathname;if(["/react-native-worklets/docs","/react-native-worklets/search"].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.react-native-worklets-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var a=document.documentElement;a.style.setProperty("--banner-height-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&a.style.setProperty("--banner-bg-react-native-worklets-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://swmansion.com/#organization","name":"Software Mansion","url":"https://swmansion.com","sameAs":["https://github.com/software-mansion","https://www.linkedin.com/company/software-mansion/","https://twitter.com/swmansion","https://www.youtube.com/c/SoftwareMansion"]},{"@type":"SoftwareSourceCode","name":"React Native Worklets","description":"Multithreading engine for React Native apps and libraries.","codeRepository":"https://github.com/software-mansion/react-native-reanimated","programmingLanguage":["TypeScript","C++"],"runtimePlatform":"React Native","author":{"@id":"https://swmansion.com/#organization"},"maintainer":{"@id":"https://swmansion.com/#organization"}}]}</script><link rel="stylesheet" href="/react-native-worklets/assets/css/styles.aff780ea.css">
-<script src="/react-native-worklets/assets/js/runtime~main.8f0b76c9.js" defer="defer"></script>
+<script src="/react-native-worklets/assets/js/runtime~main.abd21d51.js" defer="defer"></script>
 <script src="/react-native-worklets/assets/js/main.f5c222c4.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
@@ -71,7 +71,7 @@ Can be disabled only together with the Event Loop.</p>
 <li><code>null</code>: do not attach any queue to the Runtime. Keep in mind that this disables the event loop and all asynchronous features like Promises, <code>setTimeout</code> etc. Use it if you&#x27;re going to implement the event-loop for the Runtime yourself. In Bundle Mode, a Runtime without a queue doesn&#x27;t receive the <a href="/react-native-worklets/docs/unreleased/bundleMode/lazyChunks/">lazy chunks</a> that the RN Runtime loads after the Runtime was created, because Worklets can only deliver them as a job on the Runtime&#x27;s queue.</li>
 </ul>
 <h3 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="returns">Returns<a href="#returns" class="hash-link" aria-label="Direct link to Returns" title="Direct link to Returns">​</a></h3>
-<p><code>createWorkletRuntime</code> returns a JavaScript object backed by a C++ <code>worklets::WorkletRuntime</code>, which derives from <code>jsi::HostObject</code>.</p>
+<p><code>createWorkletRuntime</code> returns a JavaScript object that represents the C++ <code>worklets::WorkletRuntime</code>. Use <code>worklets::extractWorkletRuntime</code> to get the runtime from this object in C++. It throws if the runtime was aborted and destroyed.</p>
 <h2 class="anchor _anchorWithHideOnScrollNavbar_1jjlx_10" id="remarks">Remarks<a href="#remarks" class="hash-link" aria-label="Direct link to Remarks" title="Direct link to Remarks">​</a></h2>
 <ul>
 <li>
