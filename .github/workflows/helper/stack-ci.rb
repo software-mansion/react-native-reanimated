@@ -58,7 +58,7 @@ def write_stack_outputs(pr, live, filters, output, &compare)
   message
 end
 
-def select_checks(pr, stack, filters, override: false)
+def select_checks(pr, stack, filters, override: false, &compare)
   entries = stack.fetch('entries').fetch('nodes').sort_by { |entry| entry.fetch('position') }
   raise 'Incomplete stack' unless entries.map { |e| e.fetch('position') } == (1..stack.fetch('size')).to_a
 
@@ -71,10 +71,11 @@ def select_checks(pr, stack, filters, override: false)
     raise 'Stack changed during CI'
   end
 
-  target = members.drop(index + 1).reverse_each.find do |member|
+  tip = members.rindex do |member|
     member.fetch('state') == 'OPEN' && !member.fetch('isDraft')
   end
-  if target && !override
+  target = members[tip] if tip && tip > index
+  if target && !override && synchronized?(members[index..tip], &compare)
     number = target.fetch('number')
     message = "Checks deferred to PR #{number}. This run does not verify that PR's result. " \
               "Before merging here, apply `full-ci-override` and verify the checks on this revision."
@@ -90,7 +91,7 @@ def select_checks(pr, stack, filters, override: false)
     base = member.fetch('baseRefOid')
     raise 'PR exceeds the comparison file limit' if member.fetch('changedFiles') > 300
 
-    comparison = yield base, member.fetch('headRefOid')
+    comparison = compare.call(base, member.fetch('headRefOid'))
     if position.positive? && comparison.fetch('merge_base_commit').fetch('sha') != base
       raise 'Stack branches are out of sync'
     end
@@ -111,10 +112,22 @@ def select_checks(pr, stack, filters, override: false)
 
   message = if target.nil?
               'Running checks selected across the stack.'
-            else
+            elsif override
               'The `full-ci-override` label enables checks selected up to this PR.'
+            else
+              'The stack is out of sync. Running checks through this PR.'
             end
   [checks, message]
+end
+
+def synchronized?(layers)
+  layers.each_cons(2).all? do |parent, child|
+    base = parent.fetch('headRefOid')
+    next false unless child.fetch('baseRefOid') == base
+
+    comparison = yield base, child.fetch('headRefOid')
+    comparison.fetch('merge_base_commit').fetch('sha') == base
+  end
 end
 
 def api(*args)

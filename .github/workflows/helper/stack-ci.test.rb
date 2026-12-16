@@ -36,9 +36,42 @@ class StackCITest < Minitest::Test
   end
 
   def test_intermediate_defers_every_dispatcher_check
-    checks, message = select_checks(pr(2), @stack, @filters)
+    checks, message = select_checks(pr(2), @stack, @filters) { |base, head| comparison(base, head) }
     assert_equal @filters.transform_values { false }, checks
     assert_includes message, 'full-ci-override'
+  end
+
+  def test_stale_child_base_keeps_validation_on_the_lower_pr
+    @stack['entries']['nodes'].first['pullRequest']['baseRefOid'] = 'old'
+    checks, _, deferred_to = select_checks(pr(2), @stack, @filters) { |base, head| comparison(base, head) }
+    assert_nil deferred_to
+    assert checks.fetch('android-validation')
+    assert checks.fetch('docs-build')
+    refute checks.fetch('apple-validation')
+  end
+
+  def test_every_descendant_must_contain_the_previous_revision
+    %w[sha2 sha3].each do |stale_head|
+      checks, _, deferred_to = select_checks(pr(1), @stack, @filters) do |base, head|
+        result = comparison(base, head)
+        result['merge_base_commit']['sha'] = 'old' if head == stale_head
+        result
+      end
+      assert_nil deferred_to
+      assert checks.fetch('android-validation')
+      refute checks.fetch('docs-build')
+    end
+  end
+
+  def test_comparison_error_prevents_deferral
+    output = StringIO.new
+    assert_raises(RuntimeError) { write_stack_outputs(pr(1), live_pr, @filters, output) { raise 'failure' } }
+    refute_includes output.string, 'deferred-to='
+  end
+
+  def test_synchronized_stack_defers_to_the_highest_ready_pr
+    _, _, deferred_to = select_checks(pr(1), @stack, @filters) { |base, head| comparison(base, head) }
+    assert_equal 3, deferred_to
   end
 
   def test_tip_and_override_inherit_every_dispatcher_check
@@ -75,7 +108,7 @@ class StackCITest < Minitest::Test
 
   def test_rerun_after_override_removal_reports_deferral_instead_of_success
     output = StringIO.new
-    write_stack_outputs(pr(2, 'full-ci-override'), live_pr, @filters, output)
+    write_stack_outputs(pr(2, 'full-ci-override'), live_pr, @filters, output) { |base, head| comparison(base, head) }
     assert_includes output.string.lines, "deferred-to=3\n"
     assert_includes @changes.fetch('outputs').fetch('deferred-to'), 'steps.stack.outputs.deferred-to'
     assert_includes @required.fetch('if'), "!(needs.changes.result == 'success' && needs.changes.outputs.deferred-to)"
@@ -100,7 +133,7 @@ class StackCITest < Minitest::Test
       checks, = select_checks(pr(2), @stack, @filters) { |base, head| comparison(base, head) }
       assert checks.fetch('android-validation')
       assert checks.fetch('docs-build')
-      _, message = select_checks(pr(1), @stack, @filters)
+      _, message = select_checks(pr(1), @stack, @filters) { |base, head| comparison(base, head) }
       assert_includes message, 'PR 2'
     end
   end
