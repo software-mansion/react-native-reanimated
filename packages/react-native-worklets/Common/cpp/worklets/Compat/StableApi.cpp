@@ -160,9 +160,13 @@ std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHandle(
   return extractWorkletRuntime(rt, facebook::jsi::Value(rt, object));
 }
 
-facebook::jsi::Object getHandleFromWorkletRuntime(
+facebook::jsi::Value getHandleFromWorkletRuntime(
     facebook::jsi::Runtime &rt,
     const std::shared_ptr<WorkletRuntime> &workletRuntime) {
+  if (workletRuntime->getRuntimeKind() == RuntimeData::RuntimeKind::UI) [[unlikely]] {
+    throw facebook::jsi::JSError(
+        rt, "[Worklets] Cannot get a handle to the UI Runtime. Use `getUIRuntimeHolder` instead.");
+  }
   return facebook::jsi::Object::createFromHostObject(rt, workletRuntime->getHandle());
 }
 

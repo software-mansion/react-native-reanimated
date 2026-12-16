@@ -142,7 +142,7 @@ extern std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHandle(
     const facebook::jsi::Object &object);
 
 WORKLETS_STABLE_API_SINCE("0.15.0")
-extern facebook::jsi::Object getHandleFromWorkletRuntime(
+extern facebook::jsi::Value getHandleFromWorkletRuntime(
     facebook::jsi::Runtime &rt,
     const std::shared_ptr<WorkletRuntime> &workletRuntime);
 
