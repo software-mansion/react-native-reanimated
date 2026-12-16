@@ -27,8 +27,7 @@ import { convertDecimalColor } from '../../../ReJest/utils/util';
 
 // Replaces the InlineStylesAndPropsExample screen (#10147, fixed in #10151).
 // `toggle()` plays its Toggle button: it flips a shared value with `set`, so no
-// React render takes part in an update. The hook-and-inline tests count the
-// updates after a toggle because the recorder cannot tell the two views apart.
+// React render takes part in an update.
 
 const BOX_REF = 'INLINE_STYLES_AND_PROPS_BOX';
 const HOOK_REF = 'INLINE_STYLES_AND_PROPS_HOOK';
@@ -419,32 +418,20 @@ type Updates = Awaited<ReturnType<typeof recordAnimationUpdates>>;
 
 // Ways to read the value back from native.
 function createReaders(updates: Updates, prop: string, mode: ComparisonMode) {
-  // Every value of `prop` sent to native, in order, from all views. Works only
-  // because `_updateProps` passes no tag (see the TODO in
-  // TestsOfTestingFramework.test.tsx). Once fixed, `getUpdates()` throws
-  // "Recorded snapshots of many views" and the hook-and-inline tests break.
-  const sentValues = async (): Promise<TestValue[]> => {
-    try {
-      return (await updates.getUpdates())
-        .filter((update) => prop in update)
-        .map((update) => toComparable((update as ReceivedProps)[prop], mode));
-    } catch (error) {
-      // `getUpdates` throws when nothing was recorded yet.
-      if (
-        error instanceof Error &&
-        error.message.includes('No updates were recorded')
-      ) {
-        return [];
-      }
-      throw error;
-    }
+  const sentValues = async (refName?: string): Promise<TestValue[]> => {
+    const recorded =
+      refName === undefined
+        ? await updates.getAllUpdates()
+        : await updates.getUpdates(getTestComponent(refName));
+    return recorded
+      .filter((update) => prop in update)
+      .map((update) => toComparable((update as ReceivedProps)[prop], mode));
   };
 
   return {
     sentValues,
-    // The last value sent. Use only when one component is rendered.
-    lastSent: async () => {
-      const sent = await sentValues();
+    lastSent: async (refName?: string) => {
+      const sent = await sentValues(refName);
       return sent[sent.length - 1] ?? 'nothing sent';
     },
     // The shadow tree. Only View styles can be read there.
@@ -515,7 +502,7 @@ describe('inline styles and props, hook and inline together', () => {
     async ({ kind, prop, off, on, mode, shadowTree, mountedView }) => {
       const received: Record<Path, ReceivedProps[]> = { hook: [], inline: [] };
       const updates = await recordAnimationUpdates();
-      const { sentValues, committed, mounted } = createReaders(
+      const { sentValues, lastSent, committed, mounted } = createReaders(
         updates,
         prop,
         mode
@@ -555,8 +542,8 @@ describe('inline styles and props, hook and inline together', () => {
         );
         await waitUntilSettled(sentAfter, { stableFrames: 5 });
         expect(await sentAfter()).toBe(PATHS.length, ComparisonMode.NUMBER);
-        for (const sent of (await sentValues()).slice(sentBefore)) {
-          expect(sent).toBe(expected, mode);
+        for (const refName of [HOOK_REF, INLINE_REF]) {
+          expect(await lastSent(refName)).toBe(expected, mode);
         }
         if (shadowTree) {
           await expectEventually(() => committed(HOOK_REF)).toBe(

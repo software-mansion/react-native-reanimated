@@ -1,9 +1,14 @@
 import { findNodeHandle } from 'react-native';
 
+import {
+  getComparator,
+  getComparisonModeForProp,
+} from './matchers/Comparators';
 import RuntimeTestObserver from './native/NativeRuntimeTestObserver';
 import type { ComponentRef, MountedViewProps, ValidPropNames } from './types';
-import { getViewProp } from './utils/getViewProp';
+import { getShadowNodeWrapperFromRef, getViewProp } from './utils/getViewProp';
 import { runOnUIBlocking } from './utils/runOnUIBlocking';
+import { commitsSynchronousProps } from './utils/synchronousProps';
 
 export class TestComponent {
   constructor(private ref: ComponentRef) {
@@ -25,6 +30,31 @@ export class TestComponent {
       'worklet';
       return global._obtainMountedViewProps(tag, false);
     });
+  }
+
+  public async getSynchronousProp(propName: 'opacity' | 'backgroundColor') {
+    if (!commitsSynchronousProps()) {
+      return (await this.getMountedViewProps())?.[propName];
+    }
+    if (!this.ref.current) {
+      throw new Error(`Cannot read ${propName} from an unmounted component`);
+    }
+    const tag = this.getTag();
+    const shadowNode = getShadowNodeWrapperFromRef(this.ref.current);
+    const { mounted, shadowTree } = await runOnUIBlocking(() => {
+      'worklet';
+      return {
+        mounted: global._obtainMountedViewProps(tag, false)?.[propName],
+        shadowTree: global._obtainProp(shadowNode, propName),
+      };
+    });
+    const matches = getComparator(getComparisonModeForProp(propName));
+    if (!matches(mounted, shadowTree)) {
+      throw new Error(
+        `${propName} on view ${tag}: mounted view ${String(mounted)}, ShadowTree ${shadowTree}`
+      );
+    }
+    return shadowTree;
   }
 
   /**
