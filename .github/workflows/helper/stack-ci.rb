@@ -2,12 +2,6 @@ require 'json'
 require 'open3'
 require 'yaml'
 
-STACK_CHECKS = %w[
-  android-validation apple-validation docs-build
-  example-android-build-check example-ios-build-check example-next-build-check-and-test
-  runtime-tests-android runtime-tests-ios-argent
-].freeze
-
 def main
   pr = JSON.parse(File.read(ENV.fetch('GITHUB_EVENT_PATH'))).fetch('pull_request')
   filters = YAML.safe_load(ENV.fetch('FILTERS'))
@@ -58,8 +52,8 @@ def select_checks(pr, stack, filters, local)
   tip = index == members.length - 1
   override = pr.fetch('labels').any? { |label| label.fetch('name').casecmp?('full-ci-override') }
   unless tip || override
-    message = "Deferring builds and runtime tests to PR #{members.last.fetch('number')}. Add `full-ci-override` to run them here."
-    return [STACK_CHECKS.to_h { |name| [name, false] }, message]
+    message = "Deferring all path-filtered checks to PR #{members.last.fetch('number')}. Add `full-ci-override` to run them here."
+    return [filters.transform_values { false }, message]
   end
 
   paths = members.take(index).flat_map do |member|
@@ -69,8 +63,8 @@ def select_checks(pr, stack, filters, local)
     files.flat_map { |file| [file.fetch('filename'), file['previous_filename']].compact }
   end.uniq
 
-  checks = STACK_CHECKS.to_h do |name|
-    run = local.fetch(name) == 'true' || filters.fetch(name).any? do |pattern|
+  checks = filters.to_h do |name, patterns|
+    run = local.fetch(name) == 'true' || patterns.any? do |pattern|
       glob = pattern.sub(%r{/\*\*\z}, '/**/*')
       paths.any? { |path| File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_DOTMATCH) }
     end
@@ -78,9 +72,9 @@ def select_checks(pr, stack, filters, local)
   end
 
   message = if tip
-              'Running builds and runtime tests selected across the stack.'
+              'Running checks selected across the stack.'
             else
-              'The `full-ci-override` label enables builds and runtime tests selected up to this PR.'
+              'The `full-ci-override` label enables checks selected up to this PR.'
             end
   [checks, message]
 end

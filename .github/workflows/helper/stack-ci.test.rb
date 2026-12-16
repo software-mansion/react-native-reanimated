@@ -6,6 +6,7 @@ class StackCITest < Minitest::Test
     workflow = File.read(File.join(__dir__, '..', 'ci.yml'))
     jobs = YAML.safe_load(workflow, aliases: true).fetch('jobs')
     @changes = jobs.fetch('changes')
+    @dispatched = jobs.values.select { |job| job.key?('uses') }
     @env = @changes.fetch('steps').find { |step| step['id'] == 'stack' }.fetch('env')
     @filters = YAML.safe_load(@env.fetch('FILTERS'))
     @local = @filters.to_h { |name, _| [name, 'false'] }
@@ -28,14 +29,19 @@ class StackCITest < Minitest::Test
                  checks.select { |_, run| run }.keys.sort
   end
 
-  def test_intermediate_defers_only_stack_checks
+  def test_intermediate_defers_every_dispatcher_check
     @local.transform_values! { 'true' }
     checks, message = select_checks(pr(2), @stack, @filters, @local)
-    assert_equal STACK_CHECKS, checks.keys
-    refute checks.value?(true)
+    assert_equal @filters.transform_values { false }, checks
     assert_includes message, 'full-ci-override'
-    assert_equal %w[check-ruby-pods-versions example-typescript-check-and-lint worklets-plugin-static-check yarn-validation],
-                 (@filters.keys - checks.keys).sort
+  end
+
+  def test_tip_and_override_inherit_every_dispatcher_check
+    @files[1] = [{ 'filename' => '.github/workflows/ci.yml' }]
+    [pr(3), pr(2, 'full-ci-override')].each do |request|
+      checks, = select_checks(request, @stack, @filters, @local) { |n| @files.fetch(n) }
+      assert_equal @filters.transform_values { true }, checks
+    end
   end
 
   def test_override_includes_ancestors_but_no_later_layers
@@ -65,11 +71,12 @@ class StackCITest < Minitest::Test
     assert_raises(RuntimeError) { select_checks(pr(1), @stack, @filters, @local) }
   end
 
-  def test_workflow_uses_stack_outputs_only_for_deferred_checks
-    @filters.each_key do |name|
+  def test_every_dispatched_job_uses_a_stack_aware_filter
+    @dispatched.each do |job|
+      name = job.fetch('if')[/needs\.changes\.outputs\.([\w-]+)/, 1]
+      assert @filters.key?(name), job.fetch('uses')
       expression = @changes.fetch('outputs').fetch(name)
-      assert_equal STACK_CHECKS.include?(name), expression.include?("steps.stack.outputs.#{name}")
-      assert_includes expression, "steps.filter.outputs.#{name}"
+      assert_includes expression, "steps.stack.outputs.#{name} || steps.filter.outputs.#{name}"
     end
   end
 

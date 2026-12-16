@@ -47,16 +47,16 @@ jobs:
     outputs:
       android-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.android-validation || steps.filter.outputs.android-validation) == 'true' }}
       apple-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.apple-validation || steps.filter.outputs.apple-validation) == 'true' }}
-      check-ruby-pods-versions: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.check-ruby-pods-versions == 'true' }}
+      check-ruby-pods-versions: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.check-ruby-pods-versions || steps.filter.outputs.check-ruby-pods-versions) == 'true' }}
       docs-build: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.stack.base.ref || github.base_ref) == 'main') && (!contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.docs-build || steps.filter.outputs.docs-build) == 'true') }}
       example-android-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-android-build-check || steps.filter.outputs.example-android-build-check) == 'true' }}
       example-ios-build-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-ios-build-check || steps.filter.outputs.example-ios-build-check) == 'true' }}
       example-next-build-check-and-test: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-next-build-check-and-test || steps.filter.outputs.example-next-build-check-and-test) == 'true' }}
-      example-typescript-check-and-lint: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.example-typescript-check-and-lint == 'true' }}
+      example-typescript-check-and-lint: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.example-typescript-check-and-lint || steps.filter.outputs.example-typescript-check-and-lint) == 'true' }}
       runtime-tests-android: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.runtime-tests-android || steps.filter.outputs.runtime-tests-android) == 'true' }}
       runtime-tests-ios-argent: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.runtime-tests-ios-argent || steps.filter.outputs.runtime-tests-ios-argent) == 'true' }}
-      worklets-plugin-static-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.worklets-plugin-static-check == 'true' }}
-      yarn-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.yarn-validation == 'true' }}
+      worklets-plugin-static-check: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.worklets-plugin-static-check || steps.filter.outputs.worklets-plugin-static-check) == 'true' }}
+      yarn-validation: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || (steps.stack.outputs.yarn-validation || steps.filter.outputs.yarn-validation) == 'true' }}
     steps:
       - name: Check out Git repository
         if: contains(fromJSON('["pull_request", "push"]'), github.event_name)
