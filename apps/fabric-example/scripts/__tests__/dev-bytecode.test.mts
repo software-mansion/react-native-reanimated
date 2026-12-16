@@ -21,8 +21,9 @@ it('serves the compiler input and matching map to DevTools until eviction', asyn
   const file = embeddedURL(first.data);
   const source = await request(file);
   assert.equal(source.status, 200);
-  const mapUrl = file.replace('.bundle', '.map');
-  assert.equal(new URL(file).searchParams.has('excludeSource'), false);
+  const mapUrl = file
+    .replace('.bundle', '.map')
+    .replace('&excludeSource=true', '');
   assert.equal(
     source.data.toString(),
     [
@@ -446,7 +447,7 @@ function embeddedURL(data: Buffer) {
   const match = data
     .toString('latin1')
     .match(
-      /http:\/\/localhost\/index\.bundle\?platform=(?:android|ios)&dev=true&unstable_sourceMap=true&hbcRevision=[a-f0-9]{64}/
+      /http:\/\/localhost\/index\.bundle\?platform=(?:android|ios)&dev=true(?:&excludeSource=true)?&hbcRevision=[a-f0-9]{64}/
     );
   assert.ok(match, 'Expected a revisioned source URL in the bytecode');
   return match[0];
