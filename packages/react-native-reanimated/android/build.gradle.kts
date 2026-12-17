@@ -348,7 +348,7 @@ dependencies {
     "implementation"("androidx.transition:transition:1.6.0")
     "implementation"("androidx.core:core:1.15.0")
     "implementation"("com.facebook.react:react-android") // version substituted by RNGP
-    "implementation"("androidx.core:core-ktx:1.18.0")
+    "implementation"("androidx.core:core-ktx:1.17.0")
 
     if (project == rootProject) {
         // This is needed for linting in Reanimated's repo.
