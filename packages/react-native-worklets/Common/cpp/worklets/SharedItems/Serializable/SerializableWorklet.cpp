@@ -42,10 +42,7 @@ void SerializableWorklet::extractWorkletFields() {
 jsi::Value SerializableWorklet::toJSValue(jsi::Runtime &rt) {
   if (workletHash_.has_value()) [[likely]] {
     if (auto cache = findBundleCodeCache(rt)) [[likely]] {
-#ifndef NDEBUG
-      if (!cache->hasCustomValueUnpacker(rt)) [[likely]]
-#endif // NDEBUG
-      {
+      if (!cache->hasCustomValueUnpacker(rt)) [[likely]] {
         return cache->unpackWorklet(rt, *workletHash_, closure_);
       }
     }

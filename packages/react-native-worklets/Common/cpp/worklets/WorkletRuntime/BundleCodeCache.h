@@ -64,26 +64,22 @@ class RuntimeBundleCodeCache {
    */
   void clearRuntimeAware();
 
-#ifndef NDEBUG
   /**
    * Captures the initial `globalThis.__valueUnpacker` installed by Bundle Mode.
    */
   void captureDefaultValueUnpacker(facebook::jsi::Runtime &rt);
 
   /**
-   * Returns true in DEV builds when `globalThis.__valueUnpacker` has been
-   * replaced (e.g., by tests), so callers can fall back to the JS unpacker.
+   * Returns true when `globalThis.__valueUnpacker` has been replaced
+   * (e.g., by tests), so callers can fall back to the JS unpacker.
    */
   bool hasCustomValueUnpacker(facebook::jsi::Runtime &rt);
-#endif // NDEBUG
 
  private:
   RuntimeIdentity owner_;
   facebook::jsi::Value metroRequire_{facebook::jsi::Value::undefined()};
   std::unordered_map<double, facebook::jsi::Value> codeCache_;
-#ifndef NDEBUG
   facebook::jsi::Value defaultValueUnpacker_{facebook::jsi::Value::undefined()};
-#endif // NDEBUG
 };
 
 std::shared_ptr<RuntimeBundleCodeCache> installBundleCodeCache(

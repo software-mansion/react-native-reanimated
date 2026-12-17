@@ -37,9 +37,7 @@ RuntimeBundleCodeCache::~RuntimeBundleCodeCache() {
 void RuntimeBundleCodeCache::clearWhileAlive() {
   codeCache_.clear();
   metroRequire_ = jsi::Value::undefined();
-#ifndef NDEBUG
   defaultValueUnpacker_ = jsi::Value::undefined();
-#endif // NDEBUG
 }
 
 void RuntimeBundleCodeCache::clearEntriesWhileAlive() {
@@ -47,11 +45,7 @@ void RuntimeBundleCodeCache::clearEntriesWhileAlive() {
 }
 
 void RuntimeBundleCodeCache::clearRuntimeAware() {
-  if (codeCache_.empty() && metroRequire_.isUndefined()
-#ifndef NDEBUG
-      && defaultValueUnpacker_.isUndefined()
-#endif // NDEBUG
-  ) {
+  if (codeCache_.empty() && metroRequire_.isUndefined() && defaultValueUnpacker_.isUndefined()) {
     return;
   }
   runWhileOwnerLocked(owner_, [this](bool isAlive) {
@@ -70,18 +64,15 @@ void RuntimeBundleCodeCache::clearRuntimeAware() {
       }
       new (&metroRequire_) jsi::Value(jsi::Value::undefined());
     }
-#ifndef NDEBUG
     if (!defaultValueUnpacker_.isUndefined()) {
       if (isAlive) {
         defaultValueUnpacker_.~Value();
       }
       new (&defaultValueUnpacker_) jsi::Value(jsi::Value::undefined());
     }
-#endif // NDEBUG
   });
 }
 
-#ifndef NDEBUG
 void RuntimeBundleCodeCache::captureDefaultValueUnpacker(jsi::Runtime &rt) {
   auto unpacker = rt.global().getProperty(rt, "__valueUnpacker");
   if (!unpacker.isUndefined()) {
@@ -100,7 +91,6 @@ bool RuntimeBundleCodeCache::hasCustomValueUnpacker(jsi::Runtime &rt) {
   }
   return !jsi::Value::strictEquals(rt, current, defaultValueUnpacker_);
 }
-#endif // NDEBUG
 
 jsi::Value RuntimeBundleCodeCache::unpackWorklet(
     jsi::Runtime &rt,
@@ -158,9 +148,7 @@ jsi::Value RuntimeBundleCodeCache::unpackWorklet(
 
 std::shared_ptr<RuntimeBundleCodeCache> installBundleCodeCache(jsi::Runtime &rt, RuntimeIdentity owner) {
   auto cache = std::make_shared<RuntimeBundleCodeCache>(std::move(owner));
-#ifndef NDEBUG
   cache->captureDefaultValueUnpacker(rt);
-#endif // NDEBUG
   rt.setRuntimeData(RuntimeData::bundleCodeCacheUUID, cache);
   return cache;
 }

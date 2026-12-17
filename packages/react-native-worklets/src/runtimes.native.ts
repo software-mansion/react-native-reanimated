@@ -24,6 +24,7 @@ import { setupRunLoop } from './runLoop/workletRuntime';
 import { RuntimeKind } from './runtimeKind';
 import type {
   WorkletFunction,
+  WorkletImport,
   WorkletRuntime,
   WorkletRuntimeConfig,
 } from './types';
@@ -440,7 +441,11 @@ export function runOnRuntimeSync<Args extends unknown[], ReturnValue>(
   worklet: (...args: Args) => ReturnValue,
   ...args: Args
 ): ReturnValue {
-  if (__DEV__ && !isWorkletFunction(worklet)) {
+  if (
+    __DEV__ &&
+    !isWorkletFunction(worklet) &&
+    !(worklet as unknown as WorkletImport).__bundleData
+  ) {
     throw new Error(
       '[Worklets] The function passed to `runOnRuntimeSync` is not a worklet.'
     );
@@ -487,7 +492,11 @@ export function runOnRuntimeSyncWithId<Args extends unknown[], ReturnValue>(
   worklet: WorkletFunction<Args, ReturnValue>,
   ...args: Args
 ): ReturnValue {
-  if (__DEV__ && !isWorkletFunction(worklet)) {
+  if (
+    __DEV__ &&
+    !isWorkletFunction(worklet) &&
+    !(worklet as unknown as WorkletImport).__bundleData
+  ) {
     throw new Error(
       '[Worklets] The function passed to `runOnRuntimeSyncWithId` is not a worklet.'
     );

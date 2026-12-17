@@ -423,7 +423,7 @@ SyncReturnValue WorkletRuntime::runSyncAndDrainMicrotasksDirect(
   auto &rt = getJSIRuntime();
   const auto scope = jsi::Scope(rt);
   return invokeWithMicrotaskCheckpointPolicyImpl<MicrotaskCheckpoint::Run>([&]() -> SyncReturnValue {
-    auto function = callable->toJSValue(rt).getObject(rt).getFunction(rt);
+    auto function = callable->toJSValue(rt).asObject(rt).asFunction(rt);
 #ifndef NDEBUG
     const RequestedScheduleStack stackCtx{scheduleStack};
 #else

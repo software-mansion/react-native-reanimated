@@ -1,9 +1,11 @@
 import {
+  createSerializable,
   runOnRuntimeAsync,
   runOnRuntimeAsyncWithId,
   runOnRuntimeSync,
   runOnRuntimeSyncWithId,
   runOnUISync,
+  RuntimeKind,
   scheduleOnRN,
   scheduleOnRuntime,
   scheduleOnRuntimeWithId,
@@ -112,7 +114,7 @@ describe('direct C++ unpack and zero-wrapper dispatch', () => {
         'worklet';
         return null;
       })
-    ).toBeNull();
+    ).toBe(null);
 
     expect(
       runOnRuntimeSync(workletRuntime, () => {
@@ -135,6 +137,39 @@ describe('direct C++ unpack and zero-wrapper dispatch', () => {
       })
     ).toBe(3.5);
 
+    const negZero = runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      return -0;
+    });
+    expect(Object.is(negZero, -0)).toBe(true);
+
+    const nanValue = runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      return NaN;
+    });
+    expect(Number.isNaN(nanValue)).toBe(true);
+
+    expect(
+      runOnRuntimeSync(workletRuntime, () => {
+        'worklet';
+        return Infinity;
+      })
+    ).toBe(Infinity);
+
+    expect(
+      runOnRuntimeSync(workletRuntime, () => {
+        'worklet';
+        return -Infinity;
+      })
+    ).toBe(-Infinity);
+
+    const bigIntValue = runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      return BigInt(123);
+    });
+    expect(typeof bigIntValue).toBe('bigint');
+    expect(bigIntValue).toBe(BigInt(123));
+
     expect(
       runOnRuntimeSync(workletRuntime, () => {
         'worklet';
@@ -147,7 +182,7 @@ describe('direct C++ unpack and zero-wrapper dispatch', () => {
         'worklet';
         return { a: 1, b: [2, 3] };
       })
-    ).toEqual({ a: 1, b: [2, 3] });
+    ).toBe({ a: 1, b: [2, 3] });
   });
 
   test('0-arg and multi-arg async calls on Worker runtime', async () => {
@@ -166,7 +201,7 @@ describe('direct C++ unpack and zero-wrapper dispatch', () => {
       12,
       30
     );
-    expect(multiArg).toEqual({ total: 42 });
+    expect(multiArg).toBe({ total: 42 });
 
     const zeroArgById = await runOnRuntimeAsyncWithId(
       workletRuntime.runtimeId,
@@ -246,6 +281,33 @@ describe('direct C++ unpack and zero-wrapper dispatch', () => {
     }
     expect(caughtMultiArg.includes('async multi-arg boom')).toBe(true);
   });
+
+  if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    test('callable Bundle Mode import (__bundleData) on direct sync dispatch', () => {
+      const workletsModuleId = (
+        createSerializable as unknown as {
+          __bundleData: { source: number; imported: string };
+        }
+      ).__bundleData.source;
+      const importedGetRuntimeKind = Object.assign(
+        () => RuntimeKind.ReactNative,
+        {
+          __bundleData: {
+            source: workletsModuleId,
+            imported: 'getRuntimeKind',
+          },
+        }
+      );
+
+      expect(runOnUISync(importedGetRuntimeKind)).toBe(RuntimeKind.UI);
+      expect(runOnRuntimeSync(workletRuntime, importedGetRuntimeKind)).toBe(
+        RuntimeKind.Worker
+      );
+      expect(
+        runOnRuntimeSyncWithId(workletRuntime.runtimeId, importedGetRuntimeKind)
+      ).toBe(RuntimeKind.Worker);
+    });
+  }
 
   if (!__DEV__) {
     test('throwing worklets propagate on sync calls in Release', () => {
