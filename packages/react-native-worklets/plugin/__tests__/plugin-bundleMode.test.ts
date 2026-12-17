@@ -1057,6 +1057,35 @@ describe('babel plugin in bundleMode', () => {
     });
   });
 
+  describe('strictGlobal default', () => {
+    const input = html`<script>
+      function f() {
+        'worklet';
+        globalStuff();
+      }
+    </script>`;
+
+    test.each([
+      { name: 'unset', options: {} },
+      { name: 'undefined', options: { strictGlobal: undefined } },
+      { name: 'true', options: { strictGlobal: true } },
+    ])(
+      'does not capture unbound identifiers when it is $name',
+      ({ options }) => {
+        const { code, modules } = runPlugin(input, {}, options);
+        expect(modules).toHaveLength(1);
+        expect(modules[0]).toContain('globalStuff()');
+        expect(code).not.toContain('globalStuff');
+      }
+    );
+
+    test('captures unbound identifiers when it is false (babel-only)', () => {
+      const { code, modules } = runPlugin(input, {}, { strictGlobal: false });
+      expect(modules).toHaveLength(1);
+      expect(code).toContain('globalStuff');
+    });
+  });
+
   describe('nested worklets', () => {
     test('extracts each nested worklet into its own module', () => {
       const input = html`<script>

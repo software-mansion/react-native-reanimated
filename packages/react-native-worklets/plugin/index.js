@@ -686,6 +686,7 @@ var require_utils = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.isRelease = isRelease;
+    exports2.isStrictGlobal = isStrictGlobal;
     exports2.replaceWithFactoryCall = replaceWithFactoryCall;
     var types_12 = require("@babel/types");
     function isRelease(state) {
@@ -702,6 +703,10 @@ var require_utils = __commonJS({
         }
       }
       return !!(((_a = process.env.BABEL_ENV) === null || _a === void 0 ? void 0 : _a.match(releasePattern)) || ((_b = process.env.NODE_ENV) === null || _b === void 0 ? void 0 : _b.match(releasePattern)));
+    }
+    function isStrictGlobal(state) {
+      var _a;
+      return (_a = state.opts.strictGlobal) !== null && _a !== void 0 ? _a : !!state.opts.bundleMode;
     }
     function replaceWithFactoryCall(toReplace, name, factoryCall) {
       if (!name || !needsDeclaration(toReplace)) {
@@ -1130,6 +1135,7 @@ var require_globals = __commonJS({
     var assert_1 = require("assert");
     var imports_1 = require_imports();
     var types_12 = require_types();
+    var utils_12 = require_utils();
     var notCapturedIdentifiers = [
       // Based on https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects
       // Note that objects' properties don't need to be listed since we always only capture the whole object,
@@ -1262,7 +1268,7 @@ var require_globals = __commonJS({
       }
       state.workletNumber = 1;
       state.classesToWorkletize = [];
-      if (!state.opts.strictGlobal) {
+      if (!(0, utils_12.isStrictGlobal)(state)) {
         initializeGlobals();
         addCustomGlobals(state);
       }
@@ -1470,6 +1476,7 @@ var require_closure = __commonJS({
     var types_12 = require("@babel/types");
     var globals_12 = require_globals();
     var imports_1 = require_imports();
+    var utils_12 = require_utils();
     function toClosureIdentifier(node) {
       return (0, types_12.isJSXIdentifier)(node) ? (0, types_12.identifier)(node.name) : (0, types_12.cloneNode)(node, true);
     }
@@ -1502,7 +1509,7 @@ var require_closure = __commonJS({
             binding = idPath.scope.getBinding(name);
           }
           if (!binding) {
-            if (state.opts.strictGlobal || globals_12.globals.has(name)) {
+            if ((0, utils_12.isStrictGlobal)(state) || globals_12.globals.has(name)) {
               return;
             }
             capturedNames.add(name);
