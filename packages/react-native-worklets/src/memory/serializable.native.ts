@@ -1368,26 +1368,6 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
       undefined
     ) as FlatSerializableRef<TValue>;
   }
-  if (
-    ((typeof value === 'object' && value !== null) ||
-      typeof value === 'function') &&
-    hasNativeSerializer()
-  ) {
-    return globalThis.__workletsModuleProxy.createSerializableNative(
-      value,
-      false,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      cloneRecursive as (
-        val: unknown,
-        shouldPersistRemote: boolean,
-        depth: number
-      ) => SerializableRef<unknown>,
-      undefined
-    ) as FlatSerializableRef<TValue>;
-  }
   return cloneRecursive(value);
 }
 

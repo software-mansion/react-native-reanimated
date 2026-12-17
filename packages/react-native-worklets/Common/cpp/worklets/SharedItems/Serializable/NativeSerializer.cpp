@@ -40,7 +40,6 @@ namespace {
 
 constexpr int kCycleDepthThreshold = 30;
 constexpr int kMaxSerializationDepth = 1024;
-constexpr size_t kMaxSpeculativeReserve = 4096;
 
 bool isValidArrayViewName(std::string_view name) {
   static constexpr std::array<std::string_view, 12> kValidNames = {
@@ -60,7 +59,7 @@ bool isValidArrayViewName(std::string_view name) {
   return std::find(kValidNames.begin(), kValidNames.end(), name) != kValidNames.end();
 }
 
-bool isTruthy(const jsi::Value &val) {
+bool isTruthy(jsi::Runtime &rt, const jsi::Value &val) {
   if (val.isUndefined() || val.isNull()) {
     return false;
   }
@@ -71,7 +70,28 @@ bool isTruthy(const jsi::Value &val) {
     const double d = val.getNumber();
     return d != 0.0 && d == d;
   }
+  if (val.isString()) {
+    return !val.getString(rt).utf8(rt).empty();
+  }
+  if (val.isBigInt()) {
+    auto bi = val.getBigInt(rt);
+    return !(bi.isInt64(rt) && bi.getInt64(rt) == 0);
+  }
   return true;
+}
+
+void closeIteratorOnError(jsi::Runtime &rt, jsi::Object &iter) {
+  try {
+    auto returnVal = iter.getProperty(rt, "return");
+    if (returnVal.isObject()) {
+      auto returnObj = returnVal.getObject(rt);
+      if (returnObj.isFunction(rt)) {
+        returnObj.getFunction(rt).callWithThis(rt, iter);
+      }
+    }
+  } catch (...) {
+    // Swallow secondary error so the original exception propagates.
+  }
 }
 
 bool tryNonNegativeIntegerToSizeT(double d, size_t &out) noexcept {
@@ -240,6 +260,23 @@ class NativeSerializer {
     return *mapCtor_;
   }
 
+  const jsi::Value &getArrayPrototypeMap() {
+    if (!arrayPrototypeMap_.has_value()) {
+      auto arrayCtor = rt_.global().getPropertyAsObject(rt_, "Array");
+      auto arrayProto = arrayCtor.getPropertyAsObject(rt_, "prototype");
+      arrayPrototypeMap_ = arrayProto.getProperty(rt_, "map");
+    }
+    return *arrayPrototypeMap_;
+  }
+
+  const jsi::Value &getMapPrototypeEntries() {
+    if (!mapPrototypeEntries_.has_value()) {
+      auto mapProto = getMapCtor().getPropertyAsObject(rt_, "prototype");
+      mapPrototypeEntries_ = mapProto.getProperty(rt_, "entries");
+    }
+    return *mapPrototypeEntries_;
+  }
+
   jsi::Function &getRegExpCtor() {
     if (!regExpCtor_.has_value()) {
       regExpCtor_ = rt_.global().getPropertyAsFunction(rt_, "RegExp");
@@ -279,7 +316,7 @@ class NativeSerializer {
         auto pair = resObj.getArray(rt_);
         if (pair.size(rt_) >= 2) {
           cloneVal = pair.getValueAtIndex(rt_, 0);
-          if (isTruthy(pair.getValueAtIndex(rt_, 1))) {
+          if (isTruthy(rt_, pair.getValueAtIndex(rt_, 1))) {
             ++remoteFunctionCount_;
           }
         }
@@ -415,6 +452,9 @@ class NativeSerializer {
 
     // 1. Array
     if (obj.isArray(rt_)) {
+      if (!jsi::Value::strictEquals(rt_, obj.getProperty(rt_, "map"), getArrayPrototypeMap())) {
+        return serializeViaFallback(val, shouldPersistRemote, depth);
+      }
       auto arr = obj.getArray(rt_);
       const size_t len = arr.size(rt_);
       std::vector<std::shared_ptr<Serializable>> elements;
@@ -476,7 +516,11 @@ class NativeSerializer {
 
     // 5d. Map
     if (obj.instanceOf(rt_, getMapCtor())) {
-      auto result = serializeMap(obj, depth);
+      auto entriesVal = obj.getProperty(rt_, "entries");
+      if (!jsi::Value::strictEquals(rt_, entriesVal, getMapPrototypeEntries())) {
+        return serializeViaFallback(val, shouldPersistRemote, depth);
+      }
+      auto result = serializeMap(obj, entriesVal.asObject(rt_).asFunction(rt_), depth);
       cacheValue(val, result, false, beforeRemoteCount, depth);
       return result;
     }
@@ -566,7 +610,7 @@ class NativeSerializer {
     }
 
     auto workletHash = obj.getProperty(rt_, "__workletHash");
-    if (isTruthy(workletHash)) {
+    if (isTruthy(rt_, workletHash)) {
       auto result = serializeWorklet(obj, workletHash, shouldPersistRemote, depth);
       cacheValue(val, result, shouldPersistRemote, beforeRemoteCount, depth);
       return result;
@@ -601,7 +645,7 @@ class NativeSerializer {
   serializeWorklet(const jsi::Object &obj, const jsi::Value &workletHash, bool shouldPersistRemote, int depth) {
     // Only strip __stackDetails on worklet functions, never on plain functions.
     auto stackDetails = obj.getProperty(rt_, "__stackDetails");
-    if (isTruthy(stackDetails)) {
+    if (isTruthy(rt_, stackDetails)) {
       obj.deleteProperty(rt_, "__stackDetails");
     }
 
@@ -628,11 +672,6 @@ class NativeSerializer {
 
   std::shared_ptr<Serializable> serializeSet(const jsi::Object &obj, int depth) {
     std::vector<std::shared_ptr<Serializable>> elements;
-    auto sizeVal = obj.getProperty(rt_, "size");
-    size_t sz = 0;
-    if (sizeVal.isNumber() && tryNonNegativeIntegerToSizeT(sizeVal.getNumber(), sz)) {
-      elements.reserve(std::min(sz, kMaxSpeculativeReserve));
-    }
 
     // Consume Set iterator synchronously via [Symbol.iterator]() + next() with zero escaped callbacks.
     auto iterFn = obj.getProperty(rt_, getSymbolIterator()).asObject(rt_).asFunction(rt_);
@@ -640,51 +679,56 @@ class NativeSerializer {
     auto nextFn = iter.getPropertyAsFunction(rt_, "next");
     while (true) {
       auto step = nextFn.callWithThis(rt_, iter).asObject(rt_);
-      if (isTruthy(step.getProperty(rt_, "done"))) {
+      if (isTruthy(rt_, step.getProperty(rt_, "done"))) {
         break;
       }
       auto elemVal = step.getProperty(rt_, "value");
-      elements.push_back(serializeValue(elemVal, false, depth + 1));
+      try {
+        elements.push_back(serializeValue(elemVal, false, depth + 1));
+      } catch (...) {
+        closeIteratorOnError(rt_, iter);
+        throw;
+      }
     }
     return std::make_shared<SerializableSet>(std::move(elements));
   }
 
-  std::shared_ptr<Serializable> serializeMap(const jsi::Object &obj, int depth) {
+  std::shared_ptr<Serializable> serializeMap(const jsi::Object &obj, const jsi::Function &entriesFn, int depth) {
     std::vector<std::pair<std::shared_ptr<Serializable>, std::shared_ptr<Serializable>>> entries;
-    auto sizeVal = obj.getProperty(rt_, "size");
-    size_t sz = 0;
-    if (sizeVal.isNumber() && tryNonNegativeIntegerToSizeT(sizeVal.getNumber(), sz)) {
-      entries.reserve(std::min(sz, kMaxSpeculativeReserve));
-    }
 
     // Consume Map iterator synchronously via entries() + next() with zero escaped callbacks.
-    auto entriesFn = obj.getPropertyAsFunction(rt_, "entries");
     auto iter = entriesFn.callWithThis(rt_, obj).asObject(rt_);
     auto nextFn = iter.getPropertyAsFunction(rt_, "next");
     while (true) {
       auto step = nextFn.callWithThis(rt_, iter).asObject(rt_);
-      if (isTruthy(step.getProperty(rt_, "done"))) {
+      if (isTruthy(rt_, step.getProperty(rt_, "done"))) {
         break;
       }
-      auto pairObj = step.getProperty(rt_, "value").asObject(rt_);
-      jsi::Value keyVal = jsi::Value::undefined();
-      jsi::Value valVal = jsi::Value::undefined();
-      if (pairObj.isArray(rt_)) {
-        auto pairArr = pairObj.getArray(rt_);
-        const size_t pairLen = pairArr.size(rt_);
-        if (pairLen > 0) {
-          keyVal = pairArr.getValueAtIndex(rt_, 0);
+      auto stepVal = step.getProperty(rt_, "value");
+      try {
+        auto pairObj = stepVal.asObject(rt_);
+        jsi::Value keyVal = jsi::Value::undefined();
+        jsi::Value valVal = jsi::Value::undefined();
+        if (pairObj.isArray(rt_)) {
+          auto pairArr = pairObj.getArray(rt_);
+          const size_t pairLen = pairArr.size(rt_);
+          if (pairLen > 0) {
+            keyVal = pairArr.getValueAtIndex(rt_, 0);
+          }
+          if (pairLen > 1) {
+            valVal = pairArr.getValueAtIndex(rt_, 1);
+          }
+        } else {
+          keyVal = pairObj.getProperty(rt_, "0");
+          valVal = pairObj.getProperty(rt_, "1");
         }
-        if (pairLen > 1) {
-          valVal = pairArr.getValueAtIndex(rt_, 1);
-        }
-      } else {
-        keyVal = pairObj.getProperty(rt_, "0");
-        valVal = pairObj.getProperty(rt_, "1");
+        auto key = serializeValue(keyVal, false, depth + 1);
+        auto val = serializeValue(valVal, false, depth + 1);
+        entries.emplace_back(std::move(key), std::move(val));
+      } catch (...) {
+        closeIteratorOnError(rt_, iter);
+        throw;
       }
-      auto key = serializeValue(keyVal, false, depth + 1);
-      auto val = serializeValue(valVal, false, depth + 1);
-      entries.emplace_back(std::move(key), std::move(val));
     }
     return std::make_shared<SerializableMap>(std::move(entries));
   }
@@ -746,6 +790,8 @@ class NativeSerializer {
   std::optional<jsi::PropNameID> symbolIterator_;
   std::optional<jsi::Function> setCtor_;
   std::optional<jsi::Function> mapCtor_;
+  std::optional<jsi::Value> arrayPrototypeMap_;
+  std::optional<jsi::Value> mapPrototypeEntries_;
   std::optional<jsi::Function> regExpCtor_;
   std::optional<jsi::Function> errorCtor_;
   std::optional<jsi::Object> arrayBufferCtor_;
