@@ -358,19 +358,21 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           const jsi::Value &value,
           const jsi_utils::DefaultArgument<bool, false> &shouldPersistRemote,
           const jsi::Value &mappingEntries,
+          const jsi::Value &serializableMappingFlag,
           const jsi::Value &remoteFunctionBearingFlag,
+          const jsi::Value &cacheRemoteFunctionBearing,
           const jsi::Value &fallbackSerializer,
-          const jsi::Value &onRemoteFunction,
-          const jsi_utils::DefaultArgument<bool, false> &isDev) {
+          const jsi::Value &onRemoteFunction) {
         return makeSerializableNative(
             rt,
             value,
             shouldPersistRemote.value(),
             mappingEntries,
+            serializableMappingFlag,
             remoteFunctionBearingFlag,
+            cacheRemoteFunctionBearing,
             fallbackSerializer,
             onRemoteFunction,
-            isDev.value(),
             isBundleModeEnabled,
             hostIdentity,
             hostIdentity.isRNRuntime() ? jsScheduler : nullptr);

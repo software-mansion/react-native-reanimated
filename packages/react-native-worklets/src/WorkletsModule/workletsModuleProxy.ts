@@ -125,16 +125,24 @@ export interface WorkletsModuleProxy {
     value: TValue,
     shouldPersistRemote: boolean,
     mappingEntries: WeakMap<object, unknown> | undefined,
+    serializableMappingFlag: symbol | undefined,
     remoteFunctionBearingFlag: symbol | undefined,
+    cacheRemoteFunctionBearing:
+      | ((
+          value: object,
+          clone: SerializableRef<unknown>,
+          shouldPersistRemote: boolean,
+          isRemoteFunction: boolean
+        ) => void)
+      | undefined,
     fallbackSerializer:
       | ((
           value: unknown,
           shouldPersistRemote: boolean,
           depth: number
-        ) => SerializableRef<unknown>)
+        ) => [SerializableRef<unknown>, boolean] | SerializableRef<unknown>)
       | undefined,
-    onRemoteFunction: (() => void) | undefined,
-    isDev: boolean
+    onRemoteFunction: (() => void) | undefined
   ): SerializableRef<TValue>;
 
   /**

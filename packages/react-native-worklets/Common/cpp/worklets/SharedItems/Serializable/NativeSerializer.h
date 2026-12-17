@@ -14,10 +14,11 @@ facebook::jsi::Value makeSerializableNative(
     const facebook::jsi::Value &value,
     bool shouldPersistRemote,
     const facebook::jsi::Value &mappingEntries,
+    const facebook::jsi::Value &serializableMappingFlag,
     const facebook::jsi::Value &remoteFunctionBearingFlag,
+    const facebook::jsi::Value &cacheRemoteFunctionBearing,
     const facebook::jsi::Value &fallbackSerializer,
     const facebook::jsi::Value &onRemoteFunction,
-    bool isDev,
     bool isBundleModeEnabled,
     const RuntimeIdentity &hostIdentity,
     const std::shared_ptr<JSScheduler> &jsScheduler);

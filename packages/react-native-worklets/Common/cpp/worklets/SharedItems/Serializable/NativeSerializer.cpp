@@ -20,7 +20,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -36,7 +39,8 @@ namespace worklets {
 namespace {
 
 constexpr int kCycleDepthThreshold = 30;
-constexpr int kMaxSerializationDepth = 512;
+constexpr int kMaxSerializationDepth = 1024;
+constexpr size_t kMaxSpeculativeReserve = 4096;
 
 bool isValidArrayViewName(std::string_view name) {
   static constexpr std::array<std::string_view, 12> kValidNames = {
@@ -70,10 +74,37 @@ bool isTruthy(const jsi::Value &val) {
   return true;
 }
 
-struct DeepAncestorGuard {
-  std::vector<jsi::Value> *ancestors{nullptr};
+bool tryNonNegativeIntegerToSizeT(double d, size_t &out) noexcept {
+  if (!std::isfinite(d) || d < 0.0 || std::trunc(d) != d ||
+      d > static_cast<double>(std::numeric_limits<size_t>::max())) {
+    return false;
+  }
+  if constexpr (sizeof(size_t) >= 8) {
+    // On 64-bit platforms, static_cast<double>(SIZE_MAX) rounds up to 2^64,
+    // which is out of range for size_t. Reject anything above the largest exact
+    // double strictly below 2^64 (0x1.fffffffffffffp+63).
+    constexpr double kMaxExactSizeT = 18446744073709549568.0;
+    if (d > kMaxExactSizeT) {
+      return false;
+    }
+  }
+  out = static_cast<size_t>(d);
+  return true;
+}
 
-  ~DeepAncestorGuard() {
+bool tryNonNegativeIntegerToUInt(double d, unsigned int &out) noexcept {
+  if (!std::isfinite(d) || d < 0.0 || std::trunc(d) != d ||
+      d > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
+    return false;
+  }
+  out = static_cast<unsigned int>(d);
+  return true;
+}
+
+struct ActiveAncestorGuard {
+  std::vector<jsi::Object> *ancestors{nullptr};
+
+  ~ActiveAncestorGuard() {
     if (ancestors != nullptr) {
       ancestors->pop_back();
     }
@@ -85,20 +116,23 @@ class NativeSerializer {
   NativeSerializer(
       jsi::Runtime &rt,
       const jsi::Value &mappingEntries,
+      const jsi::Value &serializableMappingFlag,
       const jsi::Value &remoteFunctionBearingFlag,
+      const jsi::Value &cacheRemoteFunctionBearing,
       const jsi::Value &fallbackSerializer,
-      bool isDev,
       bool isBundleModeEnabled,
       const RuntimeIdentity &hostIdentity,
       const std::shared_ptr<JSScheduler> &jsScheduler)
       : rt_(rt),
+        serializableMappingFlag_(serializableMappingFlag),
         remoteFunctionBearingFlag_(remoteFunctionBearingFlag),
+        cacheRemoteFunctionBearing_(cacheRemoteFunctionBearing),
         fallbackSerializer_(fallbackSerializer),
-        isDev_(isDev),
         isBundleModeEnabled_(isBundleModeEnabled),
         hostIdentity_(hostIdentity),
         jsScheduler_(jsScheduler),
         hasMappingEntries_(mappingEntries.isObject()),
+        hasCacheRemoteFunctionBearing_(cacheRemoteFunctionBearing.isObject()),
         hasFallback_(fallbackSerializer.isObject()) {
     if (hasMappingEntries_) {
       mappingEntriesObj_ = mappingEntries.getObject(rt_);
@@ -106,7 +140,11 @@ class NativeSerializer {
   }
 
   [[nodiscard]] bool holdsRemoteFunction() const noexcept {
-    return holdsRemoteFunction_;
+    return remoteFunctionCount_ != 0;
+  }
+
+  [[nodiscard]] bool fellBackAtRoot() const noexcept {
+    return fellBackAtRoot_;
   }
 
   jsi::Value serializeTopLevel(const jsi::Value &val, bool shouldPersistRemote) {
@@ -114,14 +152,19 @@ class NativeSerializer {
       auto obj = val.getObject(rt_);
       if (obj.hasNativeState<SerializableJSRef>(rt_)) {
         auto serializable = obj.getNativeState<SerializableJSRef>(rt_)->value();
-        if (serializable->valueType() == Serializable::ValueType::RemoteFunctionType) {
-          holdsRemoteFunction_ = true;
+        const bool isRemoteFn = serializable->valueType() == Serializable::ValueType::RemoteFunctionType;
+        if (isRemoteFn) {
+          ++remoteFunctionCount_;
+        }
+        if (hasMappingEntries_) {
+          getWeakMapSet().callWithThis(
+              rt_, *mappingEntriesObj_, val, isRemoteFn ? remoteFunctionBearingFlag_ : serializableMappingFlag_);
         }
         return jsi::Value(rt_, obj);
       }
     }
 
-    auto serializable = serializeValue(val, shouldPersistRemote, 0);
+    auto serializable = serializeValue(val, shouldPersistRemote, 0, /*skipCacheLookup=*/hasMappingEntries_);
     if (directReturn_.has_value()) {
       return std::move(*directReturn_);
     }
@@ -143,10 +186,18 @@ class NativeSerializer {
     return *weakMapSet_;
   }
 
+  jsi::Function &getCacheRemoteFunctionBearing() {
+    if (!cacheRemoteFunctionBearingFn_.has_value()) {
+      cacheRemoteFunctionBearingFn_ = cacheRemoteFunctionBearing_.getObject(rt_).asFunction(rt_);
+    }
+    return *cacheRemoteFunctionBearingFn_;
+  }
+
   void ensureObjectBuiltins() {
     if (!objectGetPrototypeOf_.has_value()) {
       auto objectCtor = rt_.global().getPropertyAsObject(rt_, "Object");
       objectGetPrototypeOf_ = objectCtor.getPropertyAsFunction(rt_, "getPrototypeOf");
+      objectKeys_ = objectCtor.getPropertyAsFunction(rt_, "keys");
       objectPrototype_ = objectCtor.getProperty(rt_, "prototype");
     }
   }
@@ -156,9 +207,23 @@ class NativeSerializer {
     return objectGetPrototypeOf_->call(rt_, val);
   }
 
+  jsi::Array getOwnEnumerableKeys(const jsi::Value &val) {
+    ensureObjectBuiltins();
+    return objectKeys_->call(rt_, val).asObject(rt_).asArray(rt_);
+  }
+
   bool isPlainJSObject(const jsi::Value &proto) {
     ensureObjectBuiltins();
     return jsi::Value::strictEquals(rt_, proto, *objectPrototype_);
+  }
+
+  const jsi::PropNameID &getSymbolIterator() {
+    if (!symbolIterator_.has_value()) {
+      auto symbolCtor = rt_.global().getPropertyAsObject(rt_, "Symbol");
+      auto iterSym = symbolCtor.getProperty(rt_, "iterator").asSymbol(rt_);
+      symbolIterator_ = jsi::PropNameID::forSymbol(rt_, iterSym);
+    }
+    return *symbolIterator_;
   }
 
   jsi::Function &getSetCtor() {
@@ -206,11 +271,30 @@ class NativeSerializer {
       fallbackFn_ = fallbackSerializer_.getObject(rt_).asFunction(rt_);
     }
     auto res = fallbackFn_->call(rt_, val, jsi::Value(shouldPersistRemote), jsi::Value(depth));
+
+    jsi::Value cloneVal = jsi::Value::undefined();
+    if (hasMappingEntries_ && res.isObject()) {
+      auto resObj = res.getObject(rt_);
+      if (resObj.isArray(rt_)) {
+        auto pair = resObj.getArray(rt_);
+        if (pair.size(rt_) >= 2) {
+          cloneVal = pair.getValueAtIndex(rt_, 0);
+          if (isTruthy(pair.getValueAtIndex(rt_, 1))) {
+            ++remoteFunctionCount_;
+          }
+        }
+      }
+    }
+    if (cloneVal.isUndefined()) {
+      cloneVal = std::move(res);
+    }
+
     if (depth == 0) {
-      directReturn_ = std::move(res);
+      fellBackAtRoot_ = true;
+      directReturn_ = std::move(cloneVal);
       return nullptr;
     }
-    return extractSerializableOrThrow(rt_, res);
+    return extractSerializableOrThrow(rt_, cloneVal);
   }
 
   std::shared_ptr<Serializable>
@@ -220,17 +304,20 @@ class NativeSerializer {
       if (!cached.isUndefined()) {
         if (cached.isSymbol()) {
           if (jsi::Value::strictEquals(rt_, cached, remoteFunctionBearingFlag_)) {
-            holdsRemoteFunction_ = true;
+            ++remoteFunctionCount_;
           }
           if (obj.hasNativeState<SerializableJSRef>(rt_)) {
             return obj.getNativeState<SerializableJSRef>(rt_)->value();
           }
-        } else if (cached.isObject()) {
+          return serializeViaFallback(val, shouldPersistRemote, depth);
+        }
+        if (cached.isObject()) {
           auto cachedObj = cached.getObject(rt_);
           if (cachedObj.hasNativeState<SerializableJSRef>(rt_)) {
             return cachedObj.getNativeState<SerializableJSRef>(rt_)->value();
           }
           // RemoteFunctionBearingEntry or other non-SerializableRef entry: delegate to JS
+          // so deref() + functionsSeen tracking + re-serialization on release match upstream.
           return serializeViaFallback(val, shouldPersistRemote, depth);
         }
       }
@@ -239,7 +326,7 @@ class NativeSerializer {
     if (obj.hasNativeState<SerializableJSRef>(rt_)) {
       auto serializable = obj.getNativeState<SerializableJSRef>(rt_)->value();
       if (serializable->valueType() == Serializable::ValueType::RemoteFunctionType) {
-        holdsRemoteFunction_ = true;
+        ++remoteFunctionCount_;
       }
       return serializable;
     }
@@ -247,31 +334,29 @@ class NativeSerializer {
     return nullptr;
   }
 
-  static bool isCacheableValueType(Serializable::ValueType type) noexcept {
-    switch (type) {
-      case Serializable::ValueType::ObjectType:
-      case Serializable::ValueType::ArrayType:
-      case Serializable::ValueType::WorkletType:
-      case Serializable::ValueType::ArrayBufferType:
-      case Serializable::ValueType::HostObjectType:
-      case Serializable::ValueType::MapType:
-      case Serializable::ValueType::SetType:
-      case Serializable::ValueType::RegExpType:
-      case Serializable::ValueType::ErrorType:
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  void cacheIfPure(
+  void cacheValue(
       const jsi::Value &val,
       const std::shared_ptr<Serializable> &serialized,
-      bool prevHoldsRemoteFunction) {
-    if (hasMappingEntries_ && serialized != nullptr && holdsRemoteFunction_ == prevHoldsRemoteFunction &&
-        isCacheableValueType(serialized->valueType())) {
-      auto ref = SerializableJSRef::newNativeStateObject(rt_, serialized);
-      getWeakMapSet().callWithThis(rt_, *mappingEntriesObj_, val, std::move(ref));
+      bool shouldPersistRemote,
+      uint64_t beforeRemoteCount,
+      int depth,
+      bool isRemoteFunction = false) {
+    if (!hasMappingEntries_ || serialized == nullptr) {
+      return;
+    }
+    auto ref = SerializableJSRef::newNativeStateObject(rt_, serialized);
+    const bool holdsFunction = isRemoteFunction || (remoteFunctionCount_ != beforeRemoteCount);
+    if (holdsFunction) {
+      if (hasCacheRemoteFunctionBearing_) {
+        getCacheRemoteFunctionBearing().call(
+            rt_, val, ref, jsi::Value(shouldPersistRemote), jsi::Value(isRemoteFunction));
+      }
+    } else {
+      getWeakMapSet().callWithThis(rt_, *mappingEntriesObj_, val, ref);
+      getWeakMapSet().callWithThis(rt_, *mappingEntriesObj_, ref, serializableMappingFlag_);
+    }
+    if (depth == 0) {
+      directReturn_ = jsi::Value(rt_, std::move(ref));
     }
   }
 
@@ -300,32 +385,33 @@ class NativeSerializer {
       return std::make_shared<SerializableString>(val.getSymbol(rt_).toString(rt_));
     }
 
-    // Object / Function
-    if (depth >= kMaxSerializationDepth) {
-      throw jsi::JSError(
-          rt_, "[Worklets] Trying to convert a cyclic object to a serializable. This is not supported.");
-    }
-
-    DeepAncestorGuard cycleGuard;
-    if (depth >= kCycleDepthThreshold) {
-      for (const auto &ancestor : deepAncestors_) {
-        if (jsi::Value::strictEquals(rt_, ancestor, val)) {
-          throw jsi::JSError(
-              rt_, "[Worklets] Trying to convert a cyclic object to a serializable. This is not supported.");
-        }
-      }
-      deepAncestors_.emplace_back(rt_, val);
-      cycleGuard.ancestors = &deepAncestors_;
-    }
-
     auto obj = val.getObject(rt_);
 
-    // For nested objects (depth > 0), check serializableMappingEntries and NativeState<SerializableJSRef>
-    if (depth > 0 && !skipCacheLookup) {
+    // 0. Cache lookup BEFORE cycle/depth checks
+    if (!skipCacheLookup) {
       if (auto cached = tryLookupCache(obj, val, shouldPersistRemote, depth)) {
         return cached;
       }
     }
+
+    // Cycle detection (active ancestor stack) separate from recursion safety limit
+    ActiveAncestorGuard cycleGuard;
+    if (depth >= kCycleDepthThreshold) {
+      for (const auto &ancestor : activeAncestors_) {
+        if (jsi::Object::strictEquals(rt_, ancestor, obj)) {
+          throw jsi::JSError(
+              rt_, "[Worklets] Trying to convert a cyclic object to a serializable. This is not supported.");
+        }
+      }
+      if (depth >= kMaxSerializationDepth) {
+        throw jsi::JSError(
+            rt_, "[Worklets] Maximum serialization depth exceeded while converting object to a serializable.");
+      }
+      activeAncestors_.push_back(val.getObject(rt_));
+      cycleGuard.ancestors = &activeAncestors_;
+    }
+
+    const uint64_t beforeRemoteCount = remoteFunctionCount_;
 
     // 1. Array
     if (obj.isArray(rt_)) {
@@ -333,42 +419,37 @@ class NativeSerializer {
       const size_t len = arr.size(rt_);
       std::vector<std::shared_ptr<Serializable>> elements;
       elements.reserve(len);
-      const bool cacheTopLevelElements = (depth == 0 && hasMappingEntries_ && len <= 8);
       for (size_t i = 0; i < len; ++i) {
         auto elemVal = arr.getValueAtIndex(rt_, i);
-        if (cacheTopLevelElements && elemVal.isObject()) {
-          auto elemObj = elemVal.getObject(rt_);
-          if (auto cached = tryLookupCache(elemObj, elemVal, shouldPersistRemote, depth + 1)) {
-            elements.push_back(std::move(cached));
-            continue;
-          }
-          const bool prevHolds = holdsRemoteFunction_;
-          auto serialized = serializeValue(elemVal, shouldPersistRemote, depth + 1, /*skipCacheLookup=*/true);
-          cacheIfPure(elemVal, serialized, prevHolds);
-          elements.push_back(std::move(serialized));
-          continue;
-        }
         elements.push_back(serializeValue(elemVal, shouldPersistRemote, depth + 1));
       }
+      std::shared_ptr<Serializable> result;
       if (shouldPersistRemote) {
-        return std::make_shared<RetainingSerializable<SerializableArray>>(rt_, std::move(elements));
+        result = std::make_shared<RetainingSerializable<SerializableArray>>(rt_, std::move(elements));
+      } else {
+        result = std::make_shared<SerializableArray>(std::move(elements));
       }
-      return std::make_shared<SerializableArray>(std::move(elements));
+      cacheValue(val, result, shouldPersistRemote, beforeRemoteCount, depth);
+      return result;
     }
 
     // 2. Function (Import, RemoteFunction, Worklet, HostFunction, JS function)
     if (obj.isFunction(rt_)) {
-      return serializeFunction(obj, val, shouldPersistRemote, depth);
+      return serializeFunction(obj, val, shouldPersistRemote, beforeRemoteCount, depth);
     }
 
     // 3. HostObject
     if (obj.isHostObject(rt_)) {
-      return std::make_shared<SerializableHostObject>(rt_, obj.getHostObject(rt_));
+      auto result = std::make_shared<SerializableHostObject>(rt_, obj.getHostObject(rt_));
+      cacheValue(val, result, false, beforeRemoteCount, depth);
+      return result;
     }
 
     // 4. ArrayBuffer
     if (obj.isArrayBuffer(rt_)) {
-      return std::make_shared<SerializableArrayBuffer>(rt_, obj.getArrayBuffer(rt_));
+      auto result = std::make_shared<SerializableArrayBuffer>(rt_, obj.getArrayBuffer(rt_));
+      cacheValue(val, result, false, beforeRemoteCount, depth);
+      return result;
     }
 
     // 5. Prototype-based dispatch
@@ -376,7 +457,9 @@ class NativeSerializer {
 
     // 5a. Plain JS Object (most common case)
     if (isPlainJSObject(proto)) {
-      return serializePlainObject(obj, shouldPersistRemote, depth);
+      auto result = serializePlainObject(obj, val, shouldPersistRemote, depth);
+      cacheValue(val, result, shouldPersistRemote, beforeRemoteCount, depth);
+      return result;
     }
 
     // 5b. TurboModuleLike (prototype is a HostObject): delegate to JS fallback
@@ -386,19 +469,25 @@ class NativeSerializer {
 
     // 5c. Set
     if (obj.instanceOf(rt_, getSetCtor())) {
-      return serializeSet(obj, depth);
+      auto result = serializeSet(obj, depth);
+      cacheValue(val, result, false, beforeRemoteCount, depth);
+      return result;
     }
 
     // 5d. Map
     if (obj.instanceOf(rt_, getMapCtor())) {
-      return serializeMap(obj, depth);
+      auto result = serializeMap(obj, depth);
+      cacheValue(val, result, false, beforeRemoteCount, depth);
+      return result;
     }
 
     // 5e. RegExp
     if (obj.instanceOf(rt_, getRegExpCtor())) {
       auto source = obj.getProperty(rt_, "source").asString(rt_).utf8(rt_);
       auto flags = obj.getProperty(rt_, "flags").asString(rt_).utf8(rt_);
-      return std::make_shared<SerializableRegExp>(source, flags);
+      auto result = std::make_shared<SerializableRegExp>(source, flags);
+      cacheValue(val, result, false, beforeRemoteCount, depth);
+      return result;
     }
 
     // 5f. Error
@@ -412,28 +501,42 @@ class NativeSerializer {
       if (stackVal.isString()) {
         stack = stackVal.getString(rt_).utf8(rt_);
       }
-      return std::make_shared<SerializableError>(name, message, stack);
+      auto result = std::make_shared<SerializableError>(name, message, stack);
+      cacheValue(val, result, false, beforeRemoteCount, depth);
+      return result;
     }
 
     // 5g. ArrayBufferView (TypedArrays & DataView)
     if (isArrayBufferView(val)) {
-      return serializeArrayBufferView(obj);
+      auto result = serializeArrayBufferView(obj);
+      cacheValue(val, result, false, beforeRemoteCount, depth);
+      return result;
     }
 
     // 5h. Custom serializables / unsupported types: delegate to JS fallback
     return serializeViaFallback(val, shouldPersistRemote, depth);
   }
 
-  std::shared_ptr<Serializable> serializePlainObject(const jsi::Object &obj, bool shouldPersistRemote, int depth) {
-    auto propNames = obj.getPropertyNames(rt_);
-    const size_t size = propNames.size(rt_);
+  std::shared_ptr<Serializable>
+  serializePlainObject(const jsi::Object &obj, const jsi::Value &val, bool shouldPersistRemote, int depth) {
+    // Match Object.entries semantics: own enumerable string-keyed properties only,
+    // snapshotting all property values before recursing into child serialization.
+    auto keys = getOwnEnumerableKeys(val);
+    const size_t size = keys.size(rt_);
+    std::vector<std::pair<std::string, jsi::Value>> snapshot;
+    snapshot.reserve(size);
+    for (size_t i = 0; i < size; ++i) {
+      auto key = keys.getValueAtIndex(rt_, i).asString(rt_);
+      auto propVal = obj.getProperty(rt_, key);
+      snapshot.emplace_back(key.utf8(rt_), std::move(propVal));
+    }
+
     std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data;
     data.reserve(size);
-    for (size_t i = 0; i < size; ++i) {
-      auto key = propNames.getValueAtIndex(rt_, i).asString(rt_);
-      auto propVal = obj.getProperty(rt_, key);
-      data.emplace_back(key.utf8(rt_), serializeValue(propVal, shouldPersistRemote, depth + 1));
+    for (auto &[keyUtf8, propVal] : snapshot) {
+      data.emplace_back(std::move(keyUtf8), serializeValue(propVal, shouldPersistRemote, depth + 1));
     }
+
     std::shared_ptr<jsi::NativeState> nativeState;
     if (obj.hasNativeState(rt_)) {
       nativeState = obj.getNativeState(rt_);
@@ -444,37 +547,42 @@ class NativeSerializer {
     return std::make_shared<SerializableObject>(std::move(data), std::move(nativeState));
   }
 
-  std::shared_ptr<Serializable>
-  serializeFunction(const jsi::Object &obj, const jsi::Value &val, bool shouldPersistRemote, int depth) {
+  std::shared_ptr<Serializable> serializeFunction(
+      const jsi::Object &obj,
+      const jsi::Value &val,
+      bool shouldPersistRemote,
+      uint64_t beforeRemoteCount,
+      int depth) {
     if (isBundleModeEnabled_) {
       auto bundleData = obj.getProperty(rt_, "__bundleData");
       if (bundleData.isObject()) {
         auto bd = bundleData.getObject(rt_);
         const double source = bd.getProperty(rt_, "source").asNumber();
         auto imported = bd.getProperty(rt_, "imported").asString(rt_);
-        return std::make_shared<SerializableImport>(rt_, source, imported);
+        auto result = std::make_shared<SerializableImport>(rt_, source, imported);
+        cacheValue(val, result, false, beforeRemoteCount, depth);
+        return result;
       }
     }
 
     auto workletHash = obj.getProperty(rt_, "__workletHash");
     if (isTruthy(workletHash)) {
-      return serializeWorklet(obj, val, workletHash, shouldPersistRemote, depth);
+      auto result = serializeWorklet(obj, workletHash, shouldPersistRemote, depth);
+      cacheValue(val, result, shouldPersistRemote, beforeRemoteCount, depth);
+      return result;
     }
 
     auto fun = obj.getFunction(rt_);
-    std::string name;
-    if (isDev_) {
-      auto nameVal = fun.getProperty(rt_, "name");
-      if (nameVal.isString()) {
-        name = nameVal.getString(rt_).utf8(rt_);
-      }
-    }
-
     if (fun.isHostFunction(rt_)) {
-      holdsRemoteFunction_ = true;
+      ++remoteFunctionCount_;
+      unsigned int paramCount = 0u;
       auto lenVal = fun.getProperty(rt_, "length");
-      const auto paramCount = lenVal.isNumber() ? static_cast<unsigned int>(lenVal.getNumber()) : 0u;
-      return std::make_shared<SerializableHostFunction>(fun.getHostFunction(rt_), name, paramCount);
+      if (lenVal.isNumber()) {
+        tryNonNegativeIntegerToUInt(lenVal.getNumber(), paramCount);
+      }
+      auto result = std::make_shared<SerializableHostFunction>(fun.getHostFunction(rt_), "", paramCount);
+      cacheValue(val, result, false, beforeRemoteCount, depth, /*isRemoteFunction=*/true);
+      return result;
     }
 
     if (!isBundleModeEnabled_ && !hostIdentity_.isRNRuntime()) {
@@ -482,192 +590,102 @@ class NativeSerializer {
           "[Worklets] Cloning remote functions from Worklet Runtimes is only available in Bundle Mode.");
     }
 
-    holdsRemoteFunction_ = true;
-    return std::make_shared<SerializableRemoteFunction>(
-        name, std::move(fun), hostIdentity_, hostIdentity_.isRNRuntime() ? jsScheduler_ : nullptr);
+    ++remoteFunctionCount_;
+    auto result = std::make_shared<SerializableRemoteFunction>(
+        "", std::move(fun), hostIdentity_, hostIdentity_.isRNRuntime() ? jsScheduler_ : nullptr);
+    cacheValue(val, result, false, beforeRemoteCount, depth, /*isRemoteFunction=*/true);
+    return result;
   }
 
-  std::shared_ptr<Serializable> serializeWorklet(
-      const jsi::Object &obj,
-      const jsi::Value &val,
-      const jsi::Value &workletHash,
-      bool shouldPersistRemote,
-      int depth) {
-    // In DEV mode, nested worklets may need __pluginVersion check and registerWorkletStackDetails
-    if (isDev_ && depth > 0 && hasFallback_) {
-      if (!obj.getProperty(rt_, "__stackDetails").isUndefined() ||
-          !obj.getProperty(rt_, "__pluginVersion").isUndefined()) {
-        return serializeViaFallback(val, shouldPersistRemote, depth);
-      }
+  std::shared_ptr<Serializable>
+  serializeWorklet(const jsi::Object &obj, const jsi::Value &workletHash, bool shouldPersistRemote, int depth) {
+    // Only strip __stackDetails on worklet functions, never on plain functions.
+    auto stackDetails = obj.getProperty(rt_, "__stackDetails");
+    if (isTruthy(stackDetails)) {
+      obj.deleteProperty(rt_, "__stackDetails");
     }
 
-    const bool prevHolds = holdsRemoteFunction_;
     std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data;
     data.reserve(3);
     data.emplace_back("__workletHash", serializeValue(workletHash, shouldPersistRemote, depth + 1));
 
     auto closureVal = obj.getProperty(rt_, "__closure");
     if (!closureVal.isUndefined()) {
-      data.emplace_back("__closure", serializeClosure(closureVal, shouldPersistRemote, depth + 1));
+      data.emplace_back("__closure", serializeValue(closureVal, shouldPersistRemote, depth + 1));
     }
 
     auto initDataVal = obj.getProperty(rt_, "__initData");
     if (!initDataVal.isUndefined()) {
-      data.emplace_back("__initData", serializeInitData(initDataVal, depth + 1));
+      // Retain __initData so worklet code/sourceMap/location are deserialized once.
+      data.emplace_back("__initData", serializeValue(initDataVal, true, depth + 1));
     }
 
-    std::shared_ptr<Serializable> result;
     if (hostIdentity_.isRNRuntime() || isBundleModeEnabled_) {
-      result = std::make_shared<RetainingSerializable<SerializableWorklet>>(rt_, std::move(data));
-    } else {
-      result = std::make_shared<SerializableWorklet>(rt_, std::move(data));
+      return std::make_shared<RetainingSerializable<SerializableWorklet>>(rt_, std::move(data));
     }
-    if (depth > 0) {
-      cacheIfPure(val, result, prevHolds);
-    }
-    return result;
-  }
-
-  std::shared_ptr<Serializable> serializeClosure(const jsi::Value &closureVal, bool shouldPersistRemote, int depth) {
-    if (!closureVal.isObject()) {
-      return serializeValue(closureVal, shouldPersistRemote, depth);
-    }
-    auto closureObj = closureVal.getObject(rt_);
-    if (auto cached = tryLookupCache(closureObj, closureVal, shouldPersistRemote, depth)) {
-      return cached;
-    }
-    if (closureObj.isArray(rt_)) {
-      const bool prevClosureHolds = holdsRemoteFunction_;
-      auto arr = closureObj.getArray(rt_);
-      const size_t len = arr.size(rt_);
-      std::vector<std::shared_ptr<Serializable>> elements;
-      elements.reserve(len);
-      for (size_t i = 0; i < len; ++i) {
-        auto elemVal = arr.getValueAtIndex(rt_, i);
-        if (hasMappingEntries_ && elemVal.isObject()) {
-          auto elemObj = elemVal.getObject(rt_);
-          if (auto cached = tryLookupCache(elemObj, elemVal, shouldPersistRemote, depth + 1)) {
-            elements.push_back(std::move(cached));
-            continue;
-          }
-          const bool prevHolds = holdsRemoteFunction_;
-          auto serialized = serializeValue(elemVal, shouldPersistRemote, depth + 1, /*skipCacheLookup=*/true);
-          cacheIfPure(elemVal, serialized, prevHolds);
-          elements.push_back(std::move(serialized));
-          continue;
-        }
-        elements.push_back(serializeValue(elemVal, shouldPersistRemote, depth + 1));
-      }
-      std::shared_ptr<Serializable> result;
-      if (shouldPersistRemote) {
-        result = std::make_shared<RetainingSerializable<SerializableArray>>(rt_, std::move(elements));
-      } else {
-        result = std::make_shared<SerializableArray>(std::move(elements));
-      }
-      cacheIfPure(closureVal, result, prevClosureHolds);
-      return result;
-    }
-
-    auto proto = getPrototypeOf(closureVal);
-    if (!isPlainJSObject(proto)) {
-      return serializeValue(closureVal, shouldPersistRemote, depth, /*skipCacheLookup=*/true);
-    }
-
-    const bool prevClosureHolds = holdsRemoteFunction_;
-    auto propNames = closureObj.getPropertyNames(rt_);
-    const size_t size = propNames.size(rt_);
-    std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data;
-    data.reserve(size);
-
-    for (size_t i = 0; i < size; ++i) {
-      auto key = propNames.getValueAtIndex(rt_, i).asString(rt_);
-      auto keyUtf8 = key.utf8(rt_);
-      auto propVal = closureObj.getProperty(rt_, key);
-      if (hasMappingEntries_ && propVal.isObject()) {
-        auto propObj = propVal.getObject(rt_);
-        if (auto cached = tryLookupCache(propObj, propVal, shouldPersistRemote, depth + 1)) {
-          data.emplace_back(std::move(keyUtf8), std::move(cached));
-          continue;
-        }
-        const bool prevHolds = holdsRemoteFunction_;
-        auto serialized = serializeValue(propVal, shouldPersistRemote, depth + 1, /*skipCacheLookup=*/true);
-        cacheIfPure(propVal, serialized, prevHolds);
-        data.emplace_back(std::move(keyUtf8), std::move(serialized));
-        continue;
-      }
-      data.emplace_back(std::move(keyUtf8), serializeValue(propVal, shouldPersistRemote, depth + 1));
-    }
-
-    std::shared_ptr<jsi::NativeState> nativeState;
-    if (closureObj.hasNativeState(rt_)) {
-      nativeState = closureObj.getNativeState(rt_);
-    }
-
-    std::shared_ptr<Serializable> result;
-    if (shouldPersistRemote) {
-      result = std::make_shared<RetainingSerializable<SerializableObject>>(rt_, std::move(data), std::move(nativeState));
-    } else {
-      result = std::make_shared<SerializableObject>(std::move(data), std::move(nativeState));
-    }
-    cacheIfPure(closureVal, result, prevClosureHolds);
-    return result;
-  }
-
-  std::shared_ptr<Serializable> serializeInitData(const jsi::Value &initDataVal, int depth) {
-    if (!initDataVal.isObject()) {
-      return serializeValue(initDataVal, true, depth);
-    }
-    auto initDataObj = initDataVal.getObject(rt_);
-    if (auto cached = tryLookupCache(initDataObj, initDataVal, true, depth)) {
-      return cached;
-    }
-    const bool prevHolds = holdsRemoteFunction_;
-    auto serialized = serializeValue(initDataVal, true, depth, /*skipCacheLookup=*/true);
-    // Cache __initData so subsequent closures of the same worklet reuse it
-    cacheIfPure(initDataVal, serialized, prevHolds);
-    return serialized;
+    return std::make_shared<SerializableWorklet>(rt_, std::move(data));
   }
 
   std::shared_ptr<Serializable> serializeSet(const jsi::Object &obj, int depth) {
     std::vector<std::shared_ptr<Serializable>> elements;
     auto sizeVal = obj.getProperty(rt_, "size");
-    if (sizeVal.isNumber()) {
-      elements.reserve(static_cast<size_t>(sizeVal.getNumber()));
+    size_t sz = 0;
+    if (sizeVal.isNumber() && tryNonNegativeIntegerToSizeT(sizeVal.getNumber(), sz)) {
+      elements.reserve(std::min(sz, kMaxSpeculativeReserve));
     }
-    auto forEach = obj.getPropertyAsFunction(rt_, "forEach");
-    auto callback = jsi::Function::createFromHostFunction(
-        rt_,
-        jsi::PropNameID::forAscii(rt_, "forEach"),
-        1,
-        [this, &elements, depth](jsi::Runtime &, const jsi::Value &, const jsi::Value *args, size_t count) {
-          const jsi::Value undef = jsi::Value::undefined();
-          elements.push_back(serializeValue(count > 0 ? args[0] : undef, false, depth + 1));
-          return jsi::Value::undefined();
-        });
-    forEach.callWithThis(rt_, obj, std::move(callback));
+
+    // Consume Set iterator synchronously via [Symbol.iterator]() + next() with zero escaped callbacks.
+    auto iterFn = obj.getProperty(rt_, getSymbolIterator()).asObject(rt_).asFunction(rt_);
+    auto iter = iterFn.callWithThis(rt_, obj).asObject(rt_);
+    auto nextFn = iter.getPropertyAsFunction(rt_, "next");
+    while (true) {
+      auto step = nextFn.callWithThis(rt_, iter).asObject(rt_);
+      if (isTruthy(step.getProperty(rt_, "done"))) {
+        break;
+      }
+      auto elemVal = step.getProperty(rt_, "value");
+      elements.push_back(serializeValue(elemVal, false, depth + 1));
+    }
     return std::make_shared<SerializableSet>(std::move(elements));
   }
 
   std::shared_ptr<Serializable> serializeMap(const jsi::Object &obj, int depth) {
     std::vector<std::pair<std::shared_ptr<Serializable>, std::shared_ptr<Serializable>>> entries;
     auto sizeVal = obj.getProperty(rt_, "size");
-    if (sizeVal.isNumber()) {
-      entries.reserve(static_cast<size_t>(sizeVal.getNumber()));
+    size_t sz = 0;
+    if (sizeVal.isNumber() && tryNonNegativeIntegerToSizeT(sizeVal.getNumber(), sz)) {
+      entries.reserve(std::min(sz, kMaxSpeculativeReserve));
     }
-    auto forEach = obj.getPropertyAsFunction(rt_, "forEach");
-    auto callback = jsi::Function::createFromHostFunction(
-        rt_,
-        jsi::PropNameID::forAscii(rt_, "forEach"),
-        2,
-        [this, &entries, depth](jsi::Runtime &, const jsi::Value &, const jsi::Value *args, size_t count) {
-          // Map.prototype.forEach invokes callback(value, key, map)
-          const jsi::Value undef = jsi::Value::undefined();
-          auto key = serializeValue(count > 1 ? args[1] : undef, false, depth + 1);
-          auto val = serializeValue(count > 0 ? args[0] : undef, false, depth + 1);
-          entries.emplace_back(std::move(key), std::move(val));
-          return jsi::Value::undefined();
-        });
-    forEach.callWithThis(rt_, obj, std::move(callback));
+
+    // Consume Map iterator synchronously via entries() + next() with zero escaped callbacks.
+    auto entriesFn = obj.getPropertyAsFunction(rt_, "entries");
+    auto iter = entriesFn.callWithThis(rt_, obj).asObject(rt_);
+    auto nextFn = iter.getPropertyAsFunction(rt_, "next");
+    while (true) {
+      auto step = nextFn.callWithThis(rt_, iter).asObject(rt_);
+      if (isTruthy(step.getProperty(rt_, "done"))) {
+        break;
+      }
+      auto pairObj = step.getProperty(rt_, "value").asObject(rt_);
+      jsi::Value keyVal = jsi::Value::undefined();
+      jsi::Value valVal = jsi::Value::undefined();
+      if (pairObj.isArray(rt_)) {
+        auto pairArr = pairObj.getArray(rt_);
+        const size_t pairLen = pairArr.size(rt_);
+        if (pairLen > 0) {
+          keyVal = pairArr.getValueAtIndex(rt_, 0);
+        }
+        if (pairLen > 1) {
+          valVal = pairArr.getValueAtIndex(rt_, 1);
+        }
+      } else {
+        keyVal = pairObj.getProperty(rt_, "0");
+        valVal = pairObj.getProperty(rt_, "1");
+      }
+      auto key = serializeValue(keyVal, false, depth + 1);
+      auto val = serializeValue(valVal, false, depth + 1);
+      entries.emplace_back(std::move(key), std::move(val));
+    }
     return std::make_shared<SerializableMap>(std::move(entries));
   }
 
@@ -677,31 +695,55 @@ class NativeSerializer {
     if (!isValidArrayViewName(typeName)) {
       throw jsi::JSError(rt_, "[Worklets] Invalid array view name `" + typeName + "`.");
     }
-    auto buffer = obj.getPropertyAsObject(rt_, "buffer").getArrayBuffer(rt_);
-    const auto byteOffset = static_cast<size_t>(obj.getProperty(rt_, "byteOffset").asNumber());
-    const auto length = typeName == "DataView"
-        ? static_cast<size_t>(obj.getProperty(rt_, "byteLength").asNumber())
-        : static_cast<size_t>(obj.getProperty(rt_, "length").asNumber());
+
+    auto bufVal = obj.getProperty(rt_, "buffer");
+    if (!bufVal.isObject()) {
+      throw jsi::JSError(rt_, "[Worklets] Expected ArrayBufferView.buffer to be an ArrayBuffer.");
+    }
+    auto bufObj = bufVal.getObject(rt_);
+    if (!bufObj.isArrayBuffer(rt_)) {
+      throw jsi::JSError(rt_, "[Worklets] Expected ArrayBufferView.buffer to be an ArrayBuffer.");
+    }
+    auto buffer = bufObj.getArrayBuffer(rt_);
+
+    size_t byteOffset = 0;
+    auto byteOffsetVal = obj.getProperty(rt_, "byteOffset");
+    if (!byteOffsetVal.isNumber() || !tryNonNegativeIntegerToSizeT(byteOffsetVal.getNumber(), byteOffset)) {
+      throw jsi::JSError(rt_, "[Worklets] Invalid ArrayBufferView byteOffset.");
+    }
+
+    size_t length = 0;
+    auto lengthVal = obj.getProperty(rt_, typeName == "DataView" ? "byteLength" : "length");
+    if (!lengthVal.isNumber() || !tryNonNegativeIntegerToSizeT(lengthVal.getNumber(), length)) {
+      throw jsi::JSError(rt_, "[Worklets] Invalid ArrayBufferView length.");
+    }
+
     return std::make_shared<SerializableArrayBuffer>(rt_, buffer, ArrayBufferMetadata{typeName, byteOffset, length});
   }
 
   jsi::Runtime &rt_;
+  const jsi::Value &serializableMappingFlag_;
   const jsi::Value &remoteFunctionBearingFlag_;
+  const jsi::Value &cacheRemoteFunctionBearing_;
   const jsi::Value &fallbackSerializer_;
-  bool isDev_;
   bool isBundleModeEnabled_;
   const RuntimeIdentity &hostIdentity_;
   const std::shared_ptr<JSScheduler> &jsScheduler_;
   bool hasMappingEntries_;
+  bool hasCacheRemoteFunctionBearing_;
   bool hasFallback_;
-  bool holdsRemoteFunction_{false};
+  uint64_t remoteFunctionCount_{0};
+  bool fellBackAtRoot_{false};
   std::optional<jsi::Value> directReturn_;
 
   std::optional<jsi::Object> mappingEntriesObj_;
   std::optional<jsi::Function> weakMapGet_;
   std::optional<jsi::Function> weakMapSet_;
+  std::optional<jsi::Function> cacheRemoteFunctionBearingFn_;
   std::optional<jsi::Function> objectGetPrototypeOf_;
+  std::optional<jsi::Function> objectKeys_;
   std::optional<jsi::Value> objectPrototype_;
+  std::optional<jsi::PropNameID> symbolIterator_;
   std::optional<jsi::Function> setCtor_;
   std::optional<jsi::Function> mapCtor_;
   std::optional<jsi::Function> regExpCtor_;
@@ -710,7 +752,7 @@ class NativeSerializer {
   std::optional<jsi::Function> arrayBufferIsView_;
   std::optional<jsi::Function> fallbackFn_;
 
-  std::vector<jsi::Value> deepAncestors_;
+  std::vector<jsi::Object> activeAncestors_;
 };
 
 } // namespace
@@ -720,24 +762,26 @@ jsi::Value makeSerializableNative(
     const jsi::Value &value,
     bool shouldPersistRemote,
     const jsi::Value &mappingEntries,
+    const jsi::Value &serializableMappingFlag,
     const jsi::Value &remoteFunctionBearingFlag,
+    const jsi::Value &cacheRemoteFunctionBearing,
     const jsi::Value &fallbackSerializer,
     const jsi::Value &onRemoteFunction,
-    bool isDev,
     bool isBundleModeEnabled,
     const RuntimeIdentity &hostIdentity,
     const std::shared_ptr<JSScheduler> &jsScheduler) {
   NativeSerializer serializer(
       rt,
       mappingEntries,
+      serializableMappingFlag,
       remoteFunctionBearingFlag,
+      cacheRemoteFunctionBearing,
       fallbackSerializer,
-      isDev,
       isBundleModeEnabled,
       hostIdentity,
       jsScheduler);
   auto result = serializer.serializeTopLevel(value, shouldPersistRemote);
-  if (serializer.holdsRemoteFunction() && onRemoteFunction.isObject()) {
+  if (serializer.holdsRemoteFunction() && !serializer.fellBackAtRoot() && onRemoteFunction.isObject()) {
     onRemoteFunction.getObject(rt).asFunction(rt).call(rt);
   }
   return result;
