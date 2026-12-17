@@ -15,6 +15,7 @@ import type {
   InitialComponentProps,
   IPropsFilter,
 } from './commonTypes';
+import type { InitialInlineValues } from './InlinePropManager';
 import { getInlineStyle, hasInlineStyles } from './InlinePropManager';
 import { svgHitTestResponder } from './platform';
 import {
@@ -34,6 +35,7 @@ function dummyListener() {
 export class PropsFilter implements IPropsFilter {
   private _initialPropsMap = new Map<AnimatedStyleHandle, StyleProps>();
   private _initialInlineStyles: Record<string, unknown>[] = [];
+  private _initialInlineValues: InitialInlineValues = {};
   private _initialInlineProps: Record<string, unknown> = {};
 
   public filterNonAnimatedProps(
@@ -45,10 +47,11 @@ export class PropsFilter implements IPropsFilter {
     let hasPseudoSelectors = false;
     // React Native clears the values the animation backend wrote after each
     // React commit, so inline shared values keep their first-render values on
-    // every render. Without the backend they render only on the first render.
-    const initialInlineProps = USE_ANIMATION_BACKEND
-      ? this._initialInlineProps
-      : {};
+    // every render. Without the backend they render only on the first render,
+    // except for the text of a Text: React replaces the RawText when this
+    // string changes, and the replacement loses the text the UI thread wrote.
+    const rendersText = component.ChildComponent.displayName === 'Text';
+    const initialInlineProps = this._initialInlineProps;
 
     for (const key in inputProps) {
       const value = inputProps[key];
@@ -74,6 +77,7 @@ export class PropsFilter implements IPropsFilter {
               USE_ANIMATION_BACKEND
                 ? (this._initialInlineStyles[index] ??= {})
                 : {},
+              USE_ANIMATION_BACKEND ? this._initialInlineValues : {},
               component._isFirstRender
             );
           } else {
@@ -107,7 +111,12 @@ export class PropsFilter implements IPropsFilter {
         if (component._isFirstRender) {
           initialInlineProps[key] = value.value;
         }
-        if (key in initialInlineProps) {
+        if (
+          key in initialInlineProps &&
+          (component._isFirstRender ||
+            USE_ANIMATION_BACKEND ||
+            (rendersText && key === 'children'))
+        ) {
           props[key] = initialInlineProps[key];
         }
       } else {

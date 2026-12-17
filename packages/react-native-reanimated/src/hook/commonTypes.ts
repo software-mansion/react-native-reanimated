@@ -109,6 +109,7 @@ export interface AnimatedStyleHandle<Style = DefaultStyle> {
     updater: () => AnimatedStyle<Style>;
   };
   styleUpdaterContainer: StyleUpdaterContainer;
+  remoteState: { last: AnimatedStyle<Style> };
 }
 
 export interface JestAnimatedStyleHandle<

@@ -230,4 +230,16 @@ describe('Tests of inline styles', () => {
       shadowOffset: { width: 5, height: 0 },
     });
   });
+
+  test('a re-render leaves out inline shared values without the animation backend', () => {
+    function Box({ testID }: { testID: string }) {
+      const width = useSharedValue(100);
+      return <Animated.View testID={testID} style={{ width, height: 50 }} />;
+    }
+    const { rerender } = render(<Box testID="a" />);
+
+    rerender(<Box testID="b" />);
+
+    expect(screen.getByTestId('b').props.style).toEqual([{ height: 50 }]);
+  });
 });

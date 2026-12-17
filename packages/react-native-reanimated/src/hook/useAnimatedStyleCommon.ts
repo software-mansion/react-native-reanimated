@@ -17,15 +17,26 @@ import { isAnimated, shallowEqual } from './utils';
 
 export function createAnimatedStyleHandle<THandle extends object>(
   handle: THandle,
-  styleUpdaterContainer: StyleUpdaterContainer
-): THandle & { styleUpdaterContainer: StyleUpdaterContainer } {
-  Object.defineProperty(handle, 'styleUpdaterContainer', {
-    enumerable: false,
-    value: styleUpdaterContainer,
+  styleUpdaterContainer: StyleUpdaterContainer,
+  remoteState: AnimatedState
+): THandle & {
+  styleUpdaterContainer: StyleUpdaterContainer;
+  remoteState: AnimatedState;
+} {
+  Object.defineProperties(handle, {
+    styleUpdaterContainer: {
+      enumerable: false,
+      value: styleUpdaterContainer,
+    },
+    remoteState: {
+      enumerable: false,
+      value: remoteState,
+    },
   });
 
   return handle as THandle & {
     styleUpdaterContainer: StyleUpdaterContainer;
+    remoteState: AnimatedState;
   };
 }
 

@@ -153,7 +153,8 @@ export function useAnimatedStyle<Style extends DefaultStyle | AnimatedProps>(
         viewDescriptors,
         initial,
       },
-      styleUpdaterContainer
+      styleUpdaterContainer,
+      remoteState
     );
   }
 

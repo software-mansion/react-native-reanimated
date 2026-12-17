@@ -106,6 +106,24 @@ function InlineOrStaticWidthBox({
   );
 }
 
+function WidthUnderAnimatedStyleBox({
+  width,
+  isWide,
+}: {
+  width: SharedValue<number> | number;
+  isWide: SharedValue<boolean>;
+}) {
+  const ref = useTestRef(BOX_REF);
+  const animatedStyle = useAnimatedStyle(() =>
+    isWide.value ? { opacity: 1, width: 3 * WIDTH } : { opacity: 1 }
+  );
+  return (
+    <View style={styles.container}>
+      <Animated.View ref={ref} style={[styles.box, { width }, animatedStyle]} />
+    </View>
+  );
+}
+
 async function readMountedViewProp(prop: 'width' | 'opacity') {
   return (await getTestComponent(BOX_REF).getMountedViewProps())?.[prop] ?? -1;
 }
@@ -231,6 +249,25 @@ describe('animated values after an unrelated React commit and a re-render', () =
 
     await expectEventually(() => readMountedViewProp('width')).toBe(
       WIDTH,
+      ComparisonMode.PIXEL
+    );
+  });
+
+  test('static value under a key that an animated style added after mount', async () => {
+    const width = makeMutable(WIDTH);
+    const isWide = makeMutable(false);
+    await render(<WidthUnderAnimatedStyleBox width={width} isWide={isWide} />);
+    isWide.value = true;
+    await expectEventually(() => readMountedViewProp('width')).toBe(
+      3 * WIDTH,
+      ComparisonMode.PIXEL
+    );
+
+    await render(<WidthUnderAnimatedStyleBox width={WIDTH} isWide={isWide} />);
+    await waitForFrames(5);
+
+    expect(await readMountedViewProp('width')).toBe(
+      3 * WIDTH,
       ComparisonMode.PIXEL
     );
   });
