@@ -47,16 +47,10 @@ export function installSynchronizableUnpacker() {
       if (typeof valueOrFunction === 'function') {
         const func = valueOrFunction as (prev: TValue) => TValue;
         synchronizable.lock();
-        if (__DEV__) {
-          try {
-            const prev = synchronizable.getBlocking();
-            setBlockingValue(func(prev));
-          } finally {
-            synchronizable.unlock();
-          }
-        } else {
+        try {
           const prev = synchronizable.getBlocking();
           setBlockingValue(func(prev));
+        } finally {
           synchronizable.unlock();
         }
       } else {
