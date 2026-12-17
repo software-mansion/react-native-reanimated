@@ -209,6 +209,32 @@ See https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting
     );
   }
 
+  createSerializableNative<TValue>(
+    value: TValue,
+    shouldPersistRemote: boolean,
+    mappingEntries: WeakMap<object, unknown> | undefined,
+    remoteFunctionBearingFlag: symbol | undefined,
+    fallbackSerializer:
+      | ((
+          value: unknown,
+          shouldPersistRemote: boolean,
+          depth: number
+        ) => SerializableRef<unknown>)
+      | undefined,
+    onRemoteFunction: (() => void) | undefined,
+    isDev: boolean
+  ): SerializableRef<TValue> {
+    return this.#workletsModuleProxy.createSerializableNative(
+      value,
+      shouldPersistRemote,
+      mappingEntries,
+      remoteFunctionBearingFlag,
+      fallbackSerializer,
+      onRemoteFunction,
+      isDev
+    );
+  }
+
   makeWeakSerializableRef(serializable: SerializableRef<unknown>): object {
     return this.#workletsModuleProxy.makeWeakSerializableRef(serializable);
   }

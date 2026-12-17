@@ -202,7 +202,163 @@ function formatSerializationPath(): string {
   return serializationPathStack.join('');
 }
 
+let nativeFellBackAtCurrentRoot = false;
+
+function onNativeRemoteFunction() {
+  functionsSeen++;
+}
+
+function nativeFallback(
+  value: unknown,
+  shouldPersistRemote: boolean,
+  depth: number
+): SerializableRef<unknown> {
+  if (depth === 0) {
+    nativeFellBackAtCurrentRoot = true;
+  }
+  return createSerializableJS(value, shouldPersistRemote, depth);
+}
+
+function createSerializableWithNative<TValue extends object>(
+  value: TValue,
+  shouldPersistRemote: boolean
+): SerializableRef<TValue> {
+  if (__DEV__ && isWorkletFunction(value)) {
+    const babelVersion = value.__pluginVersion;
+    if (babelVersion !== undefined && babelVersion !== jsVersion) {
+      throw new Error(
+        `[Worklets] Mismatch between JavaScript code version and Worklets Babel plugin version (${jsVersion} vs. ${babelVersion}).
+    See \`https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting#mismatch-between-javascript-code-version-and-worklets-babel-plugin-version\` for more details.
+    Offending code was: \`${getWorkletCode(value)}\``
+      );
+    }
+    const stackDetails = value.__stackDetails;
+    if (stackDetails) {
+      registerWorkletStackDetails(value.__workletHash, stackDetails);
+    }
+  }
+  if (
+    typeof value === 'function' &&
+    (value as WorkletFunction).__stackDetails
+  ) {
+    delete (value as WorkletFunction).__stackDetails;
+  }
+
+  const prevFellBack = nativeFellBackAtCurrentRoot;
+  nativeFellBackAtCurrentRoot = false;
+  const seen = functionsSeen;
+  let clone: SerializableRef<TValue>;
+  let fellBack: boolean;
+  try {
+    clone = WorkletsModule.createSerializableNative(
+      value,
+      shouldPersistRemote,
+      serializableMappingEntries,
+      remoteFunctionBearingFlag,
+      nativeFallback,
+      onNativeRemoteFunction,
+      __DEV__
+    ) as SerializableRef<TValue>;
+    fellBack = nativeFellBackAtCurrentRoot;
+  } finally {
+    nativeFellBackAtCurrentRoot = prevFellBack;
+  }
+
+  if (fellBack) {
+    return clone;
+  }
+
+  const holdsFunction = functionsSeen !== seen;
+  if (clone === (value as unknown)) {
+    serializableMappingEntries.set(
+      value,
+      holdsFunction ? remoteFunctionBearingFlag : serializableMappingFlag
+    );
+  } else if (
+    typeof value === 'function' &&
+    !isWorkletFunction(value) &&
+    !(
+      globalThis._WORKLETS_BUNDLE_MODE_ENABLED &&
+      (value as unknown as WorkletImport).__bundleData
+    )
+  ) {
+    if (globalThis.WeakRef) {
+      serializableMappingEntries.set(
+        value,
+        RemoteFunctionBearingEntry.forRemoteFunction(clone)
+      );
+    }
+    markRemoteFunctionBearing(clone);
+    freezeObjectInDev(value);
+  } else {
+    cacheClone(value, clone, holdsFunction, shouldPersistRemote);
+    if (
+      __DEV__ &&
+      (Array.isArray(value) ||
+        isPlainJSObject(value) ||
+        isWorkletFunction(value) ||
+        value instanceof Map ||
+        value instanceof Set)
+    ) {
+      freezeObjectInDev(value);
+    }
+  }
+
+  return clone;
+}
+
 export function createSerializable<TValue>(
+  value: TValue,
+  shouldPersistRemote = false,
+  depth = 0
+): SerializableRef<TValue> {
+  if (typeof value === 'string') {
+    return cloneString(value) as SerializableRef<TValue>;
+  }
+
+  if (typeof value === 'number') {
+    return cloneNumber(value) as SerializableRef<TValue>;
+  }
+
+  if (typeof value === 'boolean') {
+    return cloneBoolean(value) as SerializableRef<TValue>;
+  }
+
+  if (typeof value === 'bigint') {
+    return cloneBigInt(value) as SerializableRef<TValue>;
+  }
+
+  if (typeof value === 'symbol') {
+    return cloneString(String(value)) as SerializableRef<TValue>;
+  }
+
+  if (value === undefined) {
+    return cloneUndefined() as SerializableRef<TValue>;
+  }
+
+  if (value === null) {
+    return cloneNull() as SerializableRef<TValue>;
+  }
+
+  const cached = getFromCache(value);
+  if (cached !== undefined) {
+    return cached as SerializableRef<TValue>;
+  }
+
+  if (
+    depth === 0 &&
+    typeof WorkletsModule.createSerializableNative === 'function'
+  ) {
+    return createSerializableWithNative(
+      value as object,
+      shouldPersistRemote
+    ) as SerializableRef<TValue>;
+  }
+
+  return createSerializableJS(value, shouldPersistRemote, depth);
+}
+
+function createSerializableJS<TValue>(
   value: TValue,
   shouldPersistRemote = false,
   depth = 0
@@ -341,7 +497,9 @@ export function createSerializableArray<TValue extends unknown[]>(
   }
   return (
     (getFromCache(value) as SerializableRef<TValue> | undefined) ??
-    cloneArray(value, false, 0)
+    (typeof WorkletsModule.createSerializableNative === 'function'
+      ? createSerializableWithNative(value, false)
+      : cloneArray(value, false, 0))
   );
 }
 
@@ -362,7 +520,9 @@ export function createSerializableObject<TValue extends object>(
   }
   return (
     (getFromCache(value) as SerializableRef<TValue> | undefined) ??
-    clonePlainJSObject(value, false, 0)
+    (typeof WorkletsModule.createSerializableNative === 'function'
+      ? createSerializableWithNative(value, false)
+      : clonePlainJSObject(value, false, 0))
   );
 }
 
@@ -373,7 +533,9 @@ export function createSerializableMap<TKey, TValue>(
     throw new Error('[Worklets] `createSerializableMap` expects a Map.');
   }
   return ((getFromCache(value) as SerializableRef<Map<unknown, unknown>>) ??
-    cloneMap(value)) as SerializableRef<Map<TKey, TValue>>;
+    (typeof WorkletsModule.createSerializableNative === 'function'
+      ? createSerializableWithNative(value, false)
+      : cloneMap(value))) as SerializableRef<Map<TKey, TValue>>;
 }
 
 export function createSerializableSet<TValue>(
@@ -383,7 +545,9 @@ export function createSerializableSet<TValue>(
     throw new Error('[Worklets] `createSerializableSet` expects a Set.');
   }
   return ((getFromCache(value) as SerializableRef<Set<unknown>>) ??
-    cloneSet(value)) as SerializableRef<Set<TValue>>;
+    (typeof WorkletsModule.createSerializableNative === 'function'
+      ? createSerializableWithNative(value, false)
+      : cloneSet(value))) as SerializableRef<Set<TValue>>;
 }
 
 export function createSerializableError<TValue extends Error>(
@@ -531,11 +695,16 @@ export function createSerializableWorklet<
   }
   return (
     (getFromCache(value) as SerializableRef<TValue> | undefined) ??
-    (cloneWorklet(
-      value as unknown as WorkletFunction,
-      false,
-      0
-    ) as unknown as SerializableRef<TValue>)
+    (typeof WorkletsModule.createSerializableNative === 'function'
+      ? (createSerializableWithNative(
+          value as unknown as WorkletFunction,
+          false
+        ) as unknown as SerializableRef<TValue>)
+      : (cloneWorklet(
+          value as unknown as WorkletFunction,
+          false,
+          0
+        ) as unknown as SerializableRef<TValue>))
   );
 }
 
@@ -1244,6 +1413,26 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
     return globalThis.__workletsModuleProxy.createSerializableLEGACY(
       value,
       undefined
+    ) as FlatSerializableRef<TValue>;
+  }
+  if (
+    ((typeof value === 'object' && value !== null) ||
+      typeof value === 'function') &&
+    typeof globalThis.__workletsModuleProxy?.createSerializableNative ===
+      'function'
+  ) {
+    return globalThis.__workletsModuleProxy.createSerializableNative(
+      value,
+      false,
+      undefined,
+      undefined,
+      cloneRecursive as (
+        val: unknown,
+        shouldPersistRemote: boolean,
+        depth: number
+      ) => SerializableRef<unknown>,
+      undefined,
+      __DEV__
     ) as FlatSerializableRef<TValue>;
   }
   return cloneRecursive(value);
