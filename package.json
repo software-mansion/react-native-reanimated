@@ -84,6 +84,7 @@
   "resolutions": {
     "metro": "0.88.2",
     "metro-runtime": "0.88.2",
-    "@react-native/metro-babel-transformer": "0.89.0"
+    "@react-native/metro-babel-transformer": "0.89.0",
+    "react-native-gesture-handler@npm:3.5.0": "patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-autoworkletization.patch"
   }
 }

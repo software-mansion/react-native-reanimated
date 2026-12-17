@@ -1,10 +1,7 @@
 import type { ConfigAPI, NodePath, PluginItem, Visitor } from '@babel/core';
 import type { CallExpression, ClassMethod, Directive } from '@babel/types';
 
-import {
-  addDirectivesToKnownCallback,
-  handleWorkletizableCallback,
-} from './autoworkletization';
+import { handleWorkletizableCallback } from './autoworkletization';
 import { processIfWorkletMethod } from './classMethod';
 import { handleWorkletDirective } from './directives';
 import { initializeState } from './globals';
@@ -81,11 +78,6 @@ export function getAutoworkletizationMicroPlugin(): Visitor<WorkletsPluginPass> 
     CallExpression: {
       enter(path: NodePath<CallExpression>, state: WorkletsPluginPass) {
         handleWorkletizableCallback(path, state);
-      },
-    },
-    [WorkletizableFunction]: {
-      enter(path: NodePath) {
-        addDirectivesToKnownCallback(path as NodePath<WorkletizableFunction>);
       },
     },
     Directive: {

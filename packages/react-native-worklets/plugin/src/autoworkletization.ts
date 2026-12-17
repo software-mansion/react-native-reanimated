@@ -1,105 +1,21 @@
 import type { NodePath } from '@babel/core';
-import type { CallExpression } from '@babel/types';
+import type { CallExpression, Expression } from '@babel/types';
 import {
+  isCallExpression,
   isIdentifier,
+  isMemberExpression,
+  isNewExpression,
+  isNumericLiteral,
   isSequenceExpression,
   isStringLiteral,
   isV8IntrinsicIdentifier,
 } from '@babel/types';
 
+import type { Autoworkletization } from './autoworkletizationConfig';
 import { addWorkletDirectivesToPath } from './directives';
 import { forEachWorkletizableFunction } from './findWorklet';
-import {
-  gestureHandlerBuilderMethods,
-  gestureHandlerObjectHooks,
-  isGestureHandlerEventCallback,
-  isGestureObjectEventCallbackMethod,
-} from './gestureHandlerAutoworkletization';
-import { isLayoutAnimationCallback } from './layoutAnimationAutoworkletization';
-import type { WorkletizableFunction, WorkletsPluginPass } from './types';
-
-const reanimatedObjectHooks = new Set([
-  'useAnimatedScrollHandler',
-  ...Array.from(gestureHandlerObjectHooks),
-]);
-
-const reanimatedFunctionHooks = new Set([
-  'useFrameCallback',
-  'useAnimatedStyle',
-  'useAnimatedProps',
-  'createAnimatedPropAdapter',
-  'useDerivedValue',
-  'useAnimatedScrollHandler',
-  'useAnimatedReaction',
-  // animations' callbacks
-  'withTiming',
-  'withSpring',
-  'withDecay',
-  'withRepeat',
-  // scheduling functions
-  'scheduleOnUI',
-  'runOnUISync',
-  'runOnUIAsync',
-  'runOnRuntimeSync',
-  'runOnRuntimeAsync',
-  'scheduleOnRuntime',
-  'runOnRuntimeSyncWithId',
-  'runOnRuntimeAsyncWithId',
-  'scheduleOnRuntimeWithId',
-  // runtime creation
-  'createWorkletRuntime',
-]);
-
-const reanimatedFunctionArgsToWorkletize = new Map([
-  ['useFrameCallback', [0]],
-  ['useAnimatedStyle', [0]],
-  ['useAnimatedProps', [0]],
-  ['createAnimatedPropAdapter', [0]],
-  ['useDerivedValue', [0]],
-  ['useAnimatedScrollHandler', [0]],
-  ['useAnimatedReaction', [0, 1]],
-  ['withTiming', [2, 3]],
-  ['withSpring', [2, 3]],
-  ['withDecay', [1]],
-  ['withRepeat', [3]],
-  ['scheduleOnUI', [0]],
-  ['runOnUISync', [0]],
-  ['runOnUIAsync', [0]],
-  ['runOnRuntimeSync', [1]],
-  ['runOnRuntimeAsync', [1]],
-  ['scheduleOnRuntime', [1]],
-  ['runOnRuntimeSyncWithId', [1]],
-  ['runOnRuntimeAsyncWithId', [1]],
-  ['scheduleOnRuntimeWithId', [1]],
-  ['createWorkletRuntime', [1]],
-  ...Array.from(gestureHandlerObjectHooks).map((name) => [name, [0]]),
-  ...Array.from(gestureHandlerBuilderMethods).map((name) => [name, [0]]),
-] as [string, number[]][]);
-
-const configPropertiesToWorkletize = new Map<
-  string,
-  { argIndex: number; keys: string[] | null }
->([
-  ['createWorkletRuntime', { argIndex: 0, keys: ['initializer'] }],
-  [
-    'createShareable',
-    { argIndex: 2, keys: ['hostDecorator', 'guestDecorator'] },
-  ],
-  [
-    'registerCustomSerializable',
-    { argIndex: 0, keys: ['determine', 'pack', 'unpack'] },
-  ],
-  ['withTiming', { argIndex: 1, keys: ['easing'] }],
-  ['useHandler', { argIndex: 0, keys: null }],
-]);
-
-export function addDirectivesToKnownCallback(
-  path: NodePath<WorkletizableFunction>
-): void {
-  if (isGestureHandlerEventCallback(path) || isLayoutAnimationCallback(path)) {
-    addWorkletDirectivesToPath(path);
-  }
-}
+import type { WorkletArgument } from './options';
+import type { WorkletsPluginPass } from './types';
 
 export function handleWorkletizableCallback(
   path: NodePath<CallExpression>,
@@ -119,39 +35,44 @@ export function handleWorkletizableCallback(
     return;
   }
 
-  if (reanimatedFunctionHooks.has(name) || reanimatedObjectHooks.has(name)) {
-    const acceptWorkletizableFunction = reanimatedFunctionHooks.has(name);
-    const acceptObject = reanimatedObjectHooks.has(name);
-    const argIndices = reanimatedFunctionArgsToWorkletize.get(name)!;
-    const args = path
-      .get('arguments')
-      .filter((_, index) => argIndices.includes(index));
+  const { functions, chains } = state.autoworkletization;
+  const args = path.get('arguments');
 
-    addDirectivesToArgs(args, state, acceptWorkletizableFunction, acceptObject);
-  } else if (
-    !isV8IntrinsicIdentifier(callee) &&
-    isGestureObjectEventCallbackMethod(callee)
-  ) {
-    const args = path.get('arguments');
-    addDirectivesToArgs(args, state, true, true);
+  for (const { index, argument } of functions.get(name as string) ?? []) {
+    if (index < args.length) {
+      addDirectivesToArgument(args[index], argument, state);
+    }
   }
 
-  const configProperties = configPropertiesToWorkletize.get(name);
-  if (configProperties) {
-    addDirectivesToConfigProperties(
-      path.get('arguments')[configProperties.argIndex],
-      configProperties.keys,
-      state
-    );
+  if (!isV8IntrinsicIdentifier(callee) && isChainCallback(callee, chains)) {
+    args.forEach((arg) => addDirectivesToArgument(arg, 'function', state));
   }
 }
 
-function addDirectivesToConfigProperties(
-  config: NodePath | undefined,
-  keys: string[] | null,
+function addDirectivesToArgument(
+  arg: NodePath,
+  argument: WorkletArgument,
   state: WorkletsPluginPass
 ): void {
-  if (!config?.isObjectExpression()) {
+  if (typeof argument === 'object') {
+    addDirectivesToKeys(arg, argument.keys, state);
+    return;
+  }
+  forEachWorkletizableFunction(
+    arg,
+    state,
+    argument === 'function' || argument === 'functionOrObject',
+    argument === 'object' || argument === 'functionOrObject',
+    addWorkletDirectivesToPath
+  );
+}
+
+function addDirectivesToKeys(
+  config: NodePath,
+  keys: string[] | 'all',
+  state: WorkletsPluginPass
+): void {
+  if (!config.isObjectExpression()) {
     return;
   }
   for (const property of config.get('properties')) {
@@ -164,10 +85,10 @@ function addDirectivesToConfigProperties(
     const key = property.node.key;
     const keyName = isIdentifier(key)
       ? key.name
-      : isStringLiteral(key)
-        ? key.value
+      : isStringLiteral(key) || isNumericLiteral(key)
+        ? String(key.value)
         : undefined;
-    if (keyName === undefined || (keys && !keys.includes(keyName))) {
+    if (keyName === undefined || (keys !== 'all' && !keys.includes(keyName))) {
       continue;
     }
     if (property.isObjectMethod()) {
@@ -186,19 +107,41 @@ function addDirectivesToConfigProperties(
   }
 }
 
-function addDirectivesToArgs(
-  args: NodePath[],
-  state: WorkletsPluginPass,
-  acceptWorkletizableFunction: boolean,
-  acceptObject: boolean
-): void {
-  args.forEach((arg) => {
-    forEachWorkletizableFunction(
-      arg,
-      state,
-      acceptWorkletizableFunction,
-      acceptObject,
-      addWorkletDirectivesToPath
-    );
-  });
+function isChainCallback(
+  callee: CallExpression['callee'],
+  chains: Autoworkletization['chains']
+): boolean {
+  if (!isMemberExpression(callee) || !isIdentifier(callee.property)) {
+    return false;
+  }
+  const method = callee.property.name;
+  return chains.some(
+    ({ roots, callbacks }) =>
+      callbacks.has(method) && startsWithRoot(callee.object, roots)
+  );
+}
+
+function startsWithRoot(exp: Expression, roots: Set<string>): boolean {
+  const name = dottedName(
+    isCallExpression(exp) || isNewExpression(exp) ? exp.callee : exp
+  );
+  if (name !== undefined && roots.has(name)) {
+    return true;
+  }
+  return (
+    isCallExpression(exp) &&
+    isMemberExpression(exp.callee) &&
+    startsWithRoot(exp.callee.object, roots)
+  );
+}
+
+function dottedName(exp: CallExpression['callee']): string | undefined {
+  if (isIdentifier(exp)) {
+    return exp.name;
+  }
+  if (!isMemberExpression(exp) || exp.computed || !isIdentifier(exp.property)) {
+    return undefined;
+  }
+  const object = dottedName(exp.object);
+  return object === undefined ? undefined : `${object}.${exp.property.name}`;
 }

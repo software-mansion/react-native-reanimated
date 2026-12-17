@@ -105,10 +105,6 @@ pub fn member_property<'e, 'a>(expr: &'e Expression<'a>) -> Option<(&'e Expressi
     }
 }
 
-pub fn member_object<'e, 'a>(expr: &'e Expression<'a>) -> Option<&'e Expression<'a>> {
-    expr.as_member_expression().map(|member| member.object())
-}
-
 pub fn assignment_identifier<'e, 'a>(
     target: &'e AssignmentTarget<'a>,
 ) -> Option<&'e IdentifierReference<'a>> {
