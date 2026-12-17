@@ -1502,9 +1502,9 @@ var require_renameBinding = __commonJS({
           node.name = newName;
         }
       },
-      AssignmentExpression({ node }, { oldName, newName }) {
-        const identifier = (0, types_12.getAssignmentIdentifiers)(node)[oldName];
-        if (identifier) {
+      "AssignmentExpression|ForXStatement"({ node }, { oldName, newName }) {
+        var _a;
+        for (const identifier of (_a = (0, types_12.getBindingIdentifiers)(node.left, true)[oldName]) !== null && _a !== void 0 ? _a : []) {
           identifier.name = newName;
         }
       }

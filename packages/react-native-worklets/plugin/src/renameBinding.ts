@@ -1,12 +1,13 @@
 import type { NodePath } from '@babel/core';
 import type {
   AssignmentExpression,
+  ForXStatement,
   Function as BabelFunction,
   Identifier,
   JSXIdentifier,
   ObjectProperty,
 } from '@babel/types';
-import { getAssignmentIdentifiers, getBindingIdentifiers } from '@babel/types';
+import { getBindingIdentifiers } from '@babel/types';
 
 type Scope = NodePath['scope'];
 
@@ -61,12 +62,12 @@ const renameReferencesVisitor = {
       node.name = newName;
     }
   },
-  AssignmentExpression(
-    { node }: NodePath<AssignmentExpression>,
+  'AssignmentExpression|ForXStatement'(
+    { node }: NodePath<AssignmentExpression | ForXStatement>,
     { oldName, newName }: Renaming
   ) {
-    const identifier = getAssignmentIdentifiers(node)[oldName];
-    if (identifier) {
+    for (const identifier of getBindingIdentifiers(node.left, true)[oldName] ??
+      []) {
       identifier.name = newName;
     }
   },

@@ -332,6 +332,29 @@ describe('babel plugin in bundleMode', () => {
       }
     );
 
+    test.each([
+      ['an array pattern', '[module, module] = [1, 7];'],
+      ['an object pattern', '({ a: module, b: module } = { a: 1, b: 7 });'],
+      ['a for...of loop', 'for ([module, module] of [[1, 7]]);'],
+      ['a for...in loop', 'for ([module, module] in { 17: 0 });'],
+      ['an update', 'module++; module--; module = 7;'],
+    ])(
+      'assigns twice to a module-level binding in a default parameter, in %s',
+      (_description, assignment) => {
+        const { code } = runPlugin(
+          `var module = 3;
+          function read(x = (() => { ${assignment} return module; })()) {
+            let module = 2;
+            return Number(x);
+          }
+          const worklet = () => { 'worklet'; return 1; };
+          const load = () => [read(), Number(module)];
+          export { load as default };`
+        );
+        expect(executeModule(code)()).toEqual([7, 7]);
+      }
+    );
+
     test.each(['value', 'module', 'exports', 'global', 'require'])(
       'captures %s when only the default parameter of a function that redeclares it reads it',
       (name) => {
