@@ -1899,11 +1899,25 @@ function shutdown(code: number) {
     try {
       if (process.platform === 'win32') {
         // Metro runs under cmd.exe -> yarn -> node, so kill the whole tree.
-        spawnSync('taskkill', ['/pid', String(metroChild.pid), '/T', '/F']);
+        // spawnSync reports failures in its result instead of throwing.
+        const result = spawnSync('taskkill', [
+          '/pid',
+          String(metroChild.pid),
+          '/T',
+          '/F',
+        ]);
+        if (result.error || result.status !== 0) {
+          throw new Error(
+            `taskkill failed: ${result.error?.message ?? `exit status ${result.status}`}`
+          );
+        }
       } else {
         process.kill(-metroChild.pid, 'SIGTERM');
       }
-    } catch {
+    } catch (error) {
+      console.warn(
+        `Could not stop the Metro process tree (${error instanceof Error ? error.message : String(error)}), killing the Metro process only.`
+      );
       try {
         metroChild.kill('SIGTERM');
       } catch {
@@ -2040,7 +2054,7 @@ async function ensureMetroRunning() {
     cwd: projectRoot,
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    shell: yarn.shell,
+    windowsVerbatimArguments: yarn.windowsVerbatimArguments,
   });
   metroChild.stdout?.on('data', (chunk) => {
     process.stdout.write(`[metro] ${chunk}`);
@@ -2334,7 +2348,7 @@ async function buildAndroidApp(serial: string) {
   const gradlew = gradleWrapperCommand(androidDir, gradleArgs);
   await run(gradlew.command, gradlew.args, {
     cwd: androidDir,
-    shell: gradlew.shell,
+    windowsVerbatimArguments: gradlew.windowsVerbatimArguments,
   });
 }
 
