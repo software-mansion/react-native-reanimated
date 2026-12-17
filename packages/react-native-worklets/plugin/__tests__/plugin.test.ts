@@ -1897,6 +1897,8 @@ describe('babel plugin core', () => {
       [['a'], 'foo({ a: () => {}, b: () => {} });', 1],
       [['a', 'b'], 'foo({ a: () => {}, b() {} });', 2],
       ['all' as const, 'foo({ ...rest, a: () => {}, b() {} });', 2],
+      ['all' as const, 'foo({ 0: () => {}, 1() {}, "2": () => {} });', 3],
+      [['1'], 'foo({ 0: () => {}, 1() {} });', 1],
       ['all' as const, 'const bar = { a: () => {} }; foo(bar);', 0],
     ])('applies the keys %j to %s', (keys, input, expected) => {
       expect(
@@ -2661,7 +2663,10 @@ describe('babel plugin in bundleMode', () => {
       );
       expect(modules[0].content).toMatchSnapshot();
       const dependency = { __esModule: true, default: 1, value: 2 };
-      const read = executeModule(modules[0].content, dependency)([3]) as () => number;
+      const read = executeModule(
+        modules[0].content,
+        dependency
+      )([3]) as () => number;
       expect(read()).toBe(6);
       dependency.default = 4;
       dependency.value = 5;
@@ -2767,7 +2772,9 @@ describe('babel plugin in bundleMode', () => {
         "function make(module) { return () => { 'worklet'; return module.id; }; }"
       );
       expect(modules[0].content).toMatchSnapshot();
-      const read = executeModule(modules[0].content)([{ id: 99 }]) as () => number;
+      const read = executeModule(modules[0].content)([
+        { id: 99 },
+      ]) as () => number;
       expect(read()).toBe(99);
       expect(read).toHaveProperty('__moduleId', 17);
     });
@@ -2802,7 +2809,9 @@ describe('babel plugin in bundleMode', () => {
         }`
       );
       expect(modules[0].content).toMatchSnapshot();
-      const recurse = executeModule(modules[0].content)([7]) as (n: number) => number;
+      const recurse = executeModule(modules[0].content)([7]) as (
+        n: number
+      ) => number;
       expect(recurse(2)).toBe(7);
       expect(recurse).toHaveProperty('__moduleId', 17);
     });

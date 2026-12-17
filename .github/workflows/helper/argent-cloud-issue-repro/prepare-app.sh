@@ -137,9 +137,9 @@ write_babel_config() {
   local plugin_entry="'$plugin'"
   if has_autoworkletization_config react-native-reanimated; then
     local configs="require('react-native-reanimated/autoworkletization')"
-    add_gesture_handler_autoworkletization_config
-    if has_autoworkletization_config react-native-gesture-handler; then
-      configs+=", require('react-native-gesture-handler/autoworkletization')"
+    if [ -d "$APP_DIR/node_modules/react-native-gesture-handler" ]; then
+      write_gesture_handler_autoworkletization_config
+      configs+=", require('./gesture-handler-config/autoworkletization')"
     fi
     plugin_entry="['$plugin', { autoworkletization: [$configs] }]"
   fi
@@ -151,16 +151,14 @@ module.exports = {
 BABEL
 }
 
-add_gesture_handler_autoworkletization_config() {
-  local package_dir="$APP_DIR/node_modules/react-native-gesture-handler"
-  if [ ! -d "$package_dir" ] || has_autoworkletization_config react-native-gesture-handler; then
-    return 0
-  fi
+write_gesture_handler_autoworkletization_config() {
+  local config_dir="$APP_DIR/gesture-handler-config"
   local patch
   patch=$(find "$REPOSITORY_DIR/.yarn/patches" -name 'react-native-gesture-handler-*-autoworkletization.patch' | head -n 1)
-  [ -n "$patch" ] || return 0
+  [ -n "$patch" ] || fail "the Gesture Handler autoworkletization patch is missing"
+  mkdir -p "$config_dir"
   (
-    cd "$package_dir"
+    cd "$config_dir"
     GIT_CEILING_DIRECTORIES="$(dirname "$PWD")" git apply --include='autoworkletization/*' "$patch"
   )
 }

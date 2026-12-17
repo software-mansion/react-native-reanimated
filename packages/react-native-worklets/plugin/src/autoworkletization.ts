@@ -5,6 +5,7 @@ import {
   isIdentifier,
   isMemberExpression,
   isNewExpression,
+  isNumericLiteral,
   isSequenceExpression,
   isStringLiteral,
   isV8IntrinsicIdentifier,
@@ -84,8 +85,8 @@ function addDirectivesToKeys(
     const key = property.node.key;
     const keyName = isIdentifier(key)
       ? key.name
-      : isStringLiteral(key)
-        ? key.value
+      : isStringLiteral(key) || isNumericLiteral(key)
+        ? String(key.value)
         : undefined;
     if (keyName === undefined || (keys !== 'all' && !keys.includes(keyName))) {
       continue;

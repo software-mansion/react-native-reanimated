@@ -265,7 +265,7 @@ var require_autoworkletization = __commonJS({
           continue;
         }
         const key = property.node.key;
-        const keyName = (0, types_12.isIdentifier)(key) ? key.name : (0, types_12.isStringLiteral)(key) ? key.value : void 0;
+        const keyName = (0, types_12.isIdentifier)(key) ? key.name : (0, types_12.isStringLiteral)(key) || (0, types_12.isNumericLiteral)(key) ? String(key.value) : void 0;
         if (keyName === void 0 || keys !== "all" && !keys.includes(keyName)) {
           continue;
         }
