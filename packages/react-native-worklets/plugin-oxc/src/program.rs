@@ -11,8 +11,8 @@ use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::plugin;
-use crate::types::{ImportInfo, ImportShape, State};
-use crate::worklet_file::WORKLET_MODULE_DIRECTIVE;
+use crate::types::{ImportInfo, ImportShape, MODULE_SCOPE_RESERVED_NAMES, State};
+use crate::worklet_file::{WORKLET_MODULE_DIRECTIVE, resolve_module_bindings};
 use crate::{EmittedFile, PluginOptions, TransformResult};
 
 const PARSE_ERROR_CODE: &str = "WORKLETS_ERR_PARSE";
@@ -53,6 +53,7 @@ pub fn run(
     let mut scoping = semantic_ret.semantic.into_scoping();
 
     state.imports_by_symbol = build_imports_index(&program);
+    state.has_require_binding = scoping.symbol_names().any(|name| name == "require");
 
     let emitted = plugin::process_program(
         &mut program,
@@ -67,7 +68,20 @@ pub fn run(
         return Err(message);
     }
 
+    let has_reserved_binding = MODULE_SCOPE_RESERVED_NAMES
+        .iter()
+        .any(|name| scoping.get_root_binding(builder.ident(name)).is_some());
+    let module_scoping =
+        if !emitted.is_empty() && (state.has_require_binding || has_reserved_binding) {
+            if has_reserved_binding {
+                split_reserved_exports(builder, &mut program);
+            }
+            Some(resolve_module_bindings(builder, &program))
+        } else {
+            None
+        };
     let printed = Codegen::new()
+        .with_scoping(module_scoping)
         .with_options(CodegenOptions {
             source_map_path: Some(std::path::PathBuf::from(filename)),
             ..CodegenOptions::default()
@@ -104,6 +118,44 @@ impl<'a> Visit<'a> for ThisParamCollector {
             self.spans.insert(func.span.start, this_param.span);
         }
         walk::walk_function(self, func, flags);
+    }
+}
+
+fn split_reserved_exports<'a>(builder: oxc_ast::AstBuilder<'a>, program: &mut Program<'a>) {
+    use oxc_ast::ast::{Declaration, ImportOrExportKind};
+    for index in (0..program.body.len()).rev() {
+        let Statement::ExportNamedDeclaration(export) = &mut program.body[index] else {
+            continue;
+        };
+        let Some(declaration) = &export.declaration else {
+            continue;
+        };
+        let names = match declaration {
+            Declaration::VariableDeclaration(vars) => vars
+                .declarations
+                .iter()
+                .flat_map(|item| item.id.get_binding_identifiers())
+                .collect::<Vec<_>>(),
+            _ => declaration.id().into_iter().collect(),
+        };
+        if !names
+            .iter()
+            .any(|id| MODULE_SCOPE_RESERVED_NAMES.contains(&id.name.as_str()))
+        {
+            continue;
+        }
+        let mut specifiers = builder.vec_with_capacity(names.len());
+        for id in names {
+            specifiers.push(builder.export_specifier(
+                id.span,
+                builder.module_export_name_identifier_reference(id.span, id.name),
+                builder.module_export_name_identifier_name(id.span, id.name),
+                ImportOrExportKind::Value,
+            ));
+        }
+        export.specifiers = specifiers;
+        let declaration = export.declaration.take().unwrap();
+        program.body.insert(index, Statement::from(declaration));
     }
 }
 

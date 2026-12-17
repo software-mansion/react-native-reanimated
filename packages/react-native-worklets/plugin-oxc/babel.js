@@ -4,10 +4,6 @@ const path = require('path');
 
 const oxc = require('./index.js');
 
-// Previous steps can pass their output sourcemap
-// it needs to be merged with this plugin's one
-// to preserve correct mappings
-const remapping = require('@jridgewell/remapping');
 const {
   GREATEST_LOWER_BOUND,
   LEAST_UPPER_BOUND,
@@ -54,8 +50,7 @@ function workletsPluginOxcBabelShim(babelApi) {
                 comment.value.slice(SOURCE_MAP_COMMENT_PREFIX.length),
                 'base64'
               ).toString('utf8')
-            ),
-            0
+            )
           );
         }
       }
@@ -86,13 +81,66 @@ function workletsPluginOxcBabelShim(babelApi) {
             return;
           }
 
-          adoptSourceMap(result, state);
-          programPath.replaceWith(
-            reparse(babelApi, result.code, filename, state)
-          );
+          const ast = reparse(babelApi, result.code, filename, state);
+          if (result.map) {
+            restoreSourceLocations(babelApi, ast, new TraceMap(result.map));
+          }
+          programPath.replaceWith(ast.program);
         },
       },
     },
+  };
+}
+
+/**
+ * @param {typeof import('@babel/core')} babelApi
+ * @param {import('@babel/types').File} ast
+ * @param {TraceMap} map
+ * @returns {void}
+ */
+function restoreSourceLocations(babelApi, ast, map) {
+  const restore = (node) => {
+    if (!node.loc) {
+      return;
+    }
+    const start = toOriginal(map, node.loc.start);
+    node.loc = start && {
+      ...node.loc,
+      start: start.position,
+      end: toOriginal(map, node.loc.end)?.position ?? start.position,
+    };
+  };
+  babelApi.traverse.cheap(ast.program, restore);
+  ast.comments?.forEach(restore);
+}
+
+/**
+ * @param {TraceMap} map
+ * @param {{ line: number; column: number }} position
+ * @returns {{
+ *   position: import('@babel/types').SourceLocation['start'];
+ *   source: string | null;
+ * } | null}
+ */
+function toOriginal(map, position) {
+  const needle = {
+    line: position.line,
+    column: position.column,
+  };
+  const lower = originalPositionFor(map, {
+    ...needle,
+    bias: GREATEST_LOWER_BOUND,
+  });
+  const original =
+    lower.line !== null
+      ? lower
+      : originalPositionFor(map, { ...needle, bias: LEAST_UPPER_BOUND });
+  if (original.line === null) {
+    return null;
+  }
+  return {
+    position: { line: original.line, column: original.column, index: 0 },
+    source: original.source,
   };
 }
 
@@ -205,7 +253,6 @@ function getDangerousRelativePathWarning(relativePath) {
   );
 }
 
-/** @returns {string} */
 /**
  * @param {import('@babel/core').PluginPass} state
  * @returns {string}
@@ -227,38 +274,15 @@ function resolveHashRoot(state) {
  * @param {typeof import('@babel/core')} babelApi
  * @param {import('@babel/types').File} ast
  * @param {TraceMap} map
- * @param {number} lineOffset
  */
-function restoreLocations(babelApi, ast, map, lineOffset) {
-  const toOriginal = (position) => {
-    const needle = {
-      line: position.line - lineOffset,
-      column: position.column,
-    };
-    const lower = originalPositionFor(map, {
-      ...needle,
-      bias: GREATEST_LOWER_BOUND,
-    });
-    const original =
-      lower.line !== null
-        ? lower
-        : originalPositionFor(map, { ...needle, bias: LEAST_UPPER_BOUND });
-    if (original.line === null) {
-      return null;
-    }
-    return {
-      position: { line: original.line, column: original.column, index: 0 },
-      source: original.source,
-    };
-  };
-
+function restoreLocations(babelApi, ast, map) {
   let lastStart = null;
   babelApi.traverse.cheap(ast, (node) => {
     const { loc } = node;
     if (!loc || node.type === 'File' || node.type === 'Program') {
       return;
     }
-    const start = toOriginal(loc.start) ?? lastStart;
+    const start = toOriginal(map, loc.start) ?? lastStart;
     if (!start) {
       return;
     }
@@ -267,33 +291,9 @@ function restoreLocations(babelApi, ast, map, lineOffset) {
       ...loc,
       filename: start.source ?? loc.filename,
       start: start.position,
-      end: toOriginal(loc.end)?.position ?? start.position,
+      end: toOriginal(map, loc.end)?.position ?? start.position,
     };
   });
-}
-
-/**
- * @param {import('./index').TransformResult} result
- * @param {import('@babel/core').PluginPass} state
- * @returns {void}
- */
-function adoptSourceMap(result, state) {
-  if (!result.map) {
-    return;
-  }
-  const map = JSON.parse(result.map);
-  const sourceFileName = state.file.opts.generatorOpts?.sourceFileName;
-  if (sourceFileName) {
-    map.sources = [sourceFileName];
-  }
-  const previous = state.file.inputMap;
-  if (previous) {
-    const previousMap = previous.toObject();
-    const composed = remapping([map, previousMap], () => null, true);
-    state.file.inputMap = { toObject: () => composed };
-    return;
-  }
-  state.file.inputMap = { toObject: () => map };
 }
 
 /**
@@ -301,7 +301,7 @@ function adoptSourceMap(result, state) {
  * @param {string} code
  * @param {string} filename
  * @param {import('@babel/core').PluginPass} state
- * @returns {import('@babel/types').Program}
+ * @returns {import('@babel/types').File}
  */
 function reparse(babelApi, code, filename, state) {
   const parse = (babelApi && babelApi.parse) || require('@babel/core').parse;
@@ -314,7 +314,7 @@ function reparse(babelApi, code, filename, state) {
     configFile: false,
     plugins: reparseSyntaxPlugins(filename),
   });
-  return ast.program;
+  return ast;
 }
 
 /**

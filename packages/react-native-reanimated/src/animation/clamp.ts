@@ -14,16 +14,18 @@ import {
   recognizePrefixSuffix,
 } from './util';
 
+type ClampConfig<T> = {
+  min?: T | undefined;
+  max?: T | undefined;
+};
+
 type withClampType = <T extends number | string>(
-  config: {
-    min?: T;
-    max?: T;
-  },
+  config: ClampConfig<T>,
   clampedAnimation: T
 ) => T;
 
 export const withClamp = function <T extends number | string>(
-  config: { min?: T; max?: T; reduceMotion?: ReduceMotion },
+  config: ClampConfig<T> & { reduceMotion?: ReduceMotion | undefined },
   _animationToClamp: AnimationObject<T> | (() => AnimationObject<T>)
 ): Animation<ClampAnimation> {
   'worklet';
@@ -116,6 +118,11 @@ export const withClamp = function <T extends number | string>(
         );
       }
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      function setStartTime(_animation: Animation<any>, now: Timestamp): void {
+        animationToClamp.setStartTime?.(animationToClamp, now);
+      }
+
       const callback = (finished?: boolean): void => {
         if (animationToClamp.callback) {
           animationToClamp.callback(finished);
@@ -125,6 +132,7 @@ export const withClamp = function <T extends number | string>(
       return {
         isHigherOrder: true,
         onFrame: clampOnFrame,
+        setStartTime,
         onStart,
         current: animationToClamp.current!,
         callback,

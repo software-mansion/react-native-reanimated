@@ -1,6 +1,5 @@
 .testimonialsContainer {
   display: flex;
-  position: relative;
   flex-direction: column;
   gap: 5rem;
   width: 60%;

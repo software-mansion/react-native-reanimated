@@ -236,10 +236,10 @@ export interface WorkletsModuleProxy {
 
   getUISchedulerHolder(): object;
 
-  propagateModuleUpdate?(code: string, sourceUrl: string): void;
+  forwardModuleUpdate?(code: string, sourceUrl: string): void;
 }
 
-type InternalMethods = 'propagateModuleUpdate';
+type InternalMethods = 'forwardModuleUpdate';
 
 type TurboModulePublic = {
   toggleSlowAnimationsOnUIRuntime(): boolean;

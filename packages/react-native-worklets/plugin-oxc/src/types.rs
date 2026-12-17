@@ -5,10 +5,7 @@ use oxc_syntax::symbol::SymbolId;
 
 use crate::options::PluginOptions;
 
-const DEFAULT_FORWARDABLE_MODULE_NAMES: &[&str] = &[
-    "react-native-worklets",
-    "react-native/Libraries/Core/setUpXHR",
-];
+const DEFAULT_FORWARDABLE_MODULE_NAMES: &[&str] = &["react-native-worklets"];
 
 const DEFAULT_FORWARDABLE_RELATIVE_PATHS: &[&str] = &["react-native-worklets"];
 
@@ -33,6 +30,7 @@ pub struct State<'a> {
     pub opts: PluginOptions,
 
     pub worklet_number: u32,
+    pub has_require_binding: bool,
 
     pub forwardable_module_names: Vec<String>,
 
@@ -67,6 +65,7 @@ impl<'a> State<'a> {
         Self {
             opts,
             worklet_number: 1,
+            has_require_binding: false,
             forwardable_module_names,
             forwardable_relative_paths,
             source_text,

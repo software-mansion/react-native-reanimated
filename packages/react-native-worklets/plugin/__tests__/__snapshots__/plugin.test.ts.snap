@@ -10,7 +10,6 @@ function Box() {
 exports[`babel plugin core autoworkletization workletizes useAnimatedStyle callback 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const testJs1 = function () {
   "use no memo";
 
@@ -20,14 +19,13 @@ const testJs1 = function () {
 };
 testJs1.__workletHash = 1;
 testJs1.__pluginVersion = "x.y.z";
-testJs1.__moduleId = __workletModuleId;
+testJs1.__moduleId = module.id;
 export default testJs1;"
 `;
 
 exports[`babel plugin core closure handling allows assigning to a captured variable 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_testJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -39,7 +37,7 @@ export default (function foo_testJs1Factory([x]) {
   foo.__closure = [x];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -47,7 +45,6 @@ export default (function foo_testJs1Factory([x]) {
 exports[`babel plugin core closure handling captures locally bound variables shadowing globals 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function f_testJs1Factory([console]) {
   const f = function () {
     "use no memo";
@@ -57,7 +54,7 @@ export default (function f_testJs1Factory([console]) {
   f.__closure = [console];
   f.__workletHash = 1;
   f.__pluginVersion = "x.y.z";
-  f.__moduleId = __workletModuleId;
+  f.__moduleId = module.id;
   return f;
 });"
 `;
@@ -65,7 +62,6 @@ export default (function f_testJs1Factory([console]) {
 exports[`babel plugin core closure handling captures multiple closure variables 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_testJs1Factory([a, b]) {
   const foo = function () {
     "use no memo";
@@ -75,7 +71,7 @@ export default (function foo_testJs1Factory([a, b]) {
   foo.__closure = [a, b];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -83,7 +79,6 @@ export default (function foo_testJs1Factory([a, b]) {
 exports[`babel plugin core closure handling does not capture default globals 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const f = function () {
   "use no memo";
 
@@ -92,14 +87,13 @@ const f = function () {
 };
 f.__workletHash = 1;
 f.__pluginVersion = "x.y.z";
-f.__moduleId = __workletModuleId;
+f.__moduleId = module.id;
 export default f;"
 `;
 
 exports[`babel plugin core closure handling does not capture navigator 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const f = function () {
   "use no memo";
 
@@ -107,14 +101,13 @@ const f = function () {
 };
 f.__workletHash = 1;
 f.__pluginVersion = "x.y.z";
-f.__moduleId = __workletModuleId;
+f.__moduleId = module.id;
 export default f;"
 `;
 
 exports[`babel plugin core for react-compiler prevents outlining from worklet functions 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const testJs1 = function () {
   "use no memo";
 
@@ -122,7 +115,7 @@ const testJs1 = function () {
 };
 testJs1.__workletHash = 1;
 testJs1.__pluginVersion = "x.y.z";
-testJs1.__moduleId = __workletModuleId;
+testJs1.__moduleId = module.id;
 export default testJs1;"
 `;
 
@@ -137,7 +130,6 @@ exports[`babel plugin core worklet shapes workletizes ArrowFunctionExpression 1`
 exports[`babel plugin core worklet shapes workletizes ArrowFunctionExpression 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const testJs1 = function (x) {
   "use no memo";
 
@@ -145,7 +137,7 @@ const testJs1 = function (x) {
 };
 testJs1.__workletHash = 1;
 testJs1.__pluginVersion = "x.y.z";
-testJs1.__moduleId = __workletModuleId;
+testJs1.__moduleId = module.id;
 export default testJs1;"
 `;
 
@@ -154,7 +146,6 @@ exports[`babel plugin core worklet shapes workletizes FunctionDeclaration 1`] = 
 exports[`babel plugin core worklet shapes workletizes FunctionDeclaration 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function (x) {
   "use no memo";
 
@@ -162,7 +153,7 @@ const foo = function (x) {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -175,7 +166,6 @@ exports[`babel plugin core worklet shapes workletizes ObjectMethod 1`] = `
 exports[`babel plugin core worklet shapes workletizes ObjectMethod 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const bar = function (x) {
   "use no memo";
 
@@ -183,7 +173,7 @@ const bar = function (x) {
 };
 bar.__workletHash = 1;
 bar.__pluginVersion = "x.y.z";
-bar.__moduleId = __workletModuleId;
+bar.__moduleId = module.id;
 export default bar;"
 `;
 
@@ -192,7 +182,6 @@ exports[`babel plugin core worklet shapes workletizes named FunctionExpression 1
 exports[`babel plugin core worklet shapes workletizes named FunctionExpression 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function (x) {
   "use no memo";
 
@@ -200,7 +189,7 @@ const foo = function (x) {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -209,7 +198,6 @@ exports[`babel plugin core worklet shapes workletizes unnamed FunctionExpression
 exports[`babel plugin core worklet shapes workletizes unnamed FunctionExpression 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const testJs1 = function (x) {
   "use no memo";
 
@@ -217,7 +205,7 @@ const testJs1 = function (x) {
 };
 testJs1.__workletHash = 1;
 testJs1.__pluginVersion = "x.y.z";
-testJs1.__moduleId = __workletModuleId;
+testJs1.__moduleId = module.id;
 export default testJs1;"
 `;
 
@@ -241,7 +229,6 @@ exports[`babel plugin for DirectiveLiterals removes "worklet"; directive from wo
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function (x) {
   "use no memo";
 
@@ -249,7 +236,7 @@ const foo = function (x) {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -259,7 +246,6 @@ exports[`babel plugin for DirectiveLiterals removes 'worklet'; directive from wo
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function (x) {
   "use no memo";
 
@@ -267,7 +253,7 @@ const foo = function (x) {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -337,7 +323,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on kn
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -345,7 +330,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -355,7 +340,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on kn
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -363,7 +347,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -373,7 +357,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on kn
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -381,7 +364,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -391,7 +374,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on kn
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -399,7 +381,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -409,7 +391,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on lo
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -417,7 +398,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -427,7 +408,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on lo
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -435,7 +415,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -445,7 +425,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on un
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -453,7 +432,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -463,7 +442,6 @@ exports[`babel plugin for Layout Animations workletizes callback functions on un
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -471,7 +449,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -481,7 +459,6 @@ exports[`babel plugin for Layout Animations workletizes unchained callback funct
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -489,7 +466,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -499,7 +476,6 @@ exports[`babel plugin for Layout Animations workletizes unchained callback funct
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -507,7 +483,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -521,7 +497,6 @@ const f = require("inline-module-1").default([x, objX]);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function f_null1Factory([x, objX]) {
   const f = function () {
     "use no memo";
@@ -533,7 +508,7 @@ export default (function f_null1Factory([x, objX]) {
   f.__closure = [x, objX];
   f.__workletHash = 1;
   f.__pluginVersion = "x.y.z";
-  f.__moduleId = __workletModuleId;
+  f.__moduleId = module.id;
   return f;
 });"
 `;
@@ -541,7 +516,6 @@ export default (function f_null1Factory([x, objX]) {
 exports[`babel plugin for closure capturing captures worklets environment 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function f_null1Factory([x, objX]) {
   const f = function () {
     "use no memo";
@@ -553,7 +527,7 @@ export default (function f_null1Factory([x, objX]) {
   f.__closure = [x, objX];
   f.__workletHash = 1;
   f.__pluginVersion = "x.y.z";
-  f.__moduleId = __workletModuleId;
+  f.__moduleId = module.id;
   return f;
 });"
 `;
@@ -564,7 +538,6 @@ exports[`babel plugin for closure capturing doesn't capture arguments 1`] = `
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const f = function (a, b, c) {
   "use no memo";
 
@@ -572,7 +545,7 @@ const f = function (a, b, c) {
 };
 f.__workletHash = 1;
 f.__pluginVersion = "x.y.z";
-f.__moduleId = __workletModuleId;
+f.__moduleId = module.id;
 export default f;"
 `;
 
@@ -585,7 +558,6 @@ const f = require("inline-module-1").default([foo]);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function f_null1Factory([foo]) {
   const f = function () {
     "use no memo";
@@ -595,7 +567,7 @@ export default (function f_null1Factory([foo]) {
   f.__closure = [foo];
   f.__workletHash = 1;
   f.__pluginVersion = "x.y.z";
-  f.__moduleId = __workletModuleId;
+  f.__moduleId = module.id;
   return f;
 });"
 `;
@@ -603,14 +575,13 @@ export default (function f_null1Factory([foo]) {
 exports[`babel plugin for debugging doesn't inject version for worklets in production builds 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
   const x = 1;
 };
 null1.__workletHash = 1;
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -620,7 +591,6 @@ exports[`babel plugin for function hooks workletizes hook wrapped named Function
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -630,14 +600,13 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
 exports[`babel plugin for function hooks workletizes hook wrapped named FunctionExpression automatically 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -647,7 +616,7 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -657,7 +626,6 @@ exports[`babel plugin for function hooks workletizes hook wrapped unnamed Functi
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -667,14 +635,13 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
 exports[`babel plugin for function hooks workletizes hook wrapped unnamed FunctionExpression automatically 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -684,7 +651,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -695,7 +662,6 @@ const animatedStyle = useAnimatedStyle(style);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -706,14 +672,13 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
 exports[`babel plugin for function hooks workletizes hook wrapped worklet reference automatically 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -724,7 +689,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -736,7 +701,6 @@ exports[`babel plugin for object hooks transforms ArrowFunctionExpression as arg
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function (event) {
   "use no memo";
 
@@ -744,7 +708,7 @@ const null1 = function (event) {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -760,61 +724,56 @@ exports[`babel plugin for object hooks transforms each object property in useAni
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function () {
   "use no memo";
 };
 null2.__workletHash = 1;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;
 
 /* inline module 3 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null3 = function () {
   "use no memo";
 };
 null3.__workletHash = 1;
 null3.__pluginVersion = "x.y.z";
-null3.__moduleId = __workletModuleId;
+null3.__moduleId = module.id;
 export default null3;
 
 /* inline module 4 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null4 = function () {
   "use no memo";
 };
 null4.__workletHash = 1;
 null4.__pluginVersion = "x.y.z";
-null4.__moduleId = __workletModuleId;
+null4.__moduleId = module.id;
 export default null4;
 
 /* inline module 5 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null5 = function () {
   "use no memo";
 };
 null5.__workletHash = 1;
 null5.__pluginVersion = "x.y.z";
-null5.__moduleId = __workletModuleId;
+null5.__moduleId = module.id;
 export default null5;"
 `;
 
@@ -824,7 +783,6 @@ exports[`babel plugin for object hooks transforms named FunctionExpression as ar
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function (event) {
   "use no memo";
 
@@ -832,7 +790,7 @@ const foo = function (event) {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -842,7 +800,6 @@ exports[`babel plugin for object hooks transforms unnamed FunctionExpression as 
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function (event) {
   "use no memo";
 
@@ -850,7 +807,7 @@ const null1 = function (event) {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -862,7 +819,6 @@ exports[`babel plugin for object hooks workletizes useAnimatedScrollHandler wrap
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function (event) {
   "use no memo";
 
@@ -870,7 +826,7 @@ const null1 = function (event) {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -882,7 +838,6 @@ exports[`babel plugin for object hooks workletizes useAnimatedScrollHandler wrap
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const onScroll = function (event) {
   "use no memo";
 
@@ -890,7 +845,7 @@ const onScroll = function (event) {
 };
 onScroll.__workletHash = 1;
 onScroll.__pluginVersion = "x.y.z";
-onScroll.__moduleId = __workletModuleId;
+onScroll.__moduleId = module.id;
 export default onScroll;"
 `;
 
@@ -902,7 +857,6 @@ exports[`babel plugin for object hooks workletizes useAnimatedScrollHandler wrap
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const onScroll = function (event) {
   "use no memo";
 
@@ -910,7 +864,7 @@ const onScroll = function (event) {
 };
 onScroll.__workletHash = 1;
 onScroll.__pluginVersion = "x.y.z";
-onScroll.__moduleId = __workletModuleId;
+onScroll.__moduleId = module.id;
 export default onScroll;"
 `;
 
@@ -922,7 +876,6 @@ exports[`babel plugin for object hooks workletizes useAnimatedScrollHandler wrap
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function (event) {
   "use no memo";
 
@@ -930,7 +883,7 @@ const null1 = function (event) {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -960,7 +913,6 @@ exports[`babel plugin for react-native-gesture-handler transforms spread operato
 exports[`babel plugin for react-native-gesture-handler transforms spread operator in worklets for arrays 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -969,14 +921,13 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
 exports[`babel plugin for react-native-gesture-handler transforms spread operator in worklets for function arguments 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function (...args) {
   "use no memo";
 
@@ -984,14 +935,13 @@ const foo = function (...args) {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
 exports[`babel plugin for react-native-gesture-handler transforms spread operator in worklets for function calls 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function (arg) {
   "use no memo";
 
@@ -999,14 +949,13 @@ const foo = function (arg) {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
 exports[`babel plugin for react-native-gesture-handler transforms spread operator in worklets for objects 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -1025,7 +974,7 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -1040,7 +989,6 @@ exports[`babel plugin for react-native-gesture-handler workletizes gesture callb
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1048,13 +996,12 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function (_event) {
   "use no memo";
 
@@ -1062,13 +1009,12 @@ const null2 = function (_event) {
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;
 
 /* inline module 3 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null3 = function (_event, _success) {
   "use no memo";
 
@@ -1076,7 +1022,7 @@ const null3 = function (_event, _success) {
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";
-null3.__moduleId = __workletModuleId;
+null3.__moduleId = module.id;
 export default null3;"
 `;
 
@@ -1086,7 +1032,6 @@ exports[`babel plugin for react-native-gesture-handler workletizes possibly chai
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1094,13 +1039,12 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function (_event) {
   "use no memo";
 
@@ -1108,13 +1052,12 @@ const null2 = function (_event) {
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;
 
 /* inline module 3 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null3 = function (_event, _success) {
   "use no memo";
 
@@ -1122,7 +1065,7 @@ const null3 = function (_event, _success) {
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";
-null3.__moduleId = __workletModuleId;
+null3.__moduleId = module.id;
 export default null3;"
 `;
 
@@ -1133,13 +1076,12 @@ const foo = Gesture.Tap().onStart(onStart);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1153,7 +1095,6 @@ const foo = useTapGesture({
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1161,7 +1102,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1173,7 +1114,6 @@ animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1181,7 +1121,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1193,7 +1133,6 @@ animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const styleFactory = function () {
   "use no memo";
 
@@ -1201,7 +1140,7 @@ const styleFactory = function () {
 };
 styleFactory.__workletHash = 1;
 styleFactory.__pluginVersion = "x.y.z";
-styleFactory.__moduleId = __workletModuleId;
+styleFactory.__moduleId = module.id;
 export default styleFactory;"
 `;
 
@@ -1213,7 +1152,6 @@ animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1221,7 +1159,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1232,7 +1170,6 @@ const animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1240,7 +1177,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1253,7 +1190,6 @@ animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1261,7 +1197,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1272,7 +1208,6 @@ const animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const styleFactory = function () {
   "use no memo";
 
@@ -1280,7 +1215,7 @@ const styleFactory = function () {
 };
 styleFactory.__workletHash = 1;
 styleFactory.__pluginVersion = "x.y.z";
-styleFactory.__moduleId = __workletModuleId;
+styleFactory.__moduleId = module.id;
 export default styleFactory;"
 `;
 
@@ -1292,7 +1227,6 @@ animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1300,7 +1234,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1311,7 +1245,6 @@ const animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1319,7 +1252,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1334,7 +1267,6 @@ animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1342,7 +1274,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1356,13 +1288,12 @@ const scrollHandler = useAnimatedScrollHandler(handler);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1375,13 +1306,12 @@ const scrollHandler = useAnimatedScrollHandler(handler);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1398,7 +1328,6 @@ const scrollHandler = useAnimatedScrollHandler(handler);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1406,7 +1335,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1418,7 +1347,6 @@ styleFactory = require("inline-module-1").default;
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1426,7 +1354,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1437,7 +1365,6 @@ animatedStyle = useAnimatedStyle(styleFactory);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1445,7 +1372,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1460,7 +1387,6 @@ exports[`babel plugin for referenced worklets workletizes in nested scope 1`] = 
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1468,7 +1394,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1480,7 +1406,6 @@ const animatedStyle = useAnimatedStyle(firstReference);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1488,7 +1413,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -1498,7 +1423,6 @@ exports[`babel plugin for referenced worklets workletizes recursion 1`] = `
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const recursiveWorklet = function () {
   "use no memo";
 
@@ -1508,7 +1432,7 @@ const recursiveWorklet = function () {
 };
 recursiveWorklet.__workletHash = 1;
 recursiveWorklet.__pluginVersion = "x.y.z";
-recursiveWorklet.__moduleId = __workletModuleId;
+recursiveWorklet.__moduleId = module.id;
 export default recursiveWorklet;"
 `;
 
@@ -1530,13 +1454,12 @@ exports[`babel plugin for sequence expressions supports SequenceExpression, many
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const onStart = function () {
   "use no memo";
 };
 onStart.__workletHash = 1;
 onStart.__pluginVersion = "x.y.z";
-onStart.__moduleId = __workletModuleId;
+onStart.__moduleId = module.id;
 export default onStart;"
 `;
 
@@ -1550,13 +1473,12 @@ exports[`babel plugin for sequence expressions supports SequenceExpression, with
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const onScroll = function () {
   "use no memo";
 };
 onScroll.__workletHash = 1;
 onScroll.__pluginVersion = "x.y.z";
-onScroll.__moduleId = __workletModuleId;
+onScroll.__moduleId = module.id;
 export default onScroll;"
 `;
 
@@ -1570,13 +1492,12 @@ exports[`babel plugin for sequence expressions supports SequenceExpression, with
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const onStart = function () {
   "use no memo";
 };
 onStart.__workletHash = 1;
 onStart.__pluginVersion = "x.y.z";
-onStart.__moduleId = __workletModuleId;
+onStart.__moduleId = module.id;
 export default onStart;"
 `;
 
@@ -1594,7 +1515,6 @@ exports[`babel plugin for sequence expressions supports SequenceExpression, with
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function onStart_null1Factory([obj]) {
   const onStart = function () {
     "use no memo";
@@ -1604,7 +1524,7 @@ export default (function onStart_null1Factory([obj]) {
   onStart.__closure = [obj];
   onStart.__workletHash = 1;
   onStart.__pluginVersion = "x.y.z";
-  onStart.__moduleId = __workletModuleId;
+  onStart.__moduleId = module.id;
   return onStart;
 });"
 `;
@@ -1616,7 +1536,6 @@ const foo = require("inline-module-1").default([x]);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_sourceJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -1626,7 +1545,7 @@ export default (function foo_sourceJs1Factory([x]) {
   foo.__closure = [x];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -1634,7 +1553,6 @@ export default (function foo_sourceJs1Factory([x]) {
 exports[`babel plugin for worklet names appends file name to function name 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_sourceJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -1644,7 +1562,7 @@ export default (function foo_sourceJs1Factory([x]) {
   foo.__closure = [x];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -1656,7 +1574,6 @@ const foo = require("inline-module-1").default([x]);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_library_sourceJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -1666,7 +1583,7 @@ export default (function foo_library_sourceJs1Factory([x]) {
   foo.__closure = [x];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -1674,7 +1591,6 @@ export default (function foo_library_sourceJs1Factory([x]) {
 exports[`babel plugin for worklet names appends library name to function name 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_library_sourceJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -1684,7 +1600,7 @@ export default (function foo_library_sourceJs1Factory([x]) {
   foo.__closure = [x];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -1696,7 +1612,6 @@ const foo = require("inline-module-1").default([x]);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_SourceJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -1706,7 +1621,7 @@ export default (function foo_SourceJs1Factory([x]) {
   foo.__closure = [x];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -1714,7 +1629,6 @@ export default (function foo_SourceJs1Factory([x]) {
 exports[`babel plugin for worklet names handles names with illegal characters 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_SourceJs1Factory([x]) {
   const foo = function () {
     "use no memo";
@@ -1724,7 +1638,7 @@ export default (function foo_SourceJs1Factory([x]) {
   foo.__closure = [x];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -1735,7 +1649,6 @@ exports[`babel plugin for worklet names preserves recursion 1`] = `
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -1743,14 +1656,13 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
 exports[`babel plugin for worklet names preserves recursion 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -1758,7 +1670,7 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -1769,7 +1681,6 @@ require("inline-module-1").default([x]);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function null1Factory([x]) {
   const null1 = function () {
     "use no memo";
@@ -1779,7 +1690,7 @@ export default (function null1Factory([x]) {
   null1.__closure = [x];
   null1.__workletHash = 1;
   null1.__pluginVersion = "x.y.z";
-  null1.__moduleId = __workletModuleId;
+  null1.__moduleId = module.id;
   return null1;
 });"
 `;
@@ -1787,7 +1698,6 @@ export default (function null1Factory([x]) {
 exports[`babel plugin for worklet names unnamed ArrowFunctionExpression 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function null1Factory([x]) {
   const null1 = function () {
     "use no memo";
@@ -1797,7 +1707,7 @@ export default (function null1Factory([x]) {
   null1.__closure = [x];
   null1.__workletHash = 1;
   null1.__pluginVersion = "x.y.z";
-  null1.__moduleId = __workletModuleId;
+  null1.__moduleId = module.id;
   return null1;
 });"
 `;
@@ -1809,7 +1719,6 @@ exports[`babel plugin for worklet names unnamed FunctionExpression 1`] = `
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function null1Factory([x]) {
   const null1 = function () {
     "use no memo";
@@ -1819,7 +1728,7 @@ export default (function null1Factory([x]) {
   null1.__closure = [x];
   null1.__workletHash = 1;
   null1.__pluginVersion = "x.y.z";
-  null1.__moduleId = __workletModuleId;
+  null1.__moduleId = module.id;
   return null1;
 });"
 `;
@@ -1827,7 +1736,6 @@ export default (function null1Factory([x]) {
 exports[`babel plugin for worklet names unnamed FunctionExpression 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function null1Factory([x]) {
   const null1 = function () {
     "use no memo";
@@ -1837,7 +1745,7 @@ export default (function null1Factory([x]) {
   null1.__closure = [x];
   null1.__workletHash = 1;
   null1.__pluginVersion = "x.y.z";
-  null1.__moduleId = __workletModuleId;
+  null1.__moduleId = module.id;
   return null1;
 });"
 `;
@@ -1848,7 +1756,6 @@ exports[`babel plugin for worklet nesting transpiles nested worklets 1`] = `
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1856,13 +1763,12 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function () {
   "use no memo";
 
@@ -1871,7 +1777,7 @@ const null2 = function () {
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;"
 `;
 
@@ -1881,7 +1787,6 @@ exports[`babel plugin for worklet nesting transpiles nested worklets embedded in
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1889,13 +1794,12 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function () {
   "use no memo";
 
@@ -1904,7 +1808,7 @@ const null2 = function () {
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;"
 `;
 
@@ -1914,7 +1818,6 @@ exports[`babel plugin for worklet nesting transpiles nested worklets embedded in
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1922,13 +1825,12 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function () {
   "use no memo";
 
@@ -1937,13 +1839,12 @@ const null2 = function () {
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;
 
 /* inline module 3 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null3 = function () {
   "use no memo";
 
@@ -1952,7 +1853,7 @@ const null3 = function () {
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";
-null3.__moduleId = __workletModuleId;
+null3.__moduleId = module.id;
 export default null3;"
 `;
 
@@ -1962,7 +1863,6 @@ exports[`babel plugin for worklet nesting transpiles nested worklets with depth 
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -1970,13 +1870,12 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function () {
   "use no memo";
 
@@ -1984,13 +1883,12 @@ const null2 = function () {
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;
 
 /* inline module 3 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null3 = function () {
   "use no memo";
 
@@ -1999,7 +1897,7 @@ const null3 = function () {
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";
-null3.__moduleId = __workletModuleId;
+null3.__moduleId = module.id;
 export default null3;"
 `;
 
@@ -2009,7 +1907,6 @@ exports[`babel plugin for worklet nesting transpiles worklets with functions def
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -2017,13 +1914,12 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;
 
 /* inline module 2 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null2 = function () {
   "use no memo";
 
@@ -2031,13 +1927,12 @@ const null2 = function () {
 };
 null2.__workletHash = 2;
 null2.__pluginVersion = "x.y.z";
-null2.__moduleId = __workletModuleId;
+null2.__moduleId = module.id;
 export default null2;
 
 /* inline module 3 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 const null3 = function () {
   "use no memo";
 
@@ -2048,14 +1943,13 @@ const null3 = function () {
 };
 null3.__workletHash = 3;
 null3.__pluginVersion = "x.y.z";
-null3.__moduleId = __workletModuleId;
+null3.__moduleId = module.id;
 export default null3;"
 `;
 
 exports[`babel plugin generally removes comments from worklets 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const null1 = function () {
   "use no memo";
 
@@ -2063,7 +1957,7 @@ const null1 = function () {
 };
 null1.__workletHash = 1;
 null1.__pluginVersion = "x.y.z";
-null1.__moduleId = __workletModuleId;
+null1.__moduleId = module.id;
 export default null1;"
 `;
 
@@ -2074,7 +1968,6 @@ const foo = require("inline-module-1").default([a]);
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_null1Factory([a]) {
   const foo = function (t) {
     "use no memo";
@@ -2086,7 +1979,7 @@ export default (function foo_null1Factory([a]) {
   foo.__closure = [a];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -2094,7 +1987,6 @@ export default (function foo_null1Factory([a]) {
 exports[`babel plugin generally supports recursive calls 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_null1Factory([a]) {
   const foo = function (t) {
     "use no memo";
@@ -2106,7 +1998,7 @@ export default (function foo_null1Factory([a]) {
   foo.__closure = [a];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -2125,7 +2017,6 @@ function Box() {
 /* inline module 1 */
 "worklet-module";
 
-const __workletModuleId = module.id;
 export default (function null1Factory([offset]) {
   const null1 = function () {
     "use no memo";
@@ -2139,7 +2030,7 @@ export default (function null1Factory([offset]) {
   null1.__closure = [offset];
   null1.__workletHash = 1;
   null1.__pluginVersion = "x.y.z";
-  null1.__moduleId = __workletModuleId;
+  null1.__moduleId = module.id;
   return null1;
 });"
 `;
@@ -2147,7 +2038,6 @@ export default (function null1Factory([offset]) {
 exports[`babel plugin generally transforms 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function null1Factory([offset]) {
   const null1 = function () {
     "use no memo";
@@ -2161,8 +2051,142 @@ export default (function null1Factory([offset]) {
   null1.__closure = [offset];
   null1.__workletHash = 1;
   null1.__pluginVersion = "x.y.z";
-  null1.__moduleId = __workletModuleId;
+  null1.__moduleId = module.id;
   return null1;
+});"
+`;
+
+exports[`babel plugin in bundleMode names reserved by Metro keeps default and named imports live in a worklet with captures 1`] = `
+""worklet-module";
+
+import _module from "./values";
+import { value as _exports } from "./values";
+export default (function testTs1Factory([offset]) {
+  const testTs1 = function () {
+    "use no memo";
+
+    return _module + _exports + offset;
+  };
+  testTs1.__closure = [offset];
+  testTs1.__workletHash = 1;
+  testTs1.__pluginVersion = "x.y.z";
+  testTs1.__moduleId = module.id;
+  return testTs1;
+});"
+`;
+
+exports[`babel plugin in bundleMode names reserved by Metro loads nested virtual modules when an import is named require 1`] = `
+"import { value as _require } from "some-library";
+export default require("inline-module-2").default;
+
+/* inline module 1 */
+"worklet-module";
+
+const inner = function () {
+  "use no memo";
+
+  return 1;
+};
+inner.__workletHash = 1;
+inner.__pluginVersion = "x.y.z";
+inner.__moduleId = module.id;
+export default inner;
+
+/* inline module 2 */
+"worklet-module";
+
+import { value as _require } from "some-library";
+const outer = function () {
+  "use no memo";
+
+  const inner = require("inline-module-1").default;
+  return inner() + _require;
+};
+outer.__workletHash = 2;
+outer.__pluginVersion = "x.y.z";
+outer.__moduleId = module.id;
+export default outer;"
+`;
+
+exports[`babel plugin in bundleMode names reserved by Metro loads nested virtual modules when an import is named require 2`] = `
+""worklet-module";
+
+import { value as _require } from "some-library";
+const outer = function () {
+  "use no memo";
+
+  const inner = require("inline-module-1").default;
+  return inner() + _require;
+};
+outer.__workletHash = 2;
+outer.__pluginVersion = "x.y.z";
+outer.__moduleId = module.id;
+export default outer;
+
+/* inline module 1 */
+"worklet-module";
+
+const inner = function () {
+  "use no memo";
+
+  return 1;
+};
+inner.__workletHash = 1;
+inner.__pluginVersion = "x.y.z";
+inner.__moduleId = module.id;
+export default inner;"
+`;
+
+exports[`babel plugin in bundleMode names reserved by Metro preserves the shorthand key and shadowed parameter when renaming an import 1`] = `
+""worklet-module";
+
+import { value as _global } from "some-library";
+const read = function () {
+  "use no memo";
+
+  const shadow = global => global;
+  return {
+    global: _global,
+    local: shadow(3)
+  };
+};
+read.__workletHash = 1;
+read.__pluginVersion = "x.y.z";
+read.__moduleId = module.id;
+export default read;"
+`;
+
+exports[`babel plugin in bundleMode names reserved by Metro reads the Metro ID for a recursive worklet named module with captures 1`] = `
+""worklet-module";
+
+export default (function module_testJs1Factory([value]) {
+  const _module = function module(n) {
+    "use no memo";
+
+    return n ? module(n - 1) : value;
+  };
+  _module.__closure = [value];
+  _module.__workletHash = 1;
+  _module.__pluginVersion = "x.y.z";
+  _module.__moduleId = module.id;
+  return _module;
+});"
+`;
+
+exports[`babel plugin in bundleMode names reserved by Metro separates a captured module.id from the Metro module.id 1`] = `
+""worklet-module";
+
+export default (function testJs1Factory([_module]) {
+  const testJs1 = function () {
+    "use no memo";
+
+    return _module.id;
+  };
+  testJs1.__closure = [_module];
+  testJs1.__workletHash = 1;
+  testJs1.__pluginVersion = "x.y.z";
+  testJs1.__moduleId = module.id;
+  return testJs1;
 });"
 `;
 
@@ -2171,7 +2195,6 @@ exports[`babel plugin in bundleMode nested worklets extracts each nested worklet
 exports[`babel plugin in bundleMode nested worklets extracts each nested worklet into its own module 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const testJs2 = function () {
   "use no memo";
 
@@ -2180,7 +2203,7 @@ const testJs2 = function () {
 };
 testJs2.__workletHash = 1;
 testJs2.__pluginVersion = "x.y.z";
-testJs2.__moduleId = __workletModuleId;
+testJs2.__moduleId = module.id;
 export default testJs2;"
 `;
 
@@ -2189,7 +2212,6 @@ exports[`babel plugin in bundleMode source replacement does not shadow forwarded
 
 import { first as testJs1 } from "some-library";
 import { second as _testJs1 } from "some-library";
-const __workletModuleId = module.id;
 const __testJs1 = function () {
   "use no memo";
 
@@ -2197,7 +2219,7 @@ const __testJs1 = function () {
 };
 __testJs1.__workletHash = 1;
 __testJs1.__pluginVersion = "x.y.z";
-__testJs1.__moduleId = __workletModuleId;
+__testJs1.__moduleId = module.id;
 export default __testJs1;"
 `;
 
@@ -2206,7 +2228,6 @@ exports[`babel plugin in bundleMode source replacement does not shadow forwarded
 
 import { first as read } from "some-library";
 import { second as _read } from "some-library";
-const __workletModuleId = module.id;
 const __read = function () {
   "use no memo";
 
@@ -2214,7 +2235,7 @@ const __read = function () {
 };
 __read.__workletHash = 1;
 __read.__pluginVersion = "x.y.z";
-__read.__moduleId = __workletModuleId;
+__read.__moduleId = module.id;
 export default __read;"
 `;
 
@@ -2228,7 +2249,6 @@ module.exports = make;"
 exports[`babel plugin in bundleMode source replacement packs captures in the same order at the call site and in the factory 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function testJs1Factory([z, missing, a]) {
   const testJs1 = function (suffix) {
     "use no memo";
@@ -2238,7 +2258,7 @@ export default (function testJs1Factory([z, missing, a]) {
   testJs1.__closure = [z, missing, a];
   testJs1.__workletHash = 1;
   testJs1.__pluginVersion = "x.y.z";
-  testJs1.__moduleId = __workletModuleId;
+  testJs1.__moduleId = module.id;
   return testJs1;
 });"
 `;
@@ -2255,7 +2275,6 @@ const renderView = require("metro:inline;base64,<module 1>").default([LocalCompo
 exports[`babel plugin in bundleMode worklet module generation closure-free generated module exports the worklet directly 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -2264,7 +2283,7 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -2273,7 +2292,6 @@ exports[`babel plugin in bundleMode worklet module generation does not emit init
 exports[`babel plugin in bundleMode worklet module generation does not emit init data 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -2281,14 +2299,13 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
 exports[`babel plugin in bundleMode worklet module generation does not emit stack-trace machinery 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const foo = function () {
   "use no memo";
 
@@ -2296,7 +2313,7 @@ const foo = function () {
 };
 foo.__workletHash = 1;
 foo.__pluginVersion = "x.y.z";
-foo.__moduleId = __workletModuleId;
+foo.__moduleId = module.id;
 export default foo;"
 `;
 
@@ -2309,7 +2326,6 @@ const foo = require("metro:inline;base64,<module 1>").default([a, b]);"
 exports[`babel plugin in bundleMode worklet module generation forwards closure variables from source to factory 2`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 export default (function foo_testJs1Factory([a, b]) {
   const foo = function () {
     "use no memo";
@@ -2319,7 +2335,7 @@ export default (function foo_testJs1Factory([a, b]) {
   foo.__closure = [a, b];
   foo.__workletHash = 1;
   foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = __workletModuleId;
+  foo.__moduleId = module.id;
   return foo;
 });"
 `;
@@ -2327,7 +2343,6 @@ export default (function foo_testJs1Factory([a, b]) {
 exports[`babel plugin in bundleMode worklet module generation keeps relative dynamic imports inside the worklet body as written 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const baz = function () {
   "use no memo";
 
@@ -2335,14 +2350,13 @@ const baz = function () {
 };
 baz.__workletHash = 1;
 baz.__pluginVersion = "x.y.z";
-baz.__moduleId = __workletModuleId;
+baz.__moduleId = module.id;
 export default baz;"
 `;
 
 exports[`babel plugin in bundleMode worklet module generation keeps relative requires inside the worklet body as written 1`] = `
 ""worklet-module";
 
-const __workletModuleId = module.id;
 const baz = function () {
   "use no memo";
 
@@ -2351,7 +2365,7 @@ const baz = function () {
 };
 baz.__workletHash = 1;
 baz.__pluginVersion = "x.y.z";
-baz.__moduleId = __workletModuleId;
+baz.__moduleId = module.id;
 export default baz;"
 `;
 
@@ -2364,7 +2378,6 @@ exports[`babel plugin in bundleMode worklet module generation preserves workleti
 ""worklet-module";
 
 import { foo } from "some-library";
-const __workletModuleId = module.id;
 const bar = function () {
   "use no memo";
 
@@ -2372,26 +2385,8 @@ const bar = function () {
 };
 bar.__workletHash = 1;
 bar.__pluginVersion = "x.y.z";
-bar.__moduleId = __workletModuleId;
+bar.__moduleId = module.id;
 export default bar;"
-`;
-
-exports[`babel plugin in bundleMode worklet module generation reads the module id before closure variables can shadow module 1`] = `
-""worklet-module";
-
-const ___workletModuleId = module.id;
-export default (function foo_testJs1Factory([module, __workletModuleId]) {
-  const foo = function () {
-    "use no memo";
-
-    return [module.id, __workletModuleId];
-  };
-  foo.__closure = [module, __workletModuleId];
-  foo.__workletHash = 1;
-  foo.__pluginVersion = "x.y.z";
-  foo.__moduleId = ___workletModuleId;
-  return foo;
-});"
 `;
 
 exports[`babel plugin in bundleMode worklet module generation requires the generated module by its inline specifier 1`] = `"const foo = require("metro:inline;base64,<module 1>").default;"`;

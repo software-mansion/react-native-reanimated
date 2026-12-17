@@ -7,6 +7,7 @@ import type { ValueGetter } from '../matchers/EventualMatchers';
 import { EventualMatchers } from '../matchers/EventualMatchers';
 import { Matchers } from '../matchers/Matchers';
 import { SharedValueMatchers } from '../matchers/SharedValueMatchers';
+import RuntimeTestObserver from '../native/NativeRuntimeTestObserver';
 import { TestComponent } from '../TestComponent';
 import type {
   DefaultValue,
@@ -184,6 +185,7 @@ export class TestRunner {
     if (component) {
       await this._waitForMount(previousRefs);
     }
+    await RuntimeTestObserver?.waitForMount();
   }
 
   private async _waitForMount(

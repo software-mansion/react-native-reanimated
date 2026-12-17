@@ -73,6 +73,7 @@ const SUITES: RuntimeTestSuite[] = [
       // rendering component only in development builds, so Release cannot log them.
       __DEV__ && require('./tests/core/useSharedValue/accessDuringRender.test');
       require('./tests/core/useAnimatedStyle/reuseAnimatedStyle.test');
+      require('./tests/core/useAnimatedStyle/sharedStyleLateMount.test');
       require('./tests/core/useDerivedValue/basic.test');
       require('./tests/core/useDerivedValue/chain.test');
       require('./tests/core/useSharedValue/animationsCompilerApi.test');
@@ -109,15 +110,23 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/backgroundImage.test');
       if (SETTLED_PROPS_SYNC_ENABLED) {
         require('./tests/props/syncBackToReact.test');
+        require('./tests/props/syncBackRerender.test');
         require('./tests/props/settledPropsSyncInterval.test');
+        require('./tests/props/settledPropsLeak.test');
       }
       require('./tests/props/boxShadow.test');
       require('./tests/props/animatedText.test');
+      require('./tests/props/animatedTextStyle.test');
       require('./tests/props/nonLayoutPropAndRender.test');
       require('./tests/props/mountedViewProps.test');
+      require('./tests/props/setNativeProps.test');
       require('./tests/props/hostReplacement.test');
+      require('./tests/props/childRenderKeepsParentProps.test');
       require('./tests/props/cssArrayKeyframes.test');
+      require('./tests/props/synchronousNullProps.test');
       require('./tests/props/unmountedViewPendingUpdates.test');
+      require('./tests/props/inlineStylesAndProps.test');
+      require('./tests/props/rerenderAfterReactCommit.test');
     },
   },
   {
@@ -282,6 +291,12 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'layout animations with a LayoutAnimation update on unmount',
+    importTest: () => {
+      require('./tests/layoutAnimations/reactNativeLayoutAnimationUnmount.test');
+    },
+  },
+  {
     testSuiteName: 'keyframe animations',
     importTest: () => {
       require('./tests/layoutAnimations/keyframe/basic.test');
@@ -308,9 +323,6 @@ const SUITES: RuntimeTestSuite[] = [
   },
   {
     testSuiteName: 'StrictMode',
-    // TODO: fix, StrictMode support is currently broken due to our use of `findHostInstance_DEPRECATED`
-    disabled: true,
-    skipByDefault: true,
     importTest: () => {
       require('./tests/StrictMode/StrictMode.test');
     },

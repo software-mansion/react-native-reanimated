@@ -221,6 +221,7 @@ declare global {
     tag: number,
     presented: boolean
   ) => MountedViewProps | null;
+  var _obtainCommittedTextAttributes: (tag: number) => string | null;
   var LayoutAnimationsManager: {
     start: LayoutAnimationStartFunction;
     stop: (tag: number) => void;

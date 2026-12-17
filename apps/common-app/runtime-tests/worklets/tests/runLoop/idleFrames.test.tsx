@@ -227,6 +227,82 @@ describe('native frame requests of the UI Runtime', () => {
     }
   });
 
+  iosTest(
+    'does not overwrite a reused publication outcome after restart',
+    async () => {
+      const displayLinkTicks = createSynchronizable(0, { fixedType: true });
+      const referenceTicks = createSynchronizable(0, { fixedType: true });
+      const publicationAttempts = createSynchronizable(0, { fixedType: true });
+      const stalePublicationGate = createSynchronizable(0, { fixedType: true });
+      const restartedPublicationGate = createSynchronizable(0, {
+        fixedType: true,
+      });
+      const reusedPublicationOutcome = createSynchronizable(0, {
+        fixedType: true,
+      });
+      const testGlobal = globalThis as AnimationFrameQueueTestGlobal;
+      let probeRunning = false;
+      let staleGateLocked = false;
+      let restartedGateLocked = false;
+
+      try {
+        stalePublicationGate.lock();
+        staleGateLocked = true;
+        restartedPublicationGate.lock();
+        restartedGateLocked = true;
+
+        testGlobal.__startAnimationFrameQueueTestProbe(
+          displayLinkTicks,
+          referenceTicks,
+          publicationAttempts,
+          stalePublicationGate,
+          reusedPublicationOutcome
+        );
+        probeRunning = true;
+        await expectEventually(
+          () => publicationAttempts.getBlocking() > 0
+        ).toBe(true);
+
+        testGlobal.__stopAnimationFrameQueueTestProbe();
+        probeRunning = false;
+        testGlobal.__startAnimationFrameQueueTestProbe(
+          displayLinkTicks,
+          referenceTicks,
+          publicationAttempts,
+          restartedPublicationGate,
+          reusedPublicationOutcome
+        );
+        probeRunning = true;
+
+        stalePublicationGate.unlock();
+        staleGateLocked = false;
+
+        await expectEventually(
+          () => publicationAttempts.getBlocking() > 0
+        ).toBe(true);
+        expect(reusedPublicationOutcome.getBlocking()).toBe(0);
+
+        restartedPublicationGate.unlock();
+        restartedGateLocked = false;
+
+        await expectEventually(() =>
+          reusedPublicationOutcome.getBlocking()
+        ).toBe(1);
+        expect(referenceTicks.getBlocking() > 0).toBe(true);
+      } finally {
+        if (staleGateLocked) {
+          stalePublicationGate.unlock();
+        }
+        if (restartedGateLocked) {
+          restartedPublicationGate.unlock();
+        }
+        if (probeRunning) {
+          testGlobal.__stopAnimationFrameQueueTestProbe();
+        }
+      }
+    }
+  );
+
   test('requests one frame for many callbacks queued together', async () => {
     await sleepOnMain(SETTLE_MS);
 

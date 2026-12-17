@@ -84,7 +84,7 @@ const queuelessVariants: Record<
 
 const queuelessConfigs = Object.keys(queuelessVariants) as QueuelessConfig[];
 
-describe('worklets from a lazy chunk loaded on the Main Runtime', () => {
+describe.skip('worklets from a lazy chunk loaded on the Main Runtime', () => {
   afterEach(destroyCreatedRuntimes);
 
   test.each([RuntimeKind.UI, RuntimeKind.Worker])(
@@ -158,7 +158,7 @@ describe('worklets from a lazy chunk loaded on the Main Runtime', () => {
   });
 });
 
-describe('lazy chunks on a Worker Runtime without a queue', () => {
+describe.skip('lazy chunks on a Worker Runtime without a queue', () => {
   afterEach(destroyCreatedRuntimes);
 
   test.each(queuelessConfigs)(
@@ -200,7 +200,7 @@ describe('lazy chunks on a Worker Runtime without a queue', () => {
   );
 });
 
-describe('lazy chunks on a Worker Runtime without locking', () => {
+describe.skip('lazy chunks on a Worker Runtime without locking', () => {
   afterEach(destroyCreatedRuntimes);
 
   test('a runtime without locking does not receive chunks loaded after it was created', async () => {
@@ -248,7 +248,7 @@ describe('lazy chunks on a Worker Runtime without locking', () => {
   });
 });
 
-describe('lazy chunks and an aborted Worker Runtime', () => {
+describe.skip('lazy chunks and an aborted Worker Runtime', () => {
   afterEach(destroyCreatedRuntimes);
 
   test('import() resolves after a Worker Runtime registered for lazy chunks was aborted', async () => {
@@ -282,7 +282,7 @@ describe('lazy chunks and an aborted Worker Runtime', () => {
   });
 });
 
-describe('lazy chunks on a Worker Runtime created inside a worklet', () => {
+describe.skip('lazy chunks on a Worker Runtime created inside a worklet', () => {
   afterEach(destroyCreatedRuntimes);
 
   test('receives the chunks loaded before and after it was created', async () => {

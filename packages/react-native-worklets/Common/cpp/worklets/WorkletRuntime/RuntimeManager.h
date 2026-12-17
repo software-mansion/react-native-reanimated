@@ -51,7 +51,7 @@ class RuntimeManager : public std::enable_shared_from_this<RuntimeManager> {
   std::shared_ptr<WorkletRuntime> createUninitializedUIRuntime(const std::shared_ptr<AsyncQueue> &uiAsyncQueue);
 
 #ifndef NDEBUG
-  void propagateModuleUpdate(const std::string &code, const std::string &sourceUrl);
+  void forwardModuleUpdate(const std::string &code, const std::string &sourceUrl);
 #endif // NDEBUG
 
   template <std::invocable<> TFn>

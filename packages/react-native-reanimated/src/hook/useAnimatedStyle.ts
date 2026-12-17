@@ -231,9 +231,7 @@ For more, see the docs: \`https://docs.swmansion.com/react-native-reanimated/doc
   } else {
     dependencies = [...dependencies, updater.__workletHash];
   }
-  if (adaptersHash) {
-    dependencies.push(adaptersHash);
-  }
+  dependencies.push(adaptersHash);
 
   if (!animatedUpdaterData.current) {
     const initialStyle = initialUpdaterRun(updater);
