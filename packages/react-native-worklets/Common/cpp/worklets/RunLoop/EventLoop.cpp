@@ -27,18 +27,25 @@ void EventLoop::run() {
 #if __APPLE__
     pthread_setname_np(threadName.c_str());
 #endif
-    while (state->running) {
+    while (true) {
       std::unique_lock<std::mutex> lock(state->mutex);
 
-      if (state->queue.empty()) {
-        state->cv.wait(lock);
-      } else {
-        const auto &nextTimeout = state->queue[0];
-        const auto timeToWait = nextTimeout.targetTime - getCurrentTimeInMs();
-        state->cv.wait_for(lock, std::chrono::milliseconds(timeToWait));
+      state->cv.wait(lock, [&] { return !state->running || !state->queue.empty(); });
+
+      // Early return if the Event Loop got aborted or destroyed already.
+      if (!state->running) {
+        return;
       }
 
-      // Early return if the Event Loop got destroyed already.
+      const auto nextTargetTime = state->queue[0].targetTime;
+      const auto deadline = std::chrono::system_clock::time_point(std::chrono::milliseconds(nextTargetTime));
+      if (deadline > std::chrono::system_clock::now()) {
+        state->cv.wait_until(lock, deadline, [&] {
+          return !state->running || state->queue.empty() || state->queue[0].targetTime < nextTargetTime;
+        });
+      }
+
+      // Early return if the Event Loop got aborted or destroyed while waiting.
       if (!state->running) {
         return;
       }
