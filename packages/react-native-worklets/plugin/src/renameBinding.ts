@@ -66,6 +66,9 @@ const renameReferencesVisitor = {
     { node }: NodePath<AssignmentExpression | ForXStatement>,
     { oldName, newName }: Renaming
   ) {
+    if (node.left.type === 'VariableDeclaration') {
+      return;
+    }
     for (const identifier of getBindingIdentifiers(node.left, true)[oldName] ??
       []) {
       identifier.name = newName;

@@ -355,6 +355,31 @@ describe('babel plugin in bundleMode', () => {
       }
     );
 
+    test.each([
+      ['let in for...of', 'for (let module of [9]) seen = module;'],
+      ['const in for...of', 'for (const module of [9]) seen = module;'],
+      ['a pattern in for...of', 'for (let [module] of [[9]]) seen = module;'],
+      ['let in for...in', 'for (let module in { 9: 0 }) seen = module;'],
+      ['var in for...of', 'for (var module of [9]) seen = module;'],
+      ['let in for', 'for (let module = 9; !seen; ) seen = module;'],
+    ])(
+      'keeps a loop variable in a default parameter apart from a module-level binding, with %s',
+      (description, loop) => {
+        const { code } = runPlugin(
+          `var module = 3;
+          function read(x = (() => { let seen; ${loop} return [Number(module), Number(seen)]; })()) {
+            let module = 2;
+            return x;
+          }
+          const worklet = () => { 'worklet'; return 1; };
+          const load = () => read();
+          export { load as default };`
+        );
+        const outer = description.startsWith('var') ? 9 : 3;
+        expect(executeModule(code)()).toEqual([outer, 9]);
+      }
+    );
+
     test.each(['value', 'module', 'exports', 'global', 'require'])(
       'captures %s when only the default parameter of a function that redeclares it reads it',
       (name) => {
