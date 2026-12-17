@@ -51,9 +51,10 @@ jsi::Array eventsToJSIArray(jsi::Runtime &rt, const std::vector<CSSEvent> &event
 
 CSSEventsEmitter::CSSEventsEmitter(const std::shared_ptr<react::CallInvoker> &jsInvoker) : jsInvoker_(jsInvoker) {}
 
-void CSSEventsEmitter::setEmitFunction(std::shared_ptr<jsi::Function> emitFunction) {
+void CSSEventsEmitter::setEmitFunction(jsi::Runtime &rt, jsi::Function emitFunction) {
+  auto wrapper = react::CallbackWrapper::createWeak(std::move(emitFunction), rt, jsInvoker_);
   std::lock_guard<std::mutex> lock(mutex_);
-  emitFunction_ = std::move(emitFunction);
+  emitFunction_ = std::move(wrapper);
 }
 
 void CSSEventsEmitter::invalidate() {
@@ -67,7 +68,7 @@ void CSSEventsEmitter::emit(CSSEvent event) {
     std::lock_guard<std::mutex> lock(mutex_);
     // Buffering before the handler is installed, or after it is gone, would
     // grow `pending_` for events that can never be delivered.
-    if (!emitFunction_) {
+    if (emitFunction_.expired()) {
       return;
     }
     pending_.push_back(std::move(event));
@@ -94,12 +95,12 @@ void CSSEventsEmitter::scheduleDrain() {
 
 void CSSEventsEmitter::drain(jsi::Runtime &rt) {
   std::vector<CSSEvent> events;
-  std::shared_ptr<jsi::Function> emitFunction;
+  std::shared_ptr<react::CallbackWrapper> emitFunction;
 
   {
     std::lock_guard<std::mutex> lock(mutex_);
     events.swap(pending_);
-    emitFunction = emitFunction_;
+    emitFunction = emitFunction_.lock();
   }
 
   if (events.empty() || !emitFunction) {
@@ -107,7 +108,7 @@ void CSSEventsEmitter::drain(jsi::Runtime &rt) {
   }
 
   // Called unlocked so a callback that synchronously emits again cannot deadlock.
-  emitFunction->call(rt, eventsToJSIArray(rt, events));
+  emitFunction->callback().call(rt, eventsToJSIArray(rt, events));
 }
 
 } // namespace reanimated::css
