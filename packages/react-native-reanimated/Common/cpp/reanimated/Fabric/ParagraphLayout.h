@@ -36,7 +36,7 @@ class ParagraphLayout {
   const std::string &getText() const;
   const std::vector<TextSpan> &getSpans() const;
   const TextSpan *findSpan(Tag tag) const;
-  bool canFindFrames() const;
+  bool canFindFrames(const TextSpan &span) const;
 
   std::optional<facebook::react::Rect> findFrame(const TextSpan &span, size_t begin, size_t end);
 

@@ -4,7 +4,6 @@
 #include <react/renderer/attributedstring/AttributedStringBox.h>
 #include <react/renderer/components/text/ParagraphProps.h>
 #include <react/renderer/components/text/RawTextProps.h>
-#include <react/renderer/components/text/TextEffectProps.h>
 #include <react/renderer/components/text/TextProps.h>
 #include <react/renderer/mounting/ShadowView.h>
 
@@ -76,14 +75,14 @@ const TextSpan *ParagraphLayout::findSpan(Tag tag) const {
   return it == spans_.end() ? nullptr : &*it;
 }
 
-bool ParagraphLayout::canFindFrames() const {
-  return canFindFrames_;
+bool ParagraphLayout::canFindFrames(const TextSpan &span) const {
+  const auto isInsideTextEffect = !span.textAttributes.textEffects.empty();
+
+  return canFindFrames_ && !isInsideTextEffect;
 }
 
 std::optional<facebook::react::Rect> ParagraphLayout::findFrame(const TextSpan &span, size_t begin, size_t end) {
-  const auto isInsideTextEffect = !span.textAttributes.textEffects.empty();
-
-  if (!canFindFrames_ || isInsideTextEffect) {
+  if (!canFindFrames(span)) {
     return std::nullopt;
   }
 
@@ -128,8 +127,7 @@ void ParagraphLayout::appendChildren(const ShadowNode &node, const TextAttribute
     if (!strcmp(componentName, "Text") || !strcmp(componentName, "TextEffect")) {
       auto childAttributes = parentAttributes;
       if (!strcmp(componentName, "TextEffect")) {
-        const auto &effect = static_cast<const TextEffectProps &>(*child->getProps());
-        childAttributes.textEffects.push_back({.name = effect.effectName, .props = effect.effectProps});
+        childAttributes.textEffects.emplace_back();
       } else {
         childAttributes.apply(static_cast<const TextProps &>(*child->getProps()).textAttributes);
       }
