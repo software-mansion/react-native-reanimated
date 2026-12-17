@@ -1,4 +1,5 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
+#include <worklets/WorkletRuntime/BundleCodeCache.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
@@ -39,6 +40,7 @@ void evaluateModuleUpdate(
   workletRuntime->runSync([&code, &sourceUrl](jsi::Runtime &rt) -> void {
     const auto buffer = std::make_shared<jsi::StringBuffer>(code);
     rt.evaluateJavaScript(buffer, sourceUrl);
+    clearBundleCodeCacheEntries(rt);
   });
 }
 #endif // NDEBUG

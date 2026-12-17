@@ -4,6 +4,7 @@
 #include <worklets/SharedItems/Serializable/SerializableObject.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,19 +13,19 @@ namespace worklets {
 
 class SerializableWorklet : public SerializableObject {
  public:
-  SerializableWorklet(facebook::jsi::Runtime &rt, const facebook::jsi::Object &worklet)
-      : SerializableObject(rt, worklet) {
-    valueType_ = ValueType::WorkletType;
-  }
+  SerializableWorklet(facebook::jsi::Runtime &rt, const facebook::jsi::Object &worklet);
 
   SerializableWorklet(
-      facebook::jsi::Runtime &,
-      std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> properties)
-      : SerializableObject(std::move(properties)) {
-    valueType_ = ValueType::WorkletType;
-  }
+      facebook::jsi::Runtime &rt,
+      std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> properties);
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
+
+ private:
+  void extractWorkletFields();
+
+  std::optional<double> workletHash_;
+  std::shared_ptr<Serializable> closure_;
 };
 
 facebook::jsi::Value makeSerializableWorklet(

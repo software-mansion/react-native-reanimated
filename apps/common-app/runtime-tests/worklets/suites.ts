@@ -62,6 +62,7 @@ export const WORKLETS_TEST_SUITES: RuntimeTestSuite[] = [
       require('./tests/runtimes/weakRef.test');
       require('./tests/runtimes/performanceNow.test');
       require('./tests/runtimes/syncCallCrossRuntimeError.test');
+      require('./tests/runtimes/directDispatch.test');
     },
   },
   {

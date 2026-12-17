@@ -20,6 +20,10 @@ class SerializableScalar : public Serializable {
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &) override;
 
+  [[nodiscard]] double getNumber() const noexcept {
+    return data_.number;
+  }
+
  protected:
   union Data {
     bool boolean;

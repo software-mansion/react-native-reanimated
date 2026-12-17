@@ -1,9 +1,11 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
 #include <worklets/RunLoop/AsyncQueueImpl.h>
+#include <worklets/WorkletRuntime/BundleCodeCache.h>
 #include <worklets/WorkletRuntime/RNRuntimeWorkletDecorator.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
+#include <worklets/WorkletRuntime/RuntimeIdentity.h>
 #include <worklets/WorkletRuntime/UIRuntimeDecorator.h>
 
 #include <worklets/Compat/ReactNativeDebug.h>
@@ -106,6 +108,10 @@ void WorkletsModuleProxy::attachToRNRuntime(
 
   RNRuntimeWorkletDecorator::decorate(
       rnRuntime, rnRuntimeProxy_->toOptimizedObject(rnRuntime), jsLogger_, rnRuntimeStatus_);
+
+  if (bundleModeConfig_.enabled) {
+    rnBundleCodeCache_ = installBundleCodeCache(rnRuntime, RuntimeIdentity::forRNRuntime(rnRuntimeStatus_));
+  }
 }
 
 WorkletsModuleProxy::~WorkletsModuleProxy() {
@@ -114,6 +120,10 @@ WorkletsModuleProxy::~WorkletsModuleProxy() {
   }
   animationFrameBatchinator_.reset();
   uiWorkletRuntime_.reset();
+  if (rnBundleCodeCache_) {
+    rnBundleCodeCache_->clearRuntimeAware();
+    rnBundleCodeCache_.reset();
+  }
 }
 
 void WorkletsModuleProxy::startUIRuntime(const std::shared_ptr<JSIWorkletsModuleProxy> &uiRuntimeProxy) {
