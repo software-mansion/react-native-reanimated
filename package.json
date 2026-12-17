@@ -41,9 +41,9 @@
   },
   "devDependencies": {
     "@babel/core": "7.29.6",
-    "@react-native/babel-preset": "0.89.0-rc.3",
-    "@react-native/metro-config": "0.89.0-rc.3",
-    "@react-native/typescript-config": "0.89.0-rc.3",
+    "@react-native/babel-preset": "0.89.0",
+    "@react-native/metro-config": "0.89.0",
+    "@react-native/typescript-config": "0.89.0",
     "@stylistic/eslint-plugin": "5.10.0",
     "@types/jest": "30.0.0",
     "@types/node": "24.0.14",
@@ -71,7 +71,7 @@
     "oxlint": "1.82.0",
     "oxlint-tsgolint": "7.0.2001",
     "react": "19.3.0",
-    "react-native": "0.89.0-rc.3",
+    "react-native": "0.89.0",
     "react-native-builder-bob": "0.41.0",
     "remark-cli": "12.0.1",
     "remark-frontmatter": "5.0.0",
@@ -82,9 +82,9 @@
     "typescript": "5.9.3"
   },
   "resolutions": {
-    "metro": "0.88.0",
-    "metro-runtime": "patch:metro-runtime@npm%3A0.88.0#~/.yarn/patches/metro-runtime-npm-0.88.0-hmr-module-update-listener.patch",
-    "@react-native/metro-babel-transformer": "0.89.0-rc.3",
+    "metro": "0.88.2",
+    "metro-runtime": "0.88.2",
+    "@react-native/metro-babel-transformer": "0.89.0",
     "react-native-gesture-handler@npm:3.5.0": "patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-autoworkletization.patch"
   }
 }

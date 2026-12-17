@@ -92,7 +92,7 @@ export function makeWorkletFactory(
     ...closureVariables.map((variable) => variable.name),
     ...importedNames,
     ...outerReferenceNames(fun),
-    ...(closureVariables.length === 0 ? moduleScopeReservedNames : []),
+    ...(state.workletModules === 'inline' ? moduleScopeReservedNames : []),
   ]);
   while (reservedNames.has(reactName)) {
     reactName = `_${reactName}`;
@@ -204,7 +204,8 @@ export function makeWorkletFactory(
       moduleBindingsToImport,
       relativeBindingsToImport,
       factory,
-      state
+      state,
+      closureVariables.filter(({ name }) => moduleScopeReservedNames.has(name))
     );
   }
 

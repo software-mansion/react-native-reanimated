@@ -12,7 +12,7 @@
   "ignorePatterns": [
     "**/lib/**",
     "**/android/**",
-    "**/apple/**",
+    "**/apple/**"
   ],
   "rules": {
     "reanimated/use-worklets-error": "error",

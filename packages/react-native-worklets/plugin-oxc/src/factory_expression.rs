@@ -110,10 +110,14 @@ fn build_inner_fn_decl<'a>(
         replace_implicit_return_with_block(&mut body_clone, builder);
     }
 
+    let self_binding = input
+        .recursion_name()
+        .filter(|name| *name != react_name)
+        .map(|name| builder.binding_identifier(SPAN, builder.ident(name)));
     let init = Expression::FunctionExpression(builder.alloc_function(
         SPAN,
         FunctionType::FunctionExpression,
-        None,
+        self_binding,
         input.is_generator,
         input.is_async,
         false,

@@ -25,3 +25,5 @@ const updateProps: (
 };
 
 export default updateProps;
+
+export const updatePropsOnUI = updateProps;

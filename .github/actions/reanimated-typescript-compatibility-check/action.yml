@@ -60,3 +60,18 @@ runs:
       shell: bash
       working-directory: packages/react-native-reanimated
       run: yarn type:check:legacy-rn-types:tests
+
+    - name: Check native source types (without exactOptionalPropertyTypes)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:without-exact-optional-property-types:src:native
+
+    - name: Check web source types (without exactOptionalPropertyTypes)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:without-exact-optional-property-types:src:web
+
+    - name: Run type tests (without exactOptionalPropertyTypes)
+      shell: bash
+      working-directory: packages/react-native-reanimated
+      run: yarn type:check:without-exact-optional-property-types:tests

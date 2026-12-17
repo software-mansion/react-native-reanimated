@@ -19,17 +19,18 @@ interface HSV {
   v: number;
 }
 
-const NUMBER: string = '[-+]?\\d*\\.?\\d+';
+const NUMBER: string = '[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
 const PERCENTAGE = NUMBER + '%';
+const SEPARATOR = '(?:\\s*,\\s*|\\s+)';
 
 function call(...args: (RegExp | string)[]) {
-  return '\\(\\s*(' + args.join(')\\s*,?\\s*(') + ')\\s*\\)';
+  return '\\(\\s*(' + args.join(')' + SEPARATOR + '(') + ')\\s*\\)';
 }
 
 function callWithSlashSeparator(...args: (RegExp | string)[]) {
   return (
     '\\(\\s*(' +
-    args.slice(0, args.length - 1).join(')\\s*,?\\s*(') +
+    args.slice(0, args.length - 1).join(')' + SEPARATOR + '(') +
     ')\\s*/\\s*(' +
     args[args.length - 1] +
     ')\\s*\\)'

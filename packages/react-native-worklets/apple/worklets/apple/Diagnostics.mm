@@ -8,6 +8,9 @@
 
 #import <React/RCTAssert.h>
 
+#import <utility>
+#import <vector>
+
 @interface WorkletsAnimationFrameQueueDiagnostics : NSObject
 
 - (void)start:(std::shared_ptr<worklets::SynchronizableFixed>)displayLinkCounter
@@ -121,6 +124,7 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics)
   std::shared_ptr<worklets::SynchronizableFixed> publicationCounter_;
   std::shared_ptr<worklets::SynchronizableFixed> publicationGate_;
   std::shared_ptr<worklets::SynchronizableFixed> publicationOutcome_;
+  std::vector<std::pair<std::weak_ptr<worklets::SynchronizableFixed>, size_t>> publicationOutcomeGenerations_;
   double displayLinkTicks_;
   double referenceTicks_;
   double publicationAttempts_;
@@ -159,12 +163,13 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics)
     publicationCounter_.reset();
     publicationGate_.reset();
     publicationOutcome_.reset();
+    [self claimPublicationOutcome:publicationOutcome generation:generation];
   }
 
-  displayLinkCounter->setDirty(0.0);
-  referenceCounter->setDirty(0.0);
-  publicationCounter->setDirty(0.0);
-  publicationOutcome->setDirty(0.0);
+  displayLinkCounter->setBlocking(0.0);
+  referenceCounter->setBlocking(0.0);
+  publicationCounter->setBlocking(0.0);
+  publicationOutcome->setBlocking(0.0);
 
   std::lock_guard<std::mutex> lock(countersMutex_);
   if (generation != generation_) {
@@ -244,7 +249,10 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics)
                                         ticks:referenceTicks_];
   if (publicationOutcome) {
     std::lock_guard outcomeLock(*publicationOutcome);
-    publicationOutcome->setDirty(published ? 1.0 : -1.0);
+    std::lock_guard<std::mutex> lock(countersMutex_);
+    if ([self ownsPublicationOutcome:publicationOutcome generation:generation]) {
+      publicationOutcome->setDirty(published ? 1.0 : -1.0);
+    }
   }
 }
 
@@ -266,6 +274,30 @@ void setActiveDiagnostics(WorkletsAnimationFrameQueueDiagnostics *diagnostics)
     }
   }
   return published;
+}
+
+- (void)claimPublicationOutcome:(const std::shared_ptr<worklets::SynchronizableFixed> &)publicationOutcome
+                     generation:(size_t)generation
+{
+  std::erase_if(publicationOutcomeGenerations_, [](const auto &entry) { return entry.first.expired(); });
+  for (auto &[trackedOutcome, trackedGeneration] : publicationOutcomeGenerations_) {
+    if (trackedOutcome.lock() == publicationOutcome) {
+      trackedGeneration = generation;
+      return;
+    }
+  }
+  publicationOutcomeGenerations_.emplace_back(publicationOutcome, generation);
+}
+
+- (bool)ownsPublicationOutcome:(const std::shared_ptr<worklets::SynchronizableFixed> &)publicationOutcome
+                    generation:(size_t)generation
+{
+  for (const auto &[trackedOutcome, trackedGeneration] : publicationOutcomeGenerations_) {
+    if (trackedOutcome.lock() == publicationOutcome) {
+      return trackedGeneration == generation;
+    }
+  }
+  return false;
 }
 
 @end

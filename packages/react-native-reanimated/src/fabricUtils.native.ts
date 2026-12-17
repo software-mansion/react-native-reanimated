@@ -4,34 +4,46 @@ import type { InternalHostInstance, ShadowNodeWrapper } from './commonTypes';
 import { findHostInstance } from './platform-specific/findHostInstance';
 import type { HostInstance } from './platform-specific/types';
 
-type GetNodeFromPublicInstance = (
+type GetShadowNode = (
   publicInstance: HostInstance
 ) => ShadowNodeWrapper | null | undefined;
 
-function getNodeFromPublicInstanceFallback(publicInstance: HostInstance) {
-  return (
-    publicInstance?.__internalInstanceHandle?.stateNode as
-      | { node?: ShadowNodeWrapper }
-      | undefined
-  )?.node;
+const getShadowNode =
+  resolveGetShadowNodeFromDOMNode() ??
+  resolveGetNodeFromPublicInstance() ??
+  getShadowNodeFromHandle;
+
+function resolveGetShadowNodeFromDOMNode(): GetShadowNode | undefined {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('react-native/unstable-internals-do-not-use')
+      .getShadowNodeFromDOMNode;
+  } catch {
+    return undefined;
+  }
 }
 
-function resolveGetNodeFromPublicInstance(): GetNodeFromPublicInstance {
+function resolveGetNodeFromPublicInstance(): GetShadowNode | undefined {
   try {
     const ReactFabricPublicInstance =
       // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
       require('react-native/Libraries/ReactNative/ReactFabricPublicInstance/ReactFabricPublicInstance');
     return (
       ReactFabricPublicInstance?.getNodeFromPublicInstance ??
-      ReactFabricPublicInstance?.default?.getNodeFromPublicInstance ??
-      getNodeFromPublicInstanceFallback
+      ReactFabricPublicInstance?.default?.getNodeFromPublicInstance
     );
-  } catch (_e) {
-    return getNodeFromPublicInstanceFallback;
+  } catch {
+    return undefined;
   }
 }
 
-const getNodeFromPublicInstance = resolveGetNodeFromPublicInstance();
+function getShadowNodeFromHandle(publicInstance: HostInstance) {
+  return (
+    publicInstance?.__internalInstanceHandle?.stateNode as
+      | { node?: ShadowNodeWrapper }
+      | undefined
+  )?.node;
+}
 
 function resolvePublicInstance(
   ref: InternalHostInstance,
@@ -47,9 +59,11 @@ function resolvePublicInstance(
   if (nativeScrollRef) {
     return nativeScrollRef as HostInstance;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if ((ref as any)._reactInternals) {
-    return findHostInstance(ref);
+  if ((ref as { _reactInternals?: unknown })._reactInternals) {
+    const host = findHostInstance(ref);
+    if (host) {
+      return host;
+    }
   }
   throw new Error(`[Reanimated] Failed to find host instance for a ref.`);
 }
@@ -59,7 +73,7 @@ export function getShadowNodeWrapperFromRef(
   hostInstance?: HostInstance
 ): ShadowNodeWrapper {
   const publicInstance = resolvePublicInstance(ref, hostInstance);
-  const shadowNodeWrapper = getNodeFromPublicInstance(publicInstance);
+  const shadowNodeWrapper = getShadowNode(publicInstance);
 
   if (!shadowNodeWrapper) {
     throw new Error(`[Reanimated] Failed to find shadow node for a ref.`);

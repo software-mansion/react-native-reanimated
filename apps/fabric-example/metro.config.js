@@ -44,6 +44,16 @@ let config = {
   resolver: {
     blockList,
     extraNodeModules,
+    resolveRequest(context, moduleName, platform) {
+      if (context.originModulePath === __dirname + '/.') {
+        if (moduleName.startsWith('./common-app/')) {
+          moduleName = path.resolve(appsRoot, moduleName);
+        } else if (moduleName.startsWith('./packages/')) {
+          moduleName = path.resolve(monorepoRoot, moduleName);
+        }
+      }
+      return context.resolveRequest(context, moduleName, platform);
+    },
   },
 };
 
@@ -55,5 +65,7 @@ const {
 
 /** @type {import('@react-native/metro-config').MetroConfig} */
 module.exports = wrapWithReanimatedMetroConfig(
-  getBundleModeMetroConfig(mergeConfig(defaultConfig, config))
+  getBundleModeMetroConfig(mergeConfig(defaultConfig, config), {
+    devBytecode: process.env.WORKLETS_DEV_BYTECODE === '1',
+  })
 );

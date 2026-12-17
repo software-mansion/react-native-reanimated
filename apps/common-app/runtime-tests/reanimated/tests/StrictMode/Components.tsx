@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, {
   FadeIn,
@@ -8,6 +8,8 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+
+import { useTestRef } from '../../../ReJest/RuntimeTestsApi';
 
 export function AssignValueExample() {
   const width = useSharedValue(100);
@@ -48,36 +50,37 @@ export function AssignAnimationExample() {
 const defaultStyle = { width: 100, height: 100, backgroundColor: 'orange' };
 
 export function EnteringExample() {
+  const ref = useTestRef('box');
   return (
     <StrictMode>
-      <Animated.View entering={FadeIn} style={defaultStyle} />
+      <Animated.View ref={ref} entering={FadeIn} style={defaultStyle} />
     </StrictMode>
   );
 }
 
-export function LayoutExample() {
-  const [toggle, setToggle] = useState(false);
-  useEffect(() => {
-    setToggle(true);
-  }, []);
-
+export function LayoutExample({ moved }: { moved: boolean }) {
+  const ref = useTestRef('box');
   return (
     <StrictMode>
-      {toggle && <View style={defaultStyle} />}
-      <Animated.View layout={LinearTransition} style={defaultStyle} />
+      <View collapsable={false}>
+        {moved && <View style={defaultStyle} />}
+        <Animated.View
+          ref={ref}
+          layout={LinearTransition}
+          style={defaultStyle}
+        />
+      </View>
     </StrictMode>
   );
 }
 
-export function ExitingExample() {
-  const [toggle, setToggle] = useState(true);
-  useEffect(() => {
-    setToggle(false);
-  }, []);
-
+export function ExitingExample({ visible }: { visible: boolean }) {
+  const ref = useTestRef('box');
   return (
     <StrictMode>
-      {toggle && <Animated.View exiting={FadeOut} style={defaultStyle} />}
+      {visible && (
+        <Animated.View ref={ref} exiting={FadeOut} style={defaultStyle} />
+      )}
     </StrictMode>
   );
 }
