@@ -74,19 +74,21 @@ void RuntimeBundleCodeCache::clearRuntimeAware() {
 }
 
 void RuntimeBundleCodeCache::captureDefaultValueUnpacker(jsi::Runtime &rt) {
-  auto unpacker = rt.global().getProperty(rt, "__valueUnpacker");
+  auto unpacker = rt.global().getProperty(rt, "__workletsDefaultValueUnpacker");
   if (!unpacker.isUndefined()) {
     defaultValueUnpacker_ = std::move(unpacker);
   }
 }
 
 bool RuntimeBundleCodeCache::hasCustomValueUnpacker(jsi::Runtime &rt) {
+  if (defaultValueUnpacker_.isUndefined()) {
+    captureDefaultValueUnpacker(rt);
+    if (defaultValueUnpacker_.isUndefined()) {
+      return true;
+    }
+  }
   auto current = rt.global().getProperty(rt, "__valueUnpacker");
   if (current.isUndefined()) {
-    return false;
-  }
-  if (defaultValueUnpacker_.isUndefined()) {
-    defaultValueUnpacker_ = std::move(current);
     return false;
   }
   return !jsi::Value::strictEquals(rt, current, defaultValueUnpacker_);

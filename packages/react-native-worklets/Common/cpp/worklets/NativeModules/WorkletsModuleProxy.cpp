@@ -1,7 +1,9 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/NativeModules/WorkletsModuleProxy.h>
 #include <worklets/RunLoop/AsyncQueueImpl.h>
+#ifdef NDEBUG
 #include <worklets/WorkletRuntime/BundleCodeCache.h>
+#endif // NDEBUG
 #include <worklets/WorkletRuntime/RNRuntimeWorkletDecorator.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
@@ -109,9 +111,14 @@ void WorkletsModuleProxy::attachToRNRuntime(
   RNRuntimeWorkletDecorator::decorate(
       rnRuntime, rnRuntimeProxy_->toOptimizedObject(rnRuntime), jsLogger_, rnRuntimeStatus_);
 
+#ifdef NDEBUG
+  // On Worklet Runtimes, DEV HMR calls `forwardModuleUpdate` which clears the
+  // cache. On the RN Runtime, Metro Fast Refresh updates modules without
+  // calling `forwardModuleUpdate`, so only cache on RN Runtime in Release.
   if (bundleModeConfig_.enabled) {
     rnBundleCodeCache_ = installBundleCodeCache(rnRuntime, RuntimeIdentity::forRNRuntime(rnRuntimeStatus_));
   }
+#endif // NDEBUG
 }
 
 WorkletsModuleProxy::~WorkletsModuleProxy() {
@@ -120,10 +127,12 @@ WorkletsModuleProxy::~WorkletsModuleProxy() {
   }
   animationFrameBatchinator_.reset();
   uiWorkletRuntime_.reset();
+#ifdef NDEBUG
   if (rnBundleCodeCache_) {
     rnBundleCodeCache_->clearRuntimeAware();
     rnBundleCodeCache_.reset();
   }
+#endif // NDEBUG
 }
 
 void WorkletsModuleProxy::startUIRuntime(const std::shared_ptr<JSIWorkletsModuleProxy> &uiRuntimeProxy) {

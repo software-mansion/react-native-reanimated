@@ -158,6 +158,12 @@ export function init() {
 function initializeRuntime() {
   if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     globalThis.__valueUnpacker = bundleValueUnpacker as ValueUnpacker;
+    Object.defineProperty(globalThis, '__workletsDefaultValueUnpacker', {
+      value: bundleValueUnpacker,
+      configurable: true,
+      writable: false,
+      enumerable: false,
+    });
   } else {
     installValueUnpacker();
   }

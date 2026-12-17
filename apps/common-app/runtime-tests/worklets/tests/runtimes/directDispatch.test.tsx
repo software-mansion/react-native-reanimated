@@ -19,6 +19,7 @@ import {
   test,
   waitForNotification,
 } from '../../../ReJest/RuntimeTestsApi';
+import { ComparisonMode } from '../../../ReJest/types';
 
 describe('direct C++ unpack and zero-wrapper dispatch', () => {
   const [workletRuntime] = getWorkletRuntimesFromPool(1);
@@ -154,14 +155,14 @@ describe('direct C++ unpack and zero-wrapper dispatch', () => {
         'worklet';
         return Infinity;
       })
-    ).toBe(Infinity);
+    ).toBe(Infinity, ComparisonMode.NUMBER);
 
     expect(
       runOnRuntimeSync(workletRuntime, () => {
         'worklet';
         return -Infinity;
       })
-    ).toBe(-Infinity);
+    ).toBe(-Infinity, ComparisonMode.NUMBER);
 
     const bigIntValue = runOnRuntimeSync(workletRuntime, () => {
       'worklet';

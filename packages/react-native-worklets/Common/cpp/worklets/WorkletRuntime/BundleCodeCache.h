@@ -65,13 +65,15 @@ class RuntimeBundleCodeCache {
   void clearRuntimeAware();
 
   /**
-   * Captures the initial `globalThis.__valueUnpacker` installed by Bundle Mode.
+   * Captures the default Bundle Mode unpacker from
+   * `globalThis.__workletsDefaultValueUnpacker`.
    */
   void captureDefaultValueUnpacker(facebook::jsi::Runtime &rt);
 
   /**
    * Returns true when `globalThis.__valueUnpacker` has been replaced
-   * (e.g., by tests), so callers can fall back to the JS unpacker.
+   * (e.g., by tests) or the default unpacker has not yet been installed,
+   * so callers can fall back to the JS unpacker.
    */
   bool hasCustomValueUnpacker(facebook::jsi::Runtime &rt);
 
