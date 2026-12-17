@@ -5,6 +5,7 @@ import type { ViewDescriptorsWrapper } from '../commonTypes';
 import type { PropUpdates } from '../createAnimatedComponent/commonTypes';
 import type { ReanimatedHTMLElement } from '../ReanimatedModule/js-reanimated';
 import { _updatePropsJS } from '../ReanimatedModule/js-reanimated';
+import type { DrivingState } from './omitAnimatedKeys';
 import { omitAnimatedKeys } from './omitAnimatedKeys';
 
 const updateProps: (
@@ -31,7 +32,7 @@ export function updatePropsOnUI(
   viewDescriptors: ViewDescriptorsWrapper,
   updates: PropUpdates,
   isAnimatedProps = false,
-  animatedStates: { last: object }[] = []
+  animatedStates: DrivingState[] = []
 ) {
   const staticUpdates = omitAnimatedKeys(updates, animatedStates);
   if (staticUpdates) {

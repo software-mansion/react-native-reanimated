@@ -331,6 +331,36 @@ describe('inline shared values with the animation backend', () => {
     }
   );
 
+  test('a cyclic object that replaces a shared value is not written', () => {
+    const cyclicObject: Record<string, unknown> = {};
+    cyclicObject.self = { nested: [cyclicObject] };
+    const shared = makeMutable<unknown>(null);
+    const StructuredPropView = Animated.View as unknown as (props: {
+      structured: unknown;
+    }) => ReactNode;
+    const { rerender } = render(<StructuredPropView structured={shared} />);
+
+    rerender(<StructuredPropView structured={cyclicObject} />);
+
+    expect(mockWriteProps).not.toHaveBeenCalled();
+  });
+
+  test('an object that holds the same object twice is written', () => {
+    const point = { x: 1 };
+    const shared = makeMutable<unknown>(null);
+    const StructuredPropView = Animated.View as unknown as (props: {
+      structured: unknown;
+    }) => ReactNode;
+    const { rerender } = render(<StructuredPropView structured={shared} />);
+
+    rerender(<StructuredPropView structured={{ from: point, to: point }} />);
+
+    expect(mockWriteProps).toHaveBeenCalledWith(
+      { structured: { from: point, to: point } },
+      true
+    );
+  });
+
   test('shared values keep their first-render values when style entries move', () => {
     const opacity = makeMutable(0.5);
     const width = makeMutable(100);

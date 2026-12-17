@@ -45,6 +45,8 @@ export interface AnimatedState {
   last: AnimatedStyle<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   animations: AnimatedStyle<any>;
+  /** Keys in `last` that only an animation wrote, after the updater left them. */
+  releasedKeys?: string[] | undefined;
   isAnimationRunning: boolean;
   isAnimationCancelled: boolean;
 }
@@ -260,6 +262,9 @@ export function styleUpdater(
           animationsActive
         );
         if (finished) {
+          if (!(propName in last)) {
+            (state.releasedKeys ??= []).push(propName);
+          }
           /**
            * If the animated prop is an array, we need to directly set each
            * property (manually spread it). This prevents issues where the color
@@ -314,6 +319,9 @@ export function styleUpdater(
     }
   }
   state.last = newValues;
+  if (state.releasedKeys) {
+    state.releasedKeys = undefined;
+  }
 }
 
 export function checkSharedValueUsage(

@@ -24,7 +24,7 @@ const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 /** First-render values of inline shared values, by the style key they drive. */
 export type InitialInlineValues = Record<
   string,
-  Map<SharedValue<unknown>, unknown>
+  WeakMap<SharedValue<unknown>, unknown>
 >;
 
 function isInlineStyleTransform(transform: unknown): boolean {
@@ -198,24 +198,26 @@ function isWritablePrimitive(value: unknown): boolean {
   );
 }
 
-function isPlainData(value: unknown): boolean {
+function isPlainData(value: unknown, ancestors: object[] = []): boolean {
   if (value === null || value === undefined || isWritablePrimitive(value)) {
     return true;
-  }
-  if (Array.isArray(value)) {
-    return value.every(isPlainData);
   }
   if (
     typeof value !== 'object' ||
     isValidElement(value) ||
-    isSharedValue(value)
+    isSharedValue(value) ||
+    ancestors.includes(value)
   ) {
     return false;
   }
   const prototype = Object.getPrototypeOf(value);
   return (
-    (prototype === null || prototype === Object.prototype) &&
-    Object.values(value).every(isPlainData)
+    (Array.isArray(value) ||
+      prototype === null ||
+      prototype === Object.prototype) &&
+    Object.values(value).every((item) =>
+      isPlainData(item, [...ancestors, value])
+    )
   );
 }
 
@@ -281,7 +283,7 @@ export function getInlineStyle(
         : styleValue;
       continue;
     }
-    const initialValues = (initialInlineValues[key] ??= new Map());
+    const initialValues = (initialInlineValues[key] ??= new WeakMap());
     const sharedValues = getSharedValues(styleValue);
     if (isFirstRender) {
       initialInlineStyle[key] = getInlinePropsUpdate(styleValue);
@@ -313,7 +315,7 @@ function getSharedValues(styleValue: unknown): SharedValue<unknown>[] {
 
 function resolveInitialValues(
   styleValue: unknown,
-  initialValues: Map<SharedValue<unknown>, unknown>
+  initialValues: WeakMap<SharedValue<unknown>, unknown>
 ): unknown {
   if (isSharedValue(styleValue)) {
     return initialValues.get(styleValue);

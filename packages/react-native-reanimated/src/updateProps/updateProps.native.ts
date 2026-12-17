@@ -21,6 +21,7 @@ import type {
 import jsPropsUpdater from '../createAnimatedComponent/JSPropsUpdater';
 import { getStaticFeatureFlag } from '../featureFlags';
 import { requestSettledPropsSync } from '../PropsRegistryGarbageCollector';
+import type { DrivingState } from './omitAnimatedKeys';
 import { omitAnimatedKeys } from './omitAnimatedKeys';
 
 const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
@@ -64,7 +65,7 @@ export function updatePropsOnUI(
   viewDescriptors: ViewDescriptorsWrapper,
   updates: PropUpdates,
   isAnimatedProps = false,
-  animatedStates: { last: object }[] = []
+  animatedStates: DrivingState[] = []
 ) {
   scheduleOnUI(
     updateStaticProps,
@@ -79,7 +80,7 @@ function updateStaticProps(
   viewDescriptors: ViewDescriptorsWrapper,
   updates: PropUpdates,
   isAnimatedProps: boolean,
-  animatedStates: { last: object }[]
+  animatedStates: DrivingState[]
 ) {
   'worklet';
   const staticUpdates = omitAnimatedKeys(updates, animatedStates);

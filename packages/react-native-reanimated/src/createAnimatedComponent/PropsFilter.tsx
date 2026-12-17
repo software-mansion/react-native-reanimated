@@ -154,8 +154,14 @@ export class PropsFilter implements IPropsFilter {
             }
             props[initialValueKey] = value;
           }
-        } else if (assignRenderedValues(props, animatedProps)) {
-          hasPseudoSelectors = true;
+        } else {
+          const { children } = props;
+          if (assignRenderedValues(props, animatedProps)) {
+            hasPseudoSelectors = true;
+          }
+          if (rendersText && props.children === undefined) {
+            props.children = children;
+          }
         }
       });
     }

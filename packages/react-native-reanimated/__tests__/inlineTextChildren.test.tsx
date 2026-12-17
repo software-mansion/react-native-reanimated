@@ -41,6 +41,21 @@ describe('a shared value as the child of an animated Text', () => {
     expect(screen.getByTestId('text').props.children).toBe('second');
   });
 
+  test('plain animatedProps children set to undefined keep the first-render text', () => {
+    const text = makeMutable('inline');
+    const { rerender } = render(
+      <AnimatedText testID="text">{text}</AnimatedText>
+    );
+
+    rerender(
+      <AnimatedText testID="text" animatedProps={{ children: undefined }}>
+        {text}
+      </AnimatedText>
+    );
+
+    expect(screen.getByTestId('text').props.children).toBe('inline');
+  });
+
   test('the shared value drives the text only without plain animatedProps children', () => {
     const startMapper = jest.spyOn(mappers, 'startMapper');
     const text = makeMutable('inline');
