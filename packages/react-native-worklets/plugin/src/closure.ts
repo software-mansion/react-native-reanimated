@@ -99,7 +99,7 @@ export function getClosure(
 
         let scope = idPath.scope;
         while (scope !== funPath.scope.parent) {
-          if (scope.hasOwnBinding(name)) {
+          if (scope === binding.scope) {
             return;
           }
           scope = scope.parent;

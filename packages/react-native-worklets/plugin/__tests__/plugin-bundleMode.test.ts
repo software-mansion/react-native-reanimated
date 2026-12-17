@@ -280,6 +280,108 @@ describe('babel plugin in bundleMode', () => {
       }
     );
 
+    const defaultParameters = [
+      ['an identifier', 'x = NAME', 'x'],
+      ['a destructuring pattern', '{ x = NAME } = {}', 'x'],
+      ['an array pattern in a rest element', '...[x = NAME]', 'x'],
+      ['an object shorthand', 'x = { NAME }', 'x.NAME'],
+      ['a nested function', 'x = () => NAME', 'x()'],
+      [
+        'a nested function with its own default',
+        'x = (y = NAME) => { var NAME = 3; return y; }',
+        'x()',
+      ],
+    ].flatMap(([description, parameter, result]) =>
+      ['module', 'exports', 'global', 'require'].map((name) => ({
+        description,
+        name,
+        parameter: parameter.replaceAll('NAME', name),
+        result: result.replaceAll('NAME', name),
+      }))
+    );
+
+    test.each(defaultParameters)(
+      'keeps a module-level $name in the default parameter of a function that redeclares it, in $description',
+      ({ name, parameter, result }) => {
+        const { code } = runPlugin(
+          `var ${name} = 7;
+          function read(${parameter}) { let ${name} = 2; return ${result}; }
+          const worklet = () => { 'worklet'; return 1; };
+          const load = () => read();
+          export { load as default };`
+        );
+        expect(executeModule(code)()).toBe(7);
+      }
+    );
+
+    test.each(defaultParameters)(
+      'keeps a captured $name in the default parameter of a function that redeclares it, in $description',
+      ({ name, parameter, result }) => {
+        const { code } = runPlugin(
+          `export default function make(${name}) {
+            return () => {
+              'worklet';
+              function read(${parameter}) { let ${name} = 2; return ${result}; }
+              return [${name}, read()];
+            };
+          }`
+        );
+        const read = executeModule(code)(7) as () => unknown;
+        expect(read()).toEqual([7, 7]);
+        expect(read).toHaveProperty('__workletHash', 17);
+      }
+    );
+
+    test.each(['value', 'module', 'exports', 'global', 'require'])(
+      'captures %s when only the default parameter of a function that redeclares it reads it',
+      (name) => {
+        const { code } = runPlugin(
+          `export default function make(${name}) {
+            return (own = ${name}) => {
+              'worklet';
+              function read(x = ${name}) { let ${name} = 2; return x; }
+              return [own, read()];
+            };
+          }`
+        );
+        const read = executeModule(code)(7) as () => unknown;
+        expect(read()).toEqual([7, 7]);
+      }
+    );
+
+    test('captures a variable that only the default parameter of the worklet reads', () => {
+      const { code } = runPlugin(
+        `export default function make(value) {
+          return (x = value) => { 'worklet'; var value = 2; return [x, value]; };
+        }`
+      );
+      const read = executeModule(code)(7) as () => unknown;
+      expect(read()).toEqual([7, 2]);
+    });
+
+    test('does not rename a default parameter that reads another parameter', () => {
+      const { code } = runPlugin(
+        `var global = 7;
+        function read(global, x = global) { return x; }
+        const named = function global(x = global) { return x === named; };
+        const worklet = () => { 'worklet'; return 1; };
+        const load = () => [read(3), named(), global];
+        export { load as default };`
+      );
+      expect(executeModule(code)()).toEqual([3, true, 7]);
+    });
+
+    test('keeps the enclosing require in a default parameter', () => {
+      const { code } = runPlugin(
+        `export default function outer(require) {
+          function read(x = require) { let require = 2; return x; }
+          const worklet = () => { 'worklet'; return 1; };
+          return [read(), worklet()];
+        }`
+      );
+      expect(executeModule(code)(7)).toEqual([7, 1]);
+    });
+
     test('loads nested virtual modules when an import is named require', () => {
       const { code, modules } = runPlugin(
         `import { value as require } from 'some-library';

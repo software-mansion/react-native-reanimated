@@ -420,6 +420,17 @@ describe('babel plugin', () => {
       }
     });
 
+    test('keeps the worklet in the default parameter of a function that redeclares its name', () => {
+      const { code } = runPlugin(
+        `function recursive() {
+          'worklet';
+          function read(x = recursive) { let recursive = 2; return x; }
+          return [recursive, read()];
+        }`
+      );
+      expect(code).toMatch(/function read\(x=(recursive_\w+)\).*return\[\1,/);
+    });
+
     test('supports recursive calls', () => {
       const input = html`<script>
         const a = 1;
