@@ -14,8 +14,10 @@
 // Skip mode (VCLOCK_MODE=skip): the same waits and bookkeeping, but virtual time is real
 // CLOCK_MONOTONIC plus an offset, so it runs at real speed while any thread works. The controller
 // ends timed waits as their deadlines arrive in real time, and when no thread can run it raises the
-// offset so that the earliest deadline arrives now.
+// offset so that the earliest deadline arrives now. No skip happens while an HTTP request to another
+// process waits for its reply.
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -364,6 +366,7 @@ static struct fdinfo {
   _Atomic uint8_t nonblock;
   _Atomic int peer;          // FD_PIPE write end or FD_PAIR end: fd + 1 of the end that becomes readable
   _Atomic int set;           // epoll fd + 1 watching this fd, -1 when several do
+  _Atomic int64_t asked;     // FD_SOCKET: real CLOCK_MONOTONIC of an HTTP request still without a reply, 0 if none
 } fds[MAX_FDS];
 
 static int fd_ok(int fd) { return fd >= 0 && fd < MAX_FDS; }
@@ -619,6 +622,95 @@ static void logf_(const char *fmt, ...) {
 static _Atomic int unhandled_logged[8];
 static void log_unhandled(int which, const char *name) {
   if (mode == MODE_MAX && !atomic_exchange(&unhandled_logged[which], 1)) logf_("unhandled timed wait: %s (real time)", name);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Outstanding HTTP requests (skip mode). The app races replies of other processes against its own
+// timers (a test waits 5 s for a lazy chunk that Metro builds), so no skip happens while an HTTP request
+// to another process waits for its reply, for at most hold_budget of real time per request.
+
+enum { HOLD_REPLY, HOLD_BUDGET, HOLD_CLOSE };
+static const char *hold_end_names[] = {"reply", "budget", "close"};
+static int64_t hold_budget = 20 * SEC;  // 0: no holds
+static _Atomic int holds;               // sockets with an outstanding request
+static _Atomic int hold_fds;            // only fds below this have held
+static _Atomic uint64_t hold_ends[3];
+static _Atomic int64_t hold_ns;
+
+static int is_http_request(const char *p, size_t n) {
+  static const char *methods[] = {"GET ", "POST ", "PUT ", "HEAD ", "DELETE ", "PATCH ", "OPTIONS "};
+  for (size_t i = 0; i < sizeof methods / sizeof *methods; i++) {
+    size_t k = strlen(methods[i]);
+    if (n > k && !memcmp(p, methods[i], k)) return 1;
+  }
+  return 0;
+}
+
+static int port_of(const struct sockaddr_storage *a) {
+  if (a->ss_family == AF_INET) return ntohs(((const struct sockaddr_in *)a)->sin_port);
+  if (a->ss_family == AF_INET6) return ntohs(((const struct sockaddr_in6 *)a)->sin6_port);
+  return 0;
+}
+
+// Whether the peer of an inet socket is another process: no socket of this process uses the peer's port.
+static int peer_outside(int fd, struct sockaddr_storage *peer) {
+  socklen_t len = sizeof *peer;
+  if (getpeername(fd, (struct sockaddr *)peer, &len) != 0 || !port_of(peer)) return 0;
+  DIR *d = opendir("/proc/self/fd");
+  if (!d) return 0;
+  int outside = 1;
+  for (struct dirent *e; outside && (e = readdir(d));) {
+    struct sockaddr_storage a;
+    len = sizeof a;
+    if (e->d_name[0] != '.' && getsockname(atoi(e->d_name), (struct sockaddr *)&a, &len) == 0) outside = port_of(&a) != port_of(peer);
+  }
+  closedir(d);
+  return outside;
+}
+
+static void hold_request(int fd, const char *buf, size_t n) {
+  struct sockaddr_storage peer;
+  if (!hold_budget || atomic_load(&fds[fd].asked) || !is_http_request(buf, n) || !peer_outside(fd, &peer)) return;
+  int64_t none = 0;
+  if (!atomic_compare_exchange_strong(&fds[fd].asked, &none, real_now(CLOCK_MONOTONIC))) return;
+  atomic_fetch_add(&holds, 1);
+  int top = atomic_load(&hold_fds);
+  while (fd >= top && !atomic_compare_exchange_weak(&hold_fds, &top, fd + 1)) {}
+  char addr[INET6_ADDRSTRLEN] = "?";
+  inet_ntop(peer.ss_family,
+            peer.ss_family == AF_INET ? (void *)&((struct sockaddr_in *)&peer)->sin_addr : (void *)&((struct sockaddr_in6 *)&peer)->sin6_addr,
+            addr, sizeof addr);
+  size_t line = n < 160 ? n : 160;
+  const char *eol = memchr(buf, '\r', line);
+  if (eol) line = eol - buf;
+  logf_("hold: fd %d, request to %s port %d: %.*s", fd, addr, port_of(&peer), (int)line, buf);
+}
+
+static void end_hold(int fd, int64_t since, int why) {
+  if (!atomic_compare_exchange_strong(&fds[fd].asked, &since, 0)) return;
+  atomic_fetch_sub(&holds, 1);
+  int64_t held = real_now(CLOCK_MONOTONIC) - since;
+  atomic_fetch_add(&hold_ends[why], 1);
+  atomic_fetch_add(&hold_ns, held);
+  logf_("hold ended by %s: fd %d after %.1f ms", hold_end_names[why], fd, held / 1e6);
+}
+
+// After a read of fd returned r: data or the end of the stream answers the request.
+static void received(int fd, ssize_t r) {
+  int64_t since = skip && r >= 0 && fd_ok(fd) ? atomic_load(&fds[fd].asked) : 0;
+  if (since) end_hold(fd, since, r ? HOLD_REPLY : HOLD_CLOSE);
+}
+
+// Whether a request is still outstanding, after ending the holds that ran out of budget.
+static int holding(void) {
+  if (!atomic_load(&holds)) return 0;
+  int64_t now = real_now(CLOCK_MONOTONIC);
+  int n = atomic_load(&hold_fds);
+  for (int fd = 0; fd < n; fd++) {
+    int64_t since = atomic_load(&fds[fd].asked);
+    if (since && now - since > hold_budget) end_hold(fd, since, HOLD_BUDGET);
+  }
+  return atomic_load(&holds) > 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -981,22 +1073,22 @@ int accept(int fd, struct sockaddr *addr, socklen_t *len) { return accept4(fd, a
 // Blocking reads of pipes, socket pairs, sockets and devices wait like a poll of that fd.
 ssize_t read(int fd, void *buf, size_t n) {
   struct slot *s = read_may_block(fd) ? get_slot() : NULL;
-  if (!s) return REAL(read)(fd, buf, n);
-  enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
+  if (s) enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
   ssize_t r = REAL(read)(fd, buf, n);
   int saved = errno;
-  leave_wait(s);
+  if (s) leave_wait(s);
+  received(fd, r);
   errno = saved;
   return r;
 }
 
 ssize_t recvfrom(int fd, void *buf, size_t n, int flags, struct sockaddr *addr, socklen_t *len) {
   struct slot *s = !(flags & MSG_DONTWAIT) && read_may_block(fd) ? get_slot() : NULL;
-  if (!s) return REAL(recvfrom)(fd, buf, n, flags, addr, len);
-  enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
+  if (s) enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
   ssize_t r = REAL(recvfrom)(fd, buf, n, flags, addr, len);
   int saved = errno;
-  leave_wait(s);
+  if (s) leave_wait(s);
+  received(fd, r);
   errno = saved;
   return r;
 }
@@ -1005,11 +1097,11 @@ ssize_t recv(int fd, void *buf, size_t n, int flags) { return recvfrom(fd, buf, 
 
 ssize_t recvmsg(int fd, struct msghdr *msg, int flags) {
   struct slot *s = !(flags & MSG_DONTWAIT) && read_may_block(fd) ? get_slot() : NULL;
-  if (!s) return REAL(recvmsg)(fd, msg, flags);
-  enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
+  if (s) enter_wait(s, ON_POLL, 0, &(struct pollfd){fd, POLLIN, 0}, 1);
   ssize_t r = REAL(recvmsg)(fd, msg, flags);
   int saved = errno;
-  leave_wait(s);
+  if (s) leave_wait(s);
+  received(fd, r);
   errno = saved;
   return r;
 }
@@ -1101,6 +1193,8 @@ int fcntl(int fd, int cmd, ...) {
 
 int close(int fd) {
   int peer = fd_ok(fd) ? atomic_load(&fds[fd].peer) - 1 : -1;
+  int64_t asked = skip && fd_ok(fd) ? atomic_load(&fds[fd].asked) : 0;
+  if (asked) end_hold(fd, asked, HOLD_CLOSE);
   untrack(fd);
   int r = REAL(close)(fd);
   // The other end of a pipe or socket pair sees the hangup.
@@ -1114,9 +1208,15 @@ int shutdown(int fd, int how) {
   return r;
 }
 
+// After data that starts with buf[0..n) was written to fd.
+static void sent(int fd, const void *buf, size_t n) {
+  wrote(fd);
+  if (skip && fd_ok(fd) && atomic_load(&fds[fd].kind) == FD_SOCKET) hold_request(fd, buf, n);
+}
+
 ssize_t write(int fd, const void *buf, size_t n) {
   ssize_t r = REAL(write)(fd, buf, n);
-  if (r > 0) wrote(fd);
+  if (r > 0) sent(fd, buf, r);
   return r;
 }
 
@@ -1124,13 +1224,13 @@ int eventfd_write(int fd, eventfd_t value) { return write(fd, &value, sizeof val
 
 ssize_t writev(int fd, const struct iovec *iov, int n) {
   ssize_t r = REAL(writev)(fd, iov, n);
-  if (r > 0) wrote(fd);
+  if (r > 0) sent(fd, iov[0].iov_base, iov[0].iov_len);
   return r;
 }
 
 ssize_t sendto(int fd, const void *buf, size_t n, int flags, const struct sockaddr *addr, socklen_t len) {
   ssize_t r = REAL(sendto)(fd, buf, n, flags, addr, len);
-  if (r > 0) wrote(fd);
+  if (r > 0) sent(fd, buf, r);
   return r;
 }
 
@@ -1138,7 +1238,7 @@ ssize_t send(int fd, const void *buf, size_t n, int flags) { return sendto(fd, b
 
 ssize_t sendmsg(int fd, const struct msghdr *msg, int flags) {
   ssize_t r = REAL(sendmsg)(fd, msg, flags);
-  if (r > 0) wrote(fd);
+  if (r > 0) sent(fd, msg->msg_iov[0].iov_base, msg->msg_iov[0].iov_len);
   return r;
 }
 
@@ -1814,6 +1914,7 @@ static int sleep_until_deadline(uint32_t seen, int64_t fallback) {
 // stop time: the target is the earliest deadline still ahead, as real time would reach it.
 static int64_t quiescent_target(int *pollers_out, int *past_due_out) {
   stats.checks++;
+  if (holding()) return NONE;
   uint64_t e = atomic_load(&epoch);
   int pollers = 0;
   if (!scan(&pollers)) return NONE;
@@ -1862,7 +1963,8 @@ static int64_t quiescent_target(int *pollers_out, int *past_due_out) {
     wake_due();
     past_due = next_deadline(INT64_MIN) <= swept_until;
   }
-  if (atomic_load(&epoch) != e) return NONE;
+  // A request whose sender entered its wait before e was read did not change the epoch.
+  if (atomic_load(&epoch) != e || atomic_load(&holds)) return NONE;
   if (cfg.verify) verify_waiting();
   // Threads blocked outside the library waited: their clock reads no longer count as polling.
   for (int i = 0; i < ntasks; i++) {
@@ -1985,7 +2087,9 @@ static void write_stats(void) {
     for (size_t b = 0; b < LATE_BUCKETS; b++) n += snprintf(buf + n, sizeof buf - n, " %llu", (unsigned long long)stats.late_waits[b]);
     n += snprintf(buf + n, sizeof buf - n, "\nlate_timers");
     for (size_t b = 0; b < LATE_BUCKETS; b++) n += snprintf(buf + n, sizeof buf - n, " %llu", (unsigned long long)stats.late_timers[b]);
-    n += snprintf(buf + n, sizeof buf - n, "\n");
+    n += snprintf(buf + n, sizeof buf - n, "\nholds reply %llu budget %llu close %llu held_s %.3f\n",
+                  (unsigned long long)atomic_load(&hold_ends[HOLD_REPLY]), (unsigned long long)atomic_load(&hold_ends[HOLD_BUDGET]),
+                  (unsigned long long)atomic_load(&hold_ends[HOLD_CLOSE]), atomic_load(&hold_ns) / 1e9);
   }
   n += snprintf(buf + n, sizeof buf - n, "vnow_ns %lld\n", (long long)vtime());
   pwrite(stats_fd, buf, n, 0);
@@ -2062,6 +2166,7 @@ static void *controller(void *unused) {
         continue;
       }
     }
+    if (atomic_load(&holds)) last_advance = real;  // held skips are not a stall
     if (real - last_advance > cfg.watchdog && real - last_watchdog > cfg.watchdog) {
       stats.watchdogs++;
       log_blockers("virtual time stopped advancing");
@@ -2113,6 +2218,7 @@ static void start_max_mode(int skip_idle) {
   cfg.verify = env_int("VCLOCK_VERIFY", 0);
   cfg.trace = env_int("VCLOCK_TRACE", 0);
   huge_timeout = env_int("VCLOCK_HUGE_TIMEOUT_S", 86400) * SEC;
+  hold_budget = env_int("VCLOCK_HOLD_BUDGET_MS", 20000) * MS;
   read_step = env_int("VCLOCK_READ_STEP_NS", 1);
   read_lead_cap = env_int("VCLOCK_READ_LEAD_CAP_US", 1000) * 1000;
   const char *dir = getenv("VCLOCK_LOG_DIR");
@@ -2140,9 +2246,9 @@ static void start_max_mode(int skip_idle) {
   start_real = mono;
   start_v = mono;
   mode = MODE_MAX;
-  logf_("%s mode: idle_ratio=%lld grace_cap=%lldus poll_min=%llu poll_step=%lldus escape=%lldms cond clock word %d bit %x",
+  logf_("%s mode: idle_ratio=%lld grace_cap=%lldus poll_min=%llu poll_step=%lldus escape=%lldms hold_budget=%lldms cond clock word %d bit %x",
         skip ? "skip" : "max", (long long)cfg.idle_ratio, (long long)cfg.grace_cap / 1000, (unsigned long long)cfg.poll_min,
-        (long long)cfg.poll_step / 1000, (long long)cfg.escape_after / MS, cond_clock_word, cond_clock_bit);
+        (long long)cfg.poll_step / 1000, (long long)cfg.escape_after / MS, (long long)hold_budget / MS, cond_clock_word, cond_clock_bit);
   pthread_t t;
   pthread_attr_t a;
   pthread_attr_init(&a);
