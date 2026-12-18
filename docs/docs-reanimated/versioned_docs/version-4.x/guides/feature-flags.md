@@ -83,7 +83,7 @@ ENV['RCT_USE_PREBUILT_RNCORE'] = '0'
 ```
 
 :::tip
-Flickering/jittering while scrolling will be ultimately fixed by branching mechanism which was introduced in [this PR to React Native](https://github.com/facebook/react-native/pull/54835). Currently it's under testing and should be out in some future release of React Native.
+Flickering/jittering while scrolling is expected to be fixed by Fabric commit branching, which was added in React Native 0.85 in [this PR](https://github.com/react/react-native/pull/54835). It is behind the `enableFabricCommitBranching` React Native feature flag. Since React Native 0.89, the part that prevents the starvation of React commits is behind another feature flag, `enableFabricCommitBranchingMergeOnMainThread`. Both feature flags are disabled by default and no React Native release level enables them yet, including the experimental one. We will update this page once they are enabled by default.
 :::
 
 ### `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS`
