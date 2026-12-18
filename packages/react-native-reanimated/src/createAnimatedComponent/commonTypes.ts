@@ -86,6 +86,17 @@ export type AnimatedComponentProps<
   animatedProps?: NestedArray<Partial<AnimatedComponentProps<AnimatedProps>>>;
   jestAnimatedValues?: RefObject<AnimatedProps>;
   animatedStyle?: StyleProps;
+  /**
+   * Gives the view a tag for a shared element transition. When the active
+   * `SharedTransitionBoundary` changes, Reanimated moves the view to the place
+   * of the view with the same tag in the new boundary.
+   *
+   * A `sharedTransitionTag` alone does nothing. The two views must be in two
+   * different boundaries, most often one boundary around each screen.
+   *
+   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/shared-transition-props
+   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/screens-and-boundaries
+   */
   sharedTransitionTag?: string;
   sharedTransitionStyle?: SharedTransition & LayoutAnimationStaticContext;
   layout?: (
