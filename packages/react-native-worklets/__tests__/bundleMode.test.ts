@@ -201,6 +201,44 @@ describe('bundle mode Metro config', () => {
     }
   );
 
+  test.each([
+    ['projectRoot', { projectRoot: '/repo/my app' }],
+    ['server root', { server: { ['unstable_serverRoot']: '/repo/my app' } }],
+  ])(
+    'finds the map when an override after the deprecated config changes the %s',
+    async (_, override) => {
+      const config = mergeConfig(
+        getDefaultConfig('/repo'),
+        bundleModeMetroConfig,
+        override
+      );
+      const name = 'Foo.inline-0123456789abcdef.tsx';
+      registerRefreshMap(config, `/repo/my app/src/${name}`, false, 'AACA');
+      const customize = async (pathname: string, query = '') => {
+        const url = `http://localhost/${pathname}.bundle?platform=ios&virtual=true&modulesOnly=true${query}`;
+        const frame = {
+          file: config.server.rewriteRequestUrl(url),
+          lineNumber: 1,
+          column: 0,
+        };
+        const [mapped] = await config.symbolicator.customizeStack([frame], {});
+        return { mapped, unmapped: { ...frame, file: url } };
+      };
+
+      expect((await customize(`src/${name}`)).mapped).toEqual({
+        file: '/repo/my app/src/Foo.tsx',
+        lineNumber: 2,
+        column: 0,
+      });
+      const minified = await customize(`src/${name}`, '&minify=true');
+      expect(minified.mapped).toEqual(minified.unmapped);
+
+      registerRefreshMap(config, `/repo/other/src/${name}`, false, 'AAEA');
+      const ambiguous = await customize(`src/${name}`);
+      expect(ambiguous.mapped).toEqual(ambiguous.unmapped);
+    }
+  );
+
   test('separates maps for minified and unminified refresh graphs', async () => {
     const config = getBundleModeMetroConfig({
       projectRoot: '/repo/app',
