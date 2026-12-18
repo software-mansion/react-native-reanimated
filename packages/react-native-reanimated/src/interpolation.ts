@@ -129,8 +129,11 @@ function internalInterpolate(
   'worklet';
   const { leftEdgeInput, rightEdgeInput, leftEdgeOutput, rightEdgeOutput } =
     narrowedInput;
-  if (rightEdgeInput - leftEdgeInput === 0) {
+  if (x === leftEdgeInput || rightEdgeInput === leftEdgeInput) {
     return leftEdgeOutput;
+  }
+  if (x === rightEdgeInput) {
+    return rightEdgeOutput;
   }
   const progress = (x - leftEdgeInput) / (rightEdgeInput - leftEdgeInput);
   const val = leftEdgeOutput + progress * (rightEdgeOutput - leftEdgeOutput);
