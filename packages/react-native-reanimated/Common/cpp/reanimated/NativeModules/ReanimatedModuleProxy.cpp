@@ -550,6 +550,14 @@ jsi::Value ReanimatedModuleProxy::getStaticFeatureFlag(jsi::Runtime &, const std
 #ifndef NDEBUG
 namespace {
 
+jsi::Array componentsToJSI(jsi::Runtime &rt, const std::vector<double> &components) {
+  auto array = jsi::Array(rt, components.size());
+  for (size_t index = 0; index < components.size(); ++index) {
+    array.setValueAtIndex(rt, index, components[index]);
+  }
+  return array;
+}
+
 jsi::Object traceEventToJSI(jsi::Runtime &rt, const native_animation::TraceEvent &event) {
   const auto toJSIString = [&rt](const auto value) {
     return jsi::String::createFromUtf8(rt, std::string(native_animation::toString(value)));
@@ -577,6 +585,12 @@ jsi::Object traceEventToJSI(jsi::Runtime &rt, const native_animation::TraceEvent
     object.setProperty(rt, "outcome", toJSIString(event.result->outcome));
     object.setProperty(rt, "reason", toJSIString(event.result->reason));
   }
+  if (event.transactionNumber) {
+    object.setProperty(rt, "transactionNumber", static_cast<double>(*event.transactionNumber));
+  }
+  if (!event.presentationValue.empty()) {
+    object.setProperty(rt, "presentationValue", componentsToJSI(rt, event.presentationValue));
+  }
   return object;
 }
 
@@ -597,6 +611,55 @@ void ReanimatedModuleProxy::takeNativeAnimationTrace(jsi::Runtime &, jsi::Functi
     nativeAnimationHost_->takeTrace(deliver);
   } else {
     deliver({});
+  }
+}
+
+void ReanimatedModuleProxy::armNativeLayoutStart(
+    const Tag tag,
+    const double durationMs,
+    const double delayMs,
+    const bool animatesOpacity,
+    const int count) {
+  scheduleOnUI(uiScheduler_, [weakThis = weak_from_this(), tag, durationMs, delayMs, animatesOpacity, count] {
+    if (const auto strongThis = weakThis.lock()) {
+      strongThis->layoutAnimationsProxyRegistry_->armNativeLayoutStart(
+          tag, {durationMs, delayMs, animatesOpacity, count});
+    }
+  });
+}
+
+void ReanimatedModuleProxy::cancelNativeLayoutCommand(const Tag tag) {
+  scheduleOnUI(uiScheduler_, [weakThis = weak_from_this(), tag] {
+    if (const auto strongThis = weakThis.lock()) {
+      strongThis->layoutAnimationsProxyRegistry_->cancelNativeLayoutCommand(tag);
+    }
+  });
+}
+
+void ReanimatedModuleProxy::sampleNativeAnimationTarget(
+    jsi::Runtime &,
+    const Tag tag,
+    const std::string &targetName,
+    jsi::Function callback) {
+  const auto function = std::make_shared<jsi::Function>(std::move(callback));
+  const auto deliver = [jsInvoker = jsInvoker_, function](std::optional<native_animation::TargetSample> sample) {
+    jsInvoker->invokeAsync([function, sample = std::move(sample)](jsi::Runtime &rt) {
+      if (!sample) {
+        function->call(rt, jsi::Value::undefined());
+        return;
+      }
+      jsi::Object object(rt);
+      object.setProperty(rt, "model", componentsToJSI(rt, sample->model));
+      object.setProperty(rt, "presentation", componentsToJSI(rt, sample->presentation));
+      object.setProperty(rt, "monotonicTimeMs", sample->monotonicTimeMs);
+      function->call(rt, object);
+    });
+  };
+  const auto target = native_animation::targetFromString(targetName);
+  if (nativeAnimationHost_ && target) {
+    nativeAnimationHost_->sampleTarget(tag, *target, deliver);
+  } else {
+    deliver(std::nullopt);
   }
 }
 #endif // NDEBUG
@@ -1072,6 +1135,13 @@ bool ReanimatedModuleProxy::hasSynchronousWritesTracker() const {
   return synchronousWritesTracker_ != nullptr;
 }
 
+void ReanimatedModuleProxy::surfaceDidMount(const SurfaceId surfaceId) {
+  rewriteSynchronousProps();
+  if constexpr (StaticFeatureFlags::getFlag("IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION")) {
+    layoutAnimationsProxyRegistry_->surfaceDidMount(surfaceId);
+  }
+}
+
 void ReanimatedModuleProxy::rewriteSynchronousProps() {
   if (!synchronousWritesTracker_) {
     return;
@@ -1512,6 +1582,8 @@ void ReanimatedModuleProxy::initializeLayoutAnimationsProxyRegistry() {
         }
         return opacity && opacity->isNumber() ? std::optional(opacity->asDouble()) : std::nullopt;
       },
+      nativeAnimationHost_,
+      getAnimationTimestamp_,
 #ifdef ANDROID
       filterUnmountedTagsFunction_,
       releaseViewTransitions_,
@@ -1760,6 +1832,28 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       "takeNativeAnimationTrace", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, jsi::Function callback) {
         self.takeNativeAnimationTrace(rt, std::move(callback));
       });
+
+  methods.addMethod(
+      "armNativeLayoutStart",
+      [](jsi::Runtime &,
+         ReanimatedModuleProxy &self,
+         Tag tag,
+         double durationMs,
+         double delayMs,
+         bool animatesOpacity,
+         int count) { self.armNativeLayoutStart(tag, durationMs, delayMs, animatesOpacity, count); });
+
+  methods.addMethod("cancelNativeLayoutCommand", [](jsi::Runtime &, ReanimatedModuleProxy &self, Tag tag) {
+    self.cancelNativeLayoutCommand(tag);
+  });
+
+  methods.addMethod(
+      "sampleNativeAnimationTarget",
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         Tag tag,
+         const std::string &targetName,
+         jsi::Function callback) { self.sampleNativeAnimationTarget(rt, tag, targetName, std::move(callback)); });
 #endif // NDEBUG
 
   methods.addMethod("unregisterCSSTransition", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
