@@ -3,6 +3,7 @@ id: oxc
 sidebar_position: 3
 title: 'Oxc plugin options'
 sidebar_label: 'Oxc plugin options'
+description: Options of the Oxc version of the Worklet Syntax plugin.
 ---
 
 <Badges version="0.13.0">
@@ -38,7 +39,7 @@ For setup instructions, refer to the [Bundle Mode setup](../bundleMode/setup.mdx
 
 Pass an object with the options to the plugin in your `babel.config.js` file. Pass the plugin and its options as a **two-element array**:
 
-```js {8-11}
+```js {12,17-20}
 /** @type {import('react-native-worklets/plugin-oxc').PluginOptions} */
 const workletsPluginOptions = {
   importForwarding: {
@@ -47,7 +48,12 @@ const workletsPluginOptions = {
 };
 
 module.exports = {
-  ...
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
   plugins: [
     ...
     [
@@ -58,13 +64,15 @@ module.exports = {
 };
 ```
 
+The example uses Expo. `babel-preset-expo` adds the plugin on its own, so turn it off there. In a React Native Community CLI app, keep your existing presets.
+
 ## Options
 
 ### importForwarding
 
 Defaults to no forwarding (an empty object).
 
-Configures [import forwarding](../bundleMode/importForwarding.mdx). It works the same way as the [`importForwarding`](./options.mdx#importforwarding) option of the Babel plugin.
+Configures [import forwarding](../bundleModeFeatures/importForwarding.mdx). It works the same way as the [`importForwarding`](./options.mdx#importforwarding) option of the Babel plugin.
 
 #### importForwarding.moduleNames
 
