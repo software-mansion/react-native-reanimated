@@ -3,21 +3,37 @@ sidebar_position: 1
 description: Allow third-party libraries to be used in worklet functions.
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Third-party libraries
 
 Third party libraries have to be on an explicit allow-list to use them in worklet functions.
 
 This is because libraries can come with side-effects that would break a Worklet Runtime. For instance, a library that imports something from React Native can't be used on a Worklet Runtime. This would load a second instance of React Native and break your app.
 
-To add a library to the allow-list you only need to set `importForwarding.moduleNames` in the Worklet Syntax Babel plugin options. It's an array of library names. For instance, if you want to use `my-library` on a Worklet Runtime.
+To add a library to the allow-list you only need to set `importForwarding.moduleNames` in the Worklet Syntax plugin options. It's an array of library names. For instance, if you want to use `my-library` on a Worklet Runtime:
 
-```javascript
-/** @type {import('react-native-worklets/plugin').PluginOptions} */
-const workletsPluginOptions = {
-  bundleMode: true,
-  importForwarding: { moduleNames: ['my-library'] },
-};
-```
+<Tabs groupId="worklets-plugin">
+  <TabItem value="babel" label="Babel plugin">
+    ```javascript
+    /** @type {import('react-native-worklets/plugin').PluginOptions} */
+    const workletsPluginOptions = {
+      bundleMode: true,
+      importForwarding: { moduleNames: ['my-library'] },
+    };
+    ```
+  </TabItem>
+
+  <TabItem value="oxc" label="Oxc plugin">
+    ```javascript
+    /** @type {import('react-native-worklets/plugin-oxc').PluginOptions} */
+    const workletsPluginOptions = {
+      importForwarding: { moduleNames: ['my-library'] },
+    };
+    ```
+  </TabItem>
+</Tabs>
 
 Then import the library as usual and use it in a worklet function:
 
@@ -34,7 +50,7 @@ scheduleOnRuntime(runtime, () => {
 });
 ```
 
-You can read more about import forwarding on the [Worklet Syntax plugin options page](../worklets-plugin/options.mdx#importforwarding) and [import forwarding rationale page](./importForwarding.mdx).
+You can read more about import forwarding in the options of the [Babel plugin](../worklets-plugin/options.mdx#importforwarding) and the [Oxc plugin](../worklets-plugin/oxc.mdx#importforwarding), and on the [import forwarding rationale page](./importForwarding.mdx).
 
 ## Reference
 
