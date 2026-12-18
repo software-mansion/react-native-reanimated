@@ -154,3 +154,18 @@ cd ios && pod install && cd ..
 For building apps that target web using [react-native-web](https://www.npmjs.com/package/react-native-web) we highly recommend to use [Expo](https://expo.dev/).
 
 More advanced use cases such as running Reanimated with `webpack` or with `Next.js` are explained in a separate [Web Support](../guides/web-support.mdx) guide.
+
+## Agent skills
+
+If you write code with an AI coding agent, install the [Software Mansion agent skills](https://github.com/software-mansion-labs/skills). They give the agent current guidance for Reanimated and Worklets.
+
+```bash
+npx skills add software-mansion-labs/skills
+```
+
+In Claude Code, you can install them as a plugin:
+
+```
+/plugin marketplace add software-mansion-labs/skills
+/plugin install skills@swmansion
+```
