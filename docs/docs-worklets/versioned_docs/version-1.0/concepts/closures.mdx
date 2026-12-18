@@ -35,7 +35,7 @@ However, there are some important differences in how closures work in worklet fu
 
 ## Closure behavior on the same JavaScript Runtime
 
-If you call a worklet function on the same runtime where it's defined (the [React Native Runtime](./runtimeKinds.mdx#rn-runtime)), its closure gets copies of references to the original variables. This means that reassigning the original variable will not affect the value inside the worklet function.
+If you call a worklet function on the same runtime where it's defined (the [Main Runtime](./runtimeKinds.mdx#main-runtime)), its closure gets copies of references to the original variables. This means that reassigning the original variable will not affect the value inside the worklet function.
 
 ```tsx
 let count = 0;
@@ -135,7 +135,7 @@ When you use a global variable inside a worklet function, and invoke it on a run
 
 <ThreadingSimulation module={RuntimeGlobalsSnippet} source={RuntimeGlobalsSource}/>
 
-Step through the example and watch **Globals** in each runtime. `someValue` appears on RN, while UI has no value for it. The same function reads `42` on RN and `undefined` on UI because it accesses the global scope of the runtime it runs in.
+Step through the example and watch **Globals** in each runtime. `someValue` appears on Main, while UI has no value for it. The same function reads `42` on Main and `undefined` on UI because it accesses the global scope of the runtime it runs in.
 
 To have access to a (copy of a) global variable inside a worklet function on a different runtime, you must explicitly assign it to the `globalThis` object on the target runtime. This can be done with a local reference in the closure:
 

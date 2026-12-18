@@ -83,7 +83,7 @@ The call stack reported in LogBox differs depending on whether the flag is enabl
 </div>
 </div>
 
-The frames without the `[UI]:` prefix (`enqueueUI`, `scheduleOnUI`, `App`, ...) are the ones contributed by this feature. They come from the RN runtime call site that scheduled the worklet function. Without the flag, the stack stops at the worklet runtime boundary and only the `[UI]:` frames are visible.
+The frames without the `[UI]:` prefix (`enqueueUI`, `scheduleOnUI`, `App`, ...) are the ones contributed by this feature. They come from the Main Runtime call site that scheduled the worklet function. Without the flag, the stack stops at the worklet runtime boundary and only the `[UI]:` frames are visible.
 
 ## Static feature flags
 

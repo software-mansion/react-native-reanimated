@@ -38,5 +38,5 @@ export default function* main() {
 
   yield restartAnimation();
   yield setInterval(restartAnimation, 160);
-  yield setInterval(synchronize, 24); // Read the progress on the RN Runtime once in a while
+  yield setInterval(synchronize, 24); // Read the progress on the Main Runtime once in a while
 }

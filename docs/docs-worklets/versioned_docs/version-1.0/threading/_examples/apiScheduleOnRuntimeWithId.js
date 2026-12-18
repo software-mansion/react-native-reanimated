@@ -11,5 +11,5 @@ export function* greet(greeting) {
 export default function* main() {
   const workletRuntime = yield createWorkletRuntime({ name: 'background' });
   yield scheduleOnRuntimeWithId(workletRuntime.runtimeId, greet, 'Hello');
-  yield console.log('The RN Runtime continues');
+  yield console.log('The Main Runtime continues');
 }

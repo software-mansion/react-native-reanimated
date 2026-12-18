@@ -17,7 +17,7 @@ export default function* main() {
     sum,
     data
   );
-  yield console.log('The RN Runtime continues while the worker computes');
+  yield console.log('The Main Runtime continues while the worker computes');
   const result = yield awaitPromise(pending);
   yield console.log('Computation result:', result); // 10
 }

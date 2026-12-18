@@ -201,8 +201,8 @@ always gets its current value.
 ## Use the target Runtime's event loop
 
 When a worklet function has to run repeatedly or after a delay, schedule it with
-the event loop of the runtime where it runs, not from the [React Native
-Runtime](../concepts/runtimeKinds.mdx#rn-runtime).
+the event loop of the runtime where it runs, not from the [Main
+Runtime](../concepts/runtimeKinds.mdx#main-runtime).
 
 Worker Runtimes created with the default
 [`enableEventLoop`](../threading/createWorkletRuntime.mdx#enableeventloop)
@@ -213,7 +213,7 @@ the frames of the native rendering layer. See [Using the event
 loop](../tutorials/3-using-event-loop.mdx).
 
 If you call [`scheduleOnRuntime`](../threading/scheduleOnRuntime.mdx) from a
-timer on the React Native Runtime instead, every tick waits for the JavaScript
+timer on the Main Runtime instead, every tick waits for the JavaScript
 thread and sends a new job to the target runtime.
 
 In both examples below, `tick` is a worklet function:
@@ -225,7 +225,7 @@ function tick() {
 }
 ```
 
-```js title="❌ Bad: a timer on the React Native Runtime"
+```js title="❌ Bad: a timer on the Main Runtime"
 // highlight-next-line
 setInterval(() => {
   scheduleOnRuntime(workerRuntime, tick);

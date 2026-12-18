@@ -9,7 +9,7 @@ sidebar_label: 'Worklet Syntax plugin'
 
 ## What is the Worklet Syntax plugin? \{#what-is-the-worklets-plugin}
 
-The Worklet Syntax plugin transforms your code so that it can run on the [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime). It looks for functions marked with a `'worklet';` directive and extracts each of them into a module that every runtime can load from your bundle, so the same function can run on the [RN Runtime](../concepts/runtimeKinds.mdx#rn-runtime) and on Worklet Runtimes. We call this process [workletization](#autoworkletization).
+The Worklet Syntax plugin transforms your code so that it can run on the [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime). It looks for functions marked with a `'worklet';` directive and extracts each of them into a module that every runtime can load from your bundle, so the same function can run on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime) and on Worklet Runtimes. We call this process [workletization](#autoworkletization).
 
 The Worklet Syntax plugin ships in two implementations. The Babel plugin (`react-native-worklets/plugin`) is the default. You can also use the [Oxc plugin](./oxc.mdx), a faster Rust port that supports [Bundle Mode](../bundleMode/overview.mdx) only. Everything on this page applies to both.
 

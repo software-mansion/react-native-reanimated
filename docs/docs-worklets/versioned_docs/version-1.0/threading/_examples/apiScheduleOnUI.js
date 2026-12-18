@@ -7,5 +7,5 @@ export function* myFunction() {
 
 export default function* main() {
   yield scheduleOnUI(myFunction);
-  yield console.log('The RN Runtime continues');
+  yield console.log('The Main Runtime continues');
 }

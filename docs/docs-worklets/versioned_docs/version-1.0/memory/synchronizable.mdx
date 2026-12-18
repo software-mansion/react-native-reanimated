@@ -63,7 +63,7 @@ Primitive JavaScript values are trivially serialized and deserialized, therefore
 
 <ThreadingSimulation module={ApiSynchronizableSnippet} source={ApiSynchronizableSource}/>
 
-The RN Runtime updates the value before scheduling the UI read, so UI reads `{ a: 24 }`. Watch the value change in **Shared native memory**: both runtimes access the same Synchronizable.
+The Main Runtime updates the value before scheduling the UI read, so UI reads `{ a: 24 }`. Watch the value change in **Shared native memory**: both runtimes access the same Synchronizable.
 
 When reads and writes compete on different threads, the value read depends on which thread acquires the Synchronizable first. The diagram below illustrates a read that happens before a competing write.
 

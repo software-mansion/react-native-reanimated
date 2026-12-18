@@ -1,4 +1,4 @@
-import type { CoreKind } from '@site/src/simulation';
+import type { CoreKind, MainRuntimeName } from '@site/src/simulation';
 
 import styles from './styles.module.css';
 
@@ -51,13 +51,18 @@ export function humanize(name: string): string {
 }
 
 const BADGE_NAMES: Record<string, string> = {
-  rn: 'RN',
   ui: 'UI',
   markdown: 'MD',
   worker: 'WK',
 };
 
-export function badgeName(coreId: string): string {
+export function badgeName(
+  coreId: string,
+  mainRuntimeName: MainRuntimeName = 'RN'
+): string {
+  if (coreId === 'rn') {
+    return mainRuntimeName;
+  }
   const name = shortName(coreId);
   return BADGE_NAMES[name] ?? name.slice(0, 2).toUpperCase();
 }

@@ -31,7 +31,7 @@ function directly to the invoking Runtime:
 <ThreadingSimulation autoplay={false} module={ReturningSyncSnippet} source={ReturningSyncSource}/>
 
 However, dispatching this calculation synchronously doesn't free the calling thread. We could
-also call `foo` directly on the RN Runtime:
+also call `foo` directly on the Main Runtime:
 
 <ThreadingSimulation autoplay={false} module={ReturningDirectSnippet} source={ReturningDirectSource}/>
 
@@ -52,7 +52,7 @@ Remember that [`scheduleOnUI`](../threading/scheduleOnUI.mdx) and
 <ThreadingSimulation autoplay={false} module={ReturningAsyncSnippet} source={ReturningAsyncSource}/>
 
 The scheduling Runtime is free to keep executing JavaScript code until you await the returned
-promise. In this example we dispatched the invocations of `complexTask` before awaiting, to execute them concurrently. While the RN Runtime awaits, its thread is free to run other tasks.
+promise. In this example we dispatched the invocations of `complexTask` before awaiting, to execute them concurrently. While the Main Runtime awaits, its thread is free to run other tasks.
 
 ## With callbacks
 
@@ -62,11 +62,11 @@ write something like this:
 <ThreadingSimulation autoplay={false} module={ReturningCallbackCrashSnippet} source={ReturningCallbackCrashSource}/>
 
 The worker calculates `result`, but stops when it tries to call `setState(result)`.
-The state setter belongs to the RN Runtime. Passing it to the Worker Runtime gives that Runtime a reference to the callback, not a function it can invoke directly.
+The state setter belongs to the Main Runtime. Passing it to the Worker Runtime gives that Runtime a reference to the callback, not a function it can invoke directly.
 
 The console shows the Worklets error format. The function and Runtime names in your app may differ.
 
-We have to dispatch it back to the RN Runtime with the [`scheduleOnRN`](../threading/scheduleOnRN.mdx) function.
+We have to dispatch it back to the Main Runtime with the [`scheduleOnMain`](../threading/scheduleOnMain.mdx) function.
 
 <ThreadingSimulation autoplay={false} module={ReturningCallbackSnippet} source={ReturningCallbackSource}/>
 

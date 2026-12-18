@@ -61,11 +61,11 @@ scheduleOnUI(worklet); // does it log 0 or 1?
 ```
 
 Different JavaScript Runtimes don't share any state, so the invocation of
-`incrementValue` on the RN Runtime didn't affect the `value` variable on the
+`incrementValue` on the Main Runtime didn't affect the `value` variable on the
 Worklet Runtime.
 
 So what's the intent behind the `getValue` invocation inside the worklet function here?
-Did the author want to print the state of the RN Runtime or the Worklet Runtime?
+Did the author want to print the state of the Main Runtime or the Worklet Runtime?
 Both interpretations are valid, but during static analysis of the code — which
 the Worklet Syntax plugin does — it's impossible to tell which one is correct.
 
@@ -73,7 +73,7 @@ the Worklet Syntax plugin does — it's impossible to tell which one is correct.
 
 You can write the same code explicitly, without ambiguity.
 
-### Printing RN Runtime state
+### Printing Main Runtime state
 
 ```javascript
 import { incrementValue, getValue } from 'my-library';
@@ -92,7 +92,7 @@ scheduleOnUI(worklet); // logs 1
 
 Here you explicitly assigned the result of `getValue` to a variable and passed
 that variable as a closure of the worklet function. It's clear that you wanted to print
-the state of the RN Runtime.
+the state of the Main Runtime.
 
 ### Printing Worklet Runtime state
 
@@ -187,7 +187,7 @@ state.
 
 ### Explicit closure capture
 
-What if you wanted to print the state of both the RN Runtime and the Worklet
+What if you wanted to print the state of both the Main Runtime and the Worklet
 Runtime? The same closure pattern still works:
 
 ```javascript

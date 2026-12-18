@@ -1,6 +1,6 @@
 import {
   createShareable,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
   UIRuntimeId,
 } from '@site/src/simulation/worklets';
@@ -8,16 +8,16 @@ import {
 export default function* main() {
   const counter = yield createShareable(UIRuntimeId, 0);
 
-  function* readOnRN() {
+  function* readOnMain() {
     const value = yield counter.getSync();
-    yield console.log('RN:', value); // 1
+    yield console.log('Main:', value); // 1
   }
 
   function* incrementOnUI() {
     'worklet';
     yield (counter.value += 1);
     yield console.log('UI:', counter.value); // 1
-    yield scheduleOnRN(readOnRN);
+    yield scheduleOnMain(readOnMain);
   }
 
   yield scheduleOnUI(incrementOnUI);

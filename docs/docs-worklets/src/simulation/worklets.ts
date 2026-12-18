@@ -38,6 +38,13 @@ export function scheduleOnRN<Args extends unknown[]>(
   dispatch('scheduleOnRN', [fn, ...args]);
 }
 
+export function scheduleOnMain<Args extends unknown[]>(
+  fn: SnippetCallback<Args>,
+  ...args: Args
+): void {
+  dispatch('scheduleOnMain', [fn, ...args]);
+}
+
 export function createWorkletRuntime(config?: {
   name?: string;
   initializer?: SnippetCallback<[]>;
@@ -128,6 +135,7 @@ export function getCurrentThreadId(): string {
 
 export enum RuntimeKind {
   ReactNative = 1,
+  Main = 1,
   UI = 2,
   Worker = 3,
 }
@@ -138,6 +146,10 @@ export function getRuntimeKind(): RuntimeKind {
 
 export function isRNRuntime(): boolean {
   return getRuntimeKind() === RuntimeKind.ReactNative;
+}
+
+export function isMainRuntime(): boolean {
+  return isRNRuntime();
 }
 
 export function isUIRuntime(): boolean {

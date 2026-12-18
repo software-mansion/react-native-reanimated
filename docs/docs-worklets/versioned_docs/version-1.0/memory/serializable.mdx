@@ -35,7 +35,7 @@ First, `createSerializable(settings)` creates an immutable serialized representa
 
 <ThreadingSimulation module={SerializableCopySnippet} source={SerializableCopySource}/>
 
-Watch the **Serializable (immutable)** appear in **Shared native memory** with `{ volume: 10 }`. UI receives a JavaScript copy and changes it to `{ volume: 20 }`, visible under its **Globals**. Both the Serializable and RN's original stay at `{ volume: 10 }`.
+Watch the **Serializable (immutable)** appear in **Shared native memory** with `{ volume: 10 }`. UI receives a JavaScript copy and changes it to `{ volume: 20 }`, visible under its **Globals**. Both the Serializable and Main's original stay at `{ volume: 10 }`.
 
 The Serializable holds an immutable representation of the value; the JavaScript object reconstructed on UI is a separate, mutable copy. Changing that copy does not update the original object or the Serializable. This example stores each object on `globalThis` to make the two copies visible; globals themselves are not shared between runtimes.
 

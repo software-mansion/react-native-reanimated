@@ -7,6 +7,7 @@ import {
   loadSnippet,
 } from '@site/src/simulation';
 import type {
+  MainRuntimeName,
   ScreenState,
   Snapshot,
   SnippetModule,
@@ -17,6 +18,7 @@ export const PROPAGATION_MS = 100;
 
 interface SessionOptions {
   bundleMode: boolean;
+  mainRuntimeName?: MainRuntimeName;
   uiRuntime: boolean;
   screen: ScreenState | undefined;
   skipTicks: number;
@@ -53,6 +55,7 @@ export class Session {
     try {
       const machine = new Machine(loadSnippet(this.module, this.source), {
         bundleMode: this.options.bundleMode,
+        mainRuntimeName: this.options.mainRuntimeName,
         uiRuntime: this.options.uiRuntime,
         screen: this.options.screen,
         bootTicks: this.options.bootTicks,
@@ -74,6 +77,7 @@ export class Session {
   private findFirstLine(): number | null {
     const probe = new Machine(loadSnippet(this.module, this.source), {
       bundleMode: this.options.bundleMode,
+      mainRuntimeName: this.options.mainRuntimeName,
       uiRuntime: this.options.uiRuntime,
       screen: this.options.screen,
       bootTicks: this.options.bootTicks,
@@ -224,7 +228,8 @@ export function useSimulation(
   suspended = false,
   autoplay = true,
   skipIdleTicks = false,
-  timeScale?: number
+  timeScale?: number,
+  mainRuntimeName: MainRuntimeName = 'RN'
 ): SimulationState {
   const display = useMemo(() => {
     try {
@@ -249,6 +254,7 @@ export function useSimulation(
         durationTicks,
         skipIdleTicks,
         timeScale,
+        mainRuntimeName,
       }),
     [
       module,
@@ -261,6 +267,7 @@ export function useSimulation(
       durationTicks,
       skipIdleTicks,
       timeScale,
+      mainRuntimeName,
     ]
   );
 
