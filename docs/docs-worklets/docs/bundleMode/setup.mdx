@@ -116,7 +116,7 @@ Metro needs special configuration to work seamlessly with Bundle Mode. Modify yo
     /** @type {import('expo/metro-config').MetroConfig} */
     let config = getDefaultConfig(__dirname);
 
-    ... // Your modifications to the config
+    // Your modifications to the config
 
     config = getBundleModeMetroConfig(config);
 
@@ -134,7 +134,7 @@ Metro needs special configuration to work seamlessly with Bundle Mode. Modify yo
     const { getBundleModeMetroConfig } = require('react-native-worklets/bundleMode');
 
     const config = {
-      ... // Your Metro config
+      // Your Metro config
     };
 
     module.exports = getBundleModeMetroConfig(
