@@ -41,15 +41,17 @@ function commaSeparatedCall(...args: (RegExp | string)[]) {
   return '\\(\\s*(' + args.join(')\\s*,\\s*(') + ')\\s*\\)';
 }
 
+// `rgb()` and `rgba()` are aliases, so both accept each of the notations.
+const RGB_ARGUMENTS =
+  call(NUMBER, NUMBER, NUMBER) +
+  '|' +
+  commaSeparatedCall(NUMBER, NUMBER, NUMBER, NUMBER) +
+  '|' +
+  callWithSlashSeparator(NUMBER, NUMBER, NUMBER, NUMBER);
+
 const MATCHERS = {
-  rgb: new RegExp('rgb' + call(NUMBER, NUMBER, NUMBER)),
-  rgba: new RegExp(
-    'rgba(' +
-      commaSeparatedCall(NUMBER, NUMBER, NUMBER, NUMBER) +
-      '|' +
-      callWithSlashSeparator(NUMBER, NUMBER, NUMBER, NUMBER) +
-      ')'
-  ),
+  rgb: new RegExp('rgb(' + RGB_ARGUMENTS + ')'),
+  rgba: new RegExp('rgba(' + RGB_ARGUMENTS + ')'),
   hsl: new RegExp('hsl' + call(NUMBER, PERCENTAGE, PERCENTAGE)),
   hsla: new RegExp(
     'hsla(' +
@@ -58,7 +60,13 @@ const MATCHERS = {
       callWithSlashSeparator(NUMBER, PERCENTAGE, PERCENTAGE, NUMBER) +
       ')'
   ),
-  hwb: new RegExp('hwb' + call(NUMBER, PERCENTAGE, PERCENTAGE)),
+  hwb: new RegExp(
+    'hwb(' +
+      call(NUMBER, PERCENTAGE, PERCENTAGE) +
+      '|' +
+      callWithSlashSeparator(NUMBER, PERCENTAGE, PERCENTAGE, NUMBER) +
+      ')'
+  ),
   hex3: /^#([0-9a-fA-F]{1})([0-9a-fA-F]{1})([0-9a-fA-F]{1})$/,
   hex4: /^#([0-9a-fA-F]{1})([0-9a-fA-F]{1})([0-9a-fA-F]{1})([0-9a-fA-F]{1})$/,
   hex6: /^#([0-9a-fA-F]{6})$/,
@@ -385,35 +393,35 @@ export function normalizeColor(color: unknown): number | null {
     return names[color];
   }
 
-  if ((match = MATCHERS.rgb.exec(color))) {
-    return (
-      // b
-      ((parse255(match[1]) << 24) | // r
-        (parse255(match[2]) << 16) | // g
-        (parse255(match[3]) << 8) |
-        0x000000ff) >>> // a
-      0
-    );
-  }
-
-  if ((match = MATCHERS.rgba.exec(color))) {
-    // rgba(R G B / A) notation
-    if (match[6] !== undefined) {
+  if ((match = MATCHERS.rgba.exec(color) || MATCHERS.rgb.exec(color))) {
+    // rgb(R G B / A) / rgba(R G B / A) notation
+    if (match[9] !== undefined) {
       return (
-        ((parse255(match[6]) << 24) | // r
-          (parse255(match[7]) << 16) | // g
-          (parse255(match[8]) << 8) | // b
-          parse1(match[9])) >>> // a
+        ((parse255(match[9]) << 24) | // r
+          (parse255(match[10]) << 16) | // g
+          (parse255(match[11]) << 8) | // b
+          parse1(match[12])) >>> // a
         0
       );
     }
 
-    // rgba(R, G, B, A) notation
+    // rgb(R, G, B, A) / rgba(R, G, B, A) notation
+    if (match[5] !== undefined) {
+      return (
+        ((parse255(match[5]) << 24) | // r
+          (parse255(match[6]) << 16) | // g
+          (parse255(match[7]) << 8) | // b
+          parse1(match[8])) >>> // a
+        0
+      );
+    }
+
+    // rgb(R, G, B) / rgba(R, G, B) notation
     return (
       ((parse255(match[2]) << 24) | // r
         (parse255(match[3]) << 16) | // g
         (parse255(match[4]) << 8) | // b
-        parse1(match[5])) >>> // a
+        0x000000ff) >>> // a
       0
     );
   }
@@ -493,11 +501,25 @@ export function normalizeColor(color: unknown): number | null {
   }
 
   if ((match = MATCHERS.hwb.exec(color))) {
+    // hwb(H W B / A) notation
+    if (match[5] !== undefined) {
+      return (
+        (hwbToRgb(
+          parse360(match[5]), // h
+          parsePercentage(match[6]), // w
+          parsePercentage(match[7]) // b
+        ) |
+          parse1(match[8])) >>> // a
+        0
+      );
+    }
+
+    // hwb(H W B) notation
     return (
       (hwbToRgb(
-        parse360(match[1]), // h
-        parsePercentage(match[2]), // w
-        parsePercentage(match[3]) // b
+        parse360(match[2]), // h
+        parsePercentage(match[3]), // w
+        parsePercentage(match[4]) // b
       ) |
         0x000000ff) >>> // a
       0

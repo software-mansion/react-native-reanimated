@@ -177,10 +177,14 @@ describe('Test `normalizeColor` function', () => {
   describe('Test colors being a rgb string', () => {
     test.each([
       ['rgb (0,0,0)', null],
-      ['rgb(50,200,150, 45)', null],
       ['RGB(50,200,150)', null],
-      ['rgb(50,200,150, 0.45)', null],
       ['rgb(255255255)', null],
+      ['rgb(50 200 150 0.45)', null],
+      ['rgb(50,200,150, 45)', 0x32c896ff],
+      ['rgb(50,200,150, 0.45)', 0x32c89673],
+      ['rgb(100 15 69 / 0.5)', 0x640f4580],
+      ['rgb(0 0 0 / 0)', 0x00000000],
+      ['rgb(255 0 0 / .5)', 0xff000080],
       ['rgb(0, 0, 255)', 0x0000ffff],
       ['rgb(0 0 255)', 0x0000ffff],
       ['rgb(100, 15, 69)', 0x640f45ff],
@@ -226,6 +230,8 @@ describe('Test `normalizeColor` function', () => {
       ['rgba(50,50,50,.5)', 0x32323280],
       ['rgba(50,50,50,1)', 0x323232ff],
       ['rgba(50,50,50,0)', 0x32323200],
+      ['rgba(100, 15, 69)', 0x640f45ff],
+      ['rgba(100 15 69)', 0x640f45ff],
     ])('normalizeColor(%s) = %p', (color, expectedColor) => {
       expect(normalizeColor(color)).toBe(expectedColor);
     });
@@ -297,6 +303,10 @@ describe('Test `normalizeColor` function', () => {
       ['hwb(0,67%, 33%)', 0xabababff],
       ['hwb(0,67% , 33%)', 0xabababff],
       ['hwb(48, 38%, 6%)', 0xf0d361ff],
+      ['hwb(0 0% 0% / 0.5)', 0xff000080],
+      ['hwb(70 50% 0% / 1)', 0xeaff80ff],
+      ['hwb(0 50% 50% / 0)', 0x80808000],
+      ['hwb(0 0% 0% 0.5)', null],
     ])('normalizeColor(%s) = %p', (color, expectedColor) => {
       expect(normalizeColor(color)).toBe(expectedColor);
     });
