@@ -47,4 +47,15 @@ describe('resolve-release-version', () => {
   it('keeps a released version for stable releases', () => {
     assert.equal(resolveVersion('released', []), '4.7.1');
   });
+
+  it('keeps an exact version passed together with the release type', () => {
+    assert.equal(
+      resolveVersion('unreleased', [
+        '--nightly',
+        '--version',
+        '4.8.0-nightly-20261216-0123456789',
+      ]),
+      '4.8.0-nightly-20261216-0123456789'
+    );
+  });
 });
