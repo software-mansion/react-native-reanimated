@@ -56,6 +56,8 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
 
   void startCpp();
 
+  void collectUIRuntimeGarbageCpp();
+
   void invalidateCpp();
 
   template <class Signature>

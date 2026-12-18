@@ -1,5 +1,7 @@
 package com.swmansion.worklets
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
 import com.facebook.react.bridge.LifecycleEventListener
@@ -49,6 +51,29 @@ class WorkletsModule(
      */
     private val mInvalidationLock = Any()
     private var mInvalidated = false
+    private var mMemoryCallbacksRegistered = false
+
+    private val mMemoryCallbacks =
+        object : ComponentCallbacks2 {
+            @Suppress("DEPRECATION")
+            override fun onTrimMemory(level: Int) {
+                // Match the pressure levels that trigger a collection in React Native.
+                when (level) {
+                    ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL,
+                    ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,
+                    ComponentCallbacks2.TRIM_MEMORY_MODERATE,
+                    ComponentCallbacks2.TRIM_MEMORY_COMPLETE,
+                    -> requestUIRuntimeGC()
+                }
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() {
+                requestUIRuntimeGC()
+            }
+        }
 
     @OptIn(FrameworkAPI::class)
     private external fun initHybrid(
@@ -88,6 +113,12 @@ class WorkletsModule(
     override fun start(): Boolean {
         reactApplicationContext.assertOnJSQueueThread()
         startCpp()
+        synchronized(mInvalidationLock) {
+            if (!mInvalidated && !mMemoryCallbacksRegistered) {
+                reactApplicationContext.applicationContext.registerComponentCallbacks(mMemoryCallbacks)
+                mMemoryCallbacksRegistered = true
+            }
+        }
         return true
     }
 
@@ -130,6 +161,9 @@ class WorkletsModule(
                 return
             }
             mInvalidated = true
+            if (mMemoryCallbacksRegistered) {
+                reactApplicationContext.applicationContext.unregisterComponentCallbacks(mMemoryCallbacks)
+            }
             reactApplicationContext.removeLifecycleEventListener(this)
             HeadlessJsTaskContext
                 .getInstance(reactApplicationContext)
@@ -145,6 +179,20 @@ class WorkletsModule(
     private external fun invalidateCpp()
 
     private external fun startCpp()
+
+    private external fun collectUIRuntimeGarbageCpp()
+
+    private fun requestUIRuntimeGC() {
+        // The UI scheduler can run inline on the main thread. Forward from
+        // the JS queue so collection runs outside the Android callback.
+        reactApplicationContext.runOnJSQueueThread {
+            synchronized(mInvalidationLock) {
+                if (!mInvalidated) {
+                    collectUIRuntimeGarbageCpp()
+                }
+            }
+        }
+    }
 
     override fun onHostResume() {
         mHostResumed = true
