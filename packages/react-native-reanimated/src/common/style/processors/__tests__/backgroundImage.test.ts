@@ -21,6 +21,10 @@ type RadialGradientInput = Extract<
   { type: 'radial-gradient' }
 >;
 
+type ProcessedGradient = Exclude<
+  ProcessedBackgroundImageValue,
+  { type: 'url' }
+>;
 type ProcessedLinearGradient = Extract<
   ProcessedBackgroundImageValue,
   { type: 'linear-gradient' }
@@ -38,10 +42,7 @@ type RadialPrelude = Pick<
 const process = (
   value: BackgroundImageInput,
   context?: Parameters<typeof processBackgroundImage>[1]
-) =>
-  processBackgroundImage(value, context) as
-    | ProcessedBackgroundImageValue[]
-    | undefined;
+) => processBackgroundImage(value, context) as ProcessedGradient[] | undefined;
 
 const processLinear = (value: BackgroundImageInput) =>
   process(value)?.[0] as ProcessedLinearGradient;
@@ -82,6 +83,23 @@ describe(processBackgroundImage, () => {
         } as unknown as RadialGradientInput,
       ])
     ).toEqual([]);
+  });
+
+  test('keeps string URL images in place and skips asset URL images', () => {
+    const layers = processBackgroundImage([
+      linear({ direction: 'to top' }),
+      { type: 'url', uri: 'https://example.com/image.png' },
+      { type: 'url', uri: 1 },
+      radial({ shape: 'circle' }),
+    ]) as ProcessedBackgroundImageValue[];
+
+    expect(
+      layers.map((layer) => (layer.type === 'url' ? layer : layer.type))
+    ).toEqual([
+      'linear-gradient',
+      { type: 'url', uri: 'https://example.com/image.png' },
+      'radial-gradient',
+    ]);
   });
 
   test('keeps the order of multiple layers', () => {
