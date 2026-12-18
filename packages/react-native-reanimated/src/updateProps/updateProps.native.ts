@@ -59,6 +59,22 @@ const updateProps: (
 
 export default updateProps;
 
+export function releaseProps(
+  _viewDescriptors: ViewDescriptorsWrapper,
+  _keys: string[]
+) {
+  // Native views keep no copy of the props written to them.
+}
+
+export function writeStaticStyle(
+  viewDescriptors: ViewDescriptorsWrapper,
+  replacements: StyleProps,
+  _staticStyle: StyleProps
+) {
+  // Native layout resolves a shorthand against its longhands on its own.
+  scheduleOnUI(updateProps, viewDescriptors, replacements);
+}
+
 export function updatePropsOnUI(
   viewDescriptors: ViewDescriptorsWrapper,
   updates: PropUpdates,

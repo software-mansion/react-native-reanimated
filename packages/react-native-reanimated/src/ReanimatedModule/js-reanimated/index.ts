@@ -87,6 +87,59 @@ export const _updatePropsJS = (
   }
 };
 
+/**
+ * Each update rewrites every key in `previousStyle`, so keys that React owns
+ * again must leave it, or later updates write stale values over React's.
+ */
+export const _releasePropsJS = (
+  keys: string[],
+  viewRef: (JSReanimatedComponent | ReanimatedHTMLElement) & {
+    getAnimatableRef?: () => JSReanimatedComponent | ReanimatedHTMLElement;
+  }
+): void => {
+  const component = viewRef?.getAnimatableRef
+    ? viewRef.getAnimatableRef()
+    : viewRef;
+  if (!component?.previousStyle) {
+    return;
+  }
+  for (const key of keys) {
+    delete component.previousStyle[key];
+  }
+};
+
+/**
+ * Writes only the CSS properties that `replacements` produce, resolved the way
+ * React resolves the whole static style, so a shorthand keeps the longhands
+ * next to it. The values Reanimated still drives, kept in `previousStyle`, take
+ * part in that resolution, so an animated longhand keeps its value.
+ */
+export const _writeStaticStyleJS = (
+  replacements: PropUpdates,
+  staticStyle: PropUpdates,
+  viewRef: (JSReanimatedComponent | ReanimatedHTMLElement) & {
+    getAnimatableRef?: () => JSReanimatedComponent | ReanimatedHTMLElement;
+  }
+): void => {
+  const component = viewRef?.getAnimatableRef
+    ? viewRef.getAnimatableRef()
+    : viewRef;
+  if (createReactDOMStyle == null || !component || !('nodeType' in component)) {
+    _updatePropsJS(replacements, viewRef);
+    _releasePropsJS(Object.keys(replacements), viewRef);
+    return;
+  }
+  const writingDirection = getWritingDirection(component);
+  const domStyle = createReactDOMStyle(
+    { ...staticStyle, ...component.previousStyle },
+    writingDirection
+  );
+  const style = component.style as unknown as StyleProps;
+  for (const key in createReactDOMStyle(replacements, writingDirection)) {
+    style[key] = domStyle[key] ?? '';
+  }
+};
+
 const setNativeProps = (
   component: JSReanimatedComponent | ReanimatedHTMLElement,
   newProps: StyleProps,
