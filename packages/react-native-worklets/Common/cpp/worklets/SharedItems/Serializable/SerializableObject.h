@@ -3,6 +3,7 @@
 #include <jsi/jsi.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
@@ -20,6 +21,14 @@ class SerializableObject : public Serializable {
       const facebook::jsi::Value &nativeStateSource);
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
+
+  size_t externalMemorySize() const noexcept {
+    size_t bytes = data_.size() * sizeof(decltype(data_)::value_type);
+    for (const auto &entry : data_) {
+      bytes += entry.first.size();
+    }
+    return bytes;
+  }
 
  protected:
   explicit SerializableObject(std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data)

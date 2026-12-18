@@ -73,6 +73,8 @@ inline void cleanupRuntimeAware(const RuntimeIdentity &owner, facebook::jsi::Val
   });
 }
 
+size_t getSerializableExternalMemorySize(const Serializable &value) noexcept;
+
 class SerializableJSRef : public facebook::jsi::NativeState {
  private:
   const std::shared_ptr<Serializable> value_;
@@ -90,7 +92,11 @@ class SerializableJSRef : public facebook::jsi::NativeState {
       facebook::jsi::Runtime &rt,
       const std::shared_ptr<Serializable> &value) {
     auto object = facebook::jsi::Object(rt);
+    const auto externalMemorySize = value ? getSerializableExternalMemorySize(*value) : 0;
     object.setNativeState(rt, std::make_shared<SerializableJSRef>(value));
+    if (externalMemorySize > 0) {
+      object.setExternalMemoryPressure(rt, externalMemorySize);
+    }
     object.setProperty(rt, "__serializableRef", true);
     return object;
   }

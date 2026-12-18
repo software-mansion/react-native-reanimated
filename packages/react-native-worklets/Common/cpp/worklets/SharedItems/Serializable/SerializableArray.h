@@ -3,6 +3,7 @@
 #include <jsi/jsi.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -13,6 +14,10 @@ class SerializableArray : public Serializable {
   SerializableArray(facebook::jsi::Runtime &rt, const facebook::jsi::Array &array);
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
+
+  size_t externalMemorySize() const noexcept {
+    return data_.size() * sizeof(decltype(data_)::value_type);
+  }
 
   std::vector<facebook::jsi::Value> getJSIValueArr(facebook::jsi::Runtime &rt) {
     std::vector<facebook::jsi::Value> args;
