@@ -3,7 +3,6 @@
 import { Blob } from './Blob';
 import { toArrayBuffer } from './bytes';
 import { DOMException } from './DOMException';
-import type { NetworkingEventListener } from './events';
 import { EventTargetLite } from './events';
 import { FormData } from './FormData';
 import {
@@ -51,9 +50,67 @@ type DonePayload = {
   message?: string;
 };
 
-class XMLHttpRequestUpload extends EventTargetLite {}
+class XMLHttpRequestEventTarget extends EventTargetLite {
+  get onloadstart() {
+    return this.__getHandler('loadstart');
+  }
 
-export class XMLHttpRequest extends EventTargetLite {
+  set onloadstart(value) {
+    this.__setHandler('loadstart', value);
+  }
+
+  get onprogress() {
+    return this.__getHandler('progress');
+  }
+
+  set onprogress(value) {
+    this.__setHandler('progress', value);
+  }
+
+  get onload() {
+    return this.__getHandler('load');
+  }
+
+  set onload(value) {
+    this.__setHandler('load', value);
+  }
+
+  get onloadend() {
+    return this.__getHandler('loadend');
+  }
+
+  set onloadend(value) {
+    this.__setHandler('loadend', value);
+  }
+
+  get onerror() {
+    return this.__getHandler('error');
+  }
+
+  set onerror(value) {
+    this.__setHandler('error', value);
+  }
+
+  get ontimeout() {
+    return this.__getHandler('timeout');
+  }
+
+  set ontimeout(value) {
+    this.__setHandler('timeout', value);
+  }
+
+  get onabort() {
+    return this.__getHandler('abort');
+  }
+
+  set onabort(value) {
+    this.__setHandler('abort', value);
+  }
+}
+
+class XMLHttpRequestUpload extends XMLHttpRequestEventTarget {}
+
+export class XMLHttpRequest extends XMLHttpRequestEventTarget {
   static readonly UNSENT = UNSENT;
   static readonly OPENED = OPENED;
   static readonly HEADERS_RECEIVED = HEADERS_RECEIVED;
@@ -79,14 +136,13 @@ export class XMLHttpRequest extends EventTargetLite {
   withCredentials = true;
   readonly upload = new XMLHttpRequestUpload();
 
-  onreadystatechange: NetworkingEventListener | null = null;
-  onloadstart: NetworkingEventListener | null = null;
-  onprogress: NetworkingEventListener | null = null;
-  onload: NetworkingEventListener | null = null;
-  onloadend: NetworkingEventListener | null = null;
-  onerror: NetworkingEventListener | null = null;
-  ontimeout: NetworkingEventListener | null = null;
-  onabort: NetworkingEventListener | null = null;
+  get onreadystatechange() {
+    return this.__getHandler('readystatechange');
+  }
+
+  set onreadystatechange(value) {
+    this.__setHandler('readystatechange', value);
+  }
 
   private requestId: number | null = null;
   private requestToken = 0;

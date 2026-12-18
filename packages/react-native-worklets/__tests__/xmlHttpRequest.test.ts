@@ -473,6 +473,25 @@ describe('XMLHttpRequest.abort', () => {
 });
 
 describe('XMLHttpRequest upload', () => {
+  test('runs request and upload handlers in registration order', () => {
+    const xhr = new XMLHttpRequest();
+    const calls: string[] = [];
+    for (const target of [xhr, xhr.upload]) {
+      target.addEventListener('loadstart', () => calls.push('first'));
+      target.onloadstart = () => calls.push('old');
+      target.addEventListener('loadstart', () => calls.push('last'));
+      target.onloadstart = () => {
+        calls.push('new');
+        target.addEventListener('loadstart', () => calls.push('late'));
+      };
+    }
+
+    xhr.open('POST', 'https://example.com/');
+    xhr.send('body');
+
+    expect(calls).toEqual(['first', 'new', 'last', 'first', 'new', 'last']);
+  });
+
   test('fires progress, load and loadend with the body length', () => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', 'https://example.com/');
