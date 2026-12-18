@@ -32,23 +32,35 @@ type ConicGradientValue = {
   >;
 };
 
-type ImageValue = BackgroundImageValue | ConicGradientValue;
+// TODO: Use Extract when all supported React Native versions include URL images.
+type URLImageValue = {
+  type: 'url';
+  uri: string | number;
+};
+
+type ImageValue = BackgroundImageValue | ConicGradientValue | URLImageValue;
 type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
 
 const DEFAULT_POSITION = { top: '50%', left: '50%' } as const;
 
+type WebImageValue = ImageValue | { type: 'url'; uri: { uri: string } };
+
 export const processBackgroundImageWeb: ValueProcessor<
-  string | readonly ImageValue[]
+  string | readonly WebImageValue[]
 > = (value) => {
   if (typeof value === 'string') {
     return value;
   }
 
-  return value.filter(isGradient).map(processGradient).join(', ');
+  return value.map(processImage).join(', ');
 };
 
-function isGradient(image: ImageValue): image is GradientValue {
-  return 'colorStops' in image;
+function processImage(image: WebImageValue): string {
+  if (image.type !== 'url') {
+    return processGradient(image);
+  }
+  const uri = typeof image.uri === 'object' ? image.uri?.uri : image.uri;
+  return typeof uri === 'string' ? `url("${escapeCSSString(uri)}")` : 'none';
 }
 
 function processGradient(gradient: GradientValue): string {
@@ -126,3 +138,8 @@ const processGradientPosition = (position: RadialGradientValue['position']) =>
   Object.entries(position)
     .map(([edge, offset]) => `${edge} ${maybeAddSuffix(offset, 'px')}`)
     .join(' ');
+
+const escapeCSSString = (value: string) =>
+  value
+    .replace(/["\\]/g, '\\$&')
+    .replace(/[\n\r\f]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `);
