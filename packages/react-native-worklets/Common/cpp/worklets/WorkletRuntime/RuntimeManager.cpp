@@ -1,4 +1,5 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
+#include <worklets/WorkletRuntime/BundleCodeCache.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
@@ -32,11 +33,20 @@ void deleteOnNewThread(std::unique_ptr<WorkletRuntime> workletRuntime) {
 }
 
 #ifndef NDEBUG
+struct BundleCodeCacheInvalidationGuard {
+  jsi::Runtime &rt;
+  ~BundleCodeCacheInvalidationGuard() {
+    clearBundleCodeCacheEntries(rt);
+  }
+};
+
 void evaluateModuleUpdate(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::string &code,
     const std::string &sourceUrl) {
   workletRuntime->runSync([&code, &sourceUrl](jsi::Runtime &rt) -> void {
+    clearBundleCodeCacheEntries(rt);
+    const BundleCodeCacheInvalidationGuard guard{rt};
     const auto buffer = std::make_shared<jsi::StringBuffer>(code);
     rt.evaluateJavaScript(buffer, sourceUrl);
   });

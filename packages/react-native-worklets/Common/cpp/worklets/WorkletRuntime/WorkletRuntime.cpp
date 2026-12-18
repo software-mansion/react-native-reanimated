@@ -122,6 +122,10 @@ WorkletRuntime::~WorkletRuntime() {
     queue_->abortPending(abortToken());
     queue_.reset();
   }
+  if (bundleCodeCache_) {
+    bundleCodeCache_->clearWhileAlive();
+    bundleCodeCache_.reset();
+  }
 }
 
 std::shared_ptr<WorkletRuntimeHandle> WorkletRuntime::getHandle() {
@@ -236,6 +240,9 @@ void WorkletRuntime::bundleModeInit(
   rt.global().setProperty(rt, "_WORKLETS_SOURCE_URL", jsi::String::createFromUtf8(rt, sourceUrl));
 
   ScriptLoader::loadScript(rt, script, sourceUrl);
+
+  const auto *identity = findRuntimeIdentity(rt);
+  bundleCodeCache_ = installBundleCodeCache(rt, identity ? *identity : RuntimeIdentity{});
 }
 
 void WorkletRuntime::legacyModeInit(const std::shared_ptr<UnpackerLoader> &unpackerLoader) {
@@ -401,6 +408,60 @@ auto WorkletRuntime::runSyncAndDrainMicrotasksSerializedWithArguments(
   return runSyncImpl<MicrotaskCheckpoint::Run>([&](jsi::Runtime &innerRt) {
     const auto args = arguments->getJSIValueArr(innerRt);
     return runSyncImpl<MicrotaskCheckpoint::Skip, std::shared_ptr<Serializable>>(worklet, args.data(), args.size());
+  });
+}
+
+SyncReturnValue WorkletRuntime::runSyncAndDrainMicrotasksDirect(
+    const std::shared_ptr<Serializable> &callable,
+    const std::shared_ptr<SerializableArray> &args
+#ifndef NDEBUG
+    ,
+    const std::optional<std::string> &scheduleStack
+#endif // NDEBUG
+) const {
+  auto lock = acquireRuntimeLock();
+  auto &rt = getJSIRuntime();
+  const auto scope = jsi::Scope(rt);
+  return invokeWithMicrotaskCheckpointPolicyImpl<MicrotaskCheckpoint::Run>([&]() -> SyncReturnValue {
+    auto function = callable->toJSValue(rt).asObject(rt).asFunction(rt);
+#ifndef NDEBUG
+    const RequestedScheduleStack stackCtx{scheduleStack};
+#else
+    const NoScheduleStack stackCtx{};
+#endif // NDEBUG
+    jsi::Value result;
+    if (args) {
+      const auto jsArgs = args->getJSIValueArr(rt);
+      result = invoke(rt, function, stackCtx, jsArgs.data(), jsArgs.size());
+    } else {
+      result = invoke(rt, function, stackCtx);
+    }
+
+    if (result.isUndefined()) {
+      return std::monostate{};
+    }
+    if (result.isNull()) {
+      return nullptr;
+    }
+    if (result.isBool()) {
+      return result.getBool();
+    }
+    if (result.isNumber()) {
+      return result.getNumber();
+    }
+
+#ifndef NDEBUG
+    try {
+      auto serialized = rt.global().getPropertyAsFunction(rt, "__serializer").call(rt, result);
+      return extractSerializableOrThrow(rt, serialized);
+    } catch (jsi::JSError &e) {
+      JSLogger::handleJSError(jsScheduler_, rt, name_, e, scheduleStack);
+      return std::monostate{};
+    }
+#else
+    auto serialized = rt.global().getPropertyAsFunction(rt, "__serializer").call(rt, result);
+    return extractSerializableOrThrow(rt, serialized);
+#endif // NDEBUG
   });
 }
 

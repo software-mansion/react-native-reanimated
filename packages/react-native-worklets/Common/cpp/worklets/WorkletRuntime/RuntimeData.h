@@ -28,6 +28,7 @@ constexpr RuntimeId rnRuntimeId{static_cast<RuntimeId>(RuntimeKind::ReactNative)
 constexpr RuntimeId uiRuntimeId{static_cast<RuntimeId>(RuntimeKind::UI)};
 
 constexpr facebook::jsi::UUID weakRuntimeUUID{0x770c6f2e, 0x1e4d, 0x436a, 0xa2b1, 0x9f322c8d5f5e};
+constexpr facebook::jsi::UUID bundleCodeCacheUUID{0x4e9b7c21, 0x8a3f, 0x4d12, 0x9b6e, 0x3a5f8c1d7e24};
 
 constexpr const char *rnRuntimeName = "RN";
 constexpr const char *uiRuntimeName = "UI";
