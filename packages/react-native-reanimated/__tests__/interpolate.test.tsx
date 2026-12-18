@@ -277,6 +277,23 @@ describe('Test `interpolate` function', () => {
   // element of the range, also when the range decreases.
   describe('Extrapolation set separately for each side', () => {
     test.each([
+      { input: [0, 2], before: -1, after: 3 },
+      { input: [2, 0], before: 3, after: -1 },
+    ])(
+      'uses the input edges for flat output with $input',
+      ({ input, before, after }) => {
+        const config = {
+          extrapolateLeft: Extrapolation.IDENTITY,
+          extrapolateRight: Extrapolation.CLAMP,
+        };
+        expect(interpolate(before, input, [0, 0], config)).toBe(before);
+        expect(interpolate(1, input, [0, 0], config)).toBe(0);
+        expect(interpolate(after, input, [0, 0], config)).toBe(0);
+        expect(interpolate(after, input, [0, 0], 'identity')).toBe(after);
+      }
+    );
+
+    test.each([
       { output: [0, -75], expected: [0, -150] },
       { output: [0, -150], expected: [0, -300] },
       { output: [0, 75], expected: [0, 150] },
