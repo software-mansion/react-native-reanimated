@@ -7,6 +7,7 @@ import type {
   LayoutAnimationBatchItem,
   SensorValue,
   SettledUpdate,
+  ShadowNodeFamilyHandle,
   ShadowNodeWrapper,
   StyleProps,
 } from '../commonTypes';
@@ -72,7 +73,13 @@ export interface ReanimatedModuleProxy {
     shadowNodeWrapper: ShadowNodeWrapper
   ): ShadowNodeWrapper;
 
-  markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper): void;
+  createShadowNodeFamilyHandle(
+    shadowNodeWrapper: ShadowNodeWrapper
+  ): ShadowNodeFamilyHandle;
+
+  markNodeAsRemovable(
+    shadowNodeOrFamilyHandle: ShadowNodeWrapper | ShadowNodeFamilyHandle
+  ): void;
   unmarkNodeAsRemovable(viewTag: number): void;
 
   registerCSSKeyframes(

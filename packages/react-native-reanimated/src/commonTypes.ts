@@ -417,6 +417,10 @@ export type ShadowNodeWrapper = {
   __nativeStateShadowNodeWrapper: never;
 };
 
+export type ShadowNodeFamilyHandle = {
+  __nativeStateShadowNodeFamilyHandle: never;
+};
+
 export type SettledUpdate = {
   viewTag: number;
   props: StyleProps;

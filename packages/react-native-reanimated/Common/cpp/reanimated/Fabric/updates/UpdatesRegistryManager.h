@@ -49,6 +49,7 @@ class UpdatesRegistryManager {
   void cancelCommitAfterPause();
 
   void markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode);
+  void markNodeAsRemovable(const ShadowNodeFamily::Shared &shadowNodeFamily);
   void unmarkNodeAsRemovable(Tag viewTag);
   std::vector<Tag> handleNodeRemovals(SurfaceId surfaceId);
   PropsMap collectProps();
