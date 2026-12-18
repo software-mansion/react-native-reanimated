@@ -42,7 +42,7 @@ To add a library to the allow-list, set `importForwarding.moduleNames` in the Wo
   </TabItem>
 </Tabs>
 
-The name has to match the import exactly: `my-library` doesn't cover `my-library/utils`, which needs its own entry. If the library's own worklet functions use relative imports, such as `./utils`, add the library to [`importForwarding.relativePaths`](../worklets-plugin/options.mdx#importforwardingrelativepaths) too.
+The name has to match the import exactly: `my-library` doesn't cover `my-library/utils`, which needs its own entry. If the library's own worklet functions use relative imports, such as `./utils`, add the library to [`importForwarding.relativePaths`](../worklets-plugin/options.mdx#importforwardingrelativepaths) too. This works only when the library ships its worklet functions as source with `'worklet'` directives. If it ships them already transformed, your app's plugin doesn't process them, and the library has to set `relativePaths` in its own build.
 
 Then import the library with a named or default import and use it in a worklet function. Namespace imports, such as `import * as lib from 'my-library'`, are not forwarded.
 
