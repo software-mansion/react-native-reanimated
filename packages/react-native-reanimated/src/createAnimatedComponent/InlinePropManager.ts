@@ -1,7 +1,10 @@
 'use strict';
+import { isValidElement } from 'react';
+
 import type { UnknownRecord } from '../common';
 import { IS_WEB } from '../common';
-import type { StyleProps } from '../commonTypes';
+import type { SharedValue, StyleProps } from '../commonTypes';
+import { getStaticFeatureFlag } from '../featureFlags';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
 import { isSharedValue } from '../isSharedValue';
 import { startMapper, stopMapper } from '../mappers';
@@ -15,6 +18,14 @@ import type {
   ViewInfo,
 } from './commonTypes';
 import { assignRenderedValues, flattenArray, normalizeTextProp } from './utils';
+
+const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
+
+/** First-render values of inline shared values, by the style key they drive. */
+export type InitialInlineValues = Record<
+  string,
+  WeakMap<SharedValue<unknown>, unknown>
+>;
 
 function isInlineStyleTransform(transform: unknown): boolean {
   if (!Array.isArray(transform)) {
@@ -66,15 +77,18 @@ function extractSharedValuesMapFromProps(
 ): {
   inlineStyleProps: Record<string, unknown>;
   inlineTopLevelProps: Record<string, unknown>;
+  inlineStyleEntries: Record<string, unknown>;
 } {
   const inlineStyleProps: Record<string, unknown> = {};
   const inlineTopLevelProps: Record<string, unknown> = {};
+  const inlineStyleEntries: Record<string, unknown> = {};
+  const overriddenProps = IS_WEB ? {} : getPlainAnimatedProps(props);
 
   for (const key in props) {
     const value = props[key];
     if (key === 'style') {
       const styles = flattenArray<StyleProps>(props.style ?? []);
-      styles.forEach((style) => {
+      styles.forEach((style, index) => {
         if (!style) {
           return;
         }
@@ -84,38 +98,54 @@ function extractSharedValuesMapFromProps(
         for (const [styleKey, styleValue] of Object.entries(style)) {
           if (isSharedValue(styleValue)) {
             inlineStyleProps[styleKey] = styleValue;
+            inlineStyleEntries[`${index}:${styleKey}`] = styleValue;
           } else if (
             styleKey === 'transform' &&
             isInlineStyleTransform(styleValue)
           ) {
             inlineStyleProps[styleKey] = styleValue;
+            inlineStyleEntries[`${index}:${styleKey}`] = styleValue;
           }
         }
       });
-    } else if (isSharedValue(value)) {
+    } else if (isSharedValue(value) && overriddenProps[key] === undefined) {
       inlineTopLevelProps[key] = value;
     }
   }
 
-  return { inlineStyleProps, inlineTopLevelProps };
+  return { inlineStyleProps, inlineTopLevelProps, inlineStyleEntries };
+}
+
+function getPlainAnimatedProps(
+  props: AnimatedComponentProps<Record<string, unknown>>
+): UnknownRecord {
+  const plainProps: UnknownRecord = {};
+  for (const entry of flattenArray<UnknownRecord>(props.animatedProps ?? [])) {
+    if (entry && !entry.viewDescriptors) {
+      assignRenderedValues(plainProps, entry);
+    }
+  }
+  return plainProps;
+}
+
+function getAnimatedHandles(
+  props: AnimatedComponentProps<Record<string, unknown>>
+): AnimatedStyleHandle[] {
+  return [
+    ...flattenArray<StyleProps>(props.style ?? []),
+    ...flattenArray<UnknownRecord>(props.animatedProps ?? []),
+  ].filter((entry) => entry?.viewDescriptors) as AnimatedStyleHandle[];
 }
 
 /**
  * Keys that animated style and animated props handles render on their first
  * render. A static value must not be written over the value they drive.
  */
-function getAnimatedKeys(
-  props: AnimatedComponentProps<Record<string, unknown>>
-): Set<string> {
+function getAnimatedKeys(handles: AnimatedStyleHandle[]): Set<string> {
   const animatedKeys = new Set<string>();
-  for (const entry of [
-    ...flattenArray<StyleProps>(props.style ?? []),
-    ...flattenArray<UnknownRecord>(props.animatedProps ?? []),
-  ]) {
-    if (entry?.viewDescriptors) {
-      for (const key in (entry as AnimatedStyleHandle).initial.value) {
-        animatedKeys.add(key);
-      }
+  for (const handle of handles) {
+    for (const key in handle.initial.value) {
+      animatedKeys.add(key);
     }
   }
   return animatedKeys;
@@ -149,18 +179,46 @@ function getStaticTopLevelProps(
       assignRenderedValues(selectedProps, entry);
     }
   }
-  const staticProps: UnknownRecord = {};
-  for (const key in selectedProps) {
-    const value = selectedProps[key];
-    if (
-      typeof value === 'string' ||
-      typeof value === 'number' ||
-      typeof value === 'boolean'
-    ) {
-      staticProps[key] = value;
-    }
+  return selectedProps;
+}
+
+/** Functions, React elements and class instances stay with React. */
+function isWritableProp(key: string, value: unknown): boolean {
+  if (key === 'children') {
+    return isWritablePrimitive(value);
   }
-  return staticProps;
+  return value !== null && isPlainData(value);
+}
+
+function isWritablePrimitive(value: unknown): boolean {
+  return (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  );
+}
+
+function isPlainData(value: unknown, ancestors: object[] = []): boolean {
+  if (value === null || value === undefined || isWritablePrimitive(value)) {
+    return true;
+  }
+  if (
+    typeof value !== 'object' ||
+    isValidElement(value) ||
+    isSharedValue(value) ||
+    ancestors.includes(value)
+  ) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return (
+    (Array.isArray(value) ||
+      prototype === null ||
+      prototype === Object.prototype) &&
+    Object.values(value).every((item) =>
+      isPlainData(item, [...ancestors, value])
+    )
+  );
 }
 
 /**
@@ -205,10 +263,13 @@ export function hasInlineStyles(style: StyleProps): boolean {
 /**
  * Renders the first-render values of inline shared values on every render, so
  * React never sends a change or a removal over the values the UI thread wrote.
+ * The values follow their shared values, because a style entry can move. A
+ * shared value without one takes over what its style entry rendered before.
  */
 export function getInlineStyle(
   style: Record<string, unknown>,
   initialInlineStyle: Record<string, unknown>,
+  initialInlineValues: InitialInlineValues,
   isFirstRender: boolean
 ) {
   const newStyle: StyleProps = {};
@@ -222,14 +283,55 @@ export function getInlineStyle(
         : styleValue;
       continue;
     }
+    const initialValues = (initialInlineValues[key] ??= new WeakMap());
+    const sharedValues = getSharedValues(styleValue);
     if (isFirstRender) {
       initialInlineStyle[key] = getInlinePropsUpdate(styleValue);
+      for (const sharedValue of sharedValues) {
+        initialValues.set(sharedValue, sharedValue.value);
+      }
     }
-    if (key in initialInlineStyle) {
+    if (sharedValues.every((sharedValue) => initialValues.has(sharedValue))) {
+      newStyle[key] = resolveInitialValues(styleValue, initialValues);
+    } else if (key in initialInlineStyle) {
       newStyle[key] = initialInlineStyle[key];
+      if (isSharedValue(styleValue)) {
+        initialValues.set(styleValue, initialInlineStyle[key]);
+      }
     }
   }
   return newStyle;
+}
+
+function getSharedValues(styleValue: unknown): SharedValue<unknown>[] {
+  if (isSharedValue(styleValue)) {
+    return [styleValue];
+  }
+  if (styleValue && typeof styleValue === 'object') {
+    return Object.values(styleValue).flatMap(getSharedValues);
+  }
+  return [];
+}
+
+function resolveInitialValues(
+  styleValue: unknown,
+  initialValues: WeakMap<SharedValue<unknown>, unknown>
+): unknown {
+  if (isSharedValue(styleValue)) {
+    return initialValues.get(styleValue);
+  }
+  if (Array.isArray(styleValue)) {
+    return styleValue.map((item) => resolveInitialValues(item, initialValues));
+  }
+  if (styleValue && typeof styleValue === 'object') {
+    return Object.fromEntries(
+      Object.entries(styleValue).map(([key, value]) => [
+        key,
+        resolveInitialValues(value, initialValues),
+      ])
+    );
+  }
+  return styleValue;
 }
 
 export class InlinePropManager implements IInlinePropManager {
@@ -237,16 +339,22 @@ export class InlinePropManager implements IInlinePropManager {
   _inlinePropsMapperId: number | null = null;
   _inlineStyleProps: UnknownRecord = {};
   _inlineTopLevelProps: UnknownRecord = {};
+  _inlineStyleEntries: UnknownRecord = {};
 
   public attachInlineProps(
     animatedComponent: AnimatedComponentTypeInternal,
     viewInfo: ViewInfo
   ) {
-    const { inlineStyleProps, inlineTopLevelProps } =
+    const { inlineStyleProps, inlineTopLevelProps, inlineStyleEntries } =
       extractSharedValuesMapFromProps(animatedComponent.props);
     const hasChanged =
       inlinePropsHasChanged(inlineStyleProps, this._inlineStyleProps) ||
-      inlinePropsHasChanged(inlineTopLevelProps, this._inlineTopLevelProps);
+      inlinePropsHasChanged(inlineTopLevelProps, this._inlineTopLevelProps) ||
+      // React compares style arrays by index, so after entries move it sends
+      // their first-render values again, over the current ones.
+      (USE_ANIMATION_BACKEND &&
+        !IS_WEB &&
+        inlinePropsHasChanged(inlineStyleEntries, this._inlineStyleEntries));
 
     if (hasChanged) {
       if (!this._inlinePropsViewDescriptors) {
@@ -299,6 +407,7 @@ export class InlinePropManager implements IInlinePropManager {
       }
       this._inlineStyleProps = inlineStyleProps;
       this._inlineTopLevelProps = inlineTopLevelProps;
+      this._inlineStyleEntries = inlineStyleEntries;
 
       if (this._inlinePropsMapperId) {
         stopMapper(this._inlinePropsMapperId);
@@ -319,7 +428,11 @@ export class InlinePropManager implements IInlinePropManager {
     inlineStyleProps: UnknownRecord,
     inlineTopLevelProps: UnknownRecord
   ) {
-    const animatedKeys = getAnimatedKeys(animatedComponent.props);
+    const animatedHandles = getAnimatedHandles(animatedComponent.props);
+    const animatedKeys = getAnimatedKeys(animatedHandles);
+    const animatedStates = animatedHandles.map(
+      ({ remoteState }) => remoteState
+    );
     const styleReplacements = getStaticReplacements(
       this._inlineStyleProps,
       inlineStyleProps,
@@ -327,7 +440,12 @@ export class InlinePropManager implements IInlinePropManager {
       animatedKeys
     );
     if (styleReplacements) {
-      updatePropsOnUI(viewDescriptors, styleReplacements as StyleProps);
+      updatePropsOnUI(
+        viewDescriptors,
+        styleReplacements as StyleProps,
+        false,
+        animatedStates
+      );
     }
     const topLevelPropReplacements = getStaticReplacements(
       this._inlineTopLevelProps,
@@ -335,8 +453,18 @@ export class InlinePropManager implements IInlinePropManager {
       getStaticTopLevelProps(animatedComponent.props),
       animatedKeys
     );
+    for (const key in topLevelPropReplacements) {
+      if (!isWritableProp(key, topLevelPropReplacements[key])) {
+        delete topLevelPropReplacements[key];
+      }
+    }
     if (topLevelPropReplacements) {
-      updatePropsOnUI(viewDescriptors, topLevelPropReplacements, true);
+      updatePropsOnUI(
+        viewDescriptors,
+        topLevelPropReplacements,
+        true,
+        animatedStates
+      );
     }
   }
 
@@ -348,5 +476,6 @@ export class InlinePropManager implements IInlinePropManager {
     this._inlinePropsViewDescriptors = null;
     this._inlineStyleProps = {};
     this._inlineTopLevelProps = {};
+    this._inlineStyleEntries = {};
   }
 }

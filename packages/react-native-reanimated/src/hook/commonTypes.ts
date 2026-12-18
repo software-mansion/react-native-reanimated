@@ -21,6 +21,7 @@ import type {
 } from '../commonTypes';
 import type { AnimatedComponentType } from '../createAnimatedComponent';
 import type { ReanimatedHTMLElement } from '../ReanimatedModule/js-reanimated';
+import type { DrivingState } from '../updateProps/omitAnimatedKeys';
 import type { ViewDescriptorsSet } from '../ViewDescriptorsSet';
 
 export type DependencyList = Array<unknown> | undefined;
@@ -109,6 +110,7 @@ export interface AnimatedStyleHandle<Style = DefaultStyle> {
     updater: () => AnimatedStyle<Style>;
   };
   styleUpdaterContainer: StyleUpdaterContainer;
+  remoteState: DrivingState;
 }
 
 export interface JestAnimatedStyleHandle<

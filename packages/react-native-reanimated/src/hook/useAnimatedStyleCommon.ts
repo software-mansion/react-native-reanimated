@@ -17,15 +17,26 @@ import { isAnimated, shallowEqual } from './utils';
 
 export function createAnimatedStyleHandle<THandle extends object>(
   handle: THandle,
-  styleUpdaterContainer: StyleUpdaterContainer
-): THandle & { styleUpdaterContainer: StyleUpdaterContainer } {
-  Object.defineProperty(handle, 'styleUpdaterContainer', {
-    enumerable: false,
-    value: styleUpdaterContainer,
+  styleUpdaterContainer: StyleUpdaterContainer,
+  remoteState: AnimatedState
+): THandle & {
+  styleUpdaterContainer: StyleUpdaterContainer;
+  remoteState: AnimatedState;
+} {
+  Object.defineProperties(handle, {
+    styleUpdaterContainer: {
+      enumerable: false,
+      value: styleUpdaterContainer,
+    },
+    remoteState: {
+      enumerable: false,
+      value: remoteState,
+    },
   });
 
   return handle as THandle & {
     styleUpdaterContainer: StyleUpdaterContainer;
+    remoteState: AnimatedState;
   };
 }
 
@@ -34,6 +45,8 @@ export interface AnimatedState {
   last: AnimatedStyle<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   animations: AnimatedStyle<any>;
+  /** Keys in `last` that only an animation wrote, after the updater left them. */
+  releasedKeys?: string[] | undefined;
   isAnimationRunning: boolean;
   isAnimationCancelled: boolean;
 }
@@ -249,6 +262,9 @@ export function styleUpdater(
           animationsActive
         );
         if (finished) {
+          if (!(propName in last)) {
+            (state.releasedKeys ??= []).push(propName);
+          }
           /**
            * If the animated prop is an array, we need to directly set each
            * property (manually spread it). This prevents issues where the color
@@ -303,6 +319,9 @@ export function styleUpdater(
     }
   }
   state.last = newValues;
+  if (state.releasedKeys) {
+    state.releasedKeys = undefined;
+  }
 }
 
 export function checkSharedValueUsage(
