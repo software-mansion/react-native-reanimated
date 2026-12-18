@@ -34,7 +34,7 @@ This feature flags is supposed to improve the visual perception and perceived sm
 ### `FETCH_PREVIEW_ENABLED`
 </Badges>
 
-**Removed in 0.13.0.** The [networking API on Worklet Runtimes](../bundleMode/usage.mdx#running-network-requests-in-worklets) is enabled by default in [Bundle Mode](../bundleMode/overview.mdx) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](../threading/createWorkletRuntime.mdx#enablenetworking) to `createWorkletRuntime`.
+**Removed in 0.13.0.** The [networking API on Worklet Runtimes](../bundleModeFeatures/networking.mdx) is enabled by default in [Bundle Mode](../bundleMode/overview.mdx) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](../threading/createWorkletRuntime.mdx#enablenetworking) to `createWorkletRuntime`.
 
 <Badges version="0.9.0">
 ### `ENABLE_CROSS_RUNTIME_STACK_TRACES`
@@ -113,7 +113,7 @@ Static flags are intended to be resolved during code compilation and cannot be c
 }
 ```
 
-2. Run `pod install` (iOS only)
+2. Run `npx expo prebuild --clean`, or `pod install` (iOS only) if you don't use Expo Prebuild
 2. Rebuild the native app
 
 :::warning

@@ -1,0 +1,41 @@
+---
+sidebar_position: 1
+description: Allow third-party libraries to be used in worklet functions.
+---
+
+# Third-party libraries
+
+Third party libraries have to be on an explicit allow-list to use them in worklet functions.
+
+This is because libraries can come with side-effects that would break a Worklet Runtime. For instance, a library that imports something from React Native can't be used on a Worklet Runtime. This would load a second instance of React Native and break your app.
+
+To add a library to the allow-list you only need to set `importForwarding.moduleNames` in the Worklet Syntax Babel plugin options. It's an array of library names. For instance, if you want to use `my-library` on a Worklet Runtime.
+
+```javascript
+/** @type {import('react-native-worklets/plugin').PluginOptions} */
+const workletsPluginOptions = {
+  bundleMode: true,
+  importForwarding: { moduleNames: ['my-library'] },
+};
+```
+
+Then import the library as usual and use it in a worklet function:
+
+```tsx
+import { processData } from 'my-library';
+import { createWorkletRuntime, scheduleOnRuntime } from 'react-native-worklets';
+
+const runtime = createWorkletRuntime({ name: 'worker' });
+
+scheduleOnRuntime(runtime, () => {
+  'worklet';
+  const result = processData();
+  console.log(result);
+});
+```
+
+You can read more about import forwarding on the [Worklet Syntax plugin options page](../worklets-plugin/options.mdx#importforwarding) and [import forwarding rationale page](./importForwarding.mdx).
+
+## Reference
+
+Using third-party libraries in Bundle Mode is showcased in [Bundle Mode Showcase App](https://github.com/software-mansion-labs/Bundle-Mode-showcase-app).

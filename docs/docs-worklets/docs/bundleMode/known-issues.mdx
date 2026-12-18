@@ -1,0 +1,68 @@
+---
+sidebar_position: 6
+description: Known issues of Bundle Mode and how to work around them.
+---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import ThemedImage from '@theme/ThemedImage';
+
+# Known issues
+
+## High memory usage in development builds
+
+Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, the bundle is sent as source code and evaluated by each Runtime. This allocates a significant amount of memory, which is released only when the Runtime is cleaned up. Allocation size is proportional to the application bundle size. **This often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
+
+### Solution
+
+To reduce memory consumption, pass `{ devBytecode: true }` as the second argument to `getBundleModeMetroConfig` from [Configure Metro](./setup.mdx#configure-metro). This tells Metro to serve the development bundle as Hermes bytecode while keeping Fast Refresh updates in plain JavaScript.
+
+<Tabs groupId="development-framework">
+  <TabItem value="expo" label="Expo">
+    ```diff title="metro.config.js"
+    -config = getBundleModeMetroConfig(config);
+    +config = getBundleModeMetroConfig(config, { devBytecode: true });
+    ```
+  </TabItem>
+
+  <TabItem value="rnc-cli" label="React Native Community">
+    ```diff title="metro.config.js"
+     module.exports = getBundleModeMetroConfig(
+    -  mergeConfig(getDefaultConfig(__dirname), config)
+    +  mergeConfig(getDefaultConfig(__dirname), config),
+    +  { devBytecode: true }
+     );
+    ```
+  </TabItem>
+</Tabs>
+
+By default, Worklets finds `hermesc` in the `hermes-compiler` package installed with your app's React Native version. If your repository keeps the compiler elsewhere, add `getHermesCompilerPath` to the same options object. The callback receives Metro's project root and must return the absolute path to the compiler executable on the machine running Metro.
+
+```js title="metro.config.js" {3}
+config = getBundleModeMetroConfig(config, {
+  devBytecode: true,
+  getHermesCompilerPath: (projectRoot) => /* path to hermesc */,
+});
+```
+
+Restart Metro with a cleared cache after changing the compiler.
+
+<ThemedImage
+  sources={{
+light: useBaseUrl('/img/dev-bytecode-memory-light.png'),
+dark: useBaseUrl('/img/dev-bytecode-memory-dark.png'),
+}}
+  alt="Line chart of app memory over 40 seconds while 4 Worker Runtimes are created 5 seconds apart. With JavaScript source, memory rises from 485 MB to 1,089 MB. With devBytecode set to true, it rises from 80 MB to 122 MB."
+/>
+
+In a debug build of our example app (21 MB development bundle) on an iOS simulator, creating 4 Worker Runtimes raised the app's memory footprint from 485 MB to 1,089 MB with JavaScript source and from 80 MB to 122 MB with `devBytecode: true`.
+
+### Limitations
+
+React Native DevTools can set breakpoints and step through the generated JavaScript for the initial bytecode bundle. It doesn't automatically load the source map. You can load it manually to debug your original files.
+
+1. In **Sources**, open the bundle and copy the URL after `//# sourceMappingURL=` near the end of the file.
+1. Right-click in the editor, choose **Add source map…** and paste the URL.
+
+Inspecting local variables is not yet possible when using bytecode in development builds.
