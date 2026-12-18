@@ -28,7 +28,7 @@ Bundle Mode gives worklet functions access to your JavaScript bundle. To use a t
 
 1. Set `bundleMode: true` on `react-native-worklets/plugin`, or use `react-native-worklets/plugin-oxc/babel`, which always enables Bundle Mode. On Expo, set both `worklets: false` and `reanimated: false` on `babel-preset-expo` so it doesn't add a second plugin.
 1. Apply `getBundleModeMetroConfig` from `react-native-worklets/bundleMode` after merging your Metro settings.
-1. If you're upgrading from file-based Bundle Mode, remove the `metro` and `metro-runtime` patches for Worklets and reinstall dependencies.
+1. If you're upgrading from file-based Bundle Mode, remove the Worklets patches for `metro` and `metro-runtime` before reinstalling dependencies. Remove the corresponding `patch:` entries from Yarn's `resolutions` or the matching `patchedDependencies` entries in pnpm or Bun. If you use `patch-package`, keep its install script if other patches depend on it.
 1. Clear the Metro cache with `npx expo start --clear` or `npx react-native start --reset-cache`. On iOS or Android, [`isBundleModeEnabled()`](https://docs.swmansion.com/react-native-worklets/docs/utility/isBundleModeEnabled/) should return `true`.
 
 For Fast Refresh on Worklet Runtimes, use matching versions of `metro` and `metro-runtime` (0.87.4 or 0.88.2 and later). On 0.88.0 and 0.88.1, reload the app after editing a worklet.
