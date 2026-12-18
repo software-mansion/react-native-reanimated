@@ -509,6 +509,38 @@ describe('XMLHttpRequest upload', () => {
 });
 
 describe('XMLHttpRequest request bodies', () => {
+  test('allows a retry after body conversion fails', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const events = record(xhr);
+
+    expect(() => xhr.send(Object.create(null))).toThrow(TypeError);
+    expect(events).toEqual([]);
+    expect(sentRequests).toHaveLength(0);
+
+    xhr.setRequestHeader('X-Retry', 'yes');
+    xhr.send('ok');
+    expect(events).toEqual(['loadstart']);
+    expect(lastRequest().config.body).toBe('ok');
+  });
+
+  test('does not send twice if body conversion sends the request', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const body = {
+      toString() {
+        xhr.send('inner');
+        return 'outer';
+      },
+    };
+
+    expect(() => xhr.send(body)).toThrow(
+      expect.objectContaining({ name: 'InvalidStateError' })
+    );
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config.body).toBe('inner');
+  });
+
   test('suppresses bodies on GET and HEAD', () => {
     const xhr = new XMLHttpRequest();
     xhr.open('GET', 'https://example.com/');

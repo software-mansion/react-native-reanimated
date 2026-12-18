@@ -272,10 +272,9 @@ export class XMLHttpRequest extends EventTargetLite {
         'InvalidStateError'
       );
     }
-    this.sent = true;
-
+    const token = ++this.requestToken;
     if (!isSupportedRequestUrl(this.url)) {
-      const token = ++this.requestToken;
+      this.sent = true;
       this.__dispatch('loadstart');
       setTimeout(() => {
         if (token === this.requestToken) {
@@ -292,6 +291,12 @@ export class XMLHttpRequest extends EventTargetLite {
       this.method === 'GET' || this.method === 'HEAD'
         ? { data: undefined, contentType: undefined }
         : normalizeBody(body);
+    if (token !== this.requestToken) {
+      throw new DOMException(
+        '[Worklets] The request changed during body conversion.',
+        'InvalidStateError'
+      );
+    }
     const headers = [...this.requestHeaders];
     if (contentType !== undefined && !hasHeader(headers, 'content-type')) {
       headers.push(['Content-Type', contentType]);
@@ -302,7 +307,6 @@ export class XMLHttpRequest extends EventTargetLite {
         ? utf8Encode(data).length
         : (data?.byteLength ?? 0);
 
-    const token = ++this.requestToken;
     this.requestId = networking.sendRequest(
       {
         method: this.method,
@@ -319,6 +323,7 @@ export class XMLHttpRequest extends EventTargetLite {
       }
     );
 
+    this.sent = true;
     this.__dispatch('loadstart');
     if (this.hasRequestBody) {
       this.upload.__dispatch('loadstart', {
