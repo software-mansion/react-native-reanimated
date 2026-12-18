@@ -1,6 +1,7 @@
 'use strict';
 
 import type { EasingFunctionFactory } from '../../Easing';
+import { Easing } from '../../Easing';
 
 // Those are the easings that can be implemented using Bezier curves.
 // Others should be done as CSS animations
@@ -16,6 +17,14 @@ export const WebEasings = {
 
 export function getEasingByName(easingName: WebEasingsNames) {
   return `cubic-bezier(${WebEasings[easingName].toString()})`;
+}
+
+const easingNames = new Map<unknown, string>(
+  Object.entries(Easing).map(([name, easing]) => [easing, name])
+);
+
+export function getEasingName(easing: unknown): string | undefined {
+  return easingNames.get(easing);
 }
 
 export function maybeGetBezierEasing(
