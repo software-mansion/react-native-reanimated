@@ -26,7 +26,10 @@ export function prepareUIRegistry() {
 
         const delta = timestamp - this.previousFrameTimestamp;
 
-        this.activeFrameCallbacks.forEach((callbackId: number) => {
+        for (const callbackId of Array.from(this.activeFrameCallbacks)) {
+          if (!this.activeFrameCallbacks.has(callbackId)) {
+            continue;
+          }
           const callbackDetails = this.frameCallbackRegistry.get(callbackId)!;
 
           const { startTime } = callbackDetails;
@@ -48,13 +51,13 @@ export function prepareUIRegistry() {
               timeSinceFirstFrame: timestamp - startTime,
             });
           }
-        });
+        }
 
-        if (this.activeFrameCallbacks.size > 0) {
+        if (this.activeFrameCallbacks.size === 0) {
+          this.previousFrameTimestamp = null;
+        } else if (callId === this.nextCallId) {
           this.previousFrameTimestamp = timestamp;
           requestAnimationFrame(loop);
-        } else {
-          this.previousFrameTimestamp = null;
         }
       };
 
