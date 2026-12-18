@@ -5,6 +5,7 @@
 #import <React/RCTMountingManager.h>
 #import <React/RCTScheduler.h>
 #import <React/RCTSurfacePresenter.h>
+#import <React/RCTSurfaceProtocol.h>
 #import <React/RCTViewComponentView.h>
 #import <RuntimeTestObserverSpec/RuntimeTestObserverSpec.h>
 #import <objc/runtime.h>
@@ -106,6 +107,7 @@ static id presentedFrame(UIView *view)
 @end
 
 static FrameRecorder *frameRecorder;
+static NSMutableDictionary<NSNumber *, id<RCTSurfaceProtocol>> *startedSurfaces;
 
 @interface RuntimeTestObserver : NSObject <NativeRuntimeTestObserverSpec>
 @property (nonatomic, weak) RCTSurfacePresenter *surfacePresenter;
@@ -287,6 +289,35 @@ RCT_EXPORT_MODULE()
   dispatch_async(dispatch_get_main_queue(), ^{
     resolve(recordedUnmounts ?: @[]);
     recordedUnmounts = nil;
+  });
+}
+
+- (void)startSurface:(NSString *)moduleName resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    id<RCTSurfaceProtocol> surface = [self.surfacePresenter createFabricSurfaceForModuleName:moduleName
+                                                                           initialProperties:@{}];
+    [surface setMinimumSize:CGSizeMake(200, 200) maximumSize:CGSizeMake(200, 200)];
+    [surface start];
+    startedSurfaces = startedSurfaces ?: [NSMutableDictionary new];
+    startedSurfaces[@(surface.rootTag)] = surface;
+    resolve(@(surface.rootTag));
+  });
+}
+
+- (void)stopSurface:(NSInteger)rootTag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [startedSurfaces[@(rootTag)] stop];
+    [startedSurfaces removeObjectForKey:@(rootTag)];
+    resolve(nil);
+  });
+}
+
+- (void)hasComponentView:(NSInteger)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    resolve(@([self.surfacePresenter.mountingManager.componentViewRegistry findComponentViewWithTag:tag] != nil));
   });
 }
 

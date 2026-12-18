@@ -333,6 +333,9 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
     holdTargetEntering(transaction, propsParserContext);
     prepareCarrierLayerInWindow(transaction, propsParserContext);
   }
+  if (transaction.surfaceDropped) {
+    endExitsAtRoot(filteredMutations);
+  }
   for (const auto &[node, config] : transaction.entering) {
     startEnteringAnimation(node, config);
   }
@@ -342,7 +345,9 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
     }
   }
   for (const auto &[node, config] : transaction.exiting) {
-    startExitingAnimation(node, config);
+    if (isLightNodeMapped(node)) {
+      startExitingAnimation(node, config);
+    }
   }
 
   filteredMutations.insert(
@@ -1390,6 +1395,15 @@ void LayoutAnimationsProxy::addOngoingAnimations(TransactionMeta &transaction) c
 #else
   updateMap_.clear();
 #endif
+}
+
+void LayoutAnimationsProxy::endExitsAtRoot(ShadowViewMutationList &mutations) const {
+  const auto rootChildren = lightNodes_.at(surfaceId_)->children;
+  for (const auto &child : std::views::reverse(rootChildren)) {
+    if (child->isExiting()) {
+      endAnimationsRecursively(child, mutations, mutations);
+    }
+  }
 }
 
 void LayoutAnimationsProxy::endAnimationsRecursively(
