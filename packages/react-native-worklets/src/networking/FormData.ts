@@ -11,17 +11,18 @@ export class FormData {
   }
 
   append(name: string, value: unknown) {
-    if (value !== null && typeof value === 'object') {
-      throw new TypeError(
-        "[Worklets] Failed to execute 'append' on 'FormData': only string values are supported."
-      );
-    }
-    this.formEntries.push([String(name), String(value)]);
+    this.formEntries.push(createEntry(name, value, 'append'));
   }
 
   set(name: string, value: unknown) {
-    this.delete(name);
-    this.append(name, value);
+    const entry = createEntry(name, value, 'set');
+    const index = this.formEntries.findIndex(([key]) => key === entry[0]);
+    if (index === -1) {
+      this.formEntries.push(entry);
+      return;
+    }
+    this.formEntries[index] = entry;
+    this.removeEntries(entry[0], index + 1);
   }
 
   get(name: string): string | null {
@@ -42,9 +43,18 @@ export class FormData {
   }
 
   delete(name: string) {
-    this.formEntries = this.formEntries.filter(
-      ([entryName]) => entryName !== String(name)
-    );
+    this.removeEntries(String(name), 0);
+  }
+
+  private removeEntries(name: string, start: number) {
+    let write = start;
+    for (let read = start; read < this.formEntries.length; read++) {
+      const entry = this.formEntries[read];
+      if (entry[0] !== name) {
+        this.formEntries[write++] = entry;
+      }
+    }
+    this.formEntries.length = write;
   }
 
   forEach(callback: (value: string, name: string, formData: FormData) => void) {
@@ -110,6 +120,19 @@ export class FormData {
       contentType: `multipart/form-data; boundary=${boundary}`,
     };
   }
+}
+
+function createEntry(
+  name: string,
+  value: unknown,
+  method: 'append' | 'set'
+): [string, string] {
+  if (value !== null && typeof value === 'object') {
+    throw new TypeError(
+      `[Worklets] Failed to execute '${method}' on 'FormData': only string values are supported.`
+    );
+  }
+  return [String(name), String(value)];
 }
 
 /**
