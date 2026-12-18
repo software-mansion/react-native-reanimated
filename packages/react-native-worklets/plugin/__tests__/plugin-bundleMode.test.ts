@@ -1,6 +1,6 @@
 import '../src/jestMatchers';
 
-import type { TransformOptions } from '@babel/core';
+import type { BabelFile, TransformOptions } from '@babel/core';
 import { transformSync } from '@babel/core';
 import type { EncodedSourceMap } from '@jridgewell/trace-mapping';
 import { originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
@@ -547,6 +547,31 @@ describe('babel plugin in bundleMode', () => {
       );
       expect(modules).toHaveLength(1);
       expect(modules[0].includes('some-library')).toBe(false);
+    });
+
+    test('forwards imports that Babel does not mark as constant', () => {
+      const markImportsAsNotConstant = {
+        pre(file: BabelFile) {
+          for (const binding of Object.values(file.scope.bindings)) {
+            if (binding.kind === 'module') {
+              binding.constant = false;
+            }
+          }
+        },
+      };
+      const { modules } = runPlugin(
+        `
+        import { value } from 'some-library';
+        function foo() {
+          'worklet';
+          return value;
+        }
+      `,
+        { plugins: [() => markImportsAsNotConstant] },
+        { importForwarding: { moduleNames: ['some-library'] } }
+      );
+      expect(modules).toHaveLength(1);
+      expect(modules[0]).toContain('some-library');
     });
   });
 
