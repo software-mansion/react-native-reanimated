@@ -92,6 +92,17 @@ describe('FrameCallbackRegistryJS (web)', () => {
     });
   });
 
+  test('ignores state changes and repeated removal after unregistering', () => {
+    const registry = new FrameCallbackRegistryJS();
+    const id = registry.registerFrameCallback(jest.fn());
+    registry.unregisterFrameCallback(id);
+
+    registry.manageStateFrameCallback(id, true);
+    expect(frames).toHaveLength(0);
+    registry.manageStateFrameCallback(id, false);
+    registry.unregisterFrameCallback(id);
+  });
+
   test('does not call a callback after it is unregistered', () => {
     const registry = new FrameCallbackRegistryJS();
     const callback = jest.fn();
