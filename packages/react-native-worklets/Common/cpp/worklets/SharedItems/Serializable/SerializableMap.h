@@ -16,6 +16,8 @@ class SerializableMap : public Serializable {
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
  protected:
+  SerializableMap() : Serializable(ValueType::MapType) {}
+
   std::vector<std::pair<std::shared_ptr<Serializable>, std::shared_ptr<Serializable>>> data_;
 };
 

@@ -187,9 +187,13 @@ const DETECT_CYCLIC_OBJECT_DEPTH_THRESHOLD = 30;
 // We use it to check if later on the function reenters with the same object
 let processedObjectAtThresholdDepth: unknown;
 
-const serializationPathStack: string[] = [];
+type PathSegment = string | (() => string);
+const serializationPathStack: PathSegment[] = [];
 
-function withPathSegment<TValue>(segment: string, serialize: () => TValue) {
+function withPathSegment<TValue>(
+  segment: PathSegment,
+  serialize: () => TValue
+) {
   serializationPathStack.push(segment);
   try {
     return serialize();
@@ -199,7 +203,9 @@ function withPathSegment<TValue>(segment: string, serialize: () => TValue) {
 }
 
 function formatSerializationPath(): string {
-  return serializationPathStack.join('');
+  return serializationPathStack
+    .map((segment) => (typeof segment === 'string' ? segment : segment()))
+    .join('');
 }
 
 export function createSerializable<TValue>(
@@ -242,6 +248,13 @@ export function createSerializable<TValue>(
   const cached = getFromCache(value);
   if (cached !== undefined) {
     return cached as SerializableRef<TValue>;
+  }
+
+  if (!isFunction) {
+    const graph = cloneGraph(value, shouldPersistRemote, depth);
+    if (graph) {
+      return graph;
+    }
   }
 
   if (Array.isArray(value)) {
@@ -339,10 +352,7 @@ export function createSerializableArray<TValue extends unknown[]>(
   if (__DEV__ && !Array.isArray(value)) {
     throw new Error('[Worklets] `createSerializableArray` expects an array.');
   }
-  return (
-    (getFromCache(value) as SerializableRef<TValue> | undefined) ??
-    cloneArray(value, false, 0)
-  );
+  return createSerializable(value);
 }
 
 export function createSerializableObject<TValue extends object>(
@@ -360,10 +370,7 @@ export function createSerializableObject<TValue extends object>(
       '[Worklets] `createSerializableObject` expects a plain object.'
     );
   }
-  return (
-    (getFromCache(value) as SerializableRef<TValue> | undefined) ??
-    clonePlainJSObject(value, false, 0)
-  );
+  return createSerializable(value);
 }
 
 export function createSerializableMap<TKey, TValue>(
@@ -372,8 +379,7 @@ export function createSerializableMap<TKey, TValue>(
   if (__DEV__ && !(value instanceof Map)) {
     throw new Error('[Worklets] `createSerializableMap` expects a Map.');
   }
-  return ((getFromCache(value) as SerializableRef<Map<unknown, unknown>>) ??
-    cloneMap(value)) as SerializableRef<Map<TKey, TValue>>;
+  return createSerializable(value);
 }
 
 export function createSerializableSet<TValue>(
@@ -382,8 +388,7 @@ export function createSerializableSet<TValue>(
   if (__DEV__ && !(value instanceof Set)) {
     throw new Error('[Worklets] `createSerializableSet` expects a Set.');
   }
-  return ((getFromCache(value) as SerializableRef<Set<unknown>>) ??
-    cloneSet(value)) as SerializableRef<Set<TValue>>;
+  return createSerializable(value);
 }
 
 export function createSerializableError<TValue extends Error>(
@@ -402,10 +407,7 @@ export function createSerializableRegExp(
   if (__DEV__ && !(value instanceof RegExp)) {
     throw new Error('[Worklets] `createSerializableRegExp` expects a RegExp.');
   }
-  return (
-    (getFromCache(value) as SerializableRef<RegExp> | undefined) ??
-    cloneRegExp(value)
-  );
+  return createSerializable(value);
 }
 
 export function createSerializableArrayBuffer(
@@ -416,10 +418,7 @@ export function createSerializableArrayBuffer(
       '[Worklets] `createSerializableArrayBuffer` expects an ArrayBuffer.'
     );
   }
-  return (
-    (getFromCache(value) as SerializableRef<ArrayBuffer> | undefined) ??
-    cloneArrayBuffer(value)
-  );
+  return createSerializable(value);
 }
 
 export function createSerializableArrayBufferView<
@@ -430,10 +429,7 @@ export function createSerializableArrayBufferView<
       '[Worklets] `createSerializableArrayBufferView` expects a typed array or a DataView.'
     );
   }
-  return (
-    (getFromCache(value) as SerializableRef<TValue> | undefined) ??
-    cloneArrayBufferView(value)
-  );
+  return createSerializable(value);
 }
 
 export function createSerializableHostObject<TValue extends object>(
@@ -650,6 +646,137 @@ function detectCyclicObject(value: unknown, depth: number) {
   } else {
     processedObjectAtThresholdDepth = undefined;
   }
+}
+
+function cloneGraph<T extends object>(
+  value: T,
+  shouldPersistRemote: boolean,
+  depth: number
+): SerializableRef<T> | undefined {
+  const proxy = globalThis.__workletsModuleProxy;
+  if (!proxy?.createSerializableGraph || proxy.isHermesProxy?.(value)) {
+    return undefined;
+  }
+  const kind = graphKind(value);
+  if (!kind) {
+    return undefined;
+  }
+  const seen = functionsSeen;
+  const containers =
+    __DEV__ && kind !== 'buffer' && kind !== 'regexp'
+      ? [value as object]
+      : undefined;
+  const clone = proxy.createSerializableGraph(
+    value,
+    kind,
+    shouldPersistRemote,
+    (item, isProxy) => {
+      if (
+        !isProxy &&
+        typeof item === 'object' &&
+        !serializableMappingEntries.has(item)
+      ) {
+        const nestedKind = graphKind(item);
+        if (nestedKind) {
+          if (nestedKind !== 'buffer' && nestedKind !== 'regexp') {
+            containers?.push(item);
+          }
+          return undefined;
+        }
+      }
+      return containers
+        ? withPathSegment(
+            () => graphWarningPath(containers, item),
+            () => createSerializable(item, shouldPersistRemote, depth + 1)
+          )
+        : createSerializable(item, shouldPersistRemote, depth + 1);
+    }
+  );
+  cacheClone(value, clone, functionsSeen !== seen, shouldPersistRemote);
+  if (containers) {
+    for (const item of containers) {
+      freezeObjectInDev(item);
+    }
+  }
+  return clone;
+}
+
+function graphKind(value: object) {
+  'worklet';
+  if (
+    isHostObject(value) ||
+    '__serializableRef' in value ||
+    '__synchronizableRef' in value ||
+    '__remoteFunction' in value ||
+    '__workletHash' in value
+  ) {
+    return undefined;
+  }
+  if (Array.isArray(value)) {
+    return 'array' as const;
+  }
+  if (isPlainJSObject(value)) {
+    return 'object' as const;
+  }
+  if (value instanceof Map) {
+    return 'map' as const;
+  }
+  if (value instanceof Set) {
+    return 'set' as const;
+  }
+  if (value instanceof RegExp) {
+    return 'regexp' as const;
+  }
+  if (
+    value instanceof ArrayBuffer ||
+    (ArrayBuffer.isView(value) &&
+      VALID_ARRAY_VIEWS_NAMES.includes(value.constructor.name))
+  ) {
+    return 'buffer' as const;
+  }
+  return undefined;
+}
+
+function graphWarningPath(
+  containers: object[],
+  child: object | symbol
+): string {
+  let path = '';
+  for (let i = containers.length - 1; i >= 0; i--) {
+    const parent = containers[i];
+    const segment = childSegment(parent, child);
+    if (segment !== undefined) {
+      path = segment + path;
+      child = parent;
+    }
+  }
+  return child === containers[0] ? path : '';
+}
+
+function childSegment(parent: object, child: object | symbol) {
+  if (parent instanceof Map || parent instanceof Set) {
+    let index = 0;
+    const entries =
+      parent instanceof Map
+        ? Map.prototype.entries.call(parent)
+        : Set.prototype.entries.call(parent);
+    for (const [key, element] of entries) {
+      if (parent instanceof Map && key === child) {
+        return `.keys()[${index}]`;
+      }
+      if (element === child) {
+        return `.values()[${index}]`;
+      }
+      index++;
+    }
+  } else {
+    for (const key of Object.keys(parent)) {
+      if (Object.getOwnPropertyDescriptor(parent, key)?.value === child) {
+        return Array.isArray(parent) ? `[${key}]` : `[${JSON.stringify(key)}]`;
+      }
+    }
+  }
+  return undefined;
 }
 
 function cloneString(value: string): SerializableRef<string> {
@@ -1063,15 +1190,13 @@ function freezeObjectInDev<TValue extends object>(value: TValue) {
   if (!__DEV__ || globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
     return;
   }
-  Object.entries(value).forEach(([key, element]) => {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-    if (!descriptor.configurable) {
+  Object.keys(value).forEach((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor?.configurable || !('value' in descriptor)) {
       return;
     }
     Object.defineProperty(value, key, {
-      get() {
-        return element;
-      },
+      get: () => descriptor.value as unknown,
       set() {
         logger.warn(
           `Tried to modify key \`${key}\` of an object which has been already passed to a worklet. See
@@ -1094,20 +1219,40 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
       (typeof value === 'object' && value !== null) ||
       typeof value === 'function'
     ) {
-      if (isHostObject(value)) {
+      const isArray = Array.isArray(value);
+      if (!isArray && isHostObject(value)) {
         // We call `_createSerializableClone` to wrap the provided HostObject
         // inside SerializableJSRef.
         return globalThis._createSerializableHostObject(
           value
         ) as FlatSerializableRef<TValue>;
       }
-      if ((value as Record<string, unknown>).__remoteFunction) {
+      if (!isArray && (value as Record<string, unknown>).__remoteFunction) {
         // RemoteFunctions are created by us therefore they are
         // a Serializable out of the box and there is no need to
         // call `_createSerializableClone`.
         return value as FlatSerializableRef<TValue>;
       }
-      if (Array.isArray(value)) {
+      const proxy = globalThis.__workletsModuleProxy;
+      if (
+        proxy?.createSerializableGraph &&
+        typeof value === 'object' &&
+        !proxy.isHermesProxy?.(value)
+      ) {
+        const kind = graphKind(value);
+        if (kind) {
+          return proxy.createSerializableGraph(
+            value,
+            kind,
+            false,
+            (item, isProxy) =>
+              !isProxy && typeof item === 'object' && graphKind(item)
+                ? undefined
+                : (cloneRecursive(item as TValue) as SerializableRef)
+          ) as FlatSerializableRef<TValue>;
+        }
+      }
+      if (isArray) {
         return globalThis._createSerializableArray(
           value.map(cloneRecursive)
         ) as FlatSerializableRef<TValue>;

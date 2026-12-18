@@ -88,6 +88,7 @@
     }
   },
   "resolutions": {
+    "react-native@0.89.0": "patch:react-native@npm%3A0.89.0#~/.yarn/patches/react-native-npm-0.89.0.patch",
     "metro": "0.88.2",
     "metro-runtime": "0.88.2"
   }

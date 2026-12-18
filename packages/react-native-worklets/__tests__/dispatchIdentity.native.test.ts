@@ -6,12 +6,17 @@ import {
   scheduleOnRuntime,
   scheduleOnRuntimeWithId,
 } from '../src/runtimes';
-import { runOnUISync } from '../src/threads';
+import { runOnUISync, scheduleOnUI } from '../src/threads';
 import type { WorkletRuntime } from '../src/types';
 import { WorkletsModule } from '../src/WorkletsModule/NativeWorklets';
 
 jest.mock('../src/memory/serializable', () => ({
-  createSerializable: (value: unknown) => value,
+  createSerializable: (value: unknown) => {
+    if (Array.isArray(value) && value[0] instanceof Error) {
+      throw value[0];
+    }
+    return value;
+  },
   makeShareableCloneOnUIRecursive: (value: unknown) => value,
 }));
 
@@ -25,6 +30,8 @@ jest.mock('../src/featureFlags/featureFlags', () => ({
 
 jest.mock('../src/WorkletsModule/NativeWorklets', () => ({
   WorkletsModule: {
+    createSerializableArray: (value: unknown) => value,
+    scheduleOnUI: jest.fn(),
     runOnUISync: jest.fn(),
     runOnRuntimeSync: jest.fn(),
     runOnRuntimeSyncWithId: jest.fn(),
@@ -43,6 +50,38 @@ function add(value: number, increment: number): number {
 describe('native dispatch identity', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  test('dispatches both neighbors before reporting a failed fire-and-forget job', () => {
+    const globals = globalThis as unknown as { __DEV__?: boolean };
+    const previous = globals.__DEV__;
+    globals.__DEV__ = false;
+    const pending: (() => void)[] = [];
+    const microtask = jest
+      .spyOn(globalThis, 'queueMicrotask')
+      .mockImplementation((task) => {
+        pending.push(task);
+      });
+    try {
+      scheduleOnUI(add, 1, 2);
+      scheduleOnUI(() => {}, new Error('failed argument'));
+      scheduleOnUI(add, 3, 4);
+      expect(pending).toHaveLength(1);
+      pending.shift()!();
+      expect(WorkletsModule.scheduleOnUI).toHaveBeenCalledWith(
+        [add, add],
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        undefined
+      );
+      expect(pending).toHaveLength(1);
+      expect(pending[0]).toThrow('failed argument');
+    } finally {
+      microtask.mockRestore();
+      globals.__DEV__ = previous;
+    }
   });
 
   test('schedules the original worklet with separate arguments', () => {

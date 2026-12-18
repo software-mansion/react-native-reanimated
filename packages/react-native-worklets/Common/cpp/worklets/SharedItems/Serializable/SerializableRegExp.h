@@ -15,6 +15,8 @@ class SerializableRegExp : public Serializable {
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
  protected:
+  SerializableRegExp() : Serializable(ValueType::RegExpType) {}
+
   const std::string pattern_;
   const std::string flags_;
 };

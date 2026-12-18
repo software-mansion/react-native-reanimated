@@ -14,7 +14,7 @@ class SerializableArray : public Serializable {
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
-  std::vector<facebook::jsi::Value> getJSIValueArr(facebook::jsi::Runtime &rt) {
+  virtual std::vector<facebook::jsi::Value> getJSIValueArr(facebook::jsi::Runtime &rt) {
     std::vector<facebook::jsi::Value> args;
     args.reserve(data_.size());
     for (const auto &item : data_) {
@@ -28,6 +28,8 @@ class SerializableArray : public Serializable {
   }
 
  protected:
+  SerializableArray() : Serializable(ValueType::ArrayType) {}
+
   std::vector<std::shared_ptr<Serializable>> data_;
 };
 

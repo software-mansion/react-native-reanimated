@@ -11,9 +11,9 @@ PODS:
     - ReactNativeDependencies
   - glog (0.3.5):
     - ReactNativeDependencies
-  - hermes-engine (260318099.0.9):
-    - hermes-engine/Pre-built (= 260318099.0.9)
-  - hermes-engine/Pre-built (260318099.0.9)
+  - hermes-engine (260318099.0.9-bound.3):
+    - hermes-engine/Pre-built (= 260318099.0.9-bound.3)
+  - hermes-engine/Pre-built (260318099.0.9-bound.3)
   - MMKVCore (2.4.0)
   - NitroMmkv (4.3.2):
     - hermes-engine
@@ -2767,7 +2767,7 @@ SPEC CHECKSUMS:
   FBLazyVector: e7ac86901eca7ebc96998a261bcbd9a81e1b96df
   fmt: ba0886e864ebb21d14c98b2e12e164b8002f5b93
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
-  hermes-engine: 621281baad220ae34fba98cc90b2c31cff482346
+  hermes-engine: e8d478f9adfb71471fd48e92288696f3db897213
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: 78cc4a51c07491bb8fc3beebc3581400f31b15b7
   NitroModules: 6378d0eaee570be033b1db4dec4fd76e4b7c0346
@@ -2859,6 +2859,6 @@ SPEC CHECKSUMS:
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: 0c348e1e9f4eff17f4478b1e3812e5b28d5c2774
+PODFILE CHECKSUM: 8a56e47cebb27b19625ec4a9b1ac8457de7872e3
 
 COCOAPODS: 1.15.2
