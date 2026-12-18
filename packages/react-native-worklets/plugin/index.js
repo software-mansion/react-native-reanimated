@@ -1051,7 +1051,7 @@ var require_imports = __commonJS({
     exports2.isDangerousRelativePath = isDangerousRelativePath;
     var path_1 = require("path");
     function isImport(binding) {
-      return binding.kind === "module" && binding.constant && (binding.path.isImportSpecifier() || binding.path.isImportDefaultSpecifier()) && binding.path.parentPath.isImportDeclaration();
+      return binding.kind === "module" && binding.constantViolations.length === 0 && (binding.path.isImportSpecifier() || binding.path.isImportDefaultSpecifier()) && binding.path.parentPath.isImportDeclaration();
     }
     function isImportRelative(imported) {
       return imported.path.parentPath.node.source.value.startsWith(".");
