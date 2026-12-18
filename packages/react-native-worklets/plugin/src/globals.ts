@@ -2,6 +2,7 @@ import { strict as assert } from 'assert';
 
 import { warnAboutDangerousRelativePaths } from './imports';
 import { workletModuleDirective, type WorkletsPluginPass } from './types';
+import { isStrictGlobal } from './utils';
 
 const notCapturedIdentifiers = [
   // Based on https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects
@@ -154,7 +155,7 @@ export function initializeState(state: WorkletsPluginPass) {
   }
   state.workletNumber = 1;
   state.classesToWorkletize = [];
-  if (!state.opts.strictGlobal) {
+  if (!isStrictGlobal(state)) {
     initializeGlobals();
     addCustomGlobals(state);
   }
