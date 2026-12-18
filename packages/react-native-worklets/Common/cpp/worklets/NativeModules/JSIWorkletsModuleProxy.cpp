@@ -4,6 +4,7 @@
 #include <worklets/Compat/StableApi.h>
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/SharedItems/Serializable/CustomSerializable.h>
+#include <worklets/SharedItems/Serializable/NativeSerializer.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/SharedItems/Serializable/SerializableArray.h>
 #include <worklets/SharedItems/Serializable/SerializableArrayBuffer.h>
@@ -344,6 +345,37 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
          const jsi_utils::DefaultArgument<std::shared_ptr<Serializable>, nullptr> &initData,
          bool shouldPersistRemote) {
         return makeSerializableWorklet(rt, workletHash, closure.value(), initData.value(), shouldPersistRemote);
+      });
+
+  methods.addMethod(
+      "createSerializableNative",
+      [jsScheduler = jsScheduler_,
+       isBundleModeEnabled = bundleModeConfig_.enabled,
+       hostIdentity = hostRuntimeId_ == RuntimeData::rnRuntimeId
+           ? RuntimeIdentity::forRNRuntime(rnRuntimeStatus_)
+           : RuntimeIdentity::forWorkletRuntime(runtimeManager_, hostRuntimeId_)](
+          jsi::Runtime &rt,
+          const jsi::Value &value,
+          const jsi_utils::DefaultArgument<bool, false> &shouldPersistRemote,
+          const jsi::Value &mappingEntries,
+          const jsi::Value &serializableMappingFlag,
+          const jsi::Value &remoteFunctionBearingFlag,
+          const jsi::Value &cacheRemoteFunctionBearing,
+          const jsi::Value &fallbackSerializer,
+          const jsi::Value &onRemoteFunction) {
+        return makeSerializableNative(
+            rt,
+            value,
+            shouldPersistRemote.value(),
+            mappingEntries,
+            serializableMappingFlag,
+            remoteFunctionBearingFlag,
+            cacheRemoteFunctionBearing,
+            fallbackSerializer,
+            onRemoteFunction,
+            isBundleModeEnabled,
+            hostIdentity,
+            hostIdentity.isRNRuntime() ? jsScheduler : nullptr);
       });
 
   methods.addMethod("makeWeakSerializableRef", [](jsi::Runtime &rt, const std::shared_ptr<Serializable> &serializable) {
