@@ -90,10 +90,16 @@ void WorkletsModule::installTurboModuleCpp(jboolean bundleModeEnabled) {
   if (!initializer || !javaPart) {
     return;
   }
-  workletsModuleProxy_ = initializer->finalize(
+  auto proxy = initializer->finalize(
       *rnRuntime_,
       static_cast<bool>(bundleModeEnabled),
       [javaPart = std::move(javaPart)] { return loadBundleModeConfig(javaPart); });
+  {
+    std::lock_guard lock(stateMutex_);
+    if (initializer_) {
+      workletsModuleProxy_ = std::move(proxy);
+    }
+  }
 }
 
 std::shared_ptr<RuntimeBindings> WorkletsModule::getRuntimeBindings(
@@ -140,12 +146,13 @@ void WorkletsModule::invalidateCpp() {
   if (initializer) {
     initializer->invalidate();
   }
+  std::shared_ptr<WorkletsModuleProxy> proxy;
   {
     std::lock_guard lock(stateMutex_);
     initializer_.reset();
     javaPart_.reset();
+    proxy = std::move(workletsModuleProxy_);
   }
-  workletsModuleProxy_.reset();
 }
 
 void WorkletsModule::startCpp() {
