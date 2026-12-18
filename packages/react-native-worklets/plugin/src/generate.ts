@@ -27,6 +27,7 @@ import {
 import assert from 'assert';
 import { dirname } from 'path';
 
+import { renameBinding } from './renameBinding';
 import type { WorkletsPluginPass } from './types';
 import {
   inlineModuleSpecifierPrefix,
@@ -71,13 +72,13 @@ export function generateWorkletModule(
     traverse(file(program([...imports, expressionStatement(factory)])), {
       Program(path) {
         for (const name of reservedImports) {
-          path.scope.rename(name, path.scope.generateUid(name));
+          renameBinding(path.scope, name);
         }
       },
       FunctionExpression(path) {
         if (path.node === factory) {
           for (const { name } of reservedCaptures) {
-            path.scope.rename(name, path.scope.generateUid(name));
+            renameBinding(path.scope, name);
           }
           path.stop();
         }

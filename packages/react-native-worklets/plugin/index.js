@@ -1461,6 +1461,64 @@ var require_workletFileSourceMap = __commonJS({
   }
 });
 
+// lib/renameBinding.js
+var require_renameBinding = __commonJS({
+  "lib/renameBinding.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.renameBinding = renameBinding;
+    var types_12 = require("@babel/types");
+    function renameBinding(scope, oldName, newName = scope.generateUid(oldName)) {
+      const binding = scope.getBinding(oldName);
+      scope.path.traverse({
+        Function(path) {
+          if (path.scope !== scope && declaresInBodyOnly(path, oldName) && path.scope.parent.getBinding(oldName) === binding) {
+            for (const param of path.get("params")) {
+              param.traverse(renameReferencesVisitor, { oldName, newName });
+            }
+          }
+        }
+      });
+      scope.rename(oldName, newName);
+    }
+    var renameReferencesVisitor = {
+      Scope(path, { oldName }) {
+        if (path.scope.path === path && path.scope.hasOwnBinding(oldName)) {
+          path.skip();
+        }
+      },
+      ObjectProperty(path, { oldName }) {
+        var _a;
+        const { node } = path;
+        if (node.shorthand && node.key.type === "Identifier" && node.key.name === oldName) {
+          node.shorthand = false;
+          if ((_a = node.extra) === null || _a === void 0 ? void 0 : _a.shorthand) {
+            node.extra.shorthand = false;
+          }
+        }
+      },
+      ReferencedIdentifier({ node }, { oldName, newName }) {
+        if (node.name === oldName) {
+          node.name = newName;
+        }
+      },
+      "AssignmentExpression|ForXStatement"({ node }, { oldName, newName }) {
+        var _a;
+        if (node.left.type === "VariableDeclaration") {
+          return;
+        }
+        for (const identifier of (_a = (0, types_12.getBindingIdentifiers)(node.left, true)[oldName]) !== null && _a !== void 0 ? _a : []) {
+          identifier.name = newName;
+        }
+      }
+    };
+    function declaresInBodyOnly(path, name) {
+      const binding = path.scope.getOwnBinding(name);
+      return binding !== void 0 && binding.kind !== "local" && !path.node.params.some((param) => name in (0, types_12.getBindingIdentifiers)(param));
+    }
+  }
+});
+
 // lib/closure.js
 var require_closure = __commonJS({
   "lib/closure.js"(exports2) {
@@ -1517,7 +1575,7 @@ var require_closure = __commonJS({
           }
           let scope = idPath.scope;
           while (scope !== funPath.scope.parent) {
-            if (scope.hasOwnBinding(name)) {
+            if (scope === binding.scope) {
               return;
             }
             scope = scope.parent;
@@ -1562,6 +1620,7 @@ var require_generate = __commonJS({
     var types_12 = require("@babel/types");
     var assert_1 = __importDefault(require("assert"));
     var path_1 = require("path");
+    var renameBinding_1 = require_renameBinding();
     var types_2 = require_types();
     var utils_12 = require_utils();
     var workletFileSourceMap_12 = require_workletFileSourceMap();
@@ -1579,13 +1638,13 @@ var require_generate = __commonJS({
         (0, traverse_1.default)((0, types_12.file)((0, types_12.program)([...imports, (0, types_12.expressionStatement)(factory)])), {
           Program(path) {
             for (const name of reservedImports) {
-              path.scope.rename(name, path.scope.generateUid(name));
+              (0, renameBinding_1.renameBinding)(path.scope, name);
             }
           },
           FunctionExpression(path) {
             if (path.node === factory) {
               for (const { name } of reservedCaptures) {
-                path.scope.rename(name, path.scope.generateUid(name));
+                (0, renameBinding_1.renameBinding)(path.scope, name);
               }
               path.stop();
             }
@@ -1815,6 +1874,7 @@ var require_workletStringCode = __commonJS({
     var sourcemap_codec_1 = require("@jridgewell/sourcemap-codec");
     var assert_1 = require("assert");
     var convertSourceMap = __importStar(require("convert-source-map"));
+    var renameBinding_1 = require_renameBinding();
     var transform_1 = require_transform();
     var types_2 = require_types();
     var utils_12 = require_utils();
@@ -1908,7 +1968,7 @@ var require_workletStringCode = __commonJS({
           }
           const oldName = path.node.id.name;
           const scope = path.scope;
-          scope.rename(oldName, newName);
+          (0, renameBinding_1.renameBinding)(scope, oldName, newName);
         }
       });
     }
@@ -2305,6 +2365,7 @@ var require_workletFactoryCall = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.makeWorkletFactoryCall = makeWorkletFactoryCall;
     var types_12 = require("@babel/types");
+    var renameBinding_1 = require_renameBinding();
     var types_2 = require_types();
     var workletFactory_1 = require_workletFactory();
     function makeWorkletFactoryCall(path, state) {
@@ -2312,12 +2373,12 @@ var require_workletFactoryCall = __commonJS({
         const program = path.scope.getProgramParent();
         for (const name of types_2.moduleScopeReservedNames) {
           if (program.hasOwnBinding(name)) {
-            program.rename(name, program.generateUid(name));
+            (0, renameBinding_1.renameBinding)(program, name);
           }
         }
         for (let scope = path.scope.parent; scope !== program; scope = scope.parent) {
           if (scope.hasOwnBinding("require")) {
-            scope.rename("require", scope.generateUid("require"));
+            (0, renameBinding_1.renameBinding)(scope, "require");
           }
         }
       }
