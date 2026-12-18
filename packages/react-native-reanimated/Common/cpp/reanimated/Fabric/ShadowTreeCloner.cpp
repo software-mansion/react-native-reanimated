@@ -1,4 +1,5 @@
 #include <reanimated/Fabric/ShadowTreeCloner.h>
+#include <reanimated/Tools/ReanimatedPerformanceTracerSection.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 
 #include <cstring>
@@ -64,6 +65,7 @@ Props::Shared mergeProps(
 
 RootShadowNode::Unshared cloneShadowTreeWithNewProps(const RootShadowNode &oldRootNode, const PropsMap &propsMap) {
   ReanimatedSystraceSection s("ShadowTreeCloner::cloneShadowTreeWithNewProps");
+  ReanimatedTrace trace("cloneShadowTreeWithNewProps", "view count", propsMap.size());
 
   std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> families;
   families.reserve(propsMap.size());

@@ -22,6 +22,7 @@
 #include <reanimated/RuntimeDecorators/UIRuntimeDecorator.h>
 #include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/ReaJSIUtils.h>
+#include <reanimated/Tools/ReanimatedPerformanceTracerSection.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 
 #ifdef __ANDROID__
@@ -49,6 +50,17 @@ static inline std::shared_ptr<const ShadowNode> shadowNodeFromValue(
 }
 
 namespace {
+
+std::string traceEventPayload(jsi::Runtime &rt, const jsi::Value &payload) {
+  try {
+    const auto json = rt.global().getPropertyAsObject(rt, "JSON");
+    const auto result = json.getPropertyAsFunction(rt, "stringify").call(rt, payload);
+    return result.isString() ? result.getString(rt).utf8(rt) : "undefined";
+  } catch (const jsi::JSIException &) {
+    // Serialization errors in the UI runtime must not interrupt event dispatch.
+    return "<unserializable>";
+  }
+}
 
 void mergeAnimatedProps(AnimatedProps &target, AnimatedProps &&source) {
   if (source.rawProps) {
@@ -278,6 +290,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
 }
 
 void ReanimatedModuleProxy::init(const PlatformDepMethodsHolder &platformDepMethodsHolder) {
+  isReanimatedJSThread = true;
   requestNativeRender_ = platformDepMethodsHolder.requestRender;
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
     // Backend path: callbacks are drained later inside runGrandCallback under
@@ -777,6 +790,9 @@ bool ReanimatedModuleProxy::handleEvent(
     const jsi::Value &payload,
     double currentTime) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::handleEvent");
+  ReanimatedTrace trace("handleEvent", "eventName", eventName, "target", emitterReactTag, "payload", [&] {
+    return traceEventPayload(getJSIRuntimeFromWorkletRuntime(uiRuntime_), payload);
+  });
 
   eventHandlerRegistry_->processEvent(uiRuntime_, currentTime, eventName, emitterReactTag, payload);
 
@@ -799,6 +815,8 @@ bool ReanimatedModuleProxy::handleRawEvent(const RawEvent &rawEvent, double curr
   }
 
   const auto tag = eventTarget->getTag();
+  // Reading a raw payload can consume an onLayout event. Only handleEvent traces the materialized payload.
+  ReanimatedTrace trace("handleRawEvent", "eventName", rawEvent.type, "target", tag);
 
   auto eventType = rawEvent.type;
   if (eventType.rfind("top", 0) == 0) {
@@ -867,6 +885,7 @@ void ReanimatedModuleProxy::performOperations() {
   }
 
   ReanimatedSystraceSection s("ReanimatedModuleProxy::performOperations");
+  ReanimatedTrace trace("performOperations");
 
   flushLayoutAnimationOperations();
   executeLayoutAnimationsRequests();
@@ -970,6 +989,7 @@ void ReanimatedModuleProxy::performOperations() {
 
 bool ReanimatedModuleProxy::performNonLayoutOperations() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::performNonLayoutOperations");
+  ReanimatedTrace trace("performNonLayoutOperations");
 
   UpdatesBatch updatesBatch;
   {
@@ -1028,6 +1048,7 @@ void ReanimatedModuleProxy::rewriteSynchronousProps() {
 
 AnimationMutations ReanimatedModuleProxy::collectUpdatesWithoutLayout() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::collectUpdatesWithoutLayout");
+  ReanimatedTrace trace("collectUpdatesWithoutLayout");
 
   UpdatesBatchAnimatedProps batch;
   {
@@ -1106,6 +1127,7 @@ AnimationMutations ReanimatedModuleProxy::runGrandCallback(
     const AnimationTimestamp timestamp,
     const GrandCallbackSource source) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::runGrandCallback");
+  ReanimatedTrace trace("runGrandCallback");
 
   switch (source) {
     case GrandCallbackSource::AnimationLoop: {
@@ -1141,6 +1163,7 @@ AnimationMutations ReanimatedModuleProxy::runGrandCallback(
 
 void ReanimatedModuleProxy::executeOperationsLoop(const AnimationTimestamp timestamp) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::executeOperationsLoop");
+  ReanimatedTrace trace("executeOperationsLoop");
 
   auto pendingFrameCallbacks = std::exchange(pendingFrameCallbacks_, {});
   for (auto &cb : pendingFrameCallbacks) {
@@ -1152,12 +1175,15 @@ void ReanimatedModuleProxy::executeWorkletsForFrame(const AnimationTimestamp tim
   if (!pendingAnimationFrameCallbackFromWorklets_) {
     return;
   }
+  ReanimatedSystraceSection s("ReanimatedModuleProxy::executeWorkletsForFrame");
+  ReanimatedTrace trace("executeWorkletsForFrame");
   auto cb = std::exchange(pendingAnimationFrameCallbackFromWorklets_, nullptr);
   cb(timestamp.count());
 }
 
 AnimationMutations ReanimatedModuleProxy::executeOperationsAndCollectUpdates(const AnimationTimestamp timestamp) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::executeOperationsAndCollectUpdates");
+  ReanimatedTrace trace("executeOperationsAndCollectUpdates");
 
   UpdatesBatchAnimatedProps batch;
 
@@ -1171,6 +1197,7 @@ AnimationMutations ReanimatedModuleProxy::executeOperationsAndCollectUpdates(con
 
 AnimationMutations ReanimatedModuleProxy::collectEventUpdates() {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::collectEventUpdates");
+  ReanimatedTrace trace("collectEventUpdates");
 
   UpdatesBatchAnimatedProps batch;
   auto lock = updatesRegistryManager_->lock();
@@ -1209,12 +1236,15 @@ void ReanimatedModuleProxy::writeSynchronousPropsToViews(UpdatesBatch synchronou
       layoutAnimationsProxyRegistry_->composeSynchronousProps(synchronousUpdatesBatch);
     }
   }
-#ifdef ANDROID
-  if (!synchronousUpdatesBatch.empty()) {
-    serializeSynchronousPropsToBuffers(
-        synchronousUpdatesBatch, synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
-    synchronouslyUpdateUIPropsFunction_(synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
+  if (synchronousUpdatesBatch.empty()) {
+    return;
   }
+
+  ReanimatedTrace trace("synchronous prop updates", "view count", synchronousUpdatesBatch.size());
+#ifdef ANDROID
+  serializeSynchronousPropsToBuffers(
+      synchronousUpdatesBatch, synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
+  synchronouslyUpdateUIPropsFunction_(synchronousPropsIntBuffer_, synchronousPropsDoubleBuffer_);
 #endif // ANDROID
 
 #if __APPLE__
@@ -1239,14 +1269,19 @@ void ReanimatedModuleProxy::requestFlushRegistry() {
 
 void ReanimatedModuleProxy::commitUpdates(const std::unordered_map<SurfaceId, PropsMap> &propsMapBySurface) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::commitUpdates");
+  ReanimatedTrace trace("commitUpdates");
   react_native_assert(uiManager_ != nullptr);
   const auto &shadowTreeRegistry = uiManager_->getShadowTreeRegistry();
 
   // No registry lock is held here - shadowTree.commit re-enters via ReanimatedCommitHook.
   for (auto const &[surfaceId, propsMap] : propsMapBySurface) {
     shadowTreeRegistry.visit(surfaceId, [&](ShadowTree const &shadowTree) {
+      ReanimatedSystraceSection s1("ShadowTree::commit");
+      ReanimatedTrace commitTrace("ShadowTree::commit");
       const auto status = shadowTree.commit(
           [&](RootShadowNode const &oldRootShadowNode) -> RootShadowNode::Unshared {
+            ReanimatedSystraceSection s2("transaction");
+            ReanimatedTrace transactionTrace("transaction");
             if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
               return nullptr;
             }

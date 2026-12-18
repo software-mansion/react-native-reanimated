@@ -2,6 +2,7 @@
 #include <reanimated/Fabric/ReanimatedCommitShadowNode.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
 #include <reanimated/Tools/FeatureFlags.h>
+#include <reanimated/Tools/ReanimatedPerformanceTracerSection.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 
 #include <memory>
@@ -50,6 +51,7 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
     RootShadowNode::Unshared const &newRootShadowNode,
     const ShadowTreeCommitOptions &commitOptions) noexcept {
   ReanimatedSystraceSection s("ReanimatedCommitHook::shadowTreeWillCommit");
+  ReanimatedTrace trace("shadowTreeWillCommit");
 
   if (const auto proxy = registerLayoutAnimations(shadowTree)) {
     proxy->shadowTreeWillCommit(newRootShadowNode->getChildren().empty());
