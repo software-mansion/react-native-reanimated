@@ -10,9 +10,11 @@ import TabItem from '@theme/TabItem';
 
 All requirements are in peer dependencies, no patches are needed.
 
+Bundle Mode needs Metro 0.87.4 or newer. Fast Refresh of worklet functions also needs `metro-runtime` 0.87.4, or 0.88.2 or newer. An existing app can keep an older version in its lockfile, see [Troubleshooting](./troubleshooting.mdx#unsupported-metro-pathname-inlinebase64).
+
 ## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
 
-Enable Bundle Mode in [Worklet Syntax plugin](../worklets-plugin/about.mdx). Modify your `babel.config.js` file:
+Enable Bundle Mode in the [Worklet Syntax plugin](../worklets-plugin/about.mdx) in your `babel.config.js` file.
 
 You can use either the Babel plugin or the [Oxc plugin](../worklets-plugin/oxc.mdx). The Oxc plugin doesn't need any options, it supports only Bundle Mode.
 

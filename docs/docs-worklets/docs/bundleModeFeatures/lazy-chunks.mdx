@@ -54,6 +54,8 @@ Here `processData` doesn't need the `'worklet'` directive, because the whole mod
 
 ## Limitations
 
+Lazy chunks exist only when the app loads its bundle from a dev server. Release builds are not affected.
+
 Some Worker Runtimes do not get the new lazy chunks:
 
 - A runtime without a queue ([`queue: null`](../threading/createWorkletRuntime.mdx#queue)). Worklets don't know how to send the lazy chunk there.
