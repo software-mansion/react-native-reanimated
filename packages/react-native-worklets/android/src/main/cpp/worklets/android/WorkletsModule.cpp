@@ -156,7 +156,14 @@ void WorkletsModule::invalidateCpp() {
 }
 
 void WorkletsModule::startCpp() {
-  workletsModuleProxy_->start();
+  std::shared_ptr<WorkletsModuleProxy> proxy;
+  {
+    std::lock_guard lock(stateMutex_);
+    proxy = workletsModuleProxy_;
+  }
+  if (proxy) {
+    proxy->start();
+  }
 }
 
 void WorkletsModule::registerNatives() {
