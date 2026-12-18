@@ -49,6 +49,7 @@ class WorkletsModuleProxyInitializer {
 
   std::mutex mutex_;
   Stage stage_{Stage::Created};
+  bool aotBegun_{false};
   ProxyPromise preparedProxyPromise_;
   ProxyFuture preparedProxy_;
   ProxyPromise aotProxyPromise_;
