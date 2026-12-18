@@ -43,20 +43,57 @@ jni::local_ref<WorkletsModule::jhybriddata> WorkletsModule::initHybrid(
 }
 
 void WorkletsModule::prepareProxyCpp() {
-  initializer_->prepareProxy();
+  std::shared_ptr<WorkletsModuleProxyInitializer> initializer;
+  {
+    std::lock_guard lock(stateMutex_);
+    initializer = initializer_;
+  }
+  if (initializer) {
+    initializer->prepareProxy();
+  }
 }
 
 void WorkletsModule::beginBundleModeAOTCpp() {
-  initializer_->beginBundleModeAOT();
+  std::shared_ptr<WorkletsModuleProxyInitializer> initializer;
+  {
+    std::lock_guard lock(stateMutex_);
+    initializer = initializer_;
+  }
+  if (initializer) {
+    initializer->beginBundleModeAOT();
+  }
 }
 
 void WorkletsModule::prepareBundleModeAOTCpp() {
-  initializer_->prepareBundleModeAOT([this] { return loadBundleModeConfig(); });
+  std::shared_ptr<WorkletsModuleProxyInitializer> initializer;
+  jni::global_ref<WorkletsModule::javaobject> javaPart;
+  {
+    std::lock_guard lock(stateMutex_);
+    initializer = initializer_;
+    javaPart = javaPart_;
+  }
+  if (!initializer || !javaPart) {
+    return;
+  }
+  initializer->prepareBundleModeAOT(
+      [javaPart = std::move(javaPart)] { return loadBundleModeConfig(javaPart); });
 }
 
 void WorkletsModule::installTurboModuleCpp(jboolean bundleModeEnabled) {
-  workletsModuleProxy_ = initializer_->finalize(
-      *rnRuntime_, static_cast<bool>(bundleModeEnabled), [this] { return loadBundleModeConfig(); });
+  std::shared_ptr<WorkletsModuleProxyInitializer> initializer;
+  jni::global_ref<WorkletsModule::javaobject> javaPart;
+  {
+    std::lock_guard lock(stateMutex_);
+    initializer = initializer_;
+    javaPart = javaPart_;
+  }
+  if (!initializer || !javaPart) {
+    return;
+  }
+  workletsModuleProxy_ = initializer->finalize(
+      *rnRuntime_,
+      static_cast<bool>(bundleModeEnabled),
+      [javaPart = std::move(javaPart)] { return loadBundleModeConfig(javaPart); });
 }
 
 std::shared_ptr<RuntimeBindings> WorkletsModule::getRuntimeBindings(
@@ -68,10 +105,10 @@ std::shared_ptr<RuntimeBindings> WorkletsModule::getRuntimeBindings(
       .networkingBackend = std::make_shared<AndroidNetworkingBackend>(std::move(networking))});
 }
 
-BundleModeConfig WorkletsModule::loadBundleModeConfig() {
+BundleModeConfig WorkletsModule::loadBundleModeConfig(const jni::global_ref<jhybridobject> &javaPart) {
   static const auto jCreateScriptBufferWrapper =
-      getJniMethod<JScriptBufferWrapper::javaobject()>("createScriptBufferWrapper");
-  const auto jScriptBufferWrapper = jCreateScriptBufferWrapper(javaPart_.get());
+      javaPart->getClass()->getMethod<JScriptBufferWrapper::javaobject()>("createScriptBufferWrapper");
+  const auto jScriptBufferWrapper = jCreateScriptBufferWrapper(javaPart.get());
   const auto scriptBufferWrapper = jScriptBufferWrapper->cthis();
   return BundleModeConfig{
       .enabled = true, .script = scriptBufferWrapper->getScript(), .sourceURL = scriptBufferWrapper->getSourceUrl()};
@@ -95,9 +132,19 @@ std::function<bool()> WorkletsModule::getIsOnJSQueueThread() {
 
 void WorkletsModule::invalidateCpp() {
   rnRuntimeStatus_->setDead();
-  initializer_->invalidate();
-  initializer_.reset();
-  javaPart_.reset();
+  std::shared_ptr<WorkletsModuleProxyInitializer> initializer;
+  {
+    std::lock_guard lock(stateMutex_);
+    initializer = initializer_;
+  }
+  if (initializer) {
+    initializer->invalidate();
+  }
+  {
+    std::lock_guard lock(stateMutex_);
+    initializer_.reset();
+    javaPart_.reset();
+  }
   workletsModuleProxy_.reset();
 }
 
