@@ -2,6 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <reanimated/Compat/WorkletsApi.h>
+#include <reanimated/Tools/PlatformDepMethodsHolder.h>
 
 #include <map>
 #include <memory>
@@ -22,8 +23,14 @@ class UIEventHandlerRegistry {
   std::map<std::string, std::unordered_map<uint64_t, std::shared_ptr<UIEventHandler>>> eventMappingsWithoutTag;
   std::map<uint64_t, std::shared_ptr<UIEventHandler>> eventHandlers;
   std::mutex instanceMutex;
+  // Called under instanceMutex, so its calls come in the order of the changes they report.
+  const SetEventWaitedForFunction setEventWaitedFor;
+
+  void reportEventWaitedFor(const UIEventHandler &eventHandler, const bool isWaitedFor) const;
 
  public:
+  explicit UIEventHandlerRegistry(SetEventWaitedForFunction setEventWaitedFor = nullptr);
+
   void registerEventHandler(const std::shared_ptr<UIEventHandler> &eventHandler);
   void unregisterEventHandler(const uint64_t id);
 

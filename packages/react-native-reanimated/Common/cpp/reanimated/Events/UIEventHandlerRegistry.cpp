@@ -10,19 +10,23 @@ using namespace worklets;
 
 namespace reanimated {
 
+UIEventHandlerRegistry::UIEventHandlerRegistry(SetEventWaitedForFunction setEventWaitedFor)
+    : setEventWaitedFor(std::move(setEventWaitedFor)) {}
+
 void UIEventHandlerRegistry::registerEventHandler(const std::shared_ptr<UIEventHandler> &eventHandler) {
   const std::lock_guard<std::mutex> lock(instanceMutex);
   const auto &eventName = eventHandler->getEventName();
   auto handlerId = eventHandler->getHandlerId();
 
-  if (eventHandler->shouldIgnoreEmitterReactTag()) {
-    eventMappingsWithoutTag[eventName][handlerId] = eventHandler;
-  } else {
-    const auto emitterReactTag = eventHandler->getEmitterReactTag();
-    const auto eventHash = std::make_pair(emitterReactTag, eventName);
-    eventMappingsWithTag[eventHash][handlerId] = eventHandler;
-  }
+  auto &handlersForEvent = eventHandler->shouldIgnoreEmitterReactTag()
+      ? eventMappingsWithoutTag[eventName]
+      : eventMappingsWithTag[std::make_pair(eventHandler->getEmitterReactTag(), eventName)];
+  const bool isFirstHandlerForEvent = handlersForEvent.empty();
+  handlersForEvent[handlerId] = eventHandler;
   eventHandlers[handlerId] = eventHandler;
+  if (isFirstHandlerForEvent) {
+    reportEventWaitedFor(*eventHandler, true);
+  }
 }
 
 void UIEventHandlerRegistry::unregisterEventHandler(const uint64_t id) {
@@ -38,6 +42,7 @@ void UIEventHandlerRegistry::unregisterEventHandler(const uint64_t id) {
       handlersMap.erase(id);
       if (handlersMap.empty()) {
         eventMappingsWithoutTag.erase(eventMappingIt);
+        reportEventWaitedFor(*eventHandler, false);
       }
     } else {
       const auto emitterReactTag = eventHandler->getEmitterReactTag();
@@ -47,6 +52,7 @@ void UIEventHandlerRegistry::unregisterEventHandler(const uint64_t id) {
       handlersMap.erase(id);
       if (handlersMap.empty()) {
         eventMappingsWithTag.erase(eventMappingIt);
+        reportEventWaitedFor(*eventHandler, false);
       }
     }
     eventHandlers.erase(handlerIt);
@@ -87,9 +93,14 @@ void UIEventHandlerRegistry::processEvent(
 
 bool UIEventHandlerRegistry::isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag) {
   const std::lock_guard<std::mutex> lock(instanceMutex);
-  const auto eventHash = std::make_pair(emitterReactTag, eventName);
-  auto it = eventMappingsWithTag.find(eventHash);
-  return it != eventMappingsWithTag.end() && !it->second.empty();
+  return eventMappingsWithoutTag.contains(eventName) ||
+      eventMappingsWithTag.contains(std::make_pair(emitterReactTag, eventName));
+}
+
+void UIEventHandlerRegistry::reportEventWaitedFor(const UIEventHandler &eventHandler, const bool isWaitedFor) const {
+  if (setEventWaitedFor) {
+    setEventWaitedFor(eventHandler.getEventName(), static_cast<int>(eventHandler.getEmitterReactTag()), isWaitedFor);
+  }
 }
 
 } // namespace reanimated
