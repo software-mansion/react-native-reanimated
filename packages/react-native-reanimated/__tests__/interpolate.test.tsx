@@ -149,6 +149,29 @@ describe('Test `interpolate` function', () => {
   });
 
   describe('At least one of the provided ranges is unordered', () => {
+    test.each([
+      { value: 5, expected: 3 },
+      { value: 3, expected: 1 },
+      { value: 2, expected: 0 },
+      { value: 1, expected: 2 },
+      { value: -1, expected: 6 },
+    ])(
+      'selects the segment for $value in a decreasing range',
+      ({ value, expected }) => {
+        expect(interpolate(value, [4, 2, 0], [2, 0, 4])).toBe(expected);
+      }
+    );
+
+    test('finds an interior segment after multiple search steps', () => {
+      expect(interpolate(5, [8, 6, 4, 2, 0], [1, 8, 2, 4, 0])).toBe(5);
+      expect(interpolate(1, [8, 6, 4, 2, 0], [1, 8, 2, 4, 0])).toBe(2);
+    });
+
+    test('clamps to the correct edge of a decreasing range', () => {
+      expect(interpolate(3, [4, 2, 0], [2, 0, 0], 'clamp')).toBe(1);
+      expect(interpolate(-1, [4, 2, 0], [0, 2, 0], 'clamp')).toBe(0);
+    });
+
     describe('Interpolation within input range', () => {
       test.each([
         {
