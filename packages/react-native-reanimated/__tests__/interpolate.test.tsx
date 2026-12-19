@@ -276,6 +276,34 @@ describe('Test `interpolate` function', () => {
   // A different mode on each side (#1255, #1549). Left is the side of the first
   // element of the range, also when the range decreases.
   describe('Extrapolation set separately for each side', () => {
+    test('uses identity only outside a decreasing range with a flat segment', () => {
+      expect(interpolate(5, [4, 2, 0], [0, 0, 2], 'identity')).toBe(5);
+      expect(interpolate(3, [4, 2, 0], [0, 0, 2], 'identity')).toBe(0);
+      expect(interpolate(-1, [4, 2, 0], [2, 0, 0], 'identity')).toBe(-1);
+    });
+
+    test('uses identity even when progress rounds to one', () => {
+      expect(interpolate(1, [-1e20, 0], [4, 4], 'identity')).toBe(1);
+      expect(interpolate(-1, [1e20, 0], [4, 4], 'identity')).toBe(-1);
+    });
+
+    test.each([
+      { input: [0, 2], before: -1, after: 3 },
+      { input: [2, 0], before: 3, after: -1 },
+    ])(
+      'uses the input edges for flat output with $input',
+      ({ input, before, after }) => {
+        const config = {
+          extrapolateLeft: Extrapolation.IDENTITY,
+          extrapolateRight: Extrapolation.CLAMP,
+        };
+        expect(interpolate(before, input, [0, 0], config)).toBe(before);
+        expect(interpolate(1, input, [0, 0], config)).toBe(0);
+        expect(interpolate(after, input, [0, 0], config)).toBe(0);
+        expect(interpolate(after, input, [0, 0], 'identity')).toBe(after);
+      }
+    );
+
     test.each([
       { output: [0, -75], expected: [0, -150] },
       { output: [0, -150], expected: [0, -300] },
