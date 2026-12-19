@@ -132,13 +132,14 @@ describe('FileReader', () => {
       const reader = new FileReader();
       const events: string[] = [];
       const done = new Promise<void>((resolve) => {
-        const next = () => {
-          events.push(event);
+        const next = (firstEvent: 'load' | 'error') => {
+          events.push(firstEvent);
           reader.onload = () => events.push('second load');
+          reader.onerror = () => events.push('second error');
           reader.readAsText(new Blob(['second']));
         };
-        reader.onload = next;
-        reader.onerror = next;
+        reader.onload = () => next('load');
+        reader.onerror = () => next('error');
         reader.onloadend = () => {
           events.push('loadend');
           if (reader.readyState === reader.DONE) {
@@ -151,6 +152,7 @@ describe('FileReader', () => {
       await done;
 
       expect(events).toEqual([event, 'second load', 'loadend']);
+      expect(reader.result).toBe('second');
     }
   );
 
