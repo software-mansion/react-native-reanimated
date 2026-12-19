@@ -235,6 +235,24 @@ describe('FormData', () => {
     ]);
   });
 
+  test('forEach sees changes to the remaining entries', () => {
+    const form = new FormData();
+    form.append('a', '1');
+    form.append('b', '2');
+    form.append('a', '3');
+    form.append('c', '4');
+    const visited: string[] = [];
+
+    form.forEach((value, name) => {
+      visited.push(value);
+      if (name === 'a') {
+        form.set('a', 'new');
+      }
+    });
+
+    expect(visited).toEqual(['1', '2', '4']);
+  });
+
   test('set keeps the original entries if the value is invalid', () => {
     const form = new FormData();
     form.append('a', '1');

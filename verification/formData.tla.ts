@@ -2,6 +2,7 @@ import { FormData } from '../packages/react-native-worklets/src/networking/FormD
 
 let form = new FormData();
 let expected: [string, string][] = [];
+let rejectedInvalidValue = true;
 
 export function reset() {
   form = new FormData();
@@ -22,6 +23,15 @@ export function set(name: 'a' | 'b', value: '1' | '2') {
   expected.splice(index === -1 ? expected.length : index, 0, [name, value]);
 }
 
+export function setInvalid(name: 'a' | 'b') {
+  try {
+    form.set(name, {});
+    rejectedInvalidValue = false;
+  } catch (error) {
+    rejectedInvalidValue = error instanceof TypeError;
+  }
+}
+
 export function remove(name: 'a' | 'b') {
   form.delete(name);
   expected = expected.filter(([key]) => key !== name);
@@ -30,6 +40,7 @@ export function remove(name: 'a' | 'b') {
 export function entriesMatch() {
   const parts = form.getParts();
   return (
+    rejectedInvalidValue &&
     parts.length === expected.length &&
     expected.every(
       ([name, value], i) =>
