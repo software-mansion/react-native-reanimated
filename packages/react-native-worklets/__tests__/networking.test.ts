@@ -126,6 +126,36 @@ describe('Blob', () => {
 });
 
 describe('FileReader', () => {
+  test.each(['load', 'error'] as const)(
+    'skips loadend when the %s handler starts another read',
+    async (event) => {
+      const reader = new FileReader();
+      const events: string[] = [];
+      const done = new Promise<void>((resolve) => {
+        const next = (firstEvent: 'load' | 'error') => {
+          events.push(firstEvent);
+          reader.onload = () => events.push('second load');
+          reader.onerror = () => events.push('second error');
+          reader.readAsText(new Blob(['second']));
+        };
+        reader.onload = () => next('load');
+        reader.onerror = () => next('error');
+        reader.onloadend = () => {
+          events.push('loadend');
+          if (reader.readyState === reader.DONE) {
+            resolve();
+          }
+        };
+      });
+
+      reader.readAsText(event === 'load' ? new Blob(['first']) : ({} as Blob));
+      await done;
+
+      expect(events).toEqual([event, 'second load', 'loadend']);
+      expect(reader.result).toBe('second');
+    }
+  );
+
   test('reads text with the charset from the blob type', async () => {
     const reader = new FileReader();
     const done = new Promise<void>((resolve) => {
