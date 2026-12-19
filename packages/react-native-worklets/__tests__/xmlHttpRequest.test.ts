@@ -574,6 +574,36 @@ describe('XMLHttpRequest request bodies', () => {
     expect(lastRequest().config.body).toBe('body');
   });
 
+  test('continues after conversion catches a failed nested send', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    xhr.send({
+      toString() {
+        expect(() => xhr.send(Object.create(null))).toThrow(TypeError);
+        return 'outer';
+      },
+    });
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config.body).toBe('outer');
+  });
+
+  test('does not send twice if reading the buffer length starts a request', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const body = new ArrayBuffer(8);
+    Object.defineProperty(body, 'byteLength', {
+      get() {
+        xhr.send('inner');
+        return 8;
+      },
+    });
+    expect(() => xhr.send(body)).toThrow(
+      expect.objectContaining({ name: 'InvalidStateError' })
+    );
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config.body).toBe('inner');
+  });
+
   test('does not send twice if a blob sends during encoding', () => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', 'https://example.com/');

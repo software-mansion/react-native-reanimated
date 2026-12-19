@@ -273,7 +273,7 @@ export class XMLHttpRequest extends EventTargetLite {
         'InvalidStateError'
       );
     }
-    const token = ++this.requestToken;
+    const token = this.requestToken;
     if (!isSupportedRequestUrl(this.url)) {
       this.sent = true;
       this.__dispatch('loadstart');
@@ -292,38 +292,36 @@ export class XMLHttpRequest extends EventTargetLite {
       this.method === 'GET' || this.method === 'HEAD'
         ? { data: undefined, contentType: undefined }
         : encodeBody(convertedBody);
-    if (token !== this.requestToken) {
+    const bodyLength =
+      typeof data === 'string'
+        ? utf8Encode(data).length
+        : (data?.byteLength ?? 0);
+    const headers = [...this.requestHeaders];
+    if (contentType !== undefined && !hasHeader(headers, 'content-type')) {
+      headers.push(['Content-Type', contentType]);
+    }
+    const request = {
+      method: this.method,
+      url: this.url,
+      headers,
+      body: data,
+      timeoutMs: this.timeout,
+      withCredentials: this.withCredentials,
+    };
+    if (this.sent || token !== this.requestToken) {
       throw new DOMException(
         '[Worklets] The request changed during body encoding.',
         'InvalidStateError'
       );
     }
-    const headers = [...this.requestHeaders];
-    if (contentType !== undefined && !hasHeader(headers, 'content-type')) {
-      headers.push(['Content-Type', contentType]);
-    }
-    this.hasRequestBody = data !== undefined;
-    this.requestBodyLength =
-      typeof data === 'string'
-        ? utf8Encode(data).length
-        : (data?.byteLength ?? 0);
-
-    this.requestId = networking.sendRequest(
-      {
-        method: this.method,
-        url: this.url,
-        headers,
-        body: data,
-        timeoutMs: this.timeout,
-        withCredentials: this.withCredentials,
-      },
-      (type, payload) => {
-        if (token === this.requestToken && this.requestId !== null) {
-          this.handleNetworkingEvent(type, payload);
-        }
+    this.requestId = networking.sendRequest(request, (type, payload) => {
+      if (token === this.requestToken && this.requestId !== null) {
+        this.handleNetworkingEvent(type, payload);
       }
-    );
+    });
 
+    this.hasRequestBody = data !== undefined;
+    this.requestBodyLength = bodyLength;
     this.sent = true;
     this.__dispatch('loadstart');
     if (this.hasRequestBody) {
