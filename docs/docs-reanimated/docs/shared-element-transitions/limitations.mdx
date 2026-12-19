@@ -19,16 +19,35 @@ Check these points:
 - Both views are animated components of the same native type, for example `Animated.View` and `Animated.View`. With different types, a debug build stops on an assertion.
 - The tag is on a component with its own native view. A `Text` inside another `Text` has no native view, so it cannot be a shared view.
 - The view is not in a native header. React Navigation renders `headerTitle`, `headerLeft` and `headerRight` outside of the screen, so they are outside of its boundary. Put the view in the content of the screen, or hide the native header and render your own header in the screen.
-- Both views are in the same window. See [Modals and windows](#modals-and-windows).
+- Reanimated can use both windows. See [Modals and windows](#modals-and-windows).
 - The [`ENABLE_SHARED_ELEMENT_TRANSITIONS`](../guides/feature-flags.md#enable_shared_element_transitions) feature flag is enabled.
 
 When Reanimated cannot run a transition, the two views show in their own places, and the callback of [`.withCallback()`](./shared-transition.mdx) gets `false`.
 
 ## Modals and windows
 
-A shared view moves only between two views in the same window.
+### Android
 
-- On Android, a React Native `Modal` has its own window. A view can move between two views in the same `Modal`. It cannot move between the screen and a `Modal`, between two `Modal`s, or to or from a sheet that a library shows in its own window.
+A view can move inside a React Native `Modal`, between the screen and a `Modal`, or between two `Modal` components. Each `Modal` has its own window. This also applies to nested modals. Between windows, the view moves in a separate window above both. The `Modal` keeps focus.
+
+- If the `Modal` closes during a transition inside it, the transition stops. The callback gets `false`.
+- If the source `Modal` closes during a transition between windows, the view continues to the target. The callback gets `true`.
+- If the target `Modal` closes and the source boundary stays inactive, the view moves to the last target position. The source view then appears in its own position. The callback gets `true`.
+- If the same update activates the source boundary again, the view returns to the source. See [Updates during the transition](#updates-during-the-transition).
+
+The following limits apply on Android.
+
+- On Android 14 and later, the screen keeps its frame until the first frame of a new `Modal` shows, so that the moving view moves between the two windows in one frame. The moving view can still be missing for one frame when a transition between windows starts, and for a few frames when it changes its target to a view in a new `Modal` or when its transition goes on into a new `Modal`. On older Android versions, the moving view can be missing, or under the new `Modal`, for a few frames when a transition between windows starts.
+- When a `Modal` opens with `animationType="slide"` or `"fade"`, the moving view goes to the final place of the target. It can arrive before the animation of the `Modal` ends.
+- After the first transition between windows, a `Modal` that opens covers the moving view, unless the moving view flies to or from that `Modal`.
+- If the `animationType` or `hardwareAccelerated` prop of the target `Modal` changes during the transition, React Native shows the `Modal` in a new window, and that window covers the moving view. When React Native edge-to-edge is off, `statusBarTranslucent` and `navigationBarTranslucent` do this too.
+- A transition inside one window, the screen or one `Modal`, does not change its target to a view in another window. The moving view goes on to its old target.
+- Between windows, the moving view shows only in the area of the React Native root view, and not over the navigation bar.
+- The moving view uses the same origin for the screen and the `Modal`. If the content of the screen and the content of the `Modal` do not start at the same height, the moving view can be off by the difference. For example, this occurs when your app is not edge-to-edge and the `Modal` uses `statusBarTranslucent`.
+- A shared view does not move to or from a native-overlay sheet or another native host with its own window. The two views stay visible in their own places, and the callback gets `false`.
+
+### iOS
+
 - On iOS, both views must be in the window of the React Native root view or in a modal presented over it. A view cannot move to or from another `UIWindow`.
 - On iOS, the view lands only when the screen of the target is in the window. If the screen is not there 500 ms after its boundary becomes active, the transition stops.
 
