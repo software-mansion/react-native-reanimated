@@ -1,6 +1,7 @@
 'use strict';
 import type { WorkletFunction } from 'react-native-worklets';
 
+import { IS_WEB } from '../common';
 import type {
   AnimatedStyle,
   AnimationObject,
@@ -249,13 +250,18 @@ export function styleUpdater(
           animationsActive
         );
         if (finished) {
-          /**
-           * If the animated prop is an array, we need to directly set each
-           * property (manually spread it). This prevents issues where the color
-           * prop might be incorrectly linked with its `toValue` and `current`
-           * states, causing abrupt transitions or 'jumps' in animation states.
-           */
+          delete animations[propName];
           if (Array.isArray(updates[propName])) {
+            if (IS_WEB && (propName === 'boxShadow' || propName === 'filter')) {
+              continue;
+            }
+            /**
+             * If the animated prop is an array, we need to directly set each
+             * property (manually spread it). This prevents issues where the
+             * color prop might be incorrectly linked with its `toValue` and
+             * `current` states, causing abrupt transitions or 'jumps' in
+             * animation states.
+             */
             updates[propName].forEach((obj: StyleProps) => {
               for (const prop in obj) {
                 if (!last[propName] || typeof last[propName] !== 'object') {
@@ -267,7 +273,6 @@ export function styleUpdater(
           } else {
             last[propName] = updates[propName];
           }
-          delete animations[propName];
         } else {
           allFinished = false;
         }
