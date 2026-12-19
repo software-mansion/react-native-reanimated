@@ -33,6 +33,32 @@ describe('FrameCallbackRegistryUI (native)', () => {
     expect(callback).toHaveBeenCalledTimes(2);
   });
 
+  test('keeps the frame interval when both callbacks restart', () => {
+    const registry = global._frameCallbackRegistry;
+    const second = jest.fn();
+    registry.registerFrameCallback(({ timestamp }) => {
+      if (timestamp === 116) {
+        registry.manageStateFrameCallback(1, false);
+        registry.manageStateFrameCallback(2, false);
+        registry.manageStateFrameCallback(1, true);
+        registry.manageStateFrameCallback(2, true);
+      }
+    }, 1);
+    registry.registerFrameCallback(second, 2);
+    registry.manageStateFrameCallback(1, true);
+    registry.manageStateFrameCallback(2, true);
+
+    frames.shift()!(100);
+    frames.shift()!(116);
+    expect(frames).toHaveLength(1);
+    frames.shift()!(132);
+    expect(second).toHaveBeenLastCalledWith({
+      timestamp: 132,
+      timeSinceFirstFrame: 16,
+      timeSincePreviousFrame: 16,
+    });
+  });
+
   test('skips callbacks removed earlier in the frame', () => {
     const registry = global._frameCallbackRegistry;
     const later = jest.fn();

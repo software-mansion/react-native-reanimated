@@ -55,9 +55,11 @@ export function prepareUIRegistry() {
 
         if (this.activeFrameCallbacks.size === 0) {
           this.previousFrameTimestamp = null;
-        } else if (callId === this.nextCallId) {
+        } else {
           this.previousFrameTimestamp = timestamp;
-          requestAnimationFrame(loop);
+          if (callId === this.nextCallId) {
+            requestAnimationFrame(loop);
+          }
         }
       };
 
