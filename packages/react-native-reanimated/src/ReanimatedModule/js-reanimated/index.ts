@@ -1,10 +1,13 @@
 'use strict';
 import { logger } from '../../common';
+import { processBackgroundImageWeb } from '../../common/web';
 import type { AnimatedStyle, StyleProps } from '../../commonTypes';
 import type { PropUpdates } from '../../createAnimatedComponent/commonTypes';
 import { createReactDOMStyle } from './webUtils';
 
 export { createJSReanimatedModule } from './JSReanimated';
+
+const LEGACY_BACKGROUND_IMAGE_KEY = 'experimental_backgroundImage';
 
 interface JSReanimatedComponent {
   previousStyle: StyleProps;
@@ -50,6 +53,7 @@ export const _updatePropsJS = (
       },
       [{}, {}]
     );
+    normalizeBackgroundImage(rawStyles);
 
     // Check for a DOM node first: React Native Web 0.22 gives its DOM nodes
     // a setNativeProps function that does nothing.
@@ -86,6 +90,18 @@ export const _updatePropsJS = (
     }
   }
 };
+
+function normalizeBackgroundImage(styles: PropUpdates) {
+  if (LEGACY_BACKGROUND_IMAGE_KEY in styles) {
+    if (!('backgroundImage' in styles)) {
+      styles.backgroundImage = styles[LEGACY_BACKGROUND_IMAGE_KEY];
+    }
+    delete styles[LEGACY_BACKGROUND_IMAGE_KEY];
+  }
+  if (Array.isArray(styles.backgroundImage)) {
+    styles.backgroundImage = processBackgroundImageWeb(styles.backgroundImage);
+  }
+}
 
 const setNativeProps = (
   component: JSReanimatedComponent | ReanimatedHTMLElement,
@@ -156,6 +172,10 @@ const updatePropsDOM = (
     ...styleWithoutShadow
   } = currentStyle;
 
+  // React Native Web skips null and undefined, so use an empty string to clear the image.
+  if ('backgroundImage' in style && style.backgroundImage == null) {
+    styleWithoutShadow.backgroundImage = '';
+  }
   const domStyle = createReactDOMStyle(
     styleWithoutShadow,
     getWritingDirection(component)
