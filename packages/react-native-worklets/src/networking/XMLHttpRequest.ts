@@ -259,6 +259,7 @@ export class XMLHttpRequest extends EventTargetLite {
   }
 
   send(body?: unknown) {
+    const convertedBody = convertBody(body);
     const networking = globalThis.__workletsNetworking;
     if (networking === undefined) {
       throw new DOMException(
@@ -272,10 +273,9 @@ export class XMLHttpRequest extends EventTargetLite {
         'InvalidStateError'
       );
     }
-    this.sent = true;
-
+    const token = this.requestToken;
     if (!isSupportedRequestUrl(this.url)) {
-      const token = ++this.requestToken;
+      this.sent = true;
       this.__dispatch('loadstart');
       setTimeout(() => {
         if (token === this.requestToken) {
@@ -291,34 +291,38 @@ export class XMLHttpRequest extends EventTargetLite {
     const { data, contentType } =
       this.method === 'GET' || this.method === 'HEAD'
         ? { data: undefined, contentType: undefined }
-        : normalizeBody(body);
+        : encodeBody(convertedBody);
+    const bodyLength =
+      typeof data === 'string'
+        ? utf8Encode(data).length
+        : (data?.byteLength ?? 0);
     const headers = [...this.requestHeaders];
     if (contentType !== undefined && !hasHeader(headers, 'content-type')) {
       headers.push(['Content-Type', contentType]);
     }
-    this.hasRequestBody = data !== undefined;
-    this.requestBodyLength =
-      typeof data === 'string'
-        ? utf8Encode(data).length
-        : (data?.byteLength ?? 0);
-
-    const token = ++this.requestToken;
-    this.requestId = networking.sendRequest(
-      {
-        method: this.method,
-        url: this.url,
-        headers,
-        body: data,
-        timeoutMs: this.timeout,
-        withCredentials: this.withCredentials,
-      },
-      (type, payload) => {
-        if (token === this.requestToken && this.requestId !== null) {
-          this.handleNetworkingEvent(type, payload);
-        }
+    const request = {
+      method: this.method,
+      url: this.url,
+      headers,
+      body: data,
+      timeoutMs: this.timeout,
+      withCredentials: this.withCredentials,
+    };
+    if (this.sent || token !== this.requestToken) {
+      throw new DOMException(
+        '[Worklets] The request changed during body encoding.',
+        'InvalidStateError'
+      );
+    }
+    this.requestId = networking.sendRequest(request, (type, payload) => {
+      if (token === this.requestToken && this.requestId !== null) {
+        this.handleNetworkingEvent(type, payload);
       }
-    );
+    });
 
+    this.hasRequestBody = data !== undefined;
+    this.requestBodyLength = bodyLength;
+    this.sent = true;
     this.__dispatch('loadstart');
     if (this.hasRequestBody) {
       this.upload.__dispatch('loadstart', {
@@ -527,7 +531,22 @@ function isBlobLike(body: unknown): body is Blob {
   return typeof (body as Blob | undefined)?.__getBytes === 'function';
 }
 
-function normalizeBody(body: unknown): {
+function convertBody(body: unknown) {
+  if (
+    body === null ||
+    body === undefined ||
+    typeof body === 'string' ||
+    body instanceof ArrayBuffer ||
+    isBlobLike(body) ||
+    body instanceof FormData ||
+    ArrayBuffer.isView(body)
+  ) {
+    return body;
+  }
+  return String(body as { toString(): string });
+}
+
+function encodeBody(body: ReturnType<typeof convertBody>): {
   data?: string | ArrayBuffer;
   contentType?: string;
 } {
@@ -540,12 +559,6 @@ function normalizeBody(body: unknown): {
   if (body instanceof ArrayBuffer) {
     return { data: body };
   }
-  if (isBlobLike(body)) {
-    return {
-      data: toArrayBuffer(body.__getBytes()),
-      contentType: body.type !== '' ? body.type : undefined,
-    };
-  }
   if (body instanceof FormData) {
     const { body: data, contentType } = body.__encodeMultipart();
     return { data, contentType };
@@ -557,5 +570,8 @@ function normalizeBody(body: unknown): {
       ),
     };
   }
-  return { data: String(body as { toString(): string }) };
+  return {
+    data: toArrayBuffer(body.__getBytes()),
+    contentType: body.type !== '' ? body.type : undefined,
+  };
 }

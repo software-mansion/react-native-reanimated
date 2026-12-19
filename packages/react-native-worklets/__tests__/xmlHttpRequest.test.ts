@@ -509,11 +509,125 @@ describe('XMLHttpRequest upload', () => {
 });
 
 describe('XMLHttpRequest request bodies', () => {
-  test('suppresses bodies on GET and HEAD', () => {
+  test('allows a retry after body conversion fails', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const events = record(xhr);
+
+    expect(() => xhr.send(Object.create(null))).toThrow(TypeError);
+    expect(events).toEqual([]);
+    expect(sentRequests).toHaveLength(0);
+
+    xhr.setRequestHeader('X-Retry', 'yes');
+    xhr.send('ok');
+    expect(events).toEqual(['loadstart']);
+    expect(lastRequest().config.body).toBe('ok');
+  });
+
+  test('does not send twice if body conversion sends the request', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const body = {
+      toString() {
+        xhr.send('inner');
+        return 'outer';
+      },
+    };
+
+    expect(() => xhr.send(body)).toThrow(
+      expect.objectContaining({ name: 'InvalidStateError' })
+    );
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config.body).toBe('inner');
+  });
+
+  test('uses the request opened during body conversion', () => {
     const xhr = new XMLHttpRequest();
     xhr.open('GET', 'https://example.com/');
-    xhr.send('ignored');
+    xhr.send({
+      toString() {
+        xhr.open('PUT', 'https://example.com/new');
+        xhr.setRequestHeader('X-Test', 'new');
+        return 'body';
+      },
+    });
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config).toMatchObject({
+      method: 'PUT',
+      url: 'https://example.com/new',
+      body: 'body',
+    });
+    expect(lastRequest().config.headers).toContainEqual(['X-Test', 'new']);
+  });
+
+  test('keeps the unsent request open when conversion calls abort', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const events = record(xhr);
+    xhr.send({
+      toString() {
+        xhr.abort();
+        return 'body';
+      },
+    });
+    expect(events).toEqual(['loadstart']);
+    expect(lastRequest().config.body).toBe('body');
+  });
+
+  test('continues after conversion catches a failed nested send', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    xhr.send({
+      toString() {
+        expect(() => xhr.send(Object.create(null))).toThrow(TypeError);
+        return 'outer';
+      },
+    });
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config.body).toBe('outer');
+  });
+
+  test('does not send twice if reading the buffer length starts a request', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const body = new ArrayBuffer(8);
+    Object.defineProperty(body, 'byteLength', {
+      get() {
+        xhr.send('inner');
+        return 8;
+      },
+    });
+    expect(() => xhr.send(body)).toThrow(
+      expect.objectContaining({ name: 'InvalidStateError' })
+    );
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config.body).toBe('inner');
+  });
+
+  test('does not send twice if a blob sends during encoding', () => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://example.com/');
+    const blob = {
+      __getBytes() {
+        xhr.send('inner');
+        return new Uint8Array();
+      },
+    };
+    expect(() => xhr.send(blob)).toThrow(
+      expect.objectContaining({ name: 'InvalidStateError' })
+    );
+    expect(sentRequests).toHaveLength(1);
+    expect(lastRequest().config.body).toBe('inner');
+  });
+
+  test.each(['GET', 'HEAD'])('converts but omits the body for %s', (method) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, 'https://example.com/');
+    const toString = jest.fn(() => 'ignored');
+    xhr.send({ toString });
+    expect(toString).toHaveBeenCalledTimes(1);
     expect(lastRequest().config.body).toBeUndefined();
+    expect(lastRequest().config.headers).toEqual([]);
   });
 
   test('sends a string with a default content type', () => {
