@@ -162,6 +162,11 @@ describe('Test `interpolate` function', () => {
       }
     );
 
+    test('finds an interior segment after multiple search steps', () => {
+      expect(interpolate(5, [8, 6, 4, 2, 0], [1, 8, 2, 4, 0])).toBe(5);
+      expect(interpolate(1, [8, 6, 4, 2, 0], [1, 8, 2, 4, 0])).toBe(2);
+    });
+
     test('clamps to the correct edge of a decreasing range', () => {
       expect(interpolate(3, [4, 2, 0], [2, 0, 0], 'clamp')).toBe(1);
       expect(interpolate(-1, [4, 2, 0], [0, 2, 0], 'clamp')).toBe(0);

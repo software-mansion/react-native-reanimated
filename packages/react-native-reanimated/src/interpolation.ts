@@ -190,8 +190,10 @@ export function interpolate(
 
   const extrapolationConfig = validateType(type);
   const length = inputRange.length;
-  const decreasing = inputRange[0] > inputRange[length - 1];
-  let left = 1;
+  const last = inputRange[length - 1];
+  const decreasing = inputRange[0] > last;
+  const pastEnd = decreasing ? value < last : value > last;
+  let left = pastEnd ? length - 1 : 1;
   let right = length - 1;
 
   while (left < right) {
