@@ -12,7 +12,10 @@ export function atEdge(
 ) {
   if (checked) return;
   const output = [values[start], values[end]];
-  exact = interpolate(x, [0, 1], output, mode) === output[x];
+  exact =
+    interpolate(x, [0, 1], output, mode) === output[x] &&
+    interpolate(x, [1, 0], output, mode) === output[1 - x] &&
+    interpolate(x, [0, 0], output, mode) === output[0];
   checked = true;
 }
 
