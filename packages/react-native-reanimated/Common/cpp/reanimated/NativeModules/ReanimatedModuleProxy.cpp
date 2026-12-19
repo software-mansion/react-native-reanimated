@@ -226,11 +226,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
       staticPropsRegistry_(std::make_shared<StaticPropsRegistry>()),
       mountedRootsRegistry_(std::make_shared<MountedRootsRegistry>()),
       updatesRegistryManager_(std::make_shared<UpdatesRegistryManager>(staticPropsRegistry_, mountedRootsRegistry_)),
-      operationsLoop_(std::make_shared<OperationsLoop>(
-          uiScheduler,
-          platformDepMethodsHolder.requestRender,
-          platformDepMethodsHolder.getAnimationTimestamp,
-          updatesRegistryManager_)),
+      operationsLoop_(std::make_shared<OperationsLoop>(uiScheduler, platformDepMethodsHolder.getAnimationTimestamp)),
       animatedPropsRegistry_(std::make_shared<AnimatedPropsRegistry>()),
       viewStylesRepository_(
           std::make_shared<ViewStylesRepository>(staticPropsRegistry_, animatedPropsRegistry_, mountedRootsRegistry_)),
@@ -303,6 +299,7 @@ void ReanimatedModuleProxy::init(const PlatformDepMethodsHolder &platformDepMeth
       });
     };
   }
+  operationsLoop_->setRequestRender(requestRender_);
 
   auto updateProps = [weakThis = weak_from_this()](jsi::Runtime &rt, const jsi::Value &operations) {
     auto strongThis = weakThis.lock();
