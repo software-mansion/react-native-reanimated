@@ -7,9 +7,11 @@ yarn install --immutable
 yarn dlx tla@0.0.21 'verification/*.tla.ts' -noTE -frame -strictThrows
 ```
 
-Each model imports the implementation. The checker tries each listed input and each action that the model permits. Check the output for skipped functions. A zero exit code alone does not confirm coverage.
+The command runs only the models in your checkout. Each model imports the implementation. Check the output for skipped functions. A zero exit code alone does not confirm coverage.
 
 ## What the models check
+
+Each fix includes its own model. The table lists the full set of checks across the ten pull requests. A branch with only the web frame callback fix runs only `frameWeb`.
 
 | Model | Rule | Bounds |
 | --- | --- | --- |
