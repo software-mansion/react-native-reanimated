@@ -276,6 +276,11 @@ describe('Test `interpolate` function', () => {
   // A different mode on each side (#1255, #1549). Left is the side of the first
   // element of the range, also when the range decreases.
   describe('Extrapolation set separately for each side', () => {
+    test('uses identity even when progress rounds to one', () => {
+      expect(interpolate(1, [-1e20, 0], [4, 4], 'identity')).toBe(1);
+      expect(interpolate(-1, [1e20, 0], [4, 4], 'identity')).toBe(-1);
+    });
+
     test.each([
       { input: [0, 2], before: -1, after: 3 },
       { input: [2, 0], before: 3, after: -1 },

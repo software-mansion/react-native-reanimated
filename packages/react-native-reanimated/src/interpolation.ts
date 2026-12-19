@@ -133,14 +133,15 @@ function internalInterpolate(
   const progress = (x - leftEdgeInput) / (rightEdgeInput - leftEdgeInput);
   const val = leftEdgeOutput + progress * (rightEdgeOutput - leftEdgeOutput);
 
-  if (progress < 0) {
+  const increasing = leftEdgeInput < rightEdgeInput;
+  if (increasing ? x < leftEdgeInput : x > leftEdgeInput) {
     return extrapolate(
       extrapolationConfig.extrapolateLeft,
       val,
       leftEdgeOutput,
       x
     );
-  } else if (progress > 1) {
+  } else if (increasing ? x > rightEdgeInput : x < rightEdgeInput) {
     return extrapolate(
       extrapolationConfig.extrapolateRight,
       val,
