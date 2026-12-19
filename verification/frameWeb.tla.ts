@@ -1,7 +1,7 @@
 import FrameCallbackRegistryJS from '../packages/react-native-reanimated/src/frameCallback/FrameCallbackRegistryJS.ts';
 
 let steps: ('remove' | 'stop' | 'start')[] = [];
-let scheduled = 0;
+let valid = true;
 
 export function staleCall(action: 'remove' | 'stop' | 'start') {
   if (steps.length >= 3) return;
@@ -9,6 +9,8 @@ export function staleCall(action: 'remove' | 'stop' | 'start') {
   const registry = new FrameCallbackRegistryJS();
   const id = registry.registerFrameCallback(() => {});
   registry.unregisterFrameCallback(id);
+  const live = registry.registerFrameCallback(() => {});
+  let scheduled = 0;
   const original = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = () => ++scheduled;
   try {
@@ -16,11 +18,14 @@ export function staleCall(action: 'remove' | 'stop' | 'start') {
       if (step === 'remove') registry.unregisterFrameCallback(id);
       else registry.manageStateFrameCallback(id, step === 'start');
     }
+    if (scheduled !== 0) valid = false;
+    registry.manageStateFrameCallback(live, true);
+    if (scheduled !== 1) valid = false;
   } finally {
     globalThis.requestAnimationFrame = original;
   }
 }
 
-export function removedStaysInactive() {
-  return scheduled === 0;
+export function onlyLiveCallbackSchedulesFrame() {
+  return valid;
 }

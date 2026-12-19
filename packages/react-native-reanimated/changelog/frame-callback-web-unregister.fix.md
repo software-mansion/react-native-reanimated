@@ -1,1 +1,1 @@
-Ignore requests to start or stop a web frame callback after you unregister it.
+Make the web frame callback registry ignore unknown IDs like the native registry.
