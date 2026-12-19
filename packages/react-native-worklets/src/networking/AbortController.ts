@@ -1,12 +1,18 @@
 'use strict';
 
-import type { NetworkingEventListener } from './events';
 import { EventTargetLite } from './events';
 
 export class AbortSignal extends EventTargetLite {
   aborted = false;
   reason: unknown = undefined;
-  onabort: NetworkingEventListener | null = null;
+
+  get onabort() {
+    return this.__getHandler('abort');
+  }
+
+  set onabort(value) {
+    this.__setHandler('abort', value);
+  }
 
   static abort(reason?: unknown): AbortSignal {
     const signal = new AbortSignal();
