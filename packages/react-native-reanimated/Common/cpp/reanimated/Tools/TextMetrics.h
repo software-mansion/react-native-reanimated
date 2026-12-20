@@ -18,7 +18,12 @@ inline constexpr std::array<const char *, 3> TEXT_METRIC_PROP_NAMES = {"fontSize
 inline double roundTextMetric(const double value) {
   constexpr double stepsPerUnit = 100;
   static_assert(1 / stepsPerUnit > facebook::react::kDefaultEpsilon);
-  return std::round(value * stepsPerUnit) / stepsPerUnit;
+  const double rounded = std::round(value * stepsPerUnit) / stepsPerUnit;
+  // shortcut: a positive value under half a step would round to 0, and Android cannot lay out a 0 font size (#11357), so keep one step.
+  if (value > 0 && rounded <= 0) {
+    return 1 / stepsPerUnit;
+  }
+  return rounded;
 }
 
 inline void roundTextMetrics(facebook::jsi::Runtime &rt, const facebook::jsi::Value &props) {
