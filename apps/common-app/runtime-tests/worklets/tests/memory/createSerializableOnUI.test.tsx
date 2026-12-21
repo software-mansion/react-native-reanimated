@@ -9,6 +9,17 @@ import {
 import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
+  if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    test('rejects a return value with a worklet hash in Legacy Eval mode', async () => {
+      await expect(() =>
+        runOnUISync(() => {
+          'worklet';
+          return { __workletHash: 123 };
+        })
+      ).toThrow('Returning values with __workletHash');
+    });
+  }
+
   test('createSerializableOnUIString', () => {
     // Arrange & Act
     const stringValue = runOnUISync(() => {
