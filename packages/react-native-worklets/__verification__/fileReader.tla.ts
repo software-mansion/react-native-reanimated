@@ -1,5 +1,5 @@
-import type { Blob } from '../packages/react-native-worklets/src/networking/Blob';
-import { FileReader } from '../packages/react-native-worklets/src/networking/FileReader';
+import type { Blob } from '../src/networking/Blob';
+import { FileReader } from '../src/networking/FileReader';
 
 let reads: ('load' | 'error')[] = [];
 let events = '';
