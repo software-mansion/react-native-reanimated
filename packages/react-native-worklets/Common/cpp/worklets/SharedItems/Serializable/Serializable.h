@@ -123,8 +123,7 @@ facebook::jsi::Value makeSerializableClone(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Value &value,
     const facebook::jsi::Value &shouldRetainRemote,
-    const facebook::jsi::Value &nativeStateSource,
-    bool rejectWorkletHash);
+    const facebook::jsi::Value &nativeStateSource);
 
 [[nodiscard]]
 std::shared_ptr<Serializable> extractSerializableOrThrow(

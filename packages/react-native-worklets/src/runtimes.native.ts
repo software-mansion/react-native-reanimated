@@ -19,7 +19,7 @@ import {
 } from './initializers/initializers';
 import {
   createSerializable,
-  serializeWorkletResult,
+  makeShareableCloneOnUIRecursive,
 } from './memory/serializable';
 import { serializableMappingCache } from './memory/serializableMappingCache';
 import type { SerializableRef } from './memory/types';
@@ -47,7 +47,7 @@ function runSyncRuntimeJob<Args extends unknown[], ReturnValue>(
   args: Args
 ): SerializableRef<ReturnValue> {
   'worklet';
-  return serializeWorkletResult(
+  return makeShareableCloneOnUIRecursive(
     worklet(...args)
   ) as SerializableRef<ReturnValue>;
 }
