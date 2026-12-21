@@ -1,4 +1,4 @@
-import { prepareUIRegistry } from '../packages/react-native-reanimated/src/frameCallback/FrameCallbackRegistryUI.native';
+import { prepareUIRegistry } from '../src/frameCallback/FrameCallbackRegistryUI.native';
 
 let actions: ('keep' | 'restart' | 'stop' | 'remove')[] = [];
 let valid = true;
