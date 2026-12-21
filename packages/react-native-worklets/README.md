@@ -14,6 +14,29 @@ React Native Worklets is a library that allows you to run JavaScript code in par
 [![Expo DevClient build check](https://github.com/software-mansion/react-native-reanimated/actions/workflows/expo-devclient-build-check-nightly.yml/badge.svg)](https://github.com/software-mansion/react-native-reanimated/actions/workflows/expo-devclient-build-check-nightly.yml)
 [![URL validation](https://github.com/software-mansion/react-native-reanimated/actions/workflows/url-validation-nightly.yml/badge.svg)](https://github.com/software-mansion/react-native-reanimated/actions/workflows/url-validation-nightly.yml)
 
+## Installation
+
+Check [which Worklets version supports your React Native version](https://docs.swmansion.com/react-native-worklets/docs/guides/compatibility/) and follow the [installation guide](https://docs.swmansion.com/react-native-worklets/docs/getting-started/installation/) for Expo or React Native Community CLI.
+
+## Bundle Mode
+
+Bundle Mode gives worklet functions access to your JavaScript bundle. To use a third-party library, add its exact import path to `importForwarding.moduleNames` and use a named or default import. Libraries that load React Native must run on the RN Runtime.
+
+### Worklets 0.15
+
+[Set up Bundle Mode](https://github.com/software-mansion/react-native-reanimated/blob/8db15e04a33909b6ce7dbad8c6f566a8e9e27a42/docs/docs-worklets/docs/bundleMode/setup.mdx) with Metro 0.87.4 or newer and a transformer that supports virtual modules. No Metro patches are needed.
+
+1. Set `bundleMode: true` on `react-native-worklets/plugin`, or use `react-native-worklets/plugin-oxc/babel`, which always enables Bundle Mode. On Expo, set both `worklets: false` and `reanimated: false` on `babel-preset-expo` so it doesn't add a second plugin.
+1. Apply `getBundleModeMetroConfig` from `react-native-worklets/bundleMode` after merging your Metro settings.
+1. If you're upgrading from file-based Bundle Mode, remove the Worklets patches for `metro` and `metro-runtime` before reinstalling dependencies. Remove the corresponding `patch:` entries from Yarn's `resolutions` or the matching `patchedDependencies` entries in pnpm or Bun. If you use `patch-package`, keep its install script if other patches depend on it.
+1. Clear the Metro cache with `npx expo start --clear` or `npx react-native start --reset-cache`. On iOS or Android, [`isBundleModeEnabled()`](https://docs.swmansion.com/react-native-worklets/docs/utility/isBundleModeEnabled/) should return `true`.
+
+For Fast Refresh on Worklet Runtimes, use matching versions of `metro` and `metro-runtime` (0.87.4 or 0.88.2 and later). On 0.88.0 and 0.88.1, reload the app after editing a worklet.
+
+### Worklets 0.10–0.14
+
+These releases generate files for worklet functions. Follow the setup guide for Worklets [0.10–0.12](https://docs.swmansion.com/react-native-worklets/docs/0.10-0.12/bundleMode/setup/), [0.13](https://docs.swmansion.com/react-native-worklets/docs/0.13/bundleMode/setup/) or [0.14](https://github.com/software-mansion/react-native-reanimated/blob/main/docs/docs-worklets/versioned_docs/version-0.14/bundleMode/setup.mdx). See the [patch instructions](https://github.com/software-mansion/react-native-reanimated/tree/worklets-0.14-stable/packages/react-native-worklets/bundleMode/patches) for seamless bundling and Fast Refresh.
+
 ## Documentation
 
 Check out our dedicated documentation page for info about this library, API reference and more: [https://docs.swmansion.com/react-native-worklets/](https://docs.swmansion.com/react-native-worklets/)
