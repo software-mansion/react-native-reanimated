@@ -280,6 +280,164 @@ describe('babel plugin in bundleMode', () => {
       }
     );
 
+    const defaultParameters = [
+      ['an identifier', 'x = NAME', 'x'],
+      ['a destructuring pattern', '{ x = NAME } = {}', 'x'],
+      ['an array pattern in a rest element', '...[x = NAME]', 'x'],
+      ['an object shorthand', 'x = { NAME }', 'x.NAME'],
+      ['a nested function', 'x = () => NAME', 'x()'],
+      [
+        'a nested function with its own default',
+        'x = (y = NAME) => { var NAME = 3; return y; }',
+        'x()',
+      ],
+    ].flatMap(([description, parameter, result]) =>
+      ['module', 'exports', 'global', 'require'].map((name) => ({
+        description,
+        name,
+        parameter: parameter.replaceAll('NAME', name),
+        result: result.replaceAll('NAME', name),
+      }))
+    );
+
+    test.each(defaultParameters)(
+      'keeps a module-level $name in the default parameter of a function that redeclares it, in $description',
+      ({ name, parameter, result }) => {
+        const { code, modules } = runPlugin(
+          `var ${name} = 7;
+          function read(${parameter}) { let ${name} = 2; return ${result}; }
+          const worklet = () => { 'worklet'; return 1; };
+          const load = () => read();
+          export { load as default };`
+        );
+        expect([code, ...modules]).toMatchSnapshot();
+        expect(executeModule(code)()).toBe(7);
+      }
+    );
+
+    test.each(defaultParameters)(
+      'keeps a captured $name in the default parameter of a function that redeclares it, in $description',
+      ({ name, parameter, result }) => {
+        const { code, modules } = runPlugin(
+          `export default function make(${name}) {
+            return () => {
+              'worklet';
+              function read(${parameter}) { let ${name} = 2; return ${result}; }
+              return [${name}, read()];
+            };
+          }`
+        );
+        expect([code, ...modules]).toMatchSnapshot();
+        const read = executeModule(code)(7) as () => unknown;
+        expect(read()).toEqual([7, 7]);
+        expect(read).toHaveProperty('__workletHash', 17);
+      }
+    );
+
+    test.each([
+      ['an array pattern', '[module, module] = [1, 7];'],
+      ['an object pattern', '({ a: module, b: module } = { a: 1, b: 7 });'],
+      ['a for...of loop', 'for ([module, module] of [[1, 7]]);'],
+      ['a for...in loop', 'for ([module, module] in { 17: 0 });'],
+      ['an update', 'module++; module--; module = 7;'],
+    ])(
+      'assigns twice to a module-level binding in a default parameter, in %s',
+      (_description, assignment) => {
+        const { code, modules } = runPlugin(
+          `var module = 3;
+          function read(x = (() => { ${assignment} return module; })()) {
+            let module = 2;
+            return Number(x);
+          }
+          const worklet = () => { 'worklet'; return 1; };
+          const load = () => [read(), Number(module)];
+          export { load as default };`
+        );
+        expect([code, ...modules]).toMatchSnapshot();
+        expect(executeModule(code)()).toEqual([7, 7]);
+      }
+    );
+
+    test.each([
+      ['let in for...of', 'for (let module of [9]) seen = module;'],
+      ['const in for...of', 'for (const module of [9]) seen = module;'],
+      ['a pattern in for...of', 'for (let [module] of [[9]]) seen = module;'],
+      ['let in for...in', 'for (let module in { 9: 0 }) seen = module;'],
+      ['var in for...of', 'for (var module of [9]) seen = module;'],
+      ['let in for', 'for (let module = 9; !seen; ) seen = module;'],
+    ])(
+      'keeps a loop variable in a default parameter apart from a module-level binding, with %s',
+      (description, loop) => {
+        const { code, modules } = runPlugin(
+          `var module = 3;
+          function read(x = (() => { let seen; ${loop} return [Number(module), Number(seen)]; })()) {
+            let module = 2;
+            return x;
+          }
+          const worklet = () => { 'worklet'; return 1; };
+          const load = () => read();
+          export { load as default };`
+        );
+        expect([code, ...modules]).toMatchSnapshot();
+        const outer = description.startsWith('var') ? 9 : 3;
+        expect(executeModule(code)()).toEqual([outer, 9]);
+      }
+    );
+
+    test.each(['value', 'module', 'exports', 'global', 'require'])(
+      'captures %s when only the default parameter of a function that redeclares it reads it',
+      (name) => {
+        const { code, modules } = runPlugin(
+          `export default function make(${name}) {
+            return () => {
+              'worklet';
+              function read(x = ${name}) { let ${name} = 2; return x; }
+              return read();
+            };
+          }`
+        );
+        expect([code, ...modules]).toMatchSnapshot();
+        const read = executeModule(code)(7) as () => unknown;
+        expect(read()).toBe(7);
+      }
+    );
+
+    test('captures a variable that only the default parameter of the worklet reads', () => {
+      const { code, modules } = runPlugin(
+        `export default function make(value) {
+          return (x = value) => { 'worklet'; var value = 2; return [x, value]; };
+        }`
+      );
+      expect([code, ...modules]).toMatchSnapshot();
+      const read = executeModule(code)(7) as () => unknown;
+      expect(read()).toEqual([7, 2]);
+    });
+
+    test('does not rename a default parameter that reads another parameter', () => {
+      const { code, modules } = runPlugin(
+        `var global = 7;
+        function read(global, x = global) { return x; }
+        const named = function global(x = global) { return x === named; };
+        const worklet = () => { 'worklet'; return 1; };
+        const load = () => [read(3), named(), global];
+        export { load as default };`
+      );
+      expect([code, ...modules]).toMatchSnapshot();
+      expect(executeModule(code)()).toEqual([3, true, 7]);
+    });
+
+    test('keeps the enclosing require in a default parameter', () => {
+      const { code, modules } = runPlugin(
+        `export default function outer(require) {
+          function read(x = require) { let require = 2; return x; }
+          const worklet = () => { 'worklet'; return 1; };
+          return [read(), worklet()];
+        }`
+      );
+      expect([code, ...modules]).toMatchSnapshot();
+      expect(executeModule(code)(7)).toEqual([7, 1]);
+    });
+
     test('loads nested virtual modules when an import is named require', () => {
       const { code, modules } = runPlugin(
         `import { value as require } from 'some-library';
