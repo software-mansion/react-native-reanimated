@@ -47,20 +47,8 @@ jsi::Value makeSerializableClone(
   if (value.isObject()) {
     auto object = value.asObject(rt);
     if (!object.getProperty(rt, "__workletHash").isUndefined()) {
-      if (rejectWorkletHash) {
-        class RejectedLegacyWorkletResult final : public Serializable {
-         public:
-          RejectedLegacyWorkletResult() : Serializable(ValueType::ObjectType) {}
-
-          jsi::Value toJSValue(jsi::Runtime &rt) override {
-            throw jsi::JSError(
-                rt,
-                "[Worklets] Returning values with __workletHash from a Worklet Runtime is only supported in Bundle Mode.");
-          }
-        };
-        return SerializableJSRef::newNativeStateObject(rt, std::make_shared<RejectedLegacyWorkletResult>());
-      }
-      return makeSerializableWorklet(rt, object, false);
+      return SerializableJSRef::newNativeStateObject(
+          rt, std::make_shared<SerializableWorklet>(rt, object, rejectWorkletHash));
     } else if (!object.getProperty(rt, "__init").isUndefined()) {
       return makeSerializableInitializer(rt, object);
     } else if (object.isFunction(rt)) {
@@ -297,6 +285,11 @@ jsi::Value SerializableHostFunction::toJSValue(jsi::Runtime &rt) {
 }
 
 jsi::Value SerializableWorklet::toJSValue(jsi::Runtime &rt) {
+  if (rejectOnUnpack_) {
+    throw jsi::JSError(
+        rt, "[Worklets] Returning values with __workletHash from a Worklet Runtime is only supported in Bundle Mode.");
+  }
+
   react_native_assert(
       std::any_of(data_.cbegin(), data_.cend(), [](const auto &item) { return item.first == "__workletHash"; }) &&
       "SerializableWorklet doesn't have `__workletHash` property");

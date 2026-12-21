@@ -275,8 +275,12 @@ class SerializableArrayBuffer : public Serializable {
 };
 
 class SerializableWorklet : public SerializableObject {
+ private:
+  bool rejectOnUnpack_ = false;
+
  public:
-  SerializableWorklet(jsi::Runtime &rt, const jsi::Object &worklet) : SerializableObject(rt, worklet) {
+  SerializableWorklet(jsi::Runtime &rt, const jsi::Object &worklet, bool rejectOnUnpack = false)
+      : SerializableObject(rt, worklet), rejectOnUnpack_(rejectOnUnpack) {
     valueType_ = ValueType::WorkletType;
   }
 
