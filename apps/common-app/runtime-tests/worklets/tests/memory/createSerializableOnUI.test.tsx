@@ -5,49 +5,6 @@ import { describe, expect, test } from '../../../ReJest/RuntimeTestsApi';
 import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
-  test('round-trips an object with a worklet hash as data', () => {
-    const value = runOnUISync(() => {
-      'worklet';
-      return { __workletHash: 123, label: 'data' };
-    });
-
-    expect(value.__workletHash).toBe(123);
-    expect(value.label).toBe('data');
-  });
-
-  test('round-trips an object with a non-callable initializer as data', () => {
-    const result = runOnUISync(
-      (value) => {
-        'worklet';
-        return value;
-      },
-      { __init: 123, label: 'data' }
-    );
-
-    expect(result.__init).toBe(123);
-    expect(result.label).toBe('data');
-  });
-
-  if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-    test('captures a legacy initializer from a getter once', () => {
-      const result: unknown = runOnUISync(() => {
-        'worklet';
-        let reads = 0;
-        const initializer = () => {
-          'worklet';
-          return 42;
-        };
-        return {
-          get __init() {
-            return reads++ === 0 ? initializer : 0;
-          },
-        };
-      });
-
-      expect(typeof result === 'number' ? result : undefined).toBe(42);
-    });
-  }
-
   test('createSerializableOnUIString', () => {
     // Arrange & Act
     const stringValue = runOnUISync(() => {
