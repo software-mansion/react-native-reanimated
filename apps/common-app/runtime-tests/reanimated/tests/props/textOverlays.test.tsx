@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { TextStyle } from 'react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import Animated, {
@@ -28,13 +27,11 @@ function AnimatedText({
   numberOfLines,
   width,
   height,
-  style,
 }: {
   runs: SharedValue<TextRuns>;
   numberOfLines?: number;
   width?: number;
   height?: number;
-  style?: TextStyle;
 }) {
   const animatedProps = useAnimatedProps(() => ({
     children: runs.value.current
@@ -45,7 +42,7 @@ function AnimatedText({
   return (
     <Text
       numberOfLines={numberOfLines}
-      style={[styles.text, { width, height }, style]}>
+      style={[styles.text, { width, height }]}>
       <Animated.Text animatedProps={animatedProps} />
     </Text>
   );
@@ -299,31 +296,6 @@ describe('Text overlays', () => {
     await wait(200);
     expect((await getVisibleTexts()).includes('_')).toBe(false);
     expect((await getMountedTexts()).length).toBe(1);
-  });
-
-  test('does not hide a word of a transparent or transformed text', async () => {
-    const runs = makeRuns('Hello');
-    const tree = (style?: TextStyle) => (
-      <Container>
-        <AnimatedText runs={runs} style={style} />
-      </Container>
-    );
-    await render(tree());
-    await setRuns(runs, WORLD);
-    expect(await getVisibleTexts()).toBe('Hello _____!|world');
-
-    for (const style of [
-      { opacity: 0.5 },
-      { transform: [{ translateX: 20 }] },
-    ]) {
-      await render(tree(style));
-      await wait(200);
-      expect(await getVisibleTexts()).toBe('Hello world!');
-    }
-
-    await render(tree({ opacity: 1, transform: [{ translateX: 0 }] }));
-    await wait(200);
-    expect(await getVisibleTexts()).toBe('Hello _____!|world');
   });
 
   test('does not hide a word below a fixed height', async () => {

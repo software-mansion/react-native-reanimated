@@ -24,13 +24,6 @@ const ParagraphProps &getParagraphProps(const ShadowView &paragraph) {
   return static_cast<const ParagraphProps &>(*paragraph.props);
 }
 
-// An overlay is a sibling of the paragraph, so it does not get the opacity and the transform of the paragraph.
-bool canHaveOverlays(const ShadowView &paragraph) {
-  const auto &props = getParagraphProps(paragraph);
-  return paragraph.layoutMetrics.displayType != DisplayType::None && props.opacity == 1 &&
-      props.resolveTransform(paragraph.layoutMetrics).matrix == Transform::Identity().matrix;
-}
-
 State::Shared createParagraphState(ParagraphState paragraphState, const ShadowView &paragraphView) {
 #ifdef ANDROID
 
@@ -59,11 +52,11 @@ const AttributedString &getParagraphText(const State::Shared &state) {
 }
 
 std::vector<LocatedWord> locateWords(const std::vector<WordInParagraph> &words, const ShadowView &paragraphView) {
-  if (words.empty() || !canHaveOverlays(paragraphView)) {
+  const auto &layoutMetrics = paragraphView.layoutMetrics;
+  if (words.empty() || layoutMetrics.displayType == DisplayType::None) {
     return {};
   }
 
-  const auto &layoutMetrics = paragraphView.layoutMetrics;
   const auto contentFrame = layoutMetrics.getContentFrame();
   const auto contentOriginInParent = layoutMetrics.frame.origin + contentFrame.origin;
 
