@@ -1,4 +1,4 @@
-import { interpolate } from '../packages/react-native-reanimated/src/interpolation';
+import { interpolate } from '../src/interpolation';
 
 let checked = false;
 let forward = 0;
