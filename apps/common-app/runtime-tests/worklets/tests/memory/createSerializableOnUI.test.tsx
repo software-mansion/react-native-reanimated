@@ -5,6 +5,23 @@ import { describe, expect, test } from '../../../ReJest/RuntimeTestsApi';
 import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
+  if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    test('preserves worklet hash properties on ordinary Legacy Eval return values', () => {
+      const [defined, absent] = runOnUISync(() => {
+        'worklet';
+        return [
+          { __workletHash: 123, label: 'defined' },
+          { __workletHash: undefined, label: 'undefined' },
+        ] as const;
+      });
+
+      expect(defined.__workletHash).toBe(123);
+      expect(defined.label).toBe('defined');
+      expect(absent.__workletHash).toBe(undefined);
+      expect(absent.label).toBe('undefined');
+    });
+  }
+
   test('createSerializableOnUIString', () => {
     // Arrange & Act
     const stringValue = runOnUISync(() => {
