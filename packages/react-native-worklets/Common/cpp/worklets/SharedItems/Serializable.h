@@ -105,7 +105,8 @@ jsi::Value makeSerializableClone(
     jsi::Runtime &rt,
     const jsi::Value &value,
     const jsi::Value &shouldRetainRemote,
-    const jsi::Value &nativeStateSource);
+    const jsi::Value &nativeStateSource,
+    bool rejectWorkletHash);
 
 [[nodiscard]]
 std::shared_ptr<Serializable> extractSerializableOrThrow(

@@ -41,13 +41,17 @@ jsi::Value makeSerializableClone(
     jsi::Runtime &rt,
     const jsi::Value &value,
     const jsi::Value &shouldRetainRemote,
-    const jsi::Value &nativeStateSource) {
+    const jsi::Value &nativeStateSource,
+    bool rejectWorkletHash) {
   std::shared_ptr<Serializable> serializable;
   if (value.isObject()) {
     auto object = value.asObject(rt);
     if (!object.getProperty(rt, "__workletHash").isUndefined()) {
-      throw std::runtime_error(
-          "[Worklets] Returning values with __workletHash from a Worklet Runtime is only supported in Bundle Mode.");
+      if (rejectWorkletHash) {
+        throw std::runtime_error(
+            "[Worklets] Returning values with __workletHash from a Worklet Runtime is only supported in Bundle Mode.");
+      }
+      return makeSerializableWorklet(rt, object, false);
     } else if (!object.getProperty(rt, "__init").isUndefined()) {
       return makeSerializableInitializer(rt, object);
     } else if (object.isFunction(rt)) {

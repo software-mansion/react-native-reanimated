@@ -6,13 +6,19 @@ import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
   if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-    test('rejects a return value with a worklet hash in Legacy Eval mode', async () => {
-      await expect(() =>
+    test('rejects a return value with a worklet hash in Legacy Eval mode', () => {
+      let message: string | undefined;
+      try {
         runOnUISync(() => {
           'worklet';
           return { __workletHash: 123 };
-        })
-      ).toThrow('Returning values with __workletHash');
+        });
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
+      expect(message?.includes('Returning values with __workletHash')).toBe(
+        true
+      );
     });
   }
 

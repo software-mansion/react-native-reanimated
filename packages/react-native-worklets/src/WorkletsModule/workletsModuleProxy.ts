@@ -231,7 +231,8 @@ export interface WorkletsModuleProxy {
   /** @deprecated Don't use unless you have to. */
   createSerializableLEGACY<TValue>(
     value: TValue,
-    nativeStateSource: object | undefined
+    nativeStateSource: object | undefined,
+    rejectWorkletHash: boolean
   ): SerializableRef<TValue>;
 }
 

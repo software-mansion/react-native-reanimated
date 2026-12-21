@@ -5,7 +5,7 @@ import { getStaticFeatureFlag } from './featureFlags/featureFlags';
 import { addNoBundleModeGuardImplementation } from './guardImplementation';
 import {
   createSerializable,
-  makeShareableCloneOnUIRecursive,
+  serializeWorkletResult,
 } from './memory/serializable';
 import type { RemoteFunction, SerializableRef } from './memory/types';
 import { RuntimeKind } from './runtimeKind';
@@ -182,7 +182,7 @@ export function runOnUISync<Args extends unknown[], ReturnValue>(
     createSerializable(() => {
       'worklet';
       const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
+      return serializeWorkletResult(result);
     }),
     SHOULD_CAPTURE_SCHEDULE_STACK ? (new Error().stack ?? '') : undefined
   );
