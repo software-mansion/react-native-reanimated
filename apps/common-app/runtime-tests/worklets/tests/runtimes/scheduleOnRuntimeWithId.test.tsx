@@ -153,26 +153,7 @@ describe('scheduleOnRuntimeWithId', () => {
     await waitForNotification(PASS_NOTIFICATION);
     expect(value).toBe(42);
   });
-  test('schedules between different Worker Runtimes only in Bundle Mode', async () => {
-    if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-      const result = runOnRuntimeSyncWithId(workletRuntime1.runtimeId, () => {
-        'worklet';
-        try {
-          scheduleOnRuntimeWithId(workletRuntime2.runtimeId, () => {
-            'worklet';
-          });
-          return '';
-        } catch (error) {
-          return error instanceof Error ? error.message : String(error);
-        }
-      });
-
-      expect(result).toBe(
-        '[Worklets] Scheduling between Worker Runtimes requires Bundle Mode.'
-      );
-      return;
-    }
-
+  test('from Worker Runtime to other Worker Runtime', async () => {
     scheduleOnRuntime(workletRuntime1, () => {
       'worklet';
       scheduleOnRuntimeWithId(workletRuntime2.runtimeId, () => {
