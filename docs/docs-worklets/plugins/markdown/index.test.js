@@ -127,14 +127,14 @@ test('relative source-file links use the resolved page URL', async () => {
     baseUrl,
     sourcePermalinks: new Map([
       [
-        path.join(siteDir, 'docs/bundleMode/importForwarding.mdx'),
-        `${baseUrl}docs/bundleMode/importForwarding`,
+        path.join(siteDir, 'docs/bundleModeFeatures/importForwarding.mdx'),
+        `${baseUrl}docs/bundleModeFeatures/importForwarding`,
       ],
     ]),
   });
   assert.match(
     markdown,
-    /\[import forwarding\]\(https:\/\/docs.example.com\/preview\/worklets\/docs\/bundleMode\/importForwarding\)/
+    /\[import forwarding\]\(https:\/\/docs.example.com\/preview\/worklets\/docs\/bundleModeFeatures\/importForwarding\)/
   );
   assert.doesNotMatch(markdown, /importForwarding\.mdx/);
 });

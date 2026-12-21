@@ -1,5 +1,6 @@
 ---
 title: Integrating with Worklets from C++
+sidebar_label: "Integrating with Worklets from C+\u2060+"
 ---
 
 # Integrating with Worklets from C++
