@@ -37,7 +37,9 @@ jsi::Value makeSerializableClone(
   std::shared_ptr<Serializable> serializable;
   if (value.isObject()) {
     auto object = value.asObject(rt);
-    if (!object.getProperty(rt, "__workletHash").isUndefined()) {
+    const auto workletHash = object.getProperty(rt, "__workletHash");
+    if (!workletHash.isUndefined() &&
+        extractSerializableOrThrow(rt, workletHash)->valueType() != Serializable::ValueType::UndefinedType) {
       return SerializableJSRef::newNativeStateObject(
           rt, std::make_shared<SerializableWorklet>(rt, object, rejectWorkletHash));
     } else if (object.isFunction(rt)) {
