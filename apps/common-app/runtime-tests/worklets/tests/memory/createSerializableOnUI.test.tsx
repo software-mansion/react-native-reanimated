@@ -6,23 +6,19 @@ import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
   if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
-    test('preserves an undefined worklet hash in a Legacy Eval return value', () => {
-      const value = runOnUISync(() => {
+    test('preserves worklet hash properties on ordinary Legacy Eval return values', () => {
+      const [defined, absent] = runOnUISync(() => {
         'worklet';
-        return { __workletHash: undefined, label: 'data' };
+        return [
+          { __workletHash: 123, label: 'defined' },
+          { __workletHash: undefined, label: 'undefined' },
+        ] as const;
       });
 
-      expect(value.__workletHash).toBe(undefined);
-      expect(value.label).toBe('data');
-    });
-
-    test('rejects a return value with a worklet hash in Legacy Eval mode', () => {
-      expect(() =>
-        runOnUISync(() => {
-          'worklet';
-          return { __workletHash: 123 };
-        })
-      ).toThrowSynchronously('Returning values with __workletHash');
+      expect(defined.__workletHash).toBe(123);
+      expect(defined.label).toBe('defined');
+      expect(absent.__workletHash).toBe(undefined);
+      expect(absent.label).toBe('undefined');
     });
   }
 
