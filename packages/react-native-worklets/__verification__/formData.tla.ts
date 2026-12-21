@@ -1,4 +1,4 @@
-import { FormData } from '../packages/react-native-worklets/src/networking/FormData';
+import { FormData } from '../src/networking/FormData';
 
 let form = new FormData();
 let expected: [string, string][] = [];
