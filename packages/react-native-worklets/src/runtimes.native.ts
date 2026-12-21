@@ -15,7 +15,7 @@ import {
 } from './initializers/initializers';
 import {
   createSerializable,
-  makeShareableCloneOnUIRecursive,
+  serializeWorkletResult,
 } from './memory/serializable';
 import { serializableMappingCache } from './memory/serializableMappingCache';
 import type { SerializableRef } from './memory/types';
@@ -372,7 +372,7 @@ export function runOnRuntimeSync<Args extends unknown[], ReturnValue>(
     createSerializable(() => {
       'worklet';
       const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
+      return serializeWorkletResult(result);
     }),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
@@ -422,7 +422,7 @@ export function runOnRuntimeSyncWithId<Args extends unknown[], ReturnValue>(
     createSerializable(() => {
       'worklet';
       const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
+      return serializeWorkletResult(result);
     }),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
