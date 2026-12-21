@@ -123,14 +123,10 @@ function enableVirtualModuleSymbolication(config, base = config) {
     const { platform, minify } = graph.transformOptions;
     const refreshKey = (file) => {
       const relative = path.relative(root, file.slice('virtual:'.length));
-      const pathname = relative
-        .split(path.sep)
-        .map(encodeURIComponent)
-        .join('/');
       return refreshMapKey(
         platform,
         minify,
-        path.posix.resolve('/', pathname) + '.bundle'
+        path.posix.resolve('/', toBundlePathname(relative))
       );
     };
     for (const file of delta.deleted) {
@@ -155,6 +151,11 @@ function enableVirtualModuleSymbolication(config, base = config) {
         const source = file.replace(inlineModuleFrameRegex, '$1$2');
         maps.set(refreshKey(file), {
           file: source,
+          absoluteKey: refreshMapKey(
+            platform,
+            minify,
+            toBundlePathname(file.slice('virtual:'.length))
+          ),
           map: new TraceMap({ ...map, version: 3, sources: [source] }),
         });
       }
@@ -187,31 +188,47 @@ function enableVirtualModuleSymbolication(config, base = config) {
       url &&
       findRefreshMap(
         activeMaps,
-        refreshMapKey(
-          url.searchParams.get('platform'),
-          ['true', '1'].includes(url.searchParams.get('minify')),
-          url.pathname
-        )
+        url.searchParams.get('platform'),
+        ['true', '1'].includes(url.searchParams.get('minify')),
+        url.pathname
       );
     return mapRefreshFrame(entry, frame) ?? { file };
   };
 }
 
-function refreshMapKey(platform, minify, pathname) {
-  return JSON.stringify([platform ?? '', Boolean(minify), pathname]);
+function toBundlePathname(file) {
+  return file.split(path.sep).map(encodeURIComponent).join('/') + '.bundle';
 }
 
-function findRefreshMap(activeMaps, key) {
-  let entry;
+function refreshMapKey(platform, minify, pathname) {
+  return [platform ?? '', Boolean(minify), pathname].join(':');
+}
+
+function findRefreshMap(activeMaps, platform, minify, pathname) {
+  const key = refreshMapKey(platform, minify, pathname);
+  const prefix = refreshMapKey(platform, minify, '');
+  let exact;
+  const sameEnding = new Map();
   for (const ref of activeMaps) {
     const maps = ref.deref();
-    if (maps) {
-      entry = maps.get(key) ?? entry;
-    } else {
+    if (!maps) {
       activeMaps.delete(ref);
+      continue;
+    }
+    exact = maps.get(key) ?? exact;
+    for (const entry of maps.values()) {
+      if (
+        entry.absoluteKey.startsWith(prefix) &&
+        entry.absoluteKey.endsWith(pathname)
+      ) {
+        sameEnding.set(entry.file, entry);
+      }
     }
   }
-  return entry;
+  if (exact) {
+    return exact;
+  }
+  return sameEnding.size === 1 ? [...sameEnding.values()][0] : undefined;
 }
 
 function mapRefreshFrame(entry, { lineNumber, column }) {
