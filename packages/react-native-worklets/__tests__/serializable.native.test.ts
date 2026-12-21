@@ -1,4 +1,7 @@
-import { createSerializable, createWorkletRuntime } from 'react-native-worklets';
+import {
+  createSerializable,
+  createWorkletRuntime,
+} from 'react-native-worklets';
 
 jest.mock('react-native-worklets/initializers/initializers', () => ({
   init: () => {},
