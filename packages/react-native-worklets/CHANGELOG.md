@@ -6,8 +6,6 @@
 
 ### 🛠 Breaking changes
 
-- Scheduling between different Worker Runtimes now requires Bundle Mode. ([#12018](https://github.com/software-mansion/react-native-reanimated/pull/12018) by [@tjzel](https://github.com/tjzel))
-
 ### 🎉 New features
 
 ### 🐛 Bug fixes
