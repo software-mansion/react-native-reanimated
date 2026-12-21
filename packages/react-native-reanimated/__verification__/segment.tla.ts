@@ -1,4 +1,4 @@
-import { interpolate } from '../packages/react-native-reanimated/src/interpolation';
+import { interpolate } from '../src/interpolation';
 
 let sample: number[] = [];
 let actual = 0;
