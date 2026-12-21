@@ -1,4 +1,4 @@
-import { AbortController } from '../packages/react-native-worklets/src/networking/AbortController';
+import { AbortController } from '../src/networking/AbortController';
 
 let registrations: ('listener' | 'handler' | 'clear')[] = [];
 let actual = '';
