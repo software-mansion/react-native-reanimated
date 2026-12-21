@@ -46,6 +46,21 @@ describe('runOnRuntimeSync', () => {
     expect(result).toBe(42);
   });
 
+  if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    test('schedules a worklet from one Worker Runtime to another', async () => {
+      scheduleOnRuntime(workletRuntime1, () => {
+        'worklet';
+        scheduleOnRuntime(workletRuntime2, () => {
+          'worklet';
+          scheduleOnRN(callbackPass, 42);
+        });
+      });
+
+      await waitForNotification(PASS_NOTIFICATION);
+      expect(value).toBe(42);
+    });
+  }
+
   if (globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     test('schedules on UI Runtime to a Worker Runtime', async () => {
       scheduleOnUI(() => {
