@@ -13,9 +13,11 @@
 #import <worklets/apple/IOSUIScheduler.h>
 #import <worklets/apple/Networking/AppleNetworkingBackend.h>
 #import <worklets/apple/ScriptLoader.h>
+#import <worklets/apple/SlowAnimations.h>
 #import <worklets/apple/WorkletsModule.h>
 
 #import <Foundation/Foundation.h>
+#import <QuartzCore/QuartzCore.h>
 
 #import <React/RCTBridge+Private.h>
 #import <React/RCTCallInvoker.h>
@@ -188,6 +190,7 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(toggleSlowAnimationsOnUIRuntime)
                                     animationFrameQueue_](std::function<void(const double)> &&callback) -> void {
         [animationFrameQueue requestAnimationFrame:callback];
       },
+      .getAnimationTimestamp = [] { return calculateTimestampWithSlowAnimations(CACurrentMediaTime()); },
       .nativeLoggingHook = makeNativeLoggingHook(),
       .networkingBackend = std::make_shared<AppleNetworkingBackend>()});
 }

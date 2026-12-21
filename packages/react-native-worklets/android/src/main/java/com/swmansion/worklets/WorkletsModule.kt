@@ -98,6 +98,10 @@ class WorkletsModule(
 
     /** @noinspection unused */
     @DoNotStrip
+    fun getAnimationTimestamp(): Double = mAnimationFrameQueue.getAnimationTimestamp()
+
+    /** @noinspection unused */
+    @DoNotStrip
     fun isOnJSQueueThread(): Boolean = reactApplicationContext.isOnJSQueueThread
 
     /** @noinspection unused */
