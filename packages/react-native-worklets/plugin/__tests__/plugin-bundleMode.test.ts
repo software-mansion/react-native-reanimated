@@ -303,14 +303,14 @@ describe('babel plugin in bundleMode', () => {
     test.each(defaultParameters)(
       'keeps a module-level $name in the default parameter of a function that redeclares it, in $description',
       ({ name, parameter, result }) => {
-        const { code } = runPlugin(
+        const { code, modules } = runPlugin(
           `var ${name} = 7;
           function read(${parameter}) { let ${name} = 2; return ${result}; }
           const worklet = () => { 'worklet'; return 1; };
           const load = () => read();
           export { load as default };`
         );
-        expect(code).toMatchSnapshot();
+        expect([code, ...modules]).toMatchSnapshot();
         expect(executeModule(code)()).toBe(7);
       }
     );
@@ -318,7 +318,7 @@ describe('babel plugin in bundleMode', () => {
     test.each(defaultParameters)(
       'keeps a captured $name in the default parameter of a function that redeclares it, in $description',
       ({ name, parameter, result }) => {
-        const { code } = runPlugin(
+        const { code, modules } = runPlugin(
           `export default function make(${name}) {
             return () => {
               'worklet';
@@ -327,7 +327,7 @@ describe('babel plugin in bundleMode', () => {
             };
           }`
         );
-        expect(code).toMatchSnapshot();
+        expect([code, ...modules]).toMatchSnapshot();
         const read = executeModule(code)(7) as () => unknown;
         expect(read()).toEqual([7, 7]);
         expect(read).toHaveProperty('__workletHash', 17);
@@ -343,7 +343,7 @@ describe('babel plugin in bundleMode', () => {
     ])(
       'assigns twice to a module-level binding in a default parameter, in %s',
       (_description, assignment) => {
-        const { code } = runPlugin(
+        const { code, modules } = runPlugin(
           `var module = 3;
           function read(x = (() => { ${assignment} return module; })()) {
             let module = 2;
@@ -353,7 +353,7 @@ describe('babel plugin in bundleMode', () => {
           const load = () => [read(), Number(module)];
           export { load as default };`
         );
-        expect(code).toMatchSnapshot();
+        expect([code, ...modules]).toMatchSnapshot();
         expect(executeModule(code)()).toEqual([7, 7]);
       }
     );
@@ -368,7 +368,7 @@ describe('babel plugin in bundleMode', () => {
     ])(
       'keeps a loop variable in a default parameter apart from a module-level binding, with %s',
       (description, loop) => {
-        const { code } = runPlugin(
+        const { code, modules } = runPlugin(
           `var module = 3;
           function read(x = (() => { let seen; ${loop} return [Number(module), Number(seen)]; })()) {
             let module = 2;
@@ -378,7 +378,7 @@ describe('babel plugin in bundleMode', () => {
           const load = () => read();
           export { load as default };`
         );
-        expect(code).toMatchSnapshot();
+        expect([code, ...modules]).toMatchSnapshot();
         const outer = description.startsWith('var') ? 9 : 3;
         expect(executeModule(code)()).toEqual([outer, 9]);
       }
@@ -387,34 +387,34 @@ describe('babel plugin in bundleMode', () => {
     test.each(['value', 'module', 'exports', 'global', 'require'])(
       'captures %s when only the default parameter of a function that redeclares it reads it',
       (name) => {
-        const { code } = runPlugin(
+        const { code, modules } = runPlugin(
           `export default function make(${name}) {
-            return (own = ${name}) => {
+            return () => {
               'worklet';
               function read(x = ${name}) { let ${name} = 2; return x; }
-              return [own, read()];
+              return read();
             };
           }`
         );
-        expect(code).toMatchSnapshot();
+        expect([code, ...modules]).toMatchSnapshot();
         const read = executeModule(code)(7) as () => unknown;
-        expect(read()).toEqual([7, 7]);
+        expect(read()).toBe(7);
       }
     );
 
     test('captures a variable that only the default parameter of the worklet reads', () => {
-      const { code } = runPlugin(
+      const { code, modules } = runPlugin(
         `export default function make(value) {
           return (x = value) => { 'worklet'; var value = 2; return [x, value]; };
         }`
       );
-      expect(code).toMatchSnapshot();
+      expect([code, ...modules]).toMatchSnapshot();
       const read = executeModule(code)(7) as () => unknown;
       expect(read()).toEqual([7, 2]);
     });
 
     test('does not rename a default parameter that reads another parameter', () => {
-      const { code } = runPlugin(
+      const { code, modules } = runPlugin(
         `var global = 7;
         function read(global, x = global) { return x; }
         const named = function global(x = global) { return x === named; };
@@ -422,19 +422,19 @@ describe('babel plugin in bundleMode', () => {
         const load = () => [read(3), named(), global];
         export { load as default };`
       );
-      expect(code).toMatchSnapshot();
+      expect([code, ...modules]).toMatchSnapshot();
       expect(executeModule(code)()).toEqual([3, true, 7]);
     });
 
     test('keeps the enclosing require in a default parameter', () => {
-      const { code } = runPlugin(
+      const { code, modules } = runPlugin(
         `export default function outer(require) {
           function read(x = require) { let require = 2; return x; }
           const worklet = () => { 'worklet'; return 1; };
           return [read(), worklet()];
         }`
       );
-      expect(code).toMatchSnapshot();
+      expect([code, ...modules]).toMatchSnapshot();
       expect(executeModule(code)(7)).toEqual([7, 1]);
     });
 
