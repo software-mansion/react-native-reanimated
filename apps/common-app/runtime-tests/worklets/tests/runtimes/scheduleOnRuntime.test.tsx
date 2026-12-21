@@ -62,7 +62,26 @@ describe('scheduleOnRuntime', () => {
     expect(value).toBe(42);
   });
 
-  test('schedules on Worker Runtime to another Worker Runtime', async () => {
+  test('schedules between different Worker Runtimes only in Bundle Mode', async () => {
+    if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+      const result = runOnRuntimeSync(workletRuntime1, () => {
+        'worklet';
+        try {
+          scheduleOnRuntime(workletRuntime2, () => {
+            'worklet';
+          });
+          return '';
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      });
+
+      expect(result).toBe(
+        '[Worklets] Scheduling between Worker Runtimes requires Bundle Mode.'
+      );
+      return;
+    }
+
     scheduleOnRuntime(workletRuntime1, () => {
       'worklet';
 
