@@ -181,7 +181,7 @@ export function createSerializable<TValue>(
   if (isHostObject(value)) {
     return cloneHostObject(value);
   }
-  if (isPlainJSObject(value) && value.__init) {
+  if (isPlainJSObject(value) && typeof value.__init === 'function') {
     return cloneInitializer(
       value,
       shouldPersistRemote,
@@ -191,7 +191,7 @@ export function createSerializable<TValue>(
   if (isPlainJSObject(value) && value.__workletContextObjectFactory) {
     return cloneContextObject(value);
   }
-  if ((isPlainJSObject(value) || isFunction) && isWorkletFunction(value)) {
+  if (isWorkletFunction(value)) {
     return cloneWorklet(value, shouldPersistRemote, depth);
   }
   if (isSynchronizable(value)) {

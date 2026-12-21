@@ -5,6 +5,29 @@ import { describe, expect, test } from '../../../ReJest/RuntimeTestsApi';
 import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
+  test('round-trips an object with a worklet hash as data', () => {
+    const value = runOnUISync(() => {
+      'worklet';
+      return { __workletHash: 123, label: 'data' };
+    });
+
+    expect(value.__workletHash).toBe(123);
+    expect(value.label).toBe('data');
+  });
+
+  test('round-trips an object with a non-callable initializer as data', () => {
+    const result = runOnUISync(
+      (value) => {
+        'worklet';
+        return value;
+      },
+      { __init: 123, label: 'data' }
+    );
+
+    expect(result.__init).toBe(123);
+    expect(result.label).toBe('data');
+  });
+
   test('createSerializableOnUIString', () => {
     // Arrange & Act
     const stringValue = runOnUISync(() => {

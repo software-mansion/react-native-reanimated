@@ -10,6 +10,8 @@
 
 ### 🐛 Bug fixes
 
+- Require callable worklets and initializer functions during serialization. ([#12018](https://github.com/software-mansion/react-native-reanimated/pull/12018) by [@tjzel](https://github.com/tjzel))
+
 ### 💡 Others
 
 ## 0.12.4 — 2026-11-30
