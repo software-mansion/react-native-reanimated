@@ -30,7 +30,7 @@ describe('Test createSerializableOnUI', () => {
 
   if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
     test('captures a legacy initializer from a getter once', () => {
-      const result = runOnUISync(() => {
+      const result: unknown = runOnUISync(() => {
         'worklet';
         let reads = 0;
         const initializer = () => {
@@ -44,7 +44,7 @@ describe('Test createSerializableOnUI', () => {
         };
       });
 
-      expect(result as unknown).toBe(42);
+      expect(typeof result === 'number' ? result : undefined).toBe(42);
     });
   }
 
