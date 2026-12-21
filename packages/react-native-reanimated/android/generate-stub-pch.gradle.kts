@@ -32,6 +32,10 @@ val generateStubPCHTask = tasks.register("generateStubPCH") {
                 if (!entryFile.endsWith("cmake_pch.hxx.cxx")) {
                     return@entry
                 }
+                val entrySource = File(entryFile)
+                if (!entrySource.exists()) {
+                    return@entry
+                }
                 val pchFile = File(entryFile.substring(0, entryFile.length - ".cxx".length) + ".pch")
                 if (!pchFile.exists() || pchFile.length() == 0L) {
                     pchFile.parentFile.mkdirs()
@@ -63,7 +67,7 @@ val generateStubPCHTask = tasks.register("generateStubPCH") {
                     }
                 }
                 // Ensure PCH is older than source so ninja rebuilds the real one during build
-                pchFile.setLastModified(File(entryFile).lastModified() - 1)
+                pchFile.setLastModified(maxOf(entrySource.lastModified() - 1, 0L))
             }
         }
     }
