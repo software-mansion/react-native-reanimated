@@ -52,6 +52,16 @@ namespace worklets {
 
 namespace {
 
+void requireSupportedSchedule(
+    jsi::Runtime &rt,
+    RuntimeData::RuntimeId source,
+    RuntimeData::RuntimeId target,
+    bool legacyEval) {
+  if (legacyEval && source > RuntimeData::uiRuntimeId && target > RuntimeData::uiRuntimeId && source != target) {
+    throw jsi::JSError(rt, "[Worklets] Scheduling between Worker Runtimes requires Bundle Mode.");
+  }
+}
+
 template <typename TCall>
   requires std::is_invocable_r_v<std::shared_ptr<Serializable>, TCall>
 std::shared_ptr<Serializable>
@@ -652,25 +662,27 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
   methods.addMethod(
       "scheduleOnRuntime",
-      [](jsi::Runtime &rt,
-         const std::shared_ptr<WorkletRuntimeHandle> &handle,
-         std::shared_ptr<SerializableWorklet> worklet,
-         const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
-         const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &resolve,
-         const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &reject,
-         const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
+      [hostRuntimeId = hostRuntimeId_, legacyEval = !isBundleModeEnabled()](
+          jsi::Runtime &rt,
+          const std::shared_ptr<WorkletRuntimeHandle> &handle,
+          std::shared_ptr<SerializableWorklet> worklet,
+          const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
+          const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &resolve,
+          const jsi_utils::OptionalArgument<std::shared_ptr<SerializableRemoteFunction>> &reject,
+          const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
         const auto workletRuntime = handle->getRuntime();
         if (!workletRuntime) [[unlikely]] {
           dropSerializableWorklet(rt, handle->getRuntimeName(), reject);
           return;
         }
+        requireSupportedSchedule(rt, hostRuntimeId, workletRuntime->getRuntimeId(), legacyEval);
         scheduleSerializableWorklet(
             rt, workletRuntime, std::move(worklet), arguments.value(), resolve, reject, scheduleStackArgument);
       });
 
   methods.addMethod(
       "scheduleOnRuntimeWithId",
-      [runtimeManager = runtimeManager_](
+      [runtimeManager = runtimeManager_, hostRuntimeId = hostRuntimeId_, legacyEval = !isBundleModeEnabled()](
           jsi::Runtime &rt,
           RuntimeData::RuntimeId runtimeId,
           std::shared_ptr<SerializableWorklet> worklet,
@@ -687,6 +699,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
           throw jsi::JSError(
               rt, "[Worklets] scheduleOnRuntimeWithId: no worklet runtime found for id " + std::to_string(runtimeId));
         }
+        requireSupportedSchedule(rt, hostRuntimeId, workletRuntime->getRuntimeId(), legacyEval);
         scheduleSerializableWorklet(
             rt, workletRuntime, std::move(worklet), arguments.value(), resolve, reject, scheduleStackArgument);
       });
