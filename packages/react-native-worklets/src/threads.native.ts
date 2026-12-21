@@ -5,7 +5,7 @@ import { getStaticFeatureFlag } from './featureFlags/featureFlags';
 import { addNoBundleModeGuardImplementation } from './guardImplementation';
 import {
   createSerializable,
-  makeShareableCloneOnUIRecursive,
+  serializeWorkletResult,
 } from './memory/serializable';
 import type { RemoteFunction, SerializableRef } from './memory/types';
 import { RuntimeKind } from './runtimeKind';
@@ -54,7 +54,7 @@ function runSyncUIJob<Args extends unknown[], ReturnValue>(
   args: Args
 ): SerializableRef<ReturnValue> {
   'worklet';
-  return makeShareableCloneOnUIRecursive(
+  return serializeWorkletResult(
     worklet(...args)
   ) as SerializableRef<ReturnValue>;
 }
