@@ -27104,14 +27104,14 @@ __metadata:
 
 "react-native-gesture-handler@patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-3a30d7e922.patch":
   version: 3.5.0
-  resolution: "react-native-gesture-handler@patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-3a30d7e922.patch::version=3.5.0&hash=8a32ec"
+  resolution: "react-native-gesture-handler@patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-3a30d7e922.patch::version=3.5.0&hash=d0a4d7"
   dependencies:
     "@types/react-test-renderer": "npm:^19.1.0"
     invariant: "npm:^2.2.4"
   peerDependencies:
     react: "*"
     react-native: "*"
-  checksum: 10/ee43e97a7751c7a9430da269a2db7fd6f1c6533eabcb5e686fbfb3175e720433600ccb75523fcf9d1963a3afcf257e3478b24da083963f69dfb266c905dd0262
+  checksum: 10/d4aba5f659ad5bdc05eeafd9374efa37ffdd466b74ed1c233c7537228f1d3ab54b37c8197accf68e9500d2728c999ecf37930c2847c54ba532fcf5872deb5d8e
   languageName: node
   linkType: hard
 

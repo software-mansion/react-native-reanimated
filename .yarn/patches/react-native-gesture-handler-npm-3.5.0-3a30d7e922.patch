@@ -1,27 +1,31 @@
-diff --git a/RNGestureHandler.podspec b/RNGestureHandler.podspec
-index 097da9e4ee5a17a048c58bbfca8a92c69ff5da0c..ff924b0ffd1d9fa6576cb9503f4f5e2dca6d6547 100644
---- a/RNGestureHandler.podspec
-+++ b/RNGestureHandler.podspec
-@@ -6,7 +6,7 @@ is_gh_example_app = ENV["GH_EXAMPLE_APP_NAME"] != nil
- compilation_metadata_dir = "CompilationDatabase"
- compilation_metadata_generation_flag = is_gh_example_app ? '-gen-cdb-fragment-path ' + compilation_metadata_dir : ''
- use_worklets = GestureHandlerUtils.react_native_worklets_supports_stable_api()
--worklets_flag = use_worklets ? '-DRNGH_USE_WORKLETS=1' : ''
-+worklets_flag = use_worklets ? '-DRNGH_USE_WORKLETS=1 -DWORKLETS_STABLE_API_TARGET=\\"0.14.0\\"' : ''
+diff --git a/.build/.buildSystem_debug b/.build/.buildSystem_debug
+new file mode 100644
+index 0000000000000000000000000000000000000000..c337257139e569398ce8bf081a54dbc7d1e0267d
+--- /dev/null
++++ b/.build/.buildSystem_debug
+@@ -0,0 +1 @@
++swiftbuild
+\ No newline at end of file
+diff --git a/.build/CACHEDIR.TAG b/.build/CACHEDIR.TAG
+new file mode 100644
+index 0000000000000000000000000000000000000000..b7ab0d883e974d20c05898291a6218954e18e5ef
+--- /dev/null
++++ b/.build/CACHEDIR.TAG
+@@ -0,0 +1,4 @@
++Signature: 8a477f597d28d172789f06886806bc55
++# This file is a cache directory tag created by (Swift Package Manager).
++# For information about cache directory tags, see:
++#.   http://www.brynosaurus.com/cachedir/
+\ No newline at end of file
+diff --git a/Package.swift b/Package.swift
+index 1226a2972852ba256c32d050655215f6f166d40d..465184affbe3c237647066ca5f4d444e6018b7ab 100644
+--- a/Package.swift
++++ b/Package.swift
+@@ -55,6 +55,7 @@ var cxxSettings: [CXXSetting] = [
  
- Pod::Spec.new do |s|
-   # NPM package specification
-diff --git a/android/src/main/jni/CMakeLists.txt b/android/src/main/jni/CMakeLists.txt
-index 3fc10f25a6a96f80a6e60c1ce56299505bb6ba58..246623e8e24709e8c76d934c676f98d9953f3dde 100644
---- a/android/src/main/jni/CMakeLists.txt
-+++ b/android/src/main/jni/CMakeLists.txt
-@@ -45,6 +45,8 @@ target_link_libraries(
+ if useWorklets {
+     cxxSettings.append(.define("RNGH_USE_WORKLETS", to: "1"))
++    cxxSettings.append(.define("WORKLETS_STABLE_API_TARGET", to: "\"0.14.0\""))
+ }
  
- if(RNGH_USE_WORKLETS)
-   find_package(react-native-worklets REQUIRED CONFIG)
--  target_compile_definitions(${PACKAGE_NAME} PRIVATE RNGH_USE_WORKLETS=1)
-+  target_compile_definitions(
-+    ${PACKAGE_NAME} PRIVATE RNGH_USE_WORKLETS=1 WORKLETS_STABLE_API_TARGET="0.14.0"
-+  )
-   target_link_libraries(${PACKAGE_NAME} react-native-worklets::worklets)
- endif()
+ let package = Package(
