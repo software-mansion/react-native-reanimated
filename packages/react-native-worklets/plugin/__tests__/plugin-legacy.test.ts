@@ -429,6 +429,7 @@ describe('babel plugin', () => {
         }`
       );
       expect(code).toMatch(/function read\(x=(recursive_\w+)\).*return\[\1,/);
+      expect(code).toMatchSnapshot();
     });
 
     test('supports recursive calls', () => {

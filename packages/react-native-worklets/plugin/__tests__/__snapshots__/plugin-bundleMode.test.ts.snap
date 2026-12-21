@@ -1,5 +1,662 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`babel plugin in bundleMode Metro virtual modules assigns twice to a module-level binding in a default parameter, in a for...in loop 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  for ([_module, _module] in {
+    17: 0
+  });
+  return _module;
+})()) {
+  let module = 2;
+  return Number(x);
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => [read(), Number(_module)];
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules assigns twice to a module-level binding in a default parameter, in a for...of loop 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  for ([_module, _module] of [[1, 7]]);
+  return _module;
+})()) {
+  let module = 2;
+  return Number(x);
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => [read(), Number(_module)];
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules assigns twice to a module-level binding in a default parameter, in an array pattern 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  [_module, _module] = [1, 7];
+  return _module;
+})()) {
+  let module = 2;
+  return Number(x);
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => [read(), Number(_module)];
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules assigns twice to a module-level binding in a default parameter, in an object pattern 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  ({
+    a: _module,
+    b: _module
+  } = {
+    a: 1,
+    b: 7
+  });
+  return _module;
+})()) {
+  let module = 2;
+  return Number(x);
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => [read(), Number(_module)];
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules assigns twice to a module-level binding in a default parameter, in an update 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  _module++;
+  _module--;
+  _module = 7;
+  return _module;
+})()) {
+  let module = 2;
+  return Number(x);
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => [read(), Number(_module)];
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules captures a variable that only the default parameter of the worklet reads 1`] = `
+"export default function make(value) {
+  return require("metro:inline;base64,<worklet>").default([value]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules captures exports when only the default parameter of a function that redeclares it reads it 1`] = `
+"export default function make(exports) {
+  return require("metro:inline;base64,<worklet>").default([exports]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules captures global when only the default parameter of a function that redeclares it reads it 1`] = `
+"export default function make(global) {
+  return require("metro:inline;base64,<worklet>").default([global]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules captures module when only the default parameter of a function that redeclares it reads it 1`] = `
+"export default function make(module) {
+  return require("metro:inline;base64,<worklet>").default([module]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules captures require when only the default parameter of a function that redeclares it reads it 1`] = `
+"export default function make(_require) {
+  return require("metro:inline;base64,<worklet>").default([_require]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules captures value when only the default parameter of a function that redeclares it reads it 1`] = `
+"export default function make(value) {
+  return require("metro:inline;base64,<worklet>").default([value]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules does not rename a default parameter that reads another parameter 1`] = `
+"var _global = 7;
+function read(global, x = global) {
+  return x;
+}
+const named = function global(x = global) {
+  return x === named;
+};
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => [read(3), named(), _global];
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured exports in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"export default function make(exports) {
+  return require("metro:inline;base64,<worklet>").default([exports]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured exports in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"export default function make(exports) {
+  return require("metro:inline;base64,<worklet>").default([exports]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured exports in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"export default function make(exports) {
+  return require("metro:inline;base64,<worklet>").default([exports]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured exports in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"export default function make(exports) {
+  return require("metro:inline;base64,<worklet>").default([exports]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured exports in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"export default function make(exports) {
+  return require("metro:inline;base64,<worklet>").default([exports]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured exports in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"export default function make(exports) {
+  return require("metro:inline;base64,<worklet>").default([exports]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured global in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"export default function make(global) {
+  return require("metro:inline;base64,<worklet>").default([global]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured global in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"export default function make(global) {
+  return require("metro:inline;base64,<worklet>").default([global]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured global in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"export default function make(global) {
+  return require("metro:inline;base64,<worklet>").default([global]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured global in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"export default function make(global) {
+  return require("metro:inline;base64,<worklet>").default([global]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured global in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"export default function make(global) {
+  return require("metro:inline;base64,<worklet>").default([global]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured global in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"export default function make(global) {
+  return require("metro:inline;base64,<worklet>").default([global]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured module in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"export default function make(module) {
+  return require("metro:inline;base64,<worklet>").default([module]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured module in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"export default function make(module) {
+  return require("metro:inline;base64,<worklet>").default([module]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured module in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"export default function make(module) {
+  return require("metro:inline;base64,<worklet>").default([module]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured module in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"export default function make(module) {
+  return require("metro:inline;base64,<worklet>").default([module]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured module in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"export default function make(module) {
+  return require("metro:inline;base64,<worklet>").default([module]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured module in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"export default function make(module) {
+  return require("metro:inline;base64,<worklet>").default([module]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured require in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"export default function make(_require) {
+  return require("metro:inline;base64,<worklet>").default([_require]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured require in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"export default function make(_require) {
+  return require("metro:inline;base64,<worklet>").default([_require]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured require in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"export default function make(_require) {
+  return require("metro:inline;base64,<worklet>").default([_require]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured require in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"export default function make(_require) {
+  return require("metro:inline;base64,<worklet>").default([_require]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured require in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"export default function make(_require) {
+  return require("metro:inline;base64,<worklet>").default([_require]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a captured require in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"export default function make(_require) {
+  return require("metro:inline;base64,<worklet>").default([_require]);
+}"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a loop variable in a default parameter apart from a module-level binding, with a pattern in for...of 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  let seen;
+  for (let [module] of [[9]]) seen = module;
+  return [Number(_module), Number(seen)];
+})()) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a loop variable in a default parameter apart from a module-level binding, with const in for...of 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  let seen;
+  for (const module of [9]) seen = module;
+  return [Number(_module), Number(seen)];
+})()) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a loop variable in a default parameter apart from a module-level binding, with let in for 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  let seen;
+  for (let module = 9; !seen;) seen = module;
+  return [Number(_module), Number(seen)];
+})()) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a loop variable in a default parameter apart from a module-level binding, with let in for...in 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  let seen;
+  for (let module in {
+    9: 0
+  }) seen = module;
+  return [Number(_module), Number(seen)];
+})()) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a loop variable in a default parameter apart from a module-level binding, with let in for...of 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  let seen;
+  for (let module of [9]) seen = module;
+  return [Number(_module), Number(seen)];
+})()) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a loop variable in a default parameter apart from a module-level binding, with var in for...of 1`] = `
+"var _module = 3;
+function read(x = (() => {
+  let seen;
+  for (var module of [9]) seen = module;
+  return [Number(module), Number(seen)];
+})()) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level exports in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"var _exports = 7;
+function read({
+  x = _exports
+} = {}) {
+  let exports = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level exports in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"var _exports = 7;
+function read(x = () => _exports) {
+  let exports = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level exports in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"var _exports = 7;
+function read(x = (y = _exports) => {
+  var exports = 3;
+  return y;
+}) {
+  let exports = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level exports in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"var _exports = 7;
+function read(...[x = _exports]) {
+  let exports = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level exports in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"var _exports = 7;
+function read(x = _exports) {
+  let exports = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level exports in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"var _exports = 7;
+function read(x = {
+  exports: _exports
+}) {
+  let exports = 2;
+  return x.exports;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level global in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"var _global = 7;
+function read({
+  x = _global
+} = {}) {
+  let global = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level global in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"var _global = 7;
+function read(x = () => _global) {
+  let global = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level global in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"var _global = 7;
+function read(x = (y = _global) => {
+  var global = 3;
+  return y;
+}) {
+  let global = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level global in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"var _global = 7;
+function read(...[x = _global]) {
+  let global = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level global in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"var _global = 7;
+function read(x = _global) {
+  let global = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level global in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"var _global = 7;
+function read(x = {
+  global: _global
+}) {
+  let global = 2;
+  return x.global;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level module in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"var _module = 7;
+function read({
+  x = _module
+} = {}) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level module in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"var _module = 7;
+function read(x = () => _module) {
+  let module = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level module in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"var _module = 7;
+function read(x = (y = _module) => {
+  var module = 3;
+  return y;
+}) {
+  let module = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level module in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"var _module = 7;
+function read(...[x = _module]) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level module in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"var _module = 7;
+function read(x = _module) {
+  let module = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level module in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"var _module = 7;
+function read(x = {
+  module: _module
+}) {
+  let module = 2;
+  return x.module;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level require in the default parameter of a function that redeclares it, in a destructuring pattern 1`] = `
+"var _require = 7;
+function read({
+  x = _require
+} = {}) {
+  let require = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level require in the default parameter of a function that redeclares it, in a nested function 1`] = `
+"var _require = 7;
+function read(x = () => _require) {
+  let require = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level require in the default parameter of a function that redeclares it, in a nested function with its own default 1`] = `
+"var _require = 7;
+function read(x = (y = _require) => {
+  var require = 3;
+  return y;
+}) {
+  let require = 2;
+  return x();
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level require in the default parameter of a function that redeclares it, in an array pattern in a rest element 1`] = `
+"var _require = 7;
+function read(...[x = _require]) {
+  let require = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level require in the default parameter of a function that redeclares it, in an identifier 1`] = `
+"var _require = 7;
+function read(x = _require) {
+  let require = 2;
+  return x;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps a module-level require in the default parameter of a function that redeclares it, in an object shorthand 1`] = `
+"var _require = 7;
+function read(x = {
+  require: _require
+}) {
+  let require = 2;
+  return x.require;
+}
+const worklet = require("metro:inline;base64,<worklet>").default;
+const load = () => read();
+export { load as default };"
+`;
+
 exports[`babel plugin in bundleMode Metro virtual modules keeps default and named imports live in a worklet with captures 1`] = `
 ""worklet-module";
 
@@ -16,6 +673,17 @@ export default (function testTs1Factory([offset]) {
   testTs1.__workletHash = module.id;
   return testTs1;
 });"
+`;
+
+exports[`babel plugin in bundleMode Metro virtual modules keeps the enclosing require in a default parameter 1`] = `
+"export default function outer(_require) {
+  function read(x = _require) {
+    let require = 2;
+    return x;
+  }
+  const worklet = require("metro:inline;base64,<worklet>").default;
+  return [read(), worklet()];
+}"
 `;
 
 exports[`babel plugin in bundleMode Metro virtual modules loads nested virtual modules when an import is named require 1`] = `

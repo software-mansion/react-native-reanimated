@@ -310,6 +310,7 @@ describe('babel plugin in bundleMode', () => {
           const load = () => read();
           export { load as default };`
         );
+        expect(code).toMatchSnapshot();
         expect(executeModule(code)()).toBe(7);
       }
     );
@@ -326,6 +327,7 @@ describe('babel plugin in bundleMode', () => {
             };
           }`
         );
+        expect(code).toMatchSnapshot();
         const read = executeModule(code)(7) as () => unknown;
         expect(read()).toEqual([7, 7]);
         expect(read).toHaveProperty('__workletHash', 17);
@@ -351,6 +353,7 @@ describe('babel plugin in bundleMode', () => {
           const load = () => [read(), Number(module)];
           export { load as default };`
         );
+        expect(code).toMatchSnapshot();
         expect(executeModule(code)()).toEqual([7, 7]);
       }
     );
@@ -375,6 +378,7 @@ describe('babel plugin in bundleMode', () => {
           const load = () => read();
           export { load as default };`
         );
+        expect(code).toMatchSnapshot();
         const outer = description.startsWith('var') ? 9 : 3;
         expect(executeModule(code)()).toEqual([outer, 9]);
       }
@@ -392,6 +396,7 @@ describe('babel plugin in bundleMode', () => {
             };
           }`
         );
+        expect(code).toMatchSnapshot();
         const read = executeModule(code)(7) as () => unknown;
         expect(read()).toEqual([7, 7]);
       }
@@ -403,6 +408,7 @@ describe('babel plugin in bundleMode', () => {
           return (x = value) => { 'worklet'; var value = 2; return [x, value]; };
         }`
       );
+      expect(code).toMatchSnapshot();
       const read = executeModule(code)(7) as () => unknown;
       expect(read()).toEqual([7, 2]);
     });
@@ -416,6 +422,7 @@ describe('babel plugin in bundleMode', () => {
         const load = () => [read(3), named(), global];
         export { load as default };`
       );
+      expect(code).toMatchSnapshot();
       expect(executeModule(code)()).toEqual([3, true, 7]);
     });
 
@@ -427,6 +434,7 @@ describe('babel plugin in bundleMode', () => {
           return [read(), worklet()];
         }`
       );
+      expect(code).toMatchSnapshot();
       expect(executeModule(code)(7)).toEqual([7, 1]);
     });
 
