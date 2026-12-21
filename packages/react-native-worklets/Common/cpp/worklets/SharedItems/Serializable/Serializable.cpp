@@ -36,7 +36,9 @@ jsi::Value makeSerializableClone(
   std::shared_ptr<Serializable> serializable;
   if (value.isObject()) {
     auto object = value.asObject(rt);
-    if (!object.getProperty(rt, "__workletHash").isUndefined()) {
+    const auto &source = nativeStateSource.isObject() ? nativeStateSource : value;
+    const auto sourceObject = source.asObject(rt);
+    if (sourceObject.isFunction(rt) && !object.getProperty(rt, "__workletHash").isUndefined()) {
       // We pass `false` because this function is invoked only
       // by `makeSerializableCloneOnUIRecursive` which doesn't
       // make Retaining Serializables.
