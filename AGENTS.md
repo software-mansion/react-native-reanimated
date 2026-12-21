@@ -99,7 +99,7 @@ clang++ -std=c++20 -fsyntax-only -DWORKLETS_STABLE_API_TARGET='"0.14.0"' \
 
 ## Tests
 
-- TLA-ts models in `verification/` check TypeScript code with a fixed set of inputs. See [the run instructions](verification/README.md).
+- Each package keeps its TLA-ts models and run instructions in `__verification__/`. These models check TypeScript code with a fixed set of inputs.
 - Jest: per-package configs. Reanimated has the projects `native`, `ios`, `android` and `web`. `packages/react-native-reanimated/jest/resolver.js` forces web variants for the modules listed in `WEB_ONLY_IN_JEST` (`useAnimatedStyle`, `mutables` and others), so a green `native` project does not prove that a `.native.ts` file ran.
 - Type tests: `__typetests__/*.tst.ts` through `scripts/test-ts.sh` (tstyche).
 - Runtime tests (ReJest, on device): suites in `apps/common-app/runtime-tests/{reanimated,worklets,self-tests}`, harness in `apps/common-app/runtime-tests/ReJest`, entry points `apps/fabric-example/index.runtimeTests.*.js`. Driver:
