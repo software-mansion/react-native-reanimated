@@ -1,5 +1,5 @@
-import type { NetworkingEventListener } from '../packages/react-native-worklets/src/networking/events';
-import { XMLHttpRequest } from '../packages/react-native-worklets/src/networking/XMLHttpRequest';
+import type { NetworkingEventListener } from '../src/networking/events';
+import { XMLHttpRequest } from '../src/networking/XMLHttpRequest';
 
 let actual = '';
 let expected = '';
