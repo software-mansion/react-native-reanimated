@@ -24,7 +24,7 @@ Bundle Mode gives worklet functions access to your JavaScript bundle. To use a t
 
 ### Worklets 0.15
 
-[Set up Bundle Mode](https://github.com/software-mansion/react-native-reanimated/blob/93ba8fda3a9c0cec29ec79bc845879f0f5a02878/docs/docs-worklets/docs/bundleMode/setup.mdx) with Metro 0.87.4 or newer and a transformer that supports virtual modules. No Metro patches are needed.
+[Set up Bundle Mode](https://github.com/software-mansion/react-native-reanimated/blob/8db15e04a33909b6ce7dbad8c6f566a8e9e27a42/docs/docs-worklets/docs/bundleMode/setup.mdx) with Metro 0.87.4 or newer and a transformer that supports virtual modules. No Metro patches are needed.
 
 1. Set `bundleMode: true` on `react-native-worklets/plugin`, or use `react-native-worklets/plugin-oxc/babel`, which always enables Bundle Mode. On Expo, set both `worklets: false` and `reanimated: false` on `babel-preset-expo` so it doesn't add a second plugin.
 1. Apply `getBundleModeMetroConfig` from `react-native-worklets/bundleMode` after merging your Metro settings.
