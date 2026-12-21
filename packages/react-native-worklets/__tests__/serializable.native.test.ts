@@ -1,4 +1,8 @@
-import { createSerializable, createWorkletRuntime } from 'react-native-worklets';
+import {
+  createSerializable,
+  createWorkletRuntime,
+} from 'react-native-worklets';
+import { WorkletsModule } from 'react-native-worklets/WorkletsModule/NativeWorklets';
 
 jest.mock('react-native-worklets/initializers/initializers', () => ({
   init: () => {},
@@ -161,6 +165,50 @@ describe('createSerializable with `__proto__` key', () => {
     );
     expect(clonedB.__proto__).toEqual({ __serializableRef: true, value: {} });
   });
+});
+
+describe('createSerializable initializer objects', () => {
+  const globalWithDev = globalThis as unknown as { __DEV__?: boolean };
+
+  beforeEach(() => {
+    globalWithDev.__DEV__ = false;
+  });
+
+  afterEach(() => {
+    delete globalWithDev.__DEV__;
+    jest.restoreAllMocks();
+  });
+
+  it.each([true, false])(
+    'uses the captured initializer property (callable first: %p)',
+    (callableFirst) => {
+      const createInitializer = jest.spyOn(
+        WorkletsModule,
+        'createSerializableInitializer'
+      );
+      const initializer = () => 42;
+      const getInitializer = jest
+        .fn()
+        .mockReturnValueOnce(callableFirst ? initializer : 1)
+        .mockReturnValue(callableFirst ? 1 : initializer);
+
+      const result = createSerializable({
+        get __init() {
+          return getInitializer() as number | (() => number);
+        },
+      });
+
+      expect(getInitializer).toHaveBeenCalledTimes(1);
+      if (callableFirst) {
+        expect(createInitializer).toHaveBeenCalledWith({
+          __init: { __serializableRef: true, value: initializer },
+        });
+      } else {
+        expect(createInitializer).not.toHaveBeenCalled();
+        expect(result).toHaveProperty('value.__init.value', 1);
+      }
+    }
+  );
 });
 
 describe('createWorkletRuntime initializer', () => {

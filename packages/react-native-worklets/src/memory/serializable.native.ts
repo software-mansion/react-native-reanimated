@@ -181,14 +181,24 @@ export function createSerializable<TValue>(
   if (isHostObject(value)) {
     return cloneHostObject(value);
   }
-  if (isPlainJSObject(value) && typeof value.__init === 'function') {
-    return cloneInitializer(
-      value,
-      shouldPersistRemote,
-      depth
-    ) as SerializableRef<TValue>;
+  const plainObject = isPlainJSObject(value);
+  let entries: [string, unknown][] | undefined;
+  if (
+    plainObject &&
+    Object.prototype.propertyIsEnumerable.call(value, '__init')
+  ) {
+    entries = Object.entries(value);
+    const initializer = entries.find(([key]) => key === '__init')?.[1];
+    if (typeof initializer === 'function') {
+      return cloneInitializer(
+        value,
+        shouldPersistRemote,
+        depth,
+        entries
+      ) as SerializableRef<TValue>;
+    }
   }
-  if (isPlainJSObject(value) && value.__workletContextObjectFactory) {
+  if (plainObject && value.__workletContextObjectFactory) {
     return cloneContextObject(value);
   }
   if (isWorkletFunction(value)) {
@@ -197,8 +207,8 @@ export function createSerializable<TValue>(
   if (isSynchronizable(value)) {
     return cloneSynchronizable(value) as SerializableRef<TValue>;
   }
-  if (isPlainJSObject(value) || isFunction) {
-    return clonePlainJSObject(value, shouldPersistRemote, depth);
+  if (plainObject || isFunction) {
+    return clonePlainJSObject(value, shouldPersistRemote, depth, entries);
   }
   if (value instanceof Set) {
     return cloneSet(value) as SerializableRef<TValue>;
@@ -372,10 +382,11 @@ function cloneNull(): SerializableRef<null> {
 function cloneObjectProperties<T extends object>(
   value: T,
   shouldPersistRemote: boolean,
-  depth: number
+  depth: number,
+  entries: [string, unknown][] = Object.entries(value)
 ): Record<string, unknown> {
   const clonedProps: Record<string, unknown> = Object.create(null);
-  for (const [key, element] of Object.entries(value)) {
+  for (const [key, element] of entries) {
     // We don't need to clone __initData field as it contains long strings
     // representing the worklet code, source map, and location, and we will
     // serialize/deserialize it once.
@@ -400,12 +411,14 @@ function cloneObjectProperties<T extends object>(
 function cloneInitializer(
   value: object,
   shouldPersistRemote = false,
-  depth = 0
+  depth = 0,
+  entries?: [string, unknown][]
 ): SerializableRef<object> {
   const clonedProps: Record<string, unknown> = cloneObjectProperties(
     value,
     shouldPersistRemote,
-    depth
+    depth,
+    entries
   );
   return WorkletsModule.createSerializableInitializer(clonedProps);
 }
@@ -559,12 +572,14 @@ function cloneContextObject<TValue extends object>(
 function clonePlainJSObject<TValue extends object>(
   value: TValue,
   shouldPersistRemote: boolean,
-  depth: number
+  depth: number,
+  entries?: [string, unknown][]
 ): SerializableRef<TValue> {
   const clonedProps: Record<string, unknown> = cloneObjectProperties(
     value,
     shouldPersistRemote,
-    depth
+    depth,
+    entries
   );
   const clone = WorkletsModule.createSerializableObject(
     clonedProps,
