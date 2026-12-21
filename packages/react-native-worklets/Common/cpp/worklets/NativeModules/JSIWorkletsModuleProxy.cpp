@@ -1017,11 +1017,11 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
   /* #region deprecated */
 
-  jsi_utils::addMethod<3>(
+  jsi_utils::addMethod<2>(
       rt,
       obj,
       "createSerializableLEGACY",
-      [hostRuntimeId = hostRuntimeId_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
+      [hostRuntimeId = hostRuntimeId_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[2]) {
         react_native_assert(
             hostRuntimeId != RuntimeData::rnRuntimeId &&
             "createSerializableLEGACY should never be called on the React Native runtime.");
@@ -1029,13 +1029,7 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
         const auto &value = at<0>(args);
         const auto shouldRetainRemote = jsi::Value::undefined();
         const auto &nativeStateSource = at<1>(args);
-        const auto &rejectWorkletHash = at<2>(args);
-        return makeSerializableClone(
-            rt,
-            value,
-            shouldRetainRemote,
-            nativeStateSource,
-            rejectWorkletHash.isBool() && rejectWorkletHash.getBool());
+        return makeSerializableClone(rt, value, shouldRetainRemote, nativeStateSource);
       });
 
   /* #endregion deprecated */
