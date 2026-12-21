@@ -50,6 +50,16 @@ namespace worklets {
 
 namespace {
 
+void requireSupportedSchedule(
+    jsi::Runtime &rt,
+    RuntimeData::RuntimeId source,
+    RuntimeData::RuntimeId target,
+    bool legacyEval) {
+  if (legacyEval && source > RuntimeData::uiRuntimeId && target > RuntimeData::uiRuntimeId && source != target) {
+    throw jsi::JSError(rt, "[Worklets] Scheduling between Worker Runtimes requires Bundle Mode.");
+  }
+}
+
 inline void scheduleOnUI(
     const std::weak_ptr<WorkletRuntime> &weakUIWorkletRuntime,
     jsi::Runtime &rt,
@@ -611,7 +621,13 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       });
 
   jsi_utils::addMethod<3>(
-      rt, obj, "scheduleOnRuntime", [](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
+      rt,
+      obj,
+      "scheduleOnRuntime",
+      [hostRuntimeId = hostRuntimeId_, legacyEval = !isBundleModeEnabled()](
+          jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
+        const auto workletRuntime = extractWorkletRuntime(rt, at<0>(args));
+        requireSupportedSchedule(rt, hostRuntimeId, workletRuntime->getRuntimeId(), legacyEval);
 #ifndef NDEBUG
         std::optional<std::string> scheduleStack;
         if (at<2>(args).isString()) {
@@ -627,13 +643,15 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       rt,
       obj,
       "scheduleOnRuntimeWithId",
-      [runtimeManager = runtimeManager_](jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
+      [runtimeManager = runtimeManager_, hostRuntimeId = hostRuntimeId_, legacyEval = !isBundleModeEnabled()](
+          jsi::Runtime &rt, const jsi::Value &, const jsi::Value(&args)[3]) {
         const auto runtimeId = runtimeIdFromJS(at<0>(args));
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime) {
           throw jsi::JSError(
               rt, "[Worklets] scheduleOnRuntimeWithId: no worklet runtime found for id " + std::to_string(runtimeId));
         }
+        requireSupportedSchedule(rt, hostRuntimeId, workletRuntime->getRuntimeId(), legacyEval);
         const auto worklet = extractSerializableOrThrow<SerializableWorklet>(
             rt, at<1>(args), "[Worklets] Only worklets can be scheduled to run on a worklet runtime.");
 #ifndef NDEBUG
