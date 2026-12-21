@@ -1,4 +1,4 @@
-import { XMLHttpRequest } from '../packages/react-native-worklets/src/networking/XMLHttpRequest';
+import { XMLHttpRequest } from '../src/networking/XMLHttpRequest';
 
 let attempts: ('reject' | 'send' | 'reopen' | 'abort')[] = [];
 let starts = 0;
@@ -62,5 +62,5 @@ export function onlyValidBodiesStart() {
 }
 
 function unexpectedCall(): never {
-  throw new Error('Unexpected networking call');
+  throw new Error('[Worklets] Unexpected networking call');
 }
