@@ -11,9 +11,12 @@
 namespace worklets {
 
 class SerializableWorklet : public SerializableObject {
+ private:
+  bool rejectOnUnpack_ = false;
+
  public:
-  SerializableWorklet(facebook::jsi::Runtime &rt, const facebook::jsi::Object &worklet)
-      : SerializableObject(rt, worklet) {
+  SerializableWorklet(facebook::jsi::Runtime &rt, const facebook::jsi::Object &worklet, bool rejectOnUnpack = false)
+      : SerializableObject(rt, worklet), rejectOnUnpack_(rejectOnUnpack) {
     valueType_ = ValueType::WorkletType;
   }
 
