@@ -1,9 +1,15 @@
 package com.fabricexample
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.core.view.children
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
@@ -79,6 +85,28 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
       observation.putDouble("x", PixelUtil.toDIPFromPixel(origin[0]).toDouble())
       observation.putDouble("y", PixelUtil.toDIPFromPixel(origin[1]).toDouble())
       promise.resolve(observation)
+    }
+  }
+
+  override fun observeTexts(tag: Double, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      val view = mountedView(tag) as? ViewGroup
+      if (view == null) {
+        promise.resolve(null)
+        return@runOnUiThread
+      }
+      val observations = Arguments.createArray()
+      view.children.forEach { child ->
+        val text = textOf(child) ?: return@forEach
+        val observation = Arguments.createMap()
+        observation.putString("text", visibleText(text))
+        observation.putDouble("x", PixelUtil.toDIPFromPixel(child.left.toFloat()).toDouble())
+        observation.putDouble("y", PixelUtil.toDIPFromPixel(child.top.toFloat()).toDouble())
+        observation.putDouble("width", PixelUtil.toDIPFromPixel(child.width.toFloat()).toDouble())
+        observation.putDouble("height", PixelUtil.toDIPFromPixel(child.height.toFloat()).toDouble())
+        observations.pushMap(observation)
+      }
+      promise.resolve(observations)
     }
   }
 
@@ -237,6 +265,27 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
         null
       }
     return view?.takeIf { it.isAttachedToWindow }
+  }
+
+  // The text view for prepared layouts is internal to React Native.
+  private fun textOf(view: View): CharSequence? =
+    when {
+      view is TextView -> view.text
+      view.javaClass.simpleName == "PreparedLayoutTextView" ->
+        view.javaClass.getMethod("getText").invoke(view) as CharSequence?
+      else -> null
+    }
+
+  private fun visibleText(text: CharSequence): String {
+    val visible = StringBuilder(text)
+    if (text is Spanned) {
+      text.getSpans(0, text.length, ForegroundColorSpan::class.java)
+        .filter { Color.alpha(it.foregroundColor) == 0 }
+        .forEach { span ->
+          for (i in text.getSpanStart(span) until text.getSpanEnd(span)) visible.setCharAt(i, '_')
+        }
+    }
+    return visible.toString()
   }
 
   // The transforms of the ancestors apply to the origin, and the transform of the view does not.

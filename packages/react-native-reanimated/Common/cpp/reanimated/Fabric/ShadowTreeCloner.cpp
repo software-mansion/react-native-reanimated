@@ -1,4 +1,6 @@
+#include <reanimated/Compat/ReactNativeVersionCompat.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
+#include <reanimated/TextTransitions/AnimatedText.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 
 #include <cstring>
@@ -49,6 +51,7 @@ Props::Shared mergeProps(
       }
       newPropsDynamic.erase("children");
     }
+    newPropsDynamic.erase(ANIMATED_TEXT_RUNS_PROP);
   }
 
   if (newPropsDynamic.empty()) {
@@ -80,6 +83,9 @@ RootShadowNode::Unshared cloneShadowTreeWithNewProps(const RootShadowNode &oldRo
         const auto propsIt = propsMap.find(shadowNode.getFamilyShared());
         if (propsIt != propsMap.end() && !propsIt->second.empty()) {
           newProps = mergeProps(shadowNode, propsIt->second, children);
+        }
+        if (REACT_NATIVE_VERSION_MINOR >= 88 && !strcmp(shadowNode.getComponentName(), "Paragraph")) {
+          newProps = withAnimatedTexts(shadowNode, newProps, propsMap);
         }
         return shadowNode.clone(
             {newProps, children ? children : ShadowNodeFragment::childrenPlaceholder(), shadowNode.getState(), false});

@@ -5,6 +5,7 @@
 #include <reanimated/Fabric/updates/SynchronousWritesTracker.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxyRegistry.h>
+#include <reanimated/TextTransitions/AnimatedTextOverlays.h>
 
 #include <react/renderer/uimanager/UIManagerCommitHook.h>
 
@@ -53,6 +54,7 @@ class ReanimatedCommitHook : public UIManagerCommitHook {
 
   std::shared_ptr<UIManager> uiManager_;
   std::shared_ptr<UpdatesRegistryManager> updatesRegistryManager_;
+  std::shared_ptr<AnimatedTextOverlays> animatedTextOverlays_;
   std::shared_ptr<MountedRootsRegistry> mountedRootsRegistry_;
   std::shared_ptr<LayoutAnimationsProxyRegistry> layoutAnimationsProxyRegistry_;
   std::shared_ptr<LayoutAnimationsManager> layoutAnimationsManager_;

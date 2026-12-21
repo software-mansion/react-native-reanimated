@@ -38,6 +38,15 @@ export type PresentedFrame = {
   inContainerTransition: boolean;
 };
 
+/** `text` has `_` in place of each transparent character. */
+export type MountedText = {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 /** A Remove that the iOS mounting layer applied. */
 export type UnmountObservation = {
   parentTag: number;
@@ -60,6 +69,11 @@ export interface Spec extends TurboModule {
   observeLocationOnScreen(
     tag: CodegenTypes.Int32
   ): Promise<ScreenLocation | null>;
+
+  /** Returns the mounted texts among the children of the view, in mount order. */
+  observeTexts(
+    tag: CodegenTypes.Int32
+  ): Promise<ReadonlyArray<MountedText> | null>;
 
   observeTransform(
     tag: CodegenTypes.Int32
