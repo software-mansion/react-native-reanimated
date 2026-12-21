@@ -181,7 +181,7 @@ export function createSerializable<TValue>(
   if (isHostObject(value)) {
     return cloneHostObject(value);
   }
-  if (isFunction && isWorkletFunction(value)) {
+  if (isWorkletFunction(value)) {
     return cloneWorklet(value, shouldPersistRemote, depth);
   }
   if (isSynchronizable(value)) {
