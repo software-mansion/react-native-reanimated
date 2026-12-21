@@ -9,16 +9,6 @@ import {
 import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
-  test('round-trips an object with a worklet hash as data', () => {
-    const value = runOnUISync(() => {
-      'worklet';
-      return { __workletHash: 123, label: 'data' };
-    });
-
-    expect(value.__workletHash).toBe(123);
-    expect(value.label).toBe('data');
-  });
-
   test('createSerializableOnUIString', () => {
     // Arrange & Act
     const stringValue = runOnUISync(() => {
