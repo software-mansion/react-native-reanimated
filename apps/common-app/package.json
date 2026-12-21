@@ -36,7 +36,7 @@
     "fuse.js": "7.5.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native-gesture-handler": "3.5.0",
+    "react-native-gesture-handler": "patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-3a30d7e922.patch",
     "react-native-mmkv": "4.3.2",
     "react-native-nitro-modules": "0.36.5",
     "react-native-reanimated": "workspace:*",
