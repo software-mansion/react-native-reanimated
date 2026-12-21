@@ -52,10 +52,6 @@ jsi::Value makeSerializableClone(
       // by `makeSerializableCloneOnUIRecursive` which doesn't
       // make Retaining Serializables.
       return makeSerializableWorklet(rt, object, false);
-    } else if (auto initializer = sourceObject.getProperty(rt, "__init");
-               initializer.isObject() && initializer.asObject(rt).isFunction(rt) &&
-               !object.getProperty(rt, "__init").isUndefined()) {
-      return makeSerializableInitializer(rt, object);
     } else if (object.isFunction(rt)) {
       auto fun = object.asFunction(rt);
       if (fun.isHostFunction(rt)) {

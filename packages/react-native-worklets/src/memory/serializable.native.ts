@@ -882,8 +882,17 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
         string,
         FlatSerializableRef<TValue>
       > = Object.create(null);
+      let hasCallableInitializer = false;
       for (const [key, element] of Object.entries(value)) {
+        if (key === '__init') {
+          hasCallableInitializer = typeof element === 'function';
+        }
         toAdapt[key] = cloneRecursive(element);
+      }
+      if (hasCallableInitializer) {
+        return globalThis.__workletsModuleProxy.createSerializableInitializer(
+          toAdapt
+        ) as FlatSerializableRef<TValue>;
       }
       return globalThis.__workletsModuleProxy.createSerializableLEGACY(
         toAdapt,

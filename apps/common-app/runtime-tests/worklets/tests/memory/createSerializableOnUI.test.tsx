@@ -28,6 +28,26 @@ describe('Test createSerializableOnUI', () => {
     expect(result.label).toBe('data');
   });
 
+  if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    test('captures a legacy initializer from a getter once', () => {
+      const result = runOnUISync(() => {
+        'worklet';
+        let reads = 0;
+        const initializer = () => {
+          'worklet';
+          return 42;
+        };
+        return {
+          get __init() {
+            return reads++ === 0 ? initializer : 0;
+          },
+        };
+      });
+
+      expect(result as unknown).toBe(42);
+    });
+  }
+
   test('createSerializableOnUIString', () => {
     // Arrange & Act
     const stringValue = runOnUISync(() => {
