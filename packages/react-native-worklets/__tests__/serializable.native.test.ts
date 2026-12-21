@@ -1,6 +1,7 @@
 import {
   createSerializable,
   createWorkletRuntime,
+  RuntimeKind,
 } from 'react-native-worklets';
 import { WorkletsModule } from 'react-native-worklets/WorkletsModule/NativeWorklets';
 
@@ -168,14 +169,20 @@ describe('createSerializable with `__proto__` key', () => {
 });
 
 describe('createSerializable initializer objects', () => {
-  const globalWithDev = globalThis as unknown as { __DEV__?: boolean };
+  const globals = globalThis as unknown as {
+    __DEV__?: boolean;
+    __RUNTIME_KIND?: RuntimeKind;
+  };
+  const runtimeKind = globals.__RUNTIME_KIND;
 
   beforeEach(() => {
-    globalWithDev.__DEV__ = false;
+    globals.__DEV__ = true;
+    globals.__RUNTIME_KIND = RuntimeKind.ReactNative;
   });
 
   afterEach(() => {
-    delete globalWithDev.__DEV__;
+    delete globals.__DEV__;
+    globals.__RUNTIME_KIND = runtimeKind;
     jest.restoreAllMocks();
   });
 
@@ -192,11 +199,12 @@ describe('createSerializable initializer objects', () => {
         .mockReturnValueOnce(callableFirst ? initializer : 1)
         .mockReturnValue(callableFirst ? 1 : initializer);
 
-      const result = createSerializable({
+      const source = {
         get __init() {
           return getInitializer() as number | (() => number);
         },
-      });
+      };
+      const result = createSerializable(source);
 
       expect(getInitializer).toHaveBeenCalledTimes(1);
       if (callableFirst) {
@@ -206,9 +214,29 @@ describe('createSerializable initializer objects', () => {
       } else {
         expect(createInitializer).not.toHaveBeenCalled();
         expect(result).toHaveProperty('value.__init.value', 1);
+        expect(source.__init).toBe(1);
+        expect(getInitializer).toHaveBeenCalledTimes(1);
       }
     }
   );
+
+  it('uses the context factory without reading unrelated getters', () => {
+    const createInitializer = jest.spyOn(
+      WorkletsModule,
+      'createSerializableInitializer'
+    );
+    const source = {
+      __init: 0,
+      __workletContextObjectFactory: () => ({}),
+      get unrelated() {
+        throw new Error('Unrelated getter read');
+      },
+    };
+
+    createSerializable(source);
+
+    expect(createInitializer).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('createWorkletRuntime initializer', () => {

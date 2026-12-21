@@ -182,21 +182,16 @@ export function createSerializable<TValue>(
     return cloneHostObject(value);
   }
   const plainObject = isPlainJSObject(value);
-  let entries: [string, unknown][] | undefined;
-  if (
-    plainObject &&
-    Object.prototype.propertyIsEnumerable.call(value, '__init')
-  ) {
-    entries = Object.entries(value);
-    const initializer = entries.find(([key]) => key === '__init')?.[1];
-    if (typeof initializer === 'function') {
-      return cloneInitializer(
-        value,
-        shouldPersistRemote,
-        depth,
-        entries
-      ) as SerializableRef<TValue>;
-    }
+  const hasInitializer =
+    plainObject && Object.prototype.propertyIsEnumerable.call(value, '__init');
+  const initializer = hasInitializer ? value.__init : undefined;
+  if (typeof initializer === 'function') {
+    return cloneInitializer(
+      value,
+      shouldPersistRemote,
+      depth,
+      captureInitializerEntries(value, initializer)
+    ) as SerializableRef<TValue>;
   }
   if (plainObject && value.__workletContextObjectFactory) {
     return cloneContextObject(value);
@@ -208,6 +203,9 @@ export function createSerializable<TValue>(
     return cloneSynchronizable(value) as SerializableRef<TValue>;
   }
   if (plainObject || isFunction) {
+    const entries = hasInitializer
+      ? captureInitializerEntries(value, initializer)
+      : undefined;
     return clonePlainJSObject(value, shouldPersistRemote, depth, entries);
   }
   if (value instanceof Set) {
@@ -377,6 +375,25 @@ function cloneUndefined(): SerializableRef<undefined> {
 
 function cloneNull(): SerializableRef<null> {
   return WorkletsModule.createSerializableNull();
+}
+
+function captureInitializerEntries(
+  value: object,
+  initializer: unknown
+): [string, unknown][] {
+  const keys = Object.keys(value);
+  if (!keys.includes('__init')) {
+    keys.push('__init');
+  }
+  const entries: [string, unknown][] = [];
+  for (const key of keys) {
+    if (key === '__init') {
+      entries.push([key, initializer]);
+    } else if (Object.prototype.propertyIsEnumerable.call(value, key)) {
+      entries.push([key, (value as Record<string, unknown>)[key]]);
+    }
+  }
+  return entries;
 }
 
 function cloneObjectProperties<T extends object>(
@@ -589,7 +606,7 @@ function clonePlainJSObject<TValue extends object>(
   serializableMappingCache.set(value, clone);
   serializableMappingCache.set(clone);
 
-  freezeObjectInDev(value);
+  freezeObjectInDev(value, entries);
   return clone;
 }
 
@@ -755,13 +772,16 @@ function getWorkletCode(value: WorkletFunction) {
  * the UI thread. If the user really wants some objects to be mutable they
  * should use shared values instead.
  */
-function freezeObjectInDev<TValue extends object>(value: TValue) {
+function freezeObjectInDev<TValue extends object>(
+  value: TValue,
+  entries?: [string, unknown][]
+) {
   if (!__DEV__ || globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
     return;
   }
-  Object.entries(value).forEach(([key, element]) => {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-    if (!descriptor.configurable) {
+  (entries ?? Object.entries(value)).forEach(([key, element]) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor?.configurable) {
       return;
     }
     Object.defineProperty(value, key, {
