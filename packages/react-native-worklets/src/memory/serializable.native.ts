@@ -801,8 +801,7 @@ function freezeObjectInDev<TValue extends object>(
 }
 
 function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
-  value: TValue,
-  rejectWorkletHash = false
+  value: TValue
 ): FlatSerializableRef<TValue> {
   'worklet';
   // eslint-disable-next-line @typescript-eslint/no-shadow
@@ -923,8 +922,7 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
       }
       return globalThis.__workletsModuleProxy.createSerializableLEGACY(
         toAdapt,
-        value,
-        rejectWorkletHash
+        value
       ) as FlatSerializableRef<TValue>;
     }
 
@@ -961,8 +959,7 @@ function makeShareableCloneOnUIRecursiveLEGACY<TValue>(
 
     return globalThis.__workletsModuleProxy.createSerializableLEGACY(
       value,
-      undefined,
-      rejectWorkletHash
+      undefined
     ) as FlatSerializableRef<TValue>;
   }
   return cloneRecursive(value);
@@ -973,16 +970,7 @@ export const makeShareableCloneOnUIRecursive = (
   isBundleModeEnabled()
     ? createSerializable
     : makeShareableCloneOnUIRecursiveLEGACY
-) as <TValue>(value: TValue) => FlatSerializableRef<TValue>;
-
-export const serializeWorkletResult = (
-  isBundleModeEnabled()
-    ? createSerializable
-    : function <TValue>(value: TValue) {
-        'worklet';
-        return makeShareableCloneOnUIRecursiveLEGACY(value, true);
-      }
-) as <TValue>(value: TValue) => FlatSerializableRef<TValue>;
+) as typeof makeShareableCloneOnUIRecursiveLEGACY;
 
 /**
  * This function creates a value on UI with persistent state - changes to it on

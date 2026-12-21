@@ -10,7 +10,7 @@
 
 ### 🐛 Bug fixes
 
-- Require callable worklets and initializer functions during serialization and reject return values with worklet hashes in Legacy Eval mode. ([#12018](https://github.com/software-mansion/react-native-reanimated/pull/12018) by [@tjzel](https://github.com/tjzel))
+- Require callable worklets and initializer functions during serialization. ([#12018](https://github.com/software-mansion/react-native-reanimated/pull/12018) by [@tjzel](https://github.com/tjzel))
 
 ### 💡 Others
 

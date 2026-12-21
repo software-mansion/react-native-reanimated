@@ -105,8 +105,7 @@ jsi::Value makeSerializableClone(
     jsi::Runtime &rt,
     const jsi::Value &value,
     const jsi::Value &shouldRetainRemote,
-    const jsi::Value &nativeStateSource,
-    bool rejectWorkletHash);
+    const jsi::Value &nativeStateSource);
 
 [[nodiscard]]
 std::shared_ptr<Serializable> extractSerializableOrThrow(
@@ -275,12 +274,8 @@ class SerializableArrayBuffer : public Serializable {
 };
 
 class SerializableWorklet : public SerializableObject {
- private:
-  bool rejectOnUnpack_ = false;
-
  public:
-  SerializableWorklet(jsi::Runtime &rt, const jsi::Object &worklet, bool rejectOnUnpack = false)
-      : SerializableObject(rt, worklet), rejectOnUnpack_(rejectOnUnpack) {
+  SerializableWorklet(jsi::Runtime &rt, const jsi::Object &worklet) : SerializableObject(rt, worklet) {
     valueType_ = ValueType::WorkletType;
   }
 
