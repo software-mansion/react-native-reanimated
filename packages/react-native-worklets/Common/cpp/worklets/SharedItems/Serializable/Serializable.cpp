@@ -38,20 +38,8 @@ jsi::Value makeSerializableClone(
   if (value.isObject()) {
     auto object = value.asObject(rt);
     if (!object.getProperty(rt, "__workletHash").isUndefined()) {
-      if (rejectWorkletHash) {
-        class RejectedLegacyWorkletResult final : public Serializable {
-         public:
-          RejectedLegacyWorkletResult() : Serializable(ValueType::ErrorType) {}
-
-          jsi::Value toJSValue(jsi::Runtime &rt) override {
-            throw jsi::JSError(
-                rt,
-                "[Worklets] Returning values with __workletHash from a Worklet Runtime is only supported in Bundle Mode.");
-          }
-        };
-        return SerializableJSRef::newNativeStateObject(rt, std::make_shared<RejectedLegacyWorkletResult>());
-      }
-      return makeSerializableWorklet(rt, object, false);
+      return SerializableJSRef::newNativeStateObject(
+          rt, std::make_shared<SerializableWorklet>(rt, object, rejectWorkletHash));
     } else if (object.isFunction(rt)) {
       auto fun = object.asFunction(rt);
       if (fun.isHostFunction(rt)) {

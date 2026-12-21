@@ -11,6 +11,11 @@ using namespace facebook;
 namespace worklets {
 
 jsi::Value SerializableWorklet::toJSValue(jsi::Runtime &rt) {
+  if (rejectOnUnpack_) {
+    throw jsi::JSError(
+        rt, "[Worklets] Returning values with __workletHash from a Worklet Runtime is only supported in Bundle Mode.");
+  }
+
   react_native_assert(
       std::any_of(data_.cbegin(), data_.cend(), [](const auto &item) { return item.first == "__workletHash"; }) &&
       "SerializableWorklet doesn't have `__workletHash` property");
