@@ -46,10 +46,8 @@ jsi::Value makeSerializableClone(
   if (value.isObject()) {
     auto object = value.asObject(rt);
     if (!object.getProperty(rt, "__workletHash").isUndefined()) {
-      // We pass `false` because this function is invoked only
-      // by `makeSerializableCloneOnUIRecursive` which doesn't
-      // make Retaining Serializables.
-      return makeSerializableWorklet(rt, object, false);
+      throw std::runtime_error(
+          "[Worklets] Returning values with __workletHash from a Worklet Runtime is only supported in Bundle Mode.");
     } else if (!object.getProperty(rt, "__init").isUndefined()) {
       return makeSerializableInitializer(rt, object);
     } else if (object.isFunction(rt)) {
