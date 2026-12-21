@@ -108,7 +108,7 @@ When enabled, the runtime provides `setTimeout`, `setImmediate`, `setInterval`, 
 
 ##### `enableNetworking`
 
-Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`. Networking is available only in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and needs the event loop, so it's always disabled when [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) is `false`.
+Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/networking) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`. Networking is available only in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and needs the event loop, so it's always disabled when [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) is `false`.
 
 ##### `abortable`
 
@@ -119,7 +119,7 @@ Determines whether the Runtime can be stopped with [abortWorkletRuntime](https:/
 Determines whether access to the underlying JS runtime is synchronized with a mutex around every JSI operation. If not specified, it defaults to `true`.
 Can be disabled only together with the Event Loop.
 
-Runtime without locking doesn't receive HMR updates and new Custom Serializable registrations. In Bundle Mode, it also doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/lazyChunks) that the RN Runtime loads after the runtime was created. All of these updates run code on the runtime from another thread, and without the mutex Worklets cannot do that safely while your code may be using the runtime at the same time.
+Runtime without locking doesn't receive HMR updates and new Custom Serializable registrations. In Bundle Mode, it also doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/lazy-chunks) that the RN Runtime loads after the runtime was created. All of these updates run code on the runtime from another thread, and without the mutex Worklets cannot do that safely while your code may be using the runtime at the same time.
 
 Disable only when you can guarantee thread safety of all access to the runtime.
 
@@ -129,7 +129,7 @@ Controls the queue used for scheduling worklet functions on this runtime. Defaul
 
 * `'default'`: use the built-in queue implementation.
 * An object implementing the C++ `AsyncQueue` interface from `<worklets/RunLoop/AsyncQueue.h>`: use the provided custom queue.
-* `null`: do not attach any queue to the Runtime. Keep in mind that this disables the event loop and all asynchronous features like Promises, `setTimeout` etc. Use it if you're going to implement the event-loop for the Runtime yourself. In Bundle Mode, a Runtime without a queue doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/lazyChunks) that the RN Runtime loads after the Runtime was created, because Worklets can only deliver them as a job on the Runtime's queue.
+* `null`: do not attach any queue to the Runtime. Keep in mind that this disables the event loop and all asynchronous features like Promises, `setTimeout` etc. Use it if you're going to implement the event-loop for the Runtime yourself. In Bundle Mode, a Runtime without a queue doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/lazy-chunks) that the RN Runtime loads after the Runtime was created, because Worklets can only deliver them as a job on the Runtime's queue.
 
 ### Returns
 

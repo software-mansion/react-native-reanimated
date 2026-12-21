@@ -33,17 +33,21 @@ Using this is straightforward for Babel plugins; you just need to pass an object
 
 Here's an example:
 
-```js {13-16}
+```js {12,17-20}
 /** @type {import('react-native-worklets/plugin').PluginOptions} */
 const workletsPluginOptions = {
   bundleMode: true,
   disableInlineStylesWarning: true,
-  globals: ['myObjectOnUI'],
   substituteWebPlatformChecks: true,
 }
 
 module.exports = {
-  ...
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
   plugins: [
     ...
     [
@@ -53,6 +57,8 @@ module.exports = {
   ],
 };
 ```
+
+The example uses Expo. `babel-preset-expo` adds the plugin on its own, so turn it off there. In a React Native Community CLI app, keep your existing presets.
 
 ## Options
 
@@ -264,9 +270,9 @@ your code.
 
 > NOTE
 >
-> We highly recommend enabling this option as it will be enabled by default in the future.
+> In [Legacy Eval Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode#legacy-eval-mode), we highly recommend enabling this option.
 
-Defaults to `false`.
+Defaults to `true` in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and to `false` in Legacy Eval Mode. To turn it off in Bundle Mode, set it to `false` explicitly.
 
 This option changes how global variables are handled inside worklet functions. You can read more about closures and global scoping [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/concepts/closures#global-scoping).
 
@@ -306,7 +312,7 @@ function setOnUI() {
 
 While it might seem handy to copy everything implicitly, it can lead to unexpected behavior when the captured object shouldn't be copied between runtimes. Compare this to the [globals option](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#globals), which allows you to specify which global variables should not be copied to the worklet runtime at all.
 
-`strictGlobal` takes precedence over the `globals` option.
+`strictGlobal` takes precedence over the `globals` option. In Bundle Mode, `globals` has an effect only when you set `strictGlobal` to `false`.
 
 ### substituteWebPlatformChecks
 
@@ -318,7 +324,7 @@ This option can also be useful for Web apps. In Reanimated, there are numerous c
 
 Defaults to no forwarding (an empty object).
 
-Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/importForwarding) for Bundle
+Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/importForwarding) for Bundle
 Mode. See the dedicated page for the full overview.
 
 #### importForwarding.moduleNames
@@ -401,6 +407,11 @@ which starts with the package name. So `my-library` matches
 `node_modules/my-library/index.js`, and `my-library/src` matches
 `node_modules/my-library/src/utils.js`.
 
+`moduleNames` won't work here: adding `'./utils'` to it would forward every
+`'./utils'` import across the bundle, potentially breaking other libraries
+with a file at the same relative path. `relativePaths` scopes forwarding to a
+specific package.
+
 > WARNING
 >
 > A common folder name, such as `src`, also matches every package that has a folder
@@ -417,8 +428,3 @@ which starts with the package name. So `my-library` matches
 >
 > In Bundle Mode, the plugin prints a warning when a path has only common folder names. You can
 > hide it with [`silenceDangerousPathsWarning`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#silencedangerouspathswarning).
-
-`moduleNames` won't work here: adding `'./utils'` to it would forward every
-`'./utils'` import across the bundle, potentially breaking other libraries
-with a file at the same relative path. `relativePaths` scopes forwarding to a
-specific package.

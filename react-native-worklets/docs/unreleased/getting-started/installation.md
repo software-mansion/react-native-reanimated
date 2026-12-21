@@ -38,13 +38,19 @@ YARN
 yarn expo prebuild
 ```
 
+Babel plugin
+
 And that's it! The Worklets library is now configured in your Expo project.
 
-Don't I need the Worklet Syntax Babel plugin?
+Do I need the Worklet Syntax Babel plugin?
 
 Since [Expo SDK 54](https://expo.dev/changelog/sdk-54-beta#notable-breaking-changes), the Expo starter template includes the Worklet Syntax Babel plugin by default, so there's nothing to add. On older SDKs, add `react-native-worklets/plugin` to your `babel.config.js` as described in the React Native Community CLI tab.
 
 To learn more about the plugin go to [Worklet Syntax plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about) section.
+
+Oxc plugin
+
+The [Oxc plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/oxc) is a faster Rust port of the Babel plugin. It supports only [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode), which also needs changes in your Metro configuration. To use it, follow the [Bundle Mode setup](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup?worklets-plugin=oxc#configure-worklets-plugin) and select the Oxc plugin there.
 
 ### Clear Metro bundler cache (recommended)
 
@@ -61,6 +67,8 @@ yarn expo start --clear
 ```
 
 React Native Community CLI
+
+Babel plugin
 
 When using [React Native Community CLI](https://github.com/react-native-community/cli), you need to manually add the `react-native-worklets/plugin` plugin to your `babel.config.js`.
 
@@ -84,13 +92,9 @@ In short, the Worklet Syntax plugin automatically converts special JavaScript fu
 
 To learn more about the plugin go to [Worklet Syntax plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about) section.
 
-### iOS
+Oxc plugin
 
-While developing for iOS, make sure to install [pods](https://cocoapods.org/) first before running the app:
-
-```bash
-cd ios && pod install && cd ..
-```
+The [Oxc plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/oxc) is a faster Rust port of the Babel plugin. It supports only [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode). To use it, follow the [Bundle Mode setup](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup?worklets-plugin=oxc#configure-worklets-plugin) and select the Oxc plugin there.
 
 ### Clear Metro bundler cache (recommended)
 
@@ -105,3 +109,7 @@ YARN
 ```bash
 yarn start --reset-cache
 ```
+
+## Bundle Mode
+
+You can find instructions on how to enable Bundle Mode [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup).

@@ -117,9 +117,453 @@ See [Runtime kinds](https://docs.swmansion.com/react-native-worklets/docs/unrele
 
 ---
 
+# Known issues
+
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/known-issues
+
+# Known issues
+
+## High memory usage in development builds
+
+Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, the bundle is sent as source code and evaluated by each Runtime. This allocates a significant amount of memory, which is released only when the Runtime is cleaned up. Allocation size is proportional to the application bundle size. **This often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
+
+### Solution
+
+To reduce memory consumption, pass `{ devBytecode: true }` as the second argument to `getBundleModeMetroConfig` from [Configure Metro](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup#configure-metro). This tells Metro to serve the development bundle as Hermes bytecode while keeping Fast Refresh updates in plain JavaScript.
+
+Expo
+
+```diff title="metro.config.js"
+-config = getBundleModeMetroConfig(config);
++config = getBundleModeMetroConfig(config, { devBytecode: true });
+```
+
+React Native Community
+
+```diff title="metro.config.js"
+ module.exports = getBundleModeMetroConfig(
+-  mergeConfig(getDefaultConfig(__dirname), config)
++  mergeConfig(getDefaultConfig(__dirname), config),
++  { devBytecode: true }
+ );
+```
+
+By default, Worklets finds `hermesc` in the `hermes-compiler` package installed with your app's React Native version. If your repository keeps the compiler elsewhere, add `getHermesCompilerPath` to the same options object. The callback receives Metro's project root and must return the absolute path to the compiler executable on the machine running Metro.
+
+```js title="metro.config.js" {3}
+config = getBundleModeMetroConfig(config, {
+  devBytecode: true,
+  getHermesCompilerPath: (projectRoot) => /* path to hermesc */,
+});
+```
+
+Use a compiler that matches the Hermes Runtime in your app. Restart Metro with a cleared cache after changing the compiler.
+
+The chart shows the median of 6 runs for each variant, with the range between the lowest and highest run as a band. The app is a debug build of our example app (21 MB development bundle) on an iOS simulator, measured by its memory footprint.
+
+| Memory footprint (MB)                         | Median | Mean   | Standard deviation |
+| --------------------------------------------- | ------ | ------ | ------------------ |
+| JavaScript source, before the first runtime   | 484.7  | 483.3  | 2.4                |
+| JavaScript source, after 4 runtimes           | 1089.1 | 1085.3 | 9.7                |
+| `devBytecode: true`, before the first runtime | 80.0   | 78.6   | 3.5                |
+| `devBytecode: true`, after 4 runtimes         | 122.2  | 121.4  | 1.8                |
+
+### Limitations
+
+React Native DevTools can set breakpoints and step through the generated JavaScript for the initial bytecode bundle. It doesn't automatically load the source map. You can load it manually to debug your original files.
+
+1. In **Sources**, open the bundle and copy the URL after `//# sourceMappingURL=` near the end of the file.
+2. Right-click in the editor, choose **Add source map…** and paste the URL.
+
+Inspecting local variables is not yet possible when using bytecode in development builds.
+
+---
+
+# overview
+
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode
+
+# Overview
+
+Bundle Mode is a feature that gives worklet functions access to your whole JavaScript bundle, allowing you to use third party libraries on Worklet Runtimes.
+
+**Bundle Mode will be the default way of using worklet functions in the future.**
+
+## Legacy Eval Mode
+
+The former way of using worklet functions - where each worklet function is serialized as a string and evaluated individually on Worklet Runtimes.
+
+It's still the default mode of running worklet functions, but **we strongly recommend switching to Bundle Mode**.
+
+## Comparison
+
+|                                                 | Bundle Mode                                                                                                                                | Legacy Eval Mode                                                                                                                                                                                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Third-party libraries in worklet functions      | ✅ After you [add them to the allow-list](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/third-party). | ❌ Only the functions that a library ships as worklet functions.                                                                                                                                                                                        |
+| Bytecode optimizations in production builds     | ✅ Worklet functions are compiled to Hermes bytecode together with the rest of the bundle.                                                  | ❌ Worklet functions are shipped as source code and compiled on the device. The experimental [`hermesBytecode`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#hermesbytecode) option is a workaround. |
+| Loading a worklet function on a Worklet Runtime | Cheaply looked up in the bundle by its ID.                                                                                                 | Costly evaluated from its source code, once on each Runtime that uses it.                                                                                                                                                                              |
+| Worklets APIs                                   | Almost all work on every Runtime.                                                                                                          | Many work only on the RN Runtime, for example `scheduleOnUI`. See [Call tables](https://docs.swmansion.com/react-native-worklets/docs/unreleased/guides/call-tables).                                                                                  |
+| Networking on Worklet Runtimes                  | ✅ See [Networking](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/networking).                        | ❌                                                                                                                                                                                                                                                      |
+| Metadata added to the bundle                    | Very little, mainly the ID of each worklet function.                                                                                       | The source code of each worklet function as a string. Development builds also include its source map.                                                                                                                                                  |
+
+Instructions on how to opt-out of Legacy Eval Mode and enable Bundle Mode can be found [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup).
+
+---
+
+# Setup
+
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup
+
+# Setup
+
+All requirements are in peer dependencies, no patches are needed.
+
+Bundle Mode needs Metro 0.87.4 or newer. Fast Refresh of worklet functions also needs `metro-runtime` 0.87.4, or 0.88.2 or newer. An existing app can keep an older version in its lockfile, see [Troubleshooting](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/troubleshooting#unsupported-metro-pathname-inlinebase64).
+
+## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
+
+Enable Bundle Mode in the [Worklet Syntax plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about) in your `babel.config.js` file.
+
+You can use either the Babel plugin or the [Oxc plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/oxc). The Oxc plugin doesn't need any options, it supports only Bundle Mode.
+
+### Expo
+
+`babel-preset-expo` already adds the Worklet Syntax plugin on its own, without your options. Turn it off in the preset with both `worklets: false` and `reanimated: false`, so the plugin doesn't run twice. With `worklets: false` alone, the preset still adds the same plugin through `react-native-reanimated/plugin` if you have Reanimated installed.
+
+If your app doesn't have a `babel.config.js` file, create it with `npx expo customize babel.config.js`.
+
+Babel plugin
+
+```javascript {2-4,10,15}
+/** @type {import('react-native-worklets/plugin').PluginOptions} */
+const workletsPluginOptions = {
+  bundleMode: true
+}
+
+module.exports = {
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
+  plugins: [
+    ...
+    ['react-native-worklets/plugin', workletsPluginOptions],
+  ],
+};
+```
+
+Oxc plugin
+
+```javascript {5,10}
+module.exports = {
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
+  plugins: [
+    ...
+    'react-native-worklets/plugin-oxc/babel',
+  ],
+};
+```
+
+### React Native Community
+
+Babel plugin
+
+```javascript {2-4,12}
+/** @type {import('react-native-worklets/plugin').PluginOptions} */
+const workletsPluginOptions = {
+  bundleMode: true
+}
+
+module.exports = {
+  presets: [
+    ... // don't add it here :)
+  ],
+  plugins: [
+    ...
+    ['react-native-worklets/plugin', workletsPluginOptions],
+  ],
+};
+```
+
+Oxc plugin
+
+```javascript {7}
+module.exports = {
+  presets: [
+    ... // don't add it here :)
+  ],
+  plugins: [
+    ...
+    'react-native-worklets/plugin-oxc/babel',
+  ],
+};
+```
+
+## Configure Metro
+
+Metro needs special configuration to work seamlessly with Bundle Mode. Modify your `metro.config.js` file:
+
+Expo
+
+```javascript {3,10}
+// Learn more https://docs.expo.io/guides/customizing-metro
+const { getDefaultConfig } = require("expo/metro-config");
+const { getBundleModeMetroConfig } = require("react-native-worklets/bundleMode");
+
+/** @type {import('expo/metro-config').MetroConfig} */
+let config = getDefaultConfig(__dirname);
+
+// Your modifications to the config
+
+config = getBundleModeMetroConfig(config);
+
+module.exports = config;
+```
+
+React Native Community
+
+```javascript {6,12-14}
+const {
+  getDefaultConfig,
+  mergeConfig,
+} = require('@react-native/metro-config');
+
+const { getBundleModeMetroConfig } = require('react-native-worklets/bundleMode');
+
+const config = {
+  // Your Metro config
+};
+
+module.exports = getBundleModeMetroConfig(
+  mergeConfig(getDefaultConfig(__dirname), config)
+);
+```
+
+Apply `getBundleModeMetroConfig` **after** merging your Metro settings.
+
+## Final steps
+
+Make sure to clear your Metro bundler's cache to ensure that all the changes are applied correctly.
+
+Expo
+
+```bash
+npx expo start --clear
+```
+
+React Native Community
+
+```bash
+npx react-native start --reset-cache
+```
+
+And that's it! You can now happily enjoy the Bundle Mode! You can learn more about using the Bundle Mode [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/third-party).
+
+If something doesn't work, see [Troubleshooting](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/troubleshooting).
+
+## Reference
+
+To see how the setup looks in a real project, you can check out the [Bundle Mode Showcase App](https://github.com/software-mansion-labs/Bundle-Mode-showcase-app) repository.
+
+---
+
+# Troubleshooting
+
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/troubleshooting
+
+# Troubleshooting
+
+This page covers problems with the Bundle Mode [setup](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup). For other errors, see the general [Troubleshooting](https://docs.swmansion.com/react-native-worklets/docs/unreleased/guides/troubleshooting) page.
+
+If you changed your Babel configuration, clear the Metro cache before you try anything else. React Native Community CLI can keep serving the old output.
+
+Expo
+
+```bash
+npx expo start --clear
+```
+
+React Native Community
+
+```bash
+npx react-native start --reset-cache
+```
+
+## Bundling errors
+
+### Virtual modules are not enabled
+
+**Problem:** The Worklet Syntax plugin runs in Bundle Mode, but Metro doesn't use the Bundle Mode configuration. This happens when you don't call `getBundleModeMetroConfig` in `metro.config.js`, or when a config that you merge later overrides it.
+
+**Solution:** Call `getBundleModeMetroConfig` last, on the complete config, as shown in [Configure Metro](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup#configure-metro). Don't set `unstable_allowVirtualModules` by hand, even though the error suggests it. Bundle Mode needs the other settings from `getBundleModeMetroConfig` too.
+
+### Unsupported 'metro:' pathname: inline;base64
+
+**Problem:** Your Metro version is too old. Bundle Mode needs Metro 0.87.4 or newer. You can also get this error when `metro` in your `package.json` is new enough, but another package brings its own, older copy.
+
+**Solution:** List all installed copies of Metro:
+
+NPM
+
+```bash
+npm ls metro
+```
+
+YARN
+
+```bash
+yarn why metro
+```
+
+Upgrade the packages that bring the older version. If you pinned `metro` with `overrides` or `resolutions`, update or remove the pin.
+
+### Duplicate plugin/preset detected
+
+**Problem:** The Worklet Syntax plugin is listed more than once in `babel.config.js`. `react-native-reanimated/plugin` is the same plugin as `react-native-worklets/plugin`, so you can't list both.
+
+**Solution:** Keep only one entry.
+
+### .bundleMode is not a valid Plugin property
+
+**Problem:** The plugin and its options are two separate entries of the `plugins` array.
+
+**Solution:** Wrap them in an array of their own:
+
+```diff title="babel.config.js"
+ plugins: [
+-  'react-native-worklets/plugin', { bundleMode: true },
++  ['react-native-worklets/plugin', { bundleMode: true }],
+ ],
+```
+
+### Unknown option: .name
+
+**Problem:** The Worklet Syntax plugin is in the `presets` array of `babel.config.js`.
+
+**Solution:** Move it to `plugins`.
+
+### Cannot find module 'babel-preset-expo'
+
+**Problem:** You created `babel.config.js` by hand and `babel-preset-expo` isn't installed in your project.
+
+**Solution:** Run `npx expo install babel-preset-expo`.
+
+### Cannot set properties of undefined (setting 'createModuleIdFactory')
+
+**Problem:** `getBundleModeMetroConfig` received a config without the framework's defaults.
+
+**Solution:** Pass it the result of `getDefaultConfig`, or your config merged with it.
+
+### Failed to apply patch for package metro
+
+**Problem:** Your project still has the Metro patches that older versions of Worklets required.
+
+**Solution:** Remove the patches for `metro` and `metro-runtime` that you added for Bundle Mode, and reinstall your dependencies. Worklets no longer needs them.
+
+### spawn hermesc ENOENT
+
+**Problem:** You enabled [`devBytecode`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/known-issues#solution), but Worklets can't find the Hermes compiler. The error shows up in the app and not in the Metro terminal.
+
+**Solution:** Check the path that your `getHermesCompilerPath` returns. It must be an absolute path to a file that exists on the machine running Metro.
+
+## Runtime errors
+
+### Property 'require' doesn't exist
+
+**Problem:** Bundle Mode is off, so a worklet function that uses an import fails. There is no other error, because your app runs in [Legacy Eval Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode#legacy-eval-mode). You can check this with [`isBundleModeEnabled`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/utility/isBundleModeEnabled).
+
+With Expo, don't rely on the Bundle Mode message in the terminal. It can show up even when the plugin isn't configured.
+
+**Solution:** Pass `bundleMode: true` to the plugin, as shown in [Configure Worklet Syntax plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup#configure-worklets-plugin), and clear the Metro cache.
+
+### Failed to load the bundle on the UI Runtime. Reason: Requiring unknown module
+
+**Problem:** Your Metro config overrides `serializer.createModuleIdFactory` after `getBundleModeMetroConfig` set it.
+
+**Solution:** Merge your config first and call `getBundleModeMetroConfig` last:
+
+Expo
+
+```diff title="metro.config.js"
+ let config = getDefaultConfig(__dirname);
+-config = getBundleModeMetroConfig(config);
+ config.serializer.createModuleIdFactory = myModuleIdFactory;
++config = getBundleModeMetroConfig(config);
+```
+
+React Native Community
+
+```diff title="metro.config.js"
+-module.exports = mergeConfig(
+-  getBundleModeMetroConfig(getDefaultConfig(__dirname)),
+-  config
+-);
++module.exports = getBundleModeMetroConfig(
++  mergeConfig(getDefaultConfig(__dirname), config)
++);
+```
+
+`getBundleModeMetroConfig` replaces your `createModuleIdFactory`, because Bundle Mode needs its own module IDs.
+
+### Requiring unknown module at launch
+
+**Problem:** If the error appears at launch and doesn't mention the UI Runtime, your `serializer.processModuleFilter` may remove worklet functions from the bundle. Bundle Mode puts them in virtual modules, whose paths start with `virtual:`. The merge order doesn't matter here.
+
+**Solution:** Keep these modules in your filter:
+
+```js title="metro.config.js"
+processModuleFilter: (module) =>
+  module.path.startsWith('virtual:') || myFilter(module),
+```
+
+### Unable to resolve module ./.expo/.virtual-metro-entry
+
+**Problem:** Your Metro config lost the `server.rewriteRequestUrl` function from Expo. This happens when you call `getBundleModeMetroConfig` without Expo's default config, or when you replace `rewriteRequestUrl` with your own function.
+
+**Solution:** Pass the result of `getDefaultConfig` from `expo/metro-config` to `getBundleModeMetroConfig`. If you need your own `rewriteRequestUrl`, call Expo's function inside it.
+
+### Unable to resolve worklet with hash
+
+**Problem:** A Worklet Runtime doesn't have the worklet function that you want to run.
+
+**Solution:** It depends on when you see the error.
+
+1. **After you edit a worklet function:** your `metro-runtime` can't send Fast Refresh updates to Worklet Runtimes. Upgrade `metro` and `metro-runtime` to 0.87.4, or to 0.88.2 or newer. Versions 0.88.0 and 0.88.1 don't support it. Until you upgrade, reload the app after editing a worklet function.
+2. **After you turn Bundle Mode on or off:** clear the Metro cache.
+3. **When the worklet function comes from a lazily loaded module:** see the [limitations of lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/lazy-chunks#limitations).
+
+### Cannot read property 'bytecode' of undefined
+
+**Problem:** Part of your code wasn't transformed by the Worklet Syntax plugin in Bundle Mode. Either the plugin is missing from `babel.config.js`, or Metro serves old output from its cache.
+
+**Solution:** Check the [plugin configuration](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup#configure-worklets-plugin) and clear the Metro cache.
+
+## Third-party libraries
+
+### Tried to synchronously call a Remote Function \{#remote-function-from-a-library}
+
+**Problem:** You call a function from a library that isn't on the allow-list. The same error appears when you call your own function that isn't a worklet function, which is described [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/guides/troubleshooting#tried-to-synchronously-call-a-remote-function).
+
+**Solution:** Add the library to [`importForwarding.moduleNames`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/third-party). Use named or default imports. Namespace imports (`import * as lib`) are not forwarded.
+
+### Accessing \_\_fbBatchedBridgeConfig is not allowed on Worklet Runtimes
+
+**Problem:** A worklet function loads `react-native`, directly or through a library on the allow-list. In production builds the message is `__fbBatchedBridgeConfig is not set, cannot invoke native modules`.
+
+**Solution:** Remove that library from `importForwarding.moduleNames`. Libraries that use React Native can't run on a Worklet Runtime. Call them on the RN Runtime with [`scheduleOnRN`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/scheduleOnRN) instead.
+
+---
+
 # Import forwarding
 
-Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/importForwarding
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/importForwarding
 
 # Import forwarding
 
@@ -272,7 +716,7 @@ option of the Worklet Syntax Babel plugin.
 ### Dropping boilerplate
 
 You can rewrite the code from the [Printing Worklet Runtime
-state](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/importForwarding#printing-worklet-runtime-state) example without boilerplate. First,
+state](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/importForwarding#printing-worklet-runtime-state) example without boilerplate. First,
 configure the Worklet Syntax Babel plugin:
 
 ```javascript
@@ -337,13 +781,15 @@ of the Worklets documentation.
 
 ---
 
-# lazyChunks
+# Lazy chunks
 
-Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/lazyChunks
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/lazy-chunks
 
 # Lazy chunks
 
-[Metro](https://metrobundler.dev/docs/module-api/#import-dynamic-import) can split a bundle into lazy chunks. The RN Runtime loads a lazy chunk when it calls [`import()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import) or renders a [`React.lazy`](https://react.dev/reference/react/lazy) component. When the RN Runtime loads a lazy chunk, Worklets also evaluates it on the UI Runtime and on Worker Runtimes. The `import()` promise resolves only after that. You can then run the worklets from the chunk on these runtimes.
+Bundle Mode supports using lazy chunks, i.e. when using [`import()`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import) or rendering a [`React.lazy`](https://react.dev/reference/react/lazy) component.
+
+When the RN Runtime loads a lazy chunk, it's forwarded to all Worklet Runtimes. New Worklet Runtimes receive lazy chunks that were loaded before they were created.
 
 ```tsx
 // processData.ts
@@ -365,245 +811,46 @@ async function runProcessData() {
 }
 ```
 
-A Worklet Runtime can also call `import()` itself. Then only that runtime evaluates the chunk. The other runtimes do not get it.
+A Worklet Runtime can also call `import()` itself. Only that Runtime evaluates the chunk. The other Runtimes do not get it.
 
-Some Worker Runtimes do not get the chunks that the RN Runtime loads after the runtime was created:
+```tsx
+// processData.ts
+export function processData() {
+  // ...
+}
 
-* A runtime without a queue ([`queue: null`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#queue)). Worklets cannot schedule code on it without interrupting the thread that uses the runtime.
-* A runtime without locking ([`enableLocking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablelocking)). Worklets cannot send code to it in a thread-safe way.
+// App.tsx
+const runtime = createWorkletRuntime({ name: 'worker' });
 
-These runtimes evaluate all chunks that the RN Runtime loaded before they were created. If a worklet from a lazy chunk must run on such a runtime, load the chunk with `import()` first, and then create the runtime.
+scheduleOnRuntime(runtime, async () => {
+  'worklet';
+  const { processData } = await import('./processData');
+  processData();
+});
+```
 
-A worklet that cannot be found on a runtime throws the error `[Worklets] Unable to resolve worklet with hash ...`.
+Here `processData` doesn't need the `'worklet'` directive, because the whole module is evaluated on the Worklet Runtime.
+
+## Limitations
 
 Lazy chunks exist only when the app loads its bundle from a dev server. Release builds are not affected.
 
----
+Some Worker Runtimes do not get the new lazy chunks:
 
-# overview
+* A runtime without a queue ([`queue: null`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#queue)). Worklets don't know how to send the lazy chunk there.
+* A runtime without locking ([`enableLocking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablelocking)). Worklets can't send the lazy chunk in a thread-safe way there.
 
-Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode
-
-# Overview
-
-Bundle Mode is a feature that gives worklet functions access to your whole JavaScript bundle - meaning that any code that's present in the bundle can be executed in any worklet function and on any runtime. This means that third party libraries can be used in worklet functions without the need to patch them. It's also a performance improvement as worklet functions' code can benefit from all the optimizations that pre-compiled bytecode offers.
-
-**Bundle Mode will be the default way of using worklet functions in the future.**
-
-Instructions on how to enable it can be found [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup).
-
-## Legacy Eval Mode
-
-The former way of using worklet functions - where each worklet function is serialized as a string and evaluated individually on the Worklet Runtime - is referred to as **Legacy Eval Mode**. It's still the default mode of running worklet functions, but we strongly recommend switching to Bundle Mode.
+These runtimes evaluate all chunks that the RN Runtime loaded before they were created. If a worklet from a lazy chunk must run on such a runtime, load the chunk with `import()` first, and then create the runtime.
 
 ---
 
-# Setup
+# Networking
 
-Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/networking
 
-# Setup
+# Networking
 
-Bundle Mode requires Metro 0.87.4 or newer and a transformer that supports virtual modules.
-You can use Metro 0.87.4 with React Native 0.87 or 0.88.
-Install `metro` as a direct dependency of your app at the version used by your CLI to satisfy the Worklets peer dependency.
-The Babel and Oxc plugins pass worklets directly to Metro through `metro:inline`.
-If you're upgrading from file-based Bundle Mode, remove the Metro file indexing patch and clear Metro's cache.
-
-## Configure Worklet Syntax plugin \{#configure-worklets-plugin}
-
-1. **Modify your Babel configuration**. [Worklet Syntax plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about) needs to know that it has to prepare your code for the Bundle Mode. This is also the source of truth for your app to know if the Bundle Mode is enabled. In your `babel.config.js` file, add the following:
-
-Babel plugin
-
-```javascript {2-5,13}
-/** @type {import('react-native-worklets/plugin').PluginOptions} */
-const workletsPluginOptions = {
-  bundleMode: true,
-  strictGlobal: true, // optional, but recommended
-}
-
-module.exports = {
-  presets: [
-    ... // don't add it here :)
-  ],
-  plugins: [
-    ...
-    ['react-native-worklets/plugin', workletsPluginOptions],
-  ],
-};
-```
-
-Oxc plugin
-
-The Oxc plugin doesn't need any options. [`bundleMode`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#bundlemode) and [`strictGlobal`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#strictglobal) are always on.
-
-```javascript {7}
-module.exports = {
-  presets: [
-    ... // don't add it here :)
-  ],
-  plugins: [
-    ...
-    'react-native-worklets/plugin-oxc/babel',
-  ],
-};
-```
-
-If you use Expo, `babel-preset-expo` already adds the Worklet Syntax plugin on its own, without your options. With Reanimated installed, it adds the same plugin through `react-native-reanimated/plugin`. Turn both off in the preset, so the plugin doesn't run twice:
-
-```javascript
-presets: [
-  ['babel-preset-expo', { worklets: false, reanimated: false }],
-],
-```
-
-## Configure Metro
-
-2. **Modify your Metro configuration**. Metro needs to be configured to pre-load Bundle Mode entry points into your JavaScript bundle. In your `metro.config.js` file, apply the config required for the bundle mode. For example:
-
-Expo
-
-```javascript {3,10}
-// Learn more https://docs.expo.io/guides/customizing-metro
-const { getDefaultConfig } = require("expo/metro-config");
-const { getBundleModeMetroConfig } = require("react-native-worklets/bundleMode");
-
-/** @type {import('expo/metro-config').MetroConfig} */
-let config = getDefaultConfig(__dirname);
-
-// Your modifications to the config
-
-config = getBundleModeMetroConfig(config);
-
-module.exports = config;
-```
-
-React Native Community
-
-```javascript {6,12-14}
-const {
-  getDefaultConfig,
-  mergeConfig,
-} = require('@react-native/metro-config');
-
-const { getBundleModeMetroConfig } = require('react-native-worklets/bundleMode');
-
-const config = {
-  // Your Metro config
-};
-
-module.exports = getBundleModeMetroConfig(
-  mergeConfig(getDefaultConfig(__dirname), config)
-);
-```
-
-Apply `getBundleModeMetroConfig` after merging your Metro settings so Worklets uses the final `projectRoot` and `server.unstable_serverRoot` for Fast Refresh.
-
-## Enable fast refresh on Worklet Runtimes
-
-By default, Fast Refresh updates only the React Native Runtime.
-When a Worklet Runtime tries to load an updated worklet, it may throw `[Worklets] Unable to resolve worklet with hash ...`.
-
-Worklets forwards the updates to Worklet Runtimes on Metro 0.87.4, 0.88.2 and newer, which have `HMRClient.addModuleUpdateListener` ([react/metro#2312](https://github.com/react/metro/pull/2312)). If you use Metro 0.88.0 or 0.88.1, upgrade `metro` and `metro-runtime` to 0.88.2. Otherwise, reload the app after editing a worklet.
-
-If you patched `metro-runtime` for an older version of Worklets, remove the patch. Worklets no longer uses it.
-
-## Reduce development memory usage
-
-*This step is optional and experimental.*
-
-Every Worklet Runtime loads the application bundle. In production builds, this is virtually free. In development, however, the bundle is sent as source code and evaluated by each Runtime. The evaluation causes a persistent increase in memory consumption for each Runtime, proportional to the bundle size. This **often leads to OOM crashes on both simulators and physical devices for larger apps** ([GH issue](https://github.com/software-mansion/react-native-reanimated/issues/9913)).
-
-To reduce memory consumption, pass `{ devBytecode: true }` as the second argument to `getBundleModeMetroConfig` from [Configure Metro](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup#configure-metro). This tells Metro to serve the development bundle as Hermes bytecode while keeping Fast Refresh updates in plain JavaScript.
-
-Expo
-
-```diff title="metro.config.js"
--config = getBundleModeMetroConfig(config);
-+config = getBundleModeMetroConfig(config, { devBytecode: true });
-```
-
-React Native Community
-
-```diff title="metro.config.js"
- module.exports = getBundleModeMetroConfig(
--  mergeConfig(getDefaultConfig(__dirname), config)
-+  mergeConfig(getDefaultConfig(__dirname), config),
-+  { devBytecode: true }
- );
-```
-
-By default, Worklets finds `hermesc` in the `hermes-compiler` package installed with your app's React Native version. If your repository keeps the compiler elsewhere, add `getHermesCompilerPath` to the same options object. The callback receives Metro's project root and must return the absolute path to the compiler executable on the machine running Metro. This example uses a `hermesc` binary in the project's `tools` directory.
-
-```javascript
-const options = {
-  devBytecode: true,
-  getHermesCompilerPath: (projectRoot) =>
-    require('node:path').join(projectRoot, 'tools', 'hermesc'),
-};
-```
-
-Use a compiler that matches the Hermes Runtime in your app. Restart Metro with a cleared cache after changing the compiler.
-
-React Native DevTools can set breakpoints and step through the generated JavaScript for the initial bytecode bundle. It doesn't automatically load the source map. You can load it manually to debug your original files.
-
-1. In **Sources**, open the bundle and copy the URL after `//# sourceMappingURL=` near the end of the file.
-2. Right-click in the editor, choose **Add source map…** and paste the URL.
-
-The URL belongs to that bundle revision. If Metro has evicted it, reload the app and use the new bundle's URL. To inspect local variables or debug when DevTools can't reach the bundle URL, disable `devBytecode`, restart Metro and reload the app.
-
-## Final steps
-
-Make sure to clear your Metro bundler's cache to ensure that all the changes are applied correctly.
-
-NPM
-
-```bash
-npm start -- --reset-cache
-```
-
-YARN
-
-```bash
-yarn start --reset-cache
-```
-
-And that's it! You can now happily enjoy the Bundle Mode! You can learn more about using the Bundle Mode [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage).
-
-## Reference
-
-To see how the setup looks in a real project, you can check out the [Bundle Mode Showcase App](https://github.com/software-mansion-labs/Bundle-Mode-showcase-app) repository.
-
----
-
-# Usage
-
-Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage
-
-# Usage
-
-## Running third party libraries in Worklets
-
-Third party libraries have to be on an allow-list to use them in worklets. This is because libraries can come with side-effects that would break a Worklet Runtime. For instance, a library that imports something from React Native can't be used on a Worklet Runtime. This would load a second instance of React Native and break your app.
-
-To add a library to the allow-list you only need to set `importForwarding.moduleNames` in the Worklet Syntax Babel plugin options. It's an array of library names. For instance, if you want to use `my-library` on a Worklet Runtime.
-
-```javascript
-/** @type {import('react-native-worklets/plugin').PluginOptions} */
-const workletsPluginOptions = {
-  bundleMode: true,
-  strictGlobal: true, // optional, but recommended
-  // highlight-next-line
-  importForwarding: { moduleNames: ['my-library'] },
-};
-```
-
-The `importForwarding` API is temporary and will be replaced with a more robust solution in the future.
-
-## Running network requests in Worklets
-
-In Bundle Mode, Worklet Runtimes come with a standalone networking module, no longer needing a feature flag. It's installed on every Worklet Runtime that has the [event loop](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) enabled, unless you opt out with [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking).
+In Bundle Mode, Worklet Runtimes come with a dedicated networking module. It's installed on the UI Runtime and on every Worker Runtime that has the [event loop](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) enabled, unless you opt out with [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking).
 
 ```tsx
 const runtime = createWorkletRuntime({ name: 'worker' });
@@ -611,27 +858,95 @@ const runtime = createWorkletRuntime({ name: 'worker' });
 scheduleOnRuntime(runtime, async () => {
   'worklet';
   const response = await fetch('https://swmansion.com');
-  console.log(response.status);
+  console.log(response.status); // 200
 });
 ```
 
 | API                                       | Supported                                             |
 | ----------------------------------------- | ----------------------------------------------------- |
 | `fetch`, `Headers`, `Request`, `Response` | ✅                                                     |
-| `XMLHttpRequest`                          | ✅                                                     |
-| `Blob`, `FileReader`                      | ✅                                                     |
-| `AbortController`, `AbortSignal`          | ✅                                                     |
+| `XMLHttpRequest`                          | Asynchronous requests only.                           |
+| `Blob`                                    | ✅                                                     |
+| `FileReader`                              | `readAsText` and `readAsArrayBuffer` only.            |
+| `AbortController`, `AbortSignal`          | ✅, except `AbortSignal.any`.                          |
 | `FormData`                                | String fields only, encoded as `multipart/form-data`. |
 | Response streaming                        | ❌                                                     |
 | `WebSocket`                               | ✅                                                     |
 
-Requests share the app's cookie storage and TLS configuration. On Android, `WebSocket` also respects the system proxy settings and the app's cleartext traffic policy. React Native networking customizations, such as certificate pinning or interceptors, do not apply to `WebSocket`.
+## Remarks
 
-`WebSocket` follows the [WHATWG interface](https://websockets.spec.whatwg.org/) and supports text, binary data, event listeners and subprotocols. Host names must be plain ASCII: internationalized host names, in Unicode or in their `xn--` form, throw a `SyntaxError`.
+1. Requests share the app's cookie storage and TLS configuration.
+2. `fetch` and `XMLHttpRequest` support only `http` and `https` URLs.
+3. On iOS, a session configuration set with `RCTSetCustomNSURLSessionConfigurationProvider` applies only to React Native networking. For `fetch` and `XMLHttpRequest` on Worklet Runtimes, use `WorkletsSetCustomNSURLSessionConfigurationProvider`. It doesn't apply to `WebSocket`.
+4. On Android, `WebSocket` respects the system proxy settings and the app's cleartext traffic policy. **React Native networking customizations, such as certificate pinning or interceptors, do not apply to `WebSocket`**, as these are separate networking modules.
+5. `WebSocket` follows the [WHATWG interface](https://websockets.spec.whatwg.org/) and supports text, binary data, event listeners and subprotocols. Host names must be plain ASCII: internationalized host names, in Unicode or in their `xn--` form, are not supported.
 
 ## Reference
 
-To see how the setup looks in a real project, you can check out the [Bundle Mode Showcase App](https://github.com/software-mansion-labs/Bundle-Mode-showcase-app) repository.
+Using networking in Bundle Mode is showcased in [Bundle Mode Showcase App](https://github.com/software-mansion-labs/Bundle-Mode-showcase-app).
+
+---
+
+# Third-party libraries
+
+Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/third-party
+
+# Third-party libraries
+
+Third party libraries have to be on an explicit allow-list to use them in worklet functions.
+
+This is because libraries can come with side-effects that would break a Worklet Runtime. For instance, a library that imports something from React Native can't be used on a Worklet Runtime. This would load a second instance of React Native and break your app.
+
+To add a library to the allow-list, set `importForwarding.moduleNames` in the Worklet Syntax plugin options. It's an array of library names. For instance, if you want to use `my-library` on a Worklet Runtime:
+
+Babel plugin
+
+```javascript
+/** @type {import('react-native-worklets/plugin').PluginOptions} */
+const workletsPluginOptions = {
+  bundleMode: true,
+  importForwarding: { moduleNames: ['my-library'] },
+};
+```
+
+Oxc plugin
+
+```javascript
+/** @type {import('react-native-worklets/plugin-oxc').PluginOptions} */
+const workletsPluginOptions = {
+  importForwarding: { moduleNames: ['my-library'] },
+};
+
+module.exports = {
+  // ...
+  plugins: [
+    ['react-native-worklets/plugin-oxc/babel', workletsPluginOptions],
+  ],
+};
+```
+
+The name has to match the import exactly: `my-library` doesn't cover `my-library/utils`, which needs its own entry. If the library's own worklet functions use relative imports, such as `./utils`, add the library to [`importForwarding.relativePaths`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#importforwardingrelativepaths) too. This works only when the library ships its worklet functions as source with `'worklet'` directives. If it ships them already transformed, your app's plugin doesn't process them, and the library has to set `relativePaths` in its own build.
+
+Then import the library with a named or default import and use it in a worklet function. Namespace imports, such as `import * as lib from 'my-library'`, are not forwarded.
+
+```tsx
+import { processData } from 'my-library';
+import { createWorkletRuntime, scheduleOnRuntime } from 'react-native-worklets';
+
+const runtime = createWorkletRuntime({ name: 'worker' });
+
+scheduleOnRuntime(runtime, () => {
+  'worklet';
+  const result = processData();
+  console.log(result);
+});
+```
+
+You can read more about import forwarding in the options of the [Babel plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#importforwarding) and the [Oxc plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/oxc#importforwarding), and on the [import forwarding rationale page](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/importForwarding).
+
+## Reference
+
+Using third-party libraries in Bundle Mode is showcased in [Bundle Mode Showcase App](https://github.com/software-mansion-labs/Bundle-Mode-showcase-app).
 
 ---
 
@@ -1299,13 +1614,19 @@ YARN
 yarn expo prebuild
 ```
 
+Babel plugin
+
 And that's it! The Worklets library is now configured in your Expo project.
 
-Don't I need the Worklet Syntax Babel plugin?
+Do I need the Worklet Syntax Babel plugin?
 
 Since [Expo SDK 54](https://expo.dev/changelog/sdk-54-beta#notable-breaking-changes), the Expo starter template includes the Worklet Syntax Babel plugin by default, so there's nothing to add. On older SDKs, add `react-native-worklets/plugin` to your `babel.config.js` as described in the React Native Community CLI tab.
 
 To learn more about the plugin go to [Worklet Syntax plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about) section.
+
+Oxc plugin
+
+The [Oxc plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/oxc) is a faster Rust port of the Babel plugin. It supports only [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode), which also needs changes in your Metro configuration. To use it, follow the [Bundle Mode setup](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup?worklets-plugin=oxc#configure-worklets-plugin) and select the Oxc plugin there.
 
 ### Clear Metro bundler cache (recommended)
 
@@ -1322,6 +1643,8 @@ yarn expo start --clear
 ```
 
 React Native Community CLI
+
+Babel plugin
 
 When using [React Native Community CLI](https://github.com/react-native-community/cli), you need to manually add the `react-native-worklets/plugin` plugin to your `babel.config.js`.
 
@@ -1345,13 +1668,9 @@ In short, the Worklet Syntax plugin automatically converts special JavaScript fu
 
 To learn more about the plugin go to [Worklet Syntax plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/about) section.
 
-### iOS
+Oxc plugin
 
-While developing for iOS, make sure to install [pods](https://cocoapods.org/) first before running the app:
-
-```bash
-cd ios && pod install && cd ..
-```
+The [Oxc plugin](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/oxc) is a faster Rust port of the Babel plugin. It supports only [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode). To use it, follow the [Bundle Mode setup](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup?worklets-plugin=oxc#configure-worklets-plugin) and select the Oxc plugin there.
 
 ### Clear Metro bundler cache (recommended)
 
@@ -1366,6 +1685,10 @@ YARN
 ```bash
 yarn start --reset-cache
 ```
+
+## Bundle Mode
+
+You can find instructions on how to enable Bundle Mode [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/setup).
 
 ---
 
@@ -1580,7 +1903,7 @@ This feature flags is supposed to improve the visual perception and perceived sm
 
 ### `FETCH_PREVIEW_ENABLED`
 
-**Removed in 0.13.0.** The [networking API on Worklet Runtimes](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage#running-network-requests-in-worklets) is enabled by default in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking) to `createWorkletRuntime`.
+**Removed in 0.13.0.** The [networking API on Worklet Runtimes](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/networking) is enabled by default in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enablenetworking) to `createWorkletRuntime`.
 
 ### `ENABLE_CROSS_RUNTIME_STACK_TRACES`
 
@@ -1648,7 +1971,7 @@ Static flags are intended to be resolved during code compilation and cannot be c
 }
 ```
 
-2. Run `pod install` (iOS only)
+2. Run `npx expo prebuild --clean`, or `pod install` (iOS only) if you don't use Expo Prebuild
 3. Rebuild the native app
 
 > WARNING
@@ -2127,6 +2450,8 @@ Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/guides/
 
 # Troubleshooting
 
+For errors caused by the Bundle Mode setup, see [Bundle Mode troubleshooting](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/troubleshooting).
+
 ### Failed to create a worklet
 
 **Problem:** This usually happens when the Worklets library is not properly installed, e.g. forgetting to include the Worklet Syntax Babel plugin in `babel.config.js`.
@@ -2159,7 +2484,7 @@ Source: https://docs.swmansion.com/react-native-worklets/docs/unreleased/guides/
 
 **Problem:** This can happen when you use code that was transpiled with an outdated version of the Worklet Syntax plugin.
 
-**Solution:** Try resetting your Metro bundler cache with `yarn start --reset-cache`, `npm start -- --reset-cache` or `expo start -c` and run the app again.
+**Solution:** Try resetting your Metro bundler cache with `npx expo start --clear`, or `npx react-native start --reset-cache` if you use React Native Community CLI, and run the app again.
 
 If this didn't help, you probably have a dependency that contains already transformed worklet functions bundled with an outdated version of the Worklet Syntax plugin. You can find the offending code that was given alongside the error to find that dependency.
 
@@ -3937,7 +4262,7 @@ When enabled, the runtime provides `setTimeout`, `setImmediate`, `setInterval`, 
 
 ##### `enableNetworking`
 
-Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/usage#running-network-requests-in-worklets) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`. Networking is available only in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and needs the event loop, so it's always disabled when [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) is `false`.
+Determines whether the [networking API](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/networking) - `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals - is installed on the Runtime. Defaults to `true`. Networking is available only in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and needs the event loop, so it's always disabled when [`enableEventLoop`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/threading/createWorkletRuntime#enableeventloop) is `false`.
 
 ##### `abortable`
 
@@ -3948,7 +4273,7 @@ Determines whether the Runtime can be stopped with [abortWorkletRuntime](https:/
 Determines whether access to the underlying JS runtime is synchronized with a mutex around every JSI operation. If not specified, it defaults to `true`.
 Can be disabled only together with the Event Loop.
 
-Runtime without locking doesn't receive HMR updates and new Custom Serializable registrations. In Bundle Mode, it also doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/lazyChunks) that the RN Runtime loads after the runtime was created. All of these updates run code on the runtime from another thread, and without the mutex Worklets cannot do that safely while your code may be using the runtime at the same time.
+Runtime without locking doesn't receive HMR updates and new Custom Serializable registrations. In Bundle Mode, it also doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/lazy-chunks) that the RN Runtime loads after the runtime was created. All of these updates run code on the runtime from another thread, and without the mutex Worklets cannot do that safely while your code may be using the runtime at the same time.
 
 Disable only when you can guarantee thread safety of all access to the runtime.
 
@@ -3958,7 +4283,7 @@ Controls the queue used for scheduling worklet functions on this runtime. Defaul
 
 * `'default'`: use the built-in queue implementation.
 * An object implementing the C++ `AsyncQueue` interface from `<worklets/RunLoop/AsyncQueue.h>`: use the provided custom queue.
-* `null`: do not attach any queue to the Runtime. Keep in mind that this disables the event loop and all asynchronous features like Promises, `setTimeout` etc. Use it if you're going to implement the event-loop for the Runtime yourself. In Bundle Mode, a Runtime without a queue doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/lazyChunks) that the RN Runtime loads after the Runtime was created, because Worklets can only deliver them as a job on the Runtime's queue.
+* `null`: do not attach any queue to the Runtime. Keep in mind that this disables the event loop and all asynchronous features like Promises, `setTimeout` etc. Use it if you're going to implement the event-loop for the Runtime yourself. In Bundle Mode, a Runtime without a queue doesn't receive the [lazy chunks](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/lazy-chunks) that the RN Runtime loads after the Runtime was created, because Worklets can only deliver them as a job on the Runtime's queue.
 
 ### Returns
 
@@ -6759,7 +7084,7 @@ For setup instructions, refer to the [Bundle Mode setup](https://docs.swmansion.
 
 Pass an object with the options to the plugin in your `babel.config.js` file. Pass the plugin and its options as a **two-element array**:
 
-```js {8-11}
+```js {12,17-20}
 /** @type {import('react-native-worklets/plugin-oxc').PluginOptions} */
 const workletsPluginOptions = {
   importForwarding: {
@@ -6768,7 +7093,12 @@ const workletsPluginOptions = {
 };
 
 module.exports = {
-  ...
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
   plugins: [
     ...
     [
@@ -6779,13 +7109,15 @@ module.exports = {
 };
 ```
 
+The example uses Expo. `babel-preset-expo` adds the plugin on its own, so turn it off there. In a React Native Community CLI app, keep your existing presets.
+
 ## Options
 
 ### importForwarding
 
 Defaults to no forwarding (an empty object).
 
-Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/importForwarding). It works the same way as the [`importForwarding`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#importforwarding) option of the Babel plugin.
+Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/importForwarding). It works the same way as the [`importForwarding`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#importforwarding) option of the Babel plugin.
 
 #### importForwarding.moduleNames
 
@@ -6884,17 +7216,21 @@ Using this is straightforward for Babel plugins; you just need to pass an object
 
 Here's an example:
 
-```js {13-16}
+```js {12,17-20}
 /** @type {import('react-native-worklets/plugin').PluginOptions} */
 const workletsPluginOptions = {
   bundleMode: true,
   disableInlineStylesWarning: true,
-  globals: ['myObjectOnUI'],
   substituteWebPlatformChecks: true,
 }
 
 module.exports = {
-  ...
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
   plugins: [
     ...
     [
@@ -6904,6 +7240,8 @@ module.exports = {
   ],
 };
 ```
+
+The example uses Expo. `babel-preset-expo` adds the plugin on its own, so turn it off there. In a React Native Community CLI app, keep your existing presets.
 
 ## Options
 
@@ -7115,9 +7453,9 @@ your code.
 
 > NOTE
 >
-> We highly recommend enabling this option as it will be enabled by default in the future.
+> In [Legacy Eval Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode#legacy-eval-mode), we highly recommend enabling this option.
 
-Defaults to `false`.
+Defaults to `true` in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode) and to `false` in Legacy Eval Mode. To turn it off in Bundle Mode, set it to `false` explicitly.
 
 This option changes how global variables are handled inside worklet functions. You can read more about closures and global scoping [here](https://docs.swmansion.com/react-native-worklets/docs/unreleased/concepts/closures#global-scoping).
 
@@ -7157,7 +7495,7 @@ function setOnUI() {
 
 While it might seem handy to copy everything implicitly, it can lead to unexpected behavior when the captured object shouldn't be copied between runtimes. Compare this to the [globals option](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#globals), which allows you to specify which global variables should not be copied to the worklet runtime at all.
 
-`strictGlobal` takes precedence over the `globals` option.
+`strictGlobal` takes precedence over the `globals` option. In Bundle Mode, `globals` has an effect only when you set `strictGlobal` to `false`.
 
 ### substituteWebPlatformChecks
 
@@ -7169,7 +7507,7 @@ This option can also be useful for Web apps. In Reanimated, there are numerous c
 
 Defaults to no forwarding (an empty object).
 
-Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/importForwarding) for Bundle
+Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/importForwarding) for Bundle
 Mode. See the dedicated page for the full overview.
 
 #### importForwarding.moduleNames
@@ -7252,6 +7590,11 @@ which starts with the package name. So `my-library` matches
 `node_modules/my-library/index.js`, and `my-library/src` matches
 `node_modules/my-library/src/utils.js`.
 
+`moduleNames` won't work here: adding `'./utils'` to it would forward every
+`'./utils'` import across the bundle, potentially breaking other libraries
+with a file at the same relative path. `relativePaths` scopes forwarding to a
+specific package.
+
 > WARNING
 >
 > A common folder name, such as `src`, also matches every package that has a folder
@@ -7268,9 +7611,4 @@ which starts with the package name. So `my-library` matches
 >
 > In Bundle Mode, the plugin prints a warning when a path has only common folder names. You can
 > hide it with [`silenceDangerousPathsWarning`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#silencedangerouspathswarning).
-
-`moduleNames` won't work here: adding `'./utils'` to it would forward every
-`'./utils'` import across the bundle, potentially breaking other libraries
-with a file at the same relative path. `relativePaths` scopes forwarding to a
-specific package.
 

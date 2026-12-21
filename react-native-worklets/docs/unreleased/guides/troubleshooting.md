@@ -1,5 +1,7 @@
 # Troubleshooting
 
+For errors caused by the Bundle Mode setup, see [Bundle Mode troubleshooting](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/troubleshooting).
+
 ### Failed to create a worklet
 
 **Problem:** This usually happens when the Worklets library is not properly installed, e.g. forgetting to include the Worklet Syntax Babel plugin in `babel.config.js`.
@@ -32,7 +34,7 @@
 
 **Problem:** This can happen when you use code that was transpiled with an outdated version of the Worklet Syntax plugin.
 
-**Solution:** Try resetting your Metro bundler cache with `yarn start --reset-cache`, `npm start -- --reset-cache` or `expo start -c` and run the app again.
+**Solution:** Try resetting your Metro bundler cache with `npx expo start --clear`, or `npx react-native start --reset-cache` if you use React Native Community CLI, and run the app again.
 
 If this didn't help, you probably have a dependency that contains already transformed worklet functions bundled with an outdated version of the Worklet Syntax plugin. You can find the offending code that was given alongside the error to find that dependency.
 

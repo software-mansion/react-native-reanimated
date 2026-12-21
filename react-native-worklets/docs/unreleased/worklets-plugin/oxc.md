@@ -27,7 +27,7 @@ For setup instructions, refer to the [Bundle Mode setup](https://docs.swmansion.
 
 Pass an object with the options to the plugin in your `babel.config.js` file. Pass the plugin and its options as a **two-element array**:
 
-```js {8-11}
+```js {12,17-20}
 /** @type {import('react-native-worklets/plugin-oxc').PluginOptions} */
 const workletsPluginOptions = {
   importForwarding: {
@@ -36,7 +36,12 @@ const workletsPluginOptions = {
 };
 
 module.exports = {
-  ...
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
   plugins: [
     ...
     [
@@ -47,13 +52,15 @@ module.exports = {
 };
 ```
 
+The example uses Expo. `babel-preset-expo` adds the plugin on its own, so turn it off there. In a React Native Community CLI app, keep your existing presets.
+
 ## Options
 
 ### importForwarding
 
 Defaults to no forwarding (an empty object).
 
-Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleMode/importForwarding). It works the same way as the [`importForwarding`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#importforwarding) option of the Babel plugin.
+Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/unreleased/bundleModeFeatures/importForwarding). It works the same way as the [`importForwarding`](https://docs.swmansion.com/react-native-worklets/docs/unreleased/worklets-plugin/plugin-options#importforwarding) option of the Babel plugin.
 
 #### importForwarding.moduleNames
 
