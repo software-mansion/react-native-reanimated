@@ -17,7 +17,9 @@
 
 ## Installation
 
-Check out the [installation](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started/#installation) section of our docs for the detailed installation instructions.
+Reanimated 4 requires `react-native-worklets`. Follow the [installation guide](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started/#installation) for Expo or React Native Community CLI and check [which Worklets versions are compatible with Reanimated](https://docs.swmansion.com/react-native-reanimated/docs/guides/compatibility/#supported-react-native-worklets-versions).
+
+To enable [Bundle Mode](https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-worklets/README.md#bundle-mode), follow the setup for your installed Worklets version. Configure the Worklet Syntax plugin only once. In Reanimated 4, `react-native-reanimated/plugin` re-exports `react-native-worklets/plugin`.
 
 ## Compatibility
 

@@ -127,6 +127,7 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/synchronousNullProps.test');
       require('./tests/props/unmountedViewPendingUpdates.test');
       require('./tests/props/inlineStylesAndProps.test');
+      require('./tests/props/rerenderAfterReactCommit.test');
     },
   },
   {
@@ -323,9 +324,6 @@ const SUITES: RuntimeTestSuite[] = [
   },
   {
     testSuiteName: 'StrictMode',
-    // TODO: fix, StrictMode support is currently broken due to our use of `findHostInstance_DEPRECATED`
-    disabled: true,
-    skipByDefault: true,
     importTest: () => {
       require('./tests/StrictMode/StrictMode.test');
     },

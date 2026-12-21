@@ -51,8 +51,9 @@ concept SyncCallResult = std::is_same_v<TResult, jsi::Value> || std::is_same_v<T
  */
 class JSIWorkletsModuleProxy;
 class RuntimeManager;
+class WorkletRuntimeHandle;
 
-class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_this<WorkletRuntime> {
+class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
  public:
   /**
    * Schedules a std::function to run asynchronously.
@@ -278,14 +279,6 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
       const std::optional<std::string> &scheduleStack) const -> std::shared_ptr<Serializable>;
 #endif // NDEBUG
 
-  jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &propName) override;
-
-  std::vector<jsi::PropNameID> getPropertyNames(jsi::Runtime &rt) override;
-
-  [[nodiscard]] std::string toString() const noexcept {
-    return "[WorkletRuntime \"" + name_ + "\"]";
-  }
-
   [[nodiscard]] jsi::Runtime &getJSIRuntime() const noexcept {
     return *runtime_;
   }
@@ -301,6 +294,8 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   [[nodiscard]] bool isLockingEnabled() const noexcept {
     return enableLocking_;
   }
+
+  std::shared_ptr<WorkletRuntimeHandle> getHandle();
 
   void abort();
 
@@ -327,7 +322,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
       bool enableNetworking = true,
       bool abortable = false);
 
-  ~WorkletRuntime() override;
+  ~WorkletRuntime();
 
   void init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWorkletsModuleProxy);
 
@@ -590,6 +585,8 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   std::atomic_bool aborted_{false};
   const std::shared_ptr<RuntimeTaskState> taskState_{std::make_shared<RuntimeTaskState>()};
   std::weak_ptr<Networking> networking_;
+  std::mutex handleMutex_;
+  std::weak_ptr<WorkletRuntimeHandle> handle_;
 };
 
 // This function needs to be non-inline to avoid problems with dynamic_cast on

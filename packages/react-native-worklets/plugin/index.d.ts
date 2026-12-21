@@ -124,7 +124,7 @@ export interface PluginOptions {
    *
    * {@link https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options/#strictglobal}
    *
-   * Defaults to `false`.
+   * Defaults to `true` in Bundle Mode and to `false` otherwise.
    */
   strictGlobal?: boolean;
   /**

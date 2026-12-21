@@ -1,4 +1,4 @@
-import { LayoutAnimation, Platform, StyleSheet, View } from 'react-native';
+import { LayoutAnimation, StyleSheet, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import {
@@ -13,6 +13,7 @@ import {
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
+import { runsReactNativeLayoutAnimation } from '../../../ReJest/utils/reactNativeLayoutAnimation';
 import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const NARROW = 100;
@@ -76,9 +77,7 @@ function mountedWidth(tag: number) {
   });
 }
 
-// React Native's LayoutAnimation runs on Android only behind the `enableLayoutAnimationsOnAndroid`
-// feature flag.
-(Platform.OS === 'ios' ? describe : describe.skip)(
+(runsReactNativeLayoutAnimation() ? describe : describe.skip)(
   'Layout transition of a view whose parent unmounts during React Native LayoutAnimation',
   () => {
     test('removes the view', async () => {

@@ -25,7 +25,6 @@ import type {
 import { getShadowNodeWrapperFromRef } from '../fabricUtils';
 import { checkCppVersion } from '../platform-specific/checkCppVersion';
 import { jsVersion } from '../platform-specific/jsVersion';
-import { assertWorkletsVersion } from '../platform-specific/workletsVersion';
 import { ReanimatedTurboModule } from '../specs';
 import type {
   IReanimatedModule,
@@ -58,7 +57,10 @@ class NativeReanimatedModule implements IReanimatedModule {
     // These checks have to split since version checking depend on the execution order
     if (__DEV__) {
       assertSingleReanimatedInstance();
-      assertWorkletsVersion();
+      // Required lazily so that Metro drops the check, Worklets' package.json and
+      // semver from production bundles when inlineRequires is off.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+      require('../platform-specific/workletsVersion').assertWorkletsVersion();
     }
     global._REANIMATED_VERSION_JS = jsVersion;
 

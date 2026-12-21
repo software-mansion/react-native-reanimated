@@ -1031,6 +1031,13 @@ void LayoutAnimationsProxy::cleanupCompletedAnimations(
       } else {
         finalView.layoutMetrics = animation.finalView.layoutMetrics;
         finalView.state = animation.finalView.state;
+#ifdef ANDROID
+        // Android with accumulated raw props mounts only the props that an Update changes, so a prop that the
+        // animation overwrote would keep its last frame until React changes it.
+        if (ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid()) {
+          finalView.props = animation.finalView.props;
+        }
+#endif
       }
     }
     if (animation.opacity) {

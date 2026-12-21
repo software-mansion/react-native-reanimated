@@ -6,7 +6,7 @@ import { posix, sep } from 'path';
 export function isImport(binding: Binding): boolean {
   return (
     binding.kind === 'module' &&
-    binding.constant &&
+    binding.constantViolations.length === 0 &&
     (binding.path.isImportSpecifier() ||
       binding.path.isImportDefaultSpecifier()) &&
     binding.path.parentPath.isImportDeclaration()

@@ -53,7 +53,7 @@ jsi::Object makeProxy(jsi::Runtime &rt) {
       rt,
       obj,
       "handleArguments",
-      [](const std::shared_ptr<SerializableWorklet> &worklet, const std::shared_ptr<WorkletRuntime> &workletRuntime) {});
+      [](const std::shared_ptr<SerializableWorklet> &worklet, const std::shared_ptr<WorkletRuntimeHandle> &workletRuntime) {});
   jsi_utils::addMethod(rt, obj, "nestedReturn", [](jsi::Runtime &) { return 1; });
   jsi_utils::addMethod(rt, obj, "valueReturn", [](jsi::Runtime &) {});
   return obj;

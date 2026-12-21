@@ -1,19 +1,37 @@
 #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/RuntimeManager.h>
+#include <worklets/WorkletRuntime/WorkletRuntime.h>
 
 #include <worklets/Compat/ReactNativeDebug.h>
 
+#ifdef ANDROID
+#include <fbjni/fbjni.h>
+#endif // ANDROID
+
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
 namespace worklets {
 
-#ifndef NDEBUG
 namespace {
+
+void deleteOnNewThread(std::unique_ptr<WorkletRuntime> workletRuntime) {
+  std::thread([workletRuntime = std::move(workletRuntime)]() mutable {
+#ifdef ANDROID
+    jni::ThreadScope::WithClassLoader([&workletRuntime] { workletRuntime.reset(); });
+#else
+    workletRuntime.reset();
+#endif // ANDROID
+  }).detach();
+}
+
+#ifndef NDEBUG
 void evaluateModuleUpdate(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::string &code,
@@ -23,8 +41,9 @@ void evaluateModuleUpdate(
     rt.evaluateJavaScript(buffer, sourceUrl);
   });
 }
-} // namespace
 #endif // NDEBUG
+
+} // namespace
 
 std::shared_ptr<WorkletRuntime> RuntimeManager::getRuntime(uint64_t runtimeId) {
   std::shared_lock lock(weakRuntimesMutex_);
@@ -42,18 +61,23 @@ std::vector<std::shared_ptr<WorkletRuntime>> RuntimeManager::getAllRuntimes() {
 
   for (const auto &[id, weakRuntime] : weakRuntimes_) {
     if (auto runtime = weakRuntime.lock()) {
-      if (runtime->isAborted()) [[unlikely]] {
-        continue;
-      }
       runtimes.push_back(runtime);
     }
   }
 
+  lock.unlock();
+  std::erase_if(runtimes, [](const auto &runtime) { return runtime->isAborted(); });
   return runtimes;
 }
 
 std::shared_ptr<WorkletRuntime> RuntimeManager::getUIRuntime() {
   return getRuntime(RuntimeData::uiRuntimeId);
+}
+
+std::optional<std::string> RuntimeManager::getAbortedRuntimeName(RuntimeData::RuntimeId runtimeId) {
+  std::shared_lock lock(weakRuntimesMutex_);
+  const auto it = abortedRuntimeNames_.find(runtimeId);
+  return it != abortedRuntimeNames_.end() ? std::optional(it->second) : std::nullopt;
 }
 
 bool RuntimeManager::isRuntimeAlive(RuntimeData::RuntimeId runtimeId) {
@@ -72,16 +96,23 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
     bool abortable) {
   const auto runtimeId = getNextRuntimeId();
 
-  const auto workletRuntime = std::make_shared<WorkletRuntime>(
-      runtimeId,
-      weak_from_this(),
-      RuntimeData::RuntimeKind::Worker,
-      name,
-      queue,
-      enableEventLoop,
-      enableLocking,
-      enableNetworking,
-      abortable);
+  const auto workletRuntime = std::shared_ptr<WorkletRuntime>(
+      new WorkletRuntime(
+          runtimeId,
+          weak_from_this(),
+          RuntimeData::RuntimeKind::Worker,
+          name,
+          queue,
+          enableEventLoop,
+          enableLocking,
+          enableNetworking,
+          abortable),
+      [rnRuntimeStatus = sourceProxy->getRNRuntimeStatus()](WorkletRuntime *workletRuntime) {
+        auto owner = std::unique_ptr<WorkletRuntime>(workletRuntime);
+        if (!rnRuntimeStatus->isDead()) {
+          deleteOnNewThread(std::move(owner));
+        }
+      });
   const auto targetProxy = JSIWorkletsModuleProxy::createForNewRuntime(sourceProxy, runtimeId);
 
   workletRuntime->init(targetProxy);
@@ -110,7 +141,7 @@ std::shared_ptr<WorkletRuntime> RuntimeManager::createWorkletRuntime(
 }
 
 #ifndef NDEBUG
-void RuntimeManager::propagateModuleUpdate(const std::string &code, const std::string &sourceUrl) {
+void RuntimeManager::forwardModuleUpdate(const std::string &code, const std::string &sourceUrl) {
   std::unique_lock runtimeReadyLock(runtimeReadyMutex_);
 
   moduleUpdates_.push_back(ModuleUpdate{.sourceUrl = sourceUrl, .code = code});
@@ -159,6 +190,11 @@ uint64_t RuntimeManager::getNextRuntimeId() {
 void RuntimeManager::onRuntimeCreated(RuntimeData::RuntimeId runtimeId) {
   std::unique_lock lock(weakRuntimesMutex_);
   weakRuntimes_.try_emplace(runtimeId);
+}
+
+void RuntimeManager::onRuntimeAborted(RuntimeData::RuntimeId runtimeId, const std::string &name) {
+  std::unique_lock lock(weakRuntimesMutex_);
+  abortedRuntimeNames_.emplace(runtimeId, name);
 }
 
 void RuntimeManager::onRuntimeDestroyed(RuntimeData::RuntimeId runtimeId) {

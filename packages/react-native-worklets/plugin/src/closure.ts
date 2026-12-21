@@ -15,6 +15,7 @@ import {
   isImportRelative,
 } from './imports';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
+import { isStrictGlobal } from './utils';
 
 function toClosureIdentifier(node: Identifier | JSXIdentifier): Identifier {
   return isJSXIdentifier(node) ? identifier(node.name) : cloneNode(node, true);
@@ -80,7 +81,7 @@ export function getClosure(
            * from the global scope. In this case we have to avoid capturing
            * certain identifiers.
            */
-          if (state.opts.strictGlobal || globals.has(name)) {
+          if (isStrictGlobal(state) || globals.has(name)) {
             return;
           }
           capturedNames.add(name);
@@ -99,7 +100,7 @@ export function getClosure(
 
         let scope = idPath.scope;
         while (scope !== funPath.scope.parent) {
-          if (scope.hasOwnBinding(name)) {
+          if (scope === binding.scope) {
             return;
           }
           scope = scope.parent;

@@ -55,7 +55,18 @@ function ResizedInput({ width }: { width: number }) {
   );
 }
 
-function measureOnUI(animatedRef: AnimatedRef<Animated.View>) {
+class WrappedView extends React.Component<{ width: number }> {
+  render() {
+    const { width } = this.props;
+    return (
+      <View key={width} collapsable={false} style={{ width, height: 10 }} />
+    );
+  }
+}
+
+function measureOnUI<T extends Animated.View | WrappedView>(
+  animatedRef: AnimatedRef<T>
+) {
   return runOnRuntimeAsyncWithId(UIRuntimeId, () => {
     'worklet';
     return measure(animatedRef);
@@ -76,6 +87,36 @@ describe('useAnimatedRef on the UI runtime after React clones the view', () => {
 
     const measured = await measureOnUI(viewRef!);
     expect(measured?.width).toBe(WIDTHS[WIDTHS.length - 1]);
+
+    await render(null);
+  });
+
+  test('measure follows keyed children of a class with no native ref', async () => {
+    let wrapperRef: AnimatedRef<WrappedView>;
+
+    function Example({ width }: { width: number }) {
+      const animatedRef = useAnimatedRef<WrappedView>();
+      wrapperRef = animatedRef;
+      return (
+        <WrappedView
+          width={width}
+          ref={(instance) => {
+            animatedRef(instance);
+          }}
+        />
+      );
+    }
+
+    for (const width of WIDTHS) {
+      await render(
+        <React.StrictMode>
+          <Example width={width} />
+        </React.StrictMode>
+      );
+      await waitForFrames(3);
+      const measured = await measureOnUI(wrapperRef!);
+      expect(measured?.width).toBe(width);
+    }
 
     await render(null);
   });

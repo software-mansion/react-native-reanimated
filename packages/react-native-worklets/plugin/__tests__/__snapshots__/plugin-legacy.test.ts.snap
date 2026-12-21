@@ -4263,6 +4263,31 @@ runOnUI(function null3Factory([_worklet_3_init_data, _worklet_1_init_data, _work
 }([_worklet_3_init_data, _worklet_1_init_data, _worklet_2_init_data, runOnJS]))();"
 `;
 
+exports[`babel plugin generally keeps the worklet in the default parameter of a function that redeclares its name 1`] = `
+"const _worklet_1_init_data = {
+  code: "(function recursive_null1(){const recursive_null1=this._recur;function read(x=recursive_null1){let recursive=2;return x;}return[recursive_null1,read()];})",
+  location: "/dev/null",
+  sourceMap: "\\"mock source map\\""
+};
+const recursive = function recursive_null1Factory([_worklet_1_init_data]) {
+  const _e = [new global.Error(), 1, -27];
+  const recursive = function () {
+    "use no memo";
+
+    function read(x = recursive) {
+      let recursive = 2;
+      return x;
+    }
+    return [recursive, read()];
+  };
+  recursive.__workletHash = 1;
+  recursive.__pluginVersion = "x.y.z";
+  recursive.__initData = _worklet_1_init_data;
+  recursive.__stackDetails = _e;
+  return recursive;
+}([_worklet_1_init_data]);"
+`;
+
 exports[`babel plugin generally strips queries from filename when injecting source maps 1`] = `
 "const _worklet_1_init_data = {
   code: "(function foo_nullQuery1(){var foo_nullQuery1='bar';})",

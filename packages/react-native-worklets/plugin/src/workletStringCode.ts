@@ -35,6 +35,7 @@ import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { strict as assert } from 'assert';
 import * as convertSourceMap from 'convert-source-map';
 
+import { renameBinding } from './renameBinding';
 import { workletTransformSync } from './transform';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
 import { workletClassFactorySuffix } from './types';
@@ -195,7 +196,7 @@ function restoreRecursiveCalls(file: BabelFile, newName: string): void {
       }
       const oldName = path.node.id.name;
       const scope = path.scope;
-      scope.rename(oldName, newName);
+      renameBinding(scope, oldName, newName);
     },
   });
 }

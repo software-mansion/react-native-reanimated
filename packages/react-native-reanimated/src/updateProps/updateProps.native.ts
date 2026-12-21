@@ -59,6 +59,14 @@ const updateProps: (
 
 export default updateProps;
 
+export function updatePropsOnUI(
+  viewDescriptors: ViewDescriptorsWrapper,
+  updates: PropUpdates,
+  isAnimatedProps = false
+) {
+  scheduleOnUI(updateProps, viewDescriptors, updates, isAnimatedProps);
+}
+
 function updateJSProps(operations: JSPropsOperation[]) {
   jsPropsUpdater.updateProps(operations);
 }

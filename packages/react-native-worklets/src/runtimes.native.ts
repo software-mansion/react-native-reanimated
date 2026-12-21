@@ -83,7 +83,7 @@ export const UIRuntimeId = RuntimeKind.UI as 2;
  *
  * @param config - Runtime configuration object - {@link WorkletRuntimeConfig}.
  * @returns WorkletRuntime which is a
- *   `jsi::HostObject<worklets::WorkletRuntime>` - {@link WorkletRuntime}
+ *   `jsi::HostObject<worklets::WorkletRuntimeHandle>` - {@link WorkletRuntime}
  * @see https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime/
  */
 // @ts-expect-error Public API overload.
@@ -102,7 +102,7 @@ export function createWorkletRuntime(
  * @param initializer - An optional worklet that will be run synchronously on
  *   the same thread immediately after the runtime is created.
  * @returns WorkletRuntime which is a
- *   `jsi::HostObject<worklets::WorkletRuntime>` - {@link WorkletRuntime}
+ *   `jsi::HostObject<worklets::WorkletRuntimeHandle>` - {@link WorkletRuntime}
  * @see https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime/
  */
 export function createWorkletRuntime(
@@ -171,7 +171,7 @@ export function createWorkletRuntime(
   const customQueue =
     typeof queue === 'object' && queue !== null ? queue : undefined;
 
-  if (initializerFn && !isWorkletFunction(initializerFn)) {
+  if (initializerFn !== undefined && !isWorkletFunction(initializerFn)) {
     throw new Error(
       '[Worklets] The initializer passed to `createWorkletRuntime` is not a worklet.'
     );
