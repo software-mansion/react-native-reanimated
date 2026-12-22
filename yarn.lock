@@ -27001,7 +27001,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-native-drawer-layout@npm:^4.2.9":
+"react-native-drawer-layout@npm:4.2.9":
   version: 4.2.9
   resolution: "react-native-drawer-layout@npm:4.2.9"
   dependencies:
@@ -27013,6 +27013,21 @@ __metadata:
     react-native-gesture-handler: ">= 2.0.0"
     react-native-reanimated: ">= 2.0.0"
   checksum: 10/c1b1db1e080c40c5b58f6ec2639d9bec0cbd22fb4efdcea5b2f82a78a35c6870204002d6bb254f69e5892ea1b8264a03d5954eb45b713166f5a6bc8c6a4d2882
+  languageName: node
+  linkType: hard
+
+"react-native-drawer-layout@patch:react-native-drawer-layout@npm%3A4.2.9#~/.yarn/patches/react-native-drawer-layout-npm-4.2.9.patch":
+  version: 4.2.9
+  resolution: "react-native-drawer-layout@patch:react-native-drawer-layout@npm%3A4.2.9#~/.yarn/patches/react-native-drawer-layout-npm-4.2.9.patch::version=4.2.9&hash=1047ff"
+  dependencies:
+    color: "npm:^4.2.3"
+    use-latest-callback: "npm:^0.2.4"
+  peerDependencies:
+    react: ">= 18.2.0"
+    react-native: "*"
+    react-native-gesture-handler: ">= 2.0.0"
+    react-native-reanimated: ">= 2.0.0"
+  checksum: 10/a5f70637a73976752acf3ffaa01620d49bc4d09826c0dc943cbec6aa26bf1f78be976171022afcdf7b5300424549fb3169a103e43cd6679fe42c9b4d772a418a
   languageName: node
   linkType: hard
 
