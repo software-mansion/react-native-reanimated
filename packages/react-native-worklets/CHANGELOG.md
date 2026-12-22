@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.3 — 2026-12-22
+
+### 🐛 Bug fixes
+
+- Explicitly require callable worklets during serialization and reject non-callable runtime initializers. ([#12020](https://github.com/software-mansion/react-native-reanimated/pull/12020) by [@tjzel](https://github.com/tjzel))
+
+### 💡 Others
+
+- Add Bundle Mode `metro-runtime` patches for Metro 0.87.4 and 0.88.2. ([#11967](https://github.com/software-mansion/react-native-reanimated/pull/11967) by [@tjzel](https://github.com/tjzel))
+
 ## 0.14.2 — 2026-12-15
 
 ### 🐛 Bug fixes
