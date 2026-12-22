@@ -233,6 +233,7 @@ function TextScreens({ sourceActive = true }: { sourceActive?: boolean }) {
         <SharedTransitionBoundary isActive={!sourceActive}>
           <Animated.Text
             ref={target}
+            allowFontScaling={false}
             sharedTransitionTag="gesture-text"
             sharedTransitionStyle={transition}
             style={styles.targetText}>
@@ -249,6 +250,7 @@ function TextScreens({ sourceActive = true }: { sourceActive?: boolean }) {
         <SharedTransitionBoundary isActive={sourceActive}>
           <Animated.Text
             ref={source}
+            allowFontScaling={false}
             sharedTransitionTag="gesture-text"
             sharedTransitionStyle={transition}
             style={styles.sourceText}>
