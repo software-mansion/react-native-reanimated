@@ -1328,6 +1328,7 @@ void LayoutAnimationsProxy::detachCarrier(
   const auto parent = node->parent.lock();
   react_native_assert(parent && "Parent node is nullptr");
   const auto mounted = mountedView(node);
+  const auto stateOnScreen = viewOnScreen(node).state;
   cancelLayoutAnimation(tag);
   const bool beforeScreenSnapshot = canDetachBeforeScreenSnapshot(node, transaction);
   ShadowViewMutationList mutations;
@@ -1358,8 +1359,8 @@ void LayoutAnimationsProxy::detachCarrier(
   // Android writes only the raw props of an Update, so the opacity must be in them to show
   // a carrier that was hidden.
   run.carrierStartView = cloneViewWithOpacity(startView, getViewProps(startView).opacity, propsParserContext);
-  // A layout animation of a Text draws its font size from the state on screen, not from the committed one.
-  run.carrierStartView.state = mounted.state;
+  // The committed state can differ from the one on screen. A Text draws its font size from its state.
+  run.carrierStartView.state = stateOnScreen;
 #ifdef ANDROID
   run.carrierStartView = resetPropsMissingFrom(run.carrierStartView, mounted, propsParserContext);
 #endif
