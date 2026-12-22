@@ -92,7 +92,7 @@ struct MutationNode;
 enum class CarrierPlacement : std::uint8_t {
   // The node is not a carrier and is mounted under its parent.
   IN_PARENT,
-  // The carrier is mounted in the carrier layer of its layout root, not under its parent.
+  // The carrier is mounted in the carrier layer of its host, not under its parent.
   AT_ROOT,
   // The carrier is in a moving carrier. It stays under its parent and moves with it.
   NESTED,
