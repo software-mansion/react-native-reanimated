@@ -5,6 +5,7 @@ import { strict as assert } from 'assert';
 import { html } from 'code-tag';
 import * as path from 'path';
 
+import reanimatedConfig from '../../../react-native-reanimated/autoworkletization';
 import type { PluginOptions } from '../index';
 import plugin from '../index';
 
@@ -22,7 +23,10 @@ function runPlugin(
     babelrc: false,
     configFile: false,
     ...transformOpts,
-    plugins: [...(transformOpts.plugins ?? []), [plugin, pluginOpts]],
+    plugins: [
+      ...(transformOpts.plugins ?? []),
+      [plugin, { autoworkletization: [reanimatedConfig], ...pluginOpts }],
+    ],
   });
   assert(transformed);
   return transformed.code ?? '';

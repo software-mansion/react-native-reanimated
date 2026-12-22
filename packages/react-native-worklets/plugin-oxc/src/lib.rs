@@ -2,13 +2,12 @@ use napi_derive::napi;
 
 mod ast;
 mod autoworkletization;
+mod autoworkletization_config;
 mod class_method;
 mod closure;
 mod directives;
 mod factory_expression;
-mod gesture_handler_autoworkletization;
 mod imports;
-mod layout_animation_autoworkletization;
 mod naming;
 mod options;
 mod plugin;

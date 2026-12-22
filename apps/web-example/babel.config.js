@@ -1,3 +1,11 @@
+/** @type {import('react-native-worklets/plugin').PluginOptions} */
+const workletsPluginOptions = {
+  autoworkletization: [
+    require('react-native-reanimated/autoworkletization'),
+    require('react-native-gesture-handler/autoworkletization'),
+  ],
+};
+
 /** @type {import('@babel/core').ConfigFunction} */
 module.exports = function (api) {
   const plugins = [
@@ -22,7 +30,7 @@ module.exports = function (api) {
       process.env.DISABLE_BABEL_PLUGIN
     );
   } else {
-    plugins.push('react-native-worklets/plugin');
+    plugins.push(['react-native-worklets/plugin', workletsPluginOptions]);
   }
 
   return {
@@ -30,9 +38,8 @@ module.exports = function (api) {
       [
         'babel-preset-expo',
         {
-          // Disable worklets and reanimated plugins from babel-preset-expo when DISABLE_BABEL_PLUGIN is set
-          worklets: !disableBabelPlugin,
-          reanimated: !disableBabelPlugin,
+          worklets: false,
+          reanimated: false,
         },
       ],
       'react-strict-dom/babel-preset',

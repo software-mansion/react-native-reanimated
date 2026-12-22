@@ -1,5 +1,9 @@
 /** @type {import('react-native-worklets/plugin').PluginOptions} */
 const workletsPluginOptions = {
+  autoworkletization: [
+    require('react-native-reanimated/autoworkletization'),
+    require('react-native-gesture-handler/autoworkletization'),
+  ],
   importForwarding: {
     moduleNames: ['axios'],
     relativePaths: [

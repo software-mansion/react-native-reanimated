@@ -1,4 +1,21 @@
+export type WorkletArgument =
+  | 'function'
+  | 'object'
+  | 'functionOrObject'
+  | { keys: string[] | 'all' };
+
+export interface AutoworkletizationChain {
+  roots: string[];
+  callbacks: string[];
+}
+
+export interface AutoworkletizationConfig {
+  functions?: Record<string, Record<number, WorkletArgument>>;
+  chains?: AutoworkletizationChain[];
+}
+
 export interface PluginOptions {
+  autoworkletization?: AutoworkletizationConfig[];
   importForwarding?: {
     moduleNames?: string[];
     relativePaths?: string[];

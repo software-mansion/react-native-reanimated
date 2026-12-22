@@ -1,0 +1,74 @@
+diff --git a/autoworkletization/index.d.ts b/autoworkletization/index.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad1667f628cb3e13fb8a24ffe7e781390e547300
+--- /dev/null
++++ b/autoworkletization/index.d.ts
+@@ -0,0 +1,5 @@
++import type { AutoworkletizationConfig } from 'react-native-worklets/plugin';
++
++declare const autoworkletization: AutoworkletizationConfig;
++
++export = autoworkletization;
+diff --git a/autoworkletization/index.js b/autoworkletization/index.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc0c7fd49e924bcae6e1e2a53acfc58175bb56eb
+--- /dev/null
++++ b/autoworkletization/index.js
+@@ -0,0 +1,45 @@
++/** @type {import('react-native-worklets/plugin').AutoworkletizationConfig} */
++module.exports = {
++  functions: {
++    useTapGesture: { 0: 'object' },
++    usePanGesture: { 0: 'object' },
++    usePinchGesture: { 0: 'object' },
++    useRotationGesture: { 0: 'object' },
++    useFlingGesture: { 0: 'object' },
++    useLongPressGesture: { 0: 'object' },
++    useNativeGesture: { 0: 'object' },
++    useManualGesture: { 0: 'object' },
++    useHoverGesture: { 0: 'object' },
++  },
++  chains: [
++    {
++      roots: [
++        'Gesture.Tap',
++        'Gesture.Pan',
++        'Gesture.Pinch',
++        'Gesture.Rotation',
++        'Gesture.Fling',
++        'Gesture.LongPress',
++        'Gesture.ForceTouch',
++        'Gesture.Native',
++        'Gesture.Manual',
++        'Gesture.Race',
++        'Gesture.Simultaneous',
++        'Gesture.Exclusive',
++        'Gesture.Hover',
++      ],
++      callbacks: [
++        'onBegin',
++        'onStart',
++        'onEnd',
++        'onFinalize',
++        'onUpdate',
++        'onChange',
++        'onTouchesDown',
++        'onTouchesMove',
++        'onTouchesUp',
++        'onTouchesCancelled',
++      ],
++    },
++  ],
++};
+diff --git a/package.json b/package.json
+index 5f928f46a6bb9a5f9e9d682f5e877c1a5d43d0ea..289a9b3f0c2423652880ead8ad6a8906cf375359 100644
+--- a/package.json
++++ b/package.json
+@@ -45,6 +45,7 @@
+     "apple/",
+     "shared/",
+     "scripts/",
++    "autoworkletization/",
+     "ReanimatedSwipeable/",
+     "jest-utils/",
+     "ReanimatedDrawerLayout/",

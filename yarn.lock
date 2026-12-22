@@ -27043,6 +27043,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"react-native-gesture-handler@patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-autoworkletization.patch":
+  version: 3.5.0
+  resolution: "react-native-gesture-handler@patch:react-native-gesture-handler@npm%3A3.5.0#~/.yarn/patches/react-native-gesture-handler-npm-3.5.0-autoworkletization.patch::version=3.5.0&hash=e7d740"
+  dependencies:
+    "@types/react-test-renderer": "npm:^19.1.0"
+    invariant: "npm:^2.2.4"
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: 10/d26f6281bde48f83c109ff7a03ba1308521612dbe9059404fa5060c0611a85d6823706dc50b0d175d2d4bbfdc08cd6e015b9eff996c9f2f7db0ae869753b3b5b
+  languageName: node
+  linkType: hard
+
 "react-native-is-edge-to-edge@npm:^1.3.1":
   version: 1.3.1
   resolution: "react-native-is-edge-to-edge@npm:1.3.1"

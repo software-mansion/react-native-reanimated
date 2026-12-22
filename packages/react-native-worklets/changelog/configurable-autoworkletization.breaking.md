@@ -1,0 +1,1 @@
+Remove the Reanimated and Gesture Handler function names from the Worklet Syntax plugin and add the `autoworkletization` option, to which you pass the config objects exposed by libraries, for example `require('react-native-reanimated/autoworkletization')`.

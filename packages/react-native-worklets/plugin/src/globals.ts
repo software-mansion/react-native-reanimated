@@ -1,6 +1,7 @@
 import type { BabelFile } from '@babel/core';
 import { strict as assert } from 'assert';
 
+import { resolveAutoworkletization } from './autoworkletizationConfig';
 import { warnAboutDangerousRelativePaths } from './imports';
 import {
   type WorkletModulesMode,
@@ -12,6 +13,9 @@ export function initializeState(
   state: WorkletsPluginPass,
   workletModules: WorkletModulesMode
 ) {
+  state.autoworkletization = resolveAutoworkletization(
+    state.opts.autoworkletization
+  );
   state.skipFile = isGeneratedWorkletModule(state.file);
   if (state.skipFile) {
     return;

@@ -7,8 +7,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { join } from 'path';
+import gestureHandlerConfig from 'react-native-gesture-handler/autoworkletization';
 import { runInNewContext } from 'vm';
 
+import reanimatedConfig from '../../../react-native-reanimated/autoworkletization';
 import { version as packageVersion } from '../../package.json';
 import type { PluginOptions } from '../index';
 import plugin from '../index';
@@ -25,6 +27,8 @@ const REQUIRE_PREFIX = `require("${INLINE_MODULE_PREFIX}`;
 const TEST_LOCATION = 'test.js';
 const MOCK_TSX_LOCATION = 'test.tsx';
 const WORKLET_MODULE_DIRECTIVE = /^["']worklet-module["'];/;
+
+const libraryConfigs = [reanimatedConfig, gestureHandlerConfig];
 
 type GeneratedModule = { specifier: string; content: string };
 
@@ -63,7 +67,10 @@ function transformWithPlugin(
     babelrc: false,
     configFile: false,
     ...transformOpts,
-    plugins: [...(transformOpts.plugins || []), [plugin, pluginOpts]],
+    plugins: [
+      ...(transformOpts.plugins || []),
+      [plugin, { autoworkletization: libraryConfigs, ...pluginOpts }],
+    ],
   });
   assert(transformed);
   return stripWorkletSourceMaps(transformed.code ?? '');
@@ -529,30 +536,6 @@ describe('babel plugin', () => {
       const input = html`<script>
         new AmogusIn().build().withCallback(() => {
           console.log('AmogusIn with build before');
-        });
-      </script>`;
-
-      const { code, files } = runPlugin(input);
-      expect(files).toHaveLength(0);
-      expect(code).toMatchSnapshot();
-    });
-
-    test("doesn't workletize callback functions on unknown chained methods before", () => {
-      const input = html`<script>
-        FadeIn.AmogusIn().withCallback(() => {
-          console.log('FadeIn with AmogusIn before');
-        });
-      </script>`;
-
-      const { code, files } = runPlugin(input);
-      expect(files).toHaveLength(0);
-      expect(code).toMatchSnapshot();
-    });
-
-    test("doesn't workletize callback functions on unknown chained methods before with new keyword", () => {
-      const input = html`<script>
-        new FadeIn().AmogusIn().withCallback(() => {
-          console.log('FadeIn with AmogusIn before');
         });
       </script>`;
 
@@ -1256,6 +1239,30 @@ describe('babel plugin', () => {
       expect(code).toMatchSnapshot();
     });
 
+    test('workletizes callback functions on unknown chained methods before', () => {
+      const input = html`<script>
+        FadeIn.AmogusIn().withCallback(() => {
+          console.log('FadeIn with AmogusIn before');
+        });
+      </script>`;
+
+      const { code, files } = runPlugin(input);
+      expect(files).toHaveLength(1);
+      expect(code).toMatchSnapshot();
+    });
+
+    test('workletizes callback functions on unknown chained methods before with new keyword', () => {
+      const input = html`<script>
+        new FadeIn().AmogusIn().withCallback(() => {
+          console.log('FadeIn with AmogusIn before');
+        });
+      </script>`;
+
+      const { code, files } = runPlugin(input);
+      expect(files).toHaveLength(1);
+      expect(code).toMatchSnapshot();
+    });
+
     test('workletizes callback functions on known chained methods after', () => {
       const input = html`<script>
         FadeIn.withCallback(() => {
@@ -1844,6 +1851,151 @@ describe('babel plugin core', () => {
     });
   });
 
+  describe('autoworkletization config', () => {
+    function moduleCount(
+      input: string,
+      autoworkletization?: PluginOptions['autoworkletization']
+    ): number {
+      return runCorePlugin(input, { autoworkletization }).modules.length;
+    }
+
+    test.each([
+      ['useAnimatedStyle', 'useAnimatedStyle(() => ({}));'],
+      ['useTapGesture', 'useTapGesture({ onBegin: () => {} });'],
+      ['gesture chain', 'Gesture.Tap().onEnd(() => {});'],
+      ['layout animation chain', 'FadeIn.withCallback(() => {});'],
+    ])('does not know %s without a config', (_name, input) => {
+      expect(moduleCount(input)).toBe(0);
+      expect(moduleCount(input, libraryConfigs)).toBe(1);
+    });
+
+    test('keeps the Worklets functions without a config and next to one', () => {
+      const input = 'scheduleOnUI(() => {});';
+      expect(moduleCount(input)).toBe(1);
+      expect(moduleCount(input, libraryConfigs)).toBe(1);
+    });
+
+    test.each([
+      ['function', 'foo(0, () => {});', 1],
+      ['function', 'foo(() => {}, 0);', 0],
+      ['function', 'foo(0);', 0],
+      ['function', 'foo(0, { a: () => {} });', 0],
+      ['function', 'const bar = () => {}; foo(0, bar);', 1],
+      ['function', 'lib.foo(0, () => {});', 1],
+      ['object', 'foo(0, { a: () => {}, b() {} });', 2],
+      ['object', 'foo(0, () => {});', 0],
+      ['object', 'const bar = { a: () => {} }; foo(0, bar);', 1],
+      ['functionOrObject', 'foo(0, () => {});', 1],
+      ['functionOrObject', 'foo(0, { a: () => {} });', 1],
+    ] as const)("applies '%s' to %s", (argument, input, expected) => {
+      expect(
+        moduleCount(input, [{ functions: { foo: { 1: argument } } }])
+      ).toBe(expected);
+    });
+
+    test.each([
+      [['a'], 'foo({ a: () => {}, b: () => {} });', 1],
+      [['a', 'b'], 'foo({ a: () => {}, b() {} });', 2],
+      ['all' as const, 'foo({ ...rest, a: () => {}, b() {} });', 2],
+      ['all' as const, 'foo({ 0: () => {}, 1() {}, "2": () => {} });', 3],
+      [['1'], 'foo({ 0: () => {}, 1() {} });', 1],
+      ['all' as const, 'const bar = { a: () => {} }; foo(bar);', 0],
+    ])('applies the keys %j to %s', (keys, input, expected) => {
+      expect(
+        moduleCount(input, [{ functions: { foo: { 0: { keys } } } }])
+      ).toBe(expected);
+    });
+
+    test('adds up configs of the same function', () => {
+      const input = 'foo(() => {}, () => {});';
+      const first = { functions: { foo: { 0: 'function' as const } } };
+      const second = { functions: { foo: { 1: 'function' as const } } };
+      expect(moduleCount(input, [first])).toBe(1);
+      expect(moduleCount(input, [first, second])).toBe(2);
+    });
+
+    test.each([
+      ['Builder.on(() => {});', 1],
+      ['Builder().on(() => {});', 1],
+      ['new Builder().on(() => {});', 1],
+      ['Builder.a().b(1).on(() => {});', 1],
+      ['Builder.on(() => {}).on(() => {});', 2],
+      ['const cb = () => {}; Builder.on(cb);', 1],
+      ['Lib.Builder.on(() => {});', 0],
+      ['Other.on(() => {});', 0],
+      ['Builder.off(() => {});', 0],
+      ['Scoped.Builder().on(() => {});', 1],
+      ['Scoped.Other().on(() => {});', 0],
+    ])('matches the chain %s', (input, expected) => {
+      expect(
+        moduleCount(input, [
+          {
+            chains: [
+              { roots: ['Builder', 'Scoped.Builder'], callbacks: ['on'] },
+            ],
+          },
+        ])
+      ).toBe(expected);
+    });
+
+    test('matches a chain with many calls', () => {
+      const input = `Builder.make()${'.next()'.repeat(100)}.on(() => {});`;
+      expect(
+        moduleCount(input, [
+          { chains: [{ roots: ['Builder.make'], callbacks: ['on'] }] },
+        ])
+      ).toBe(1);
+    });
+
+    test('does not mistake names of Object.prototype for config entries', () => {
+      expect(moduleCount('toString(() => {}); a.constructor(() => {});')).toBe(
+        0
+      );
+    });
+
+    test.each([
+      [{}, '`autoworkletization` should be an array'],
+      [[null], '`autoworkletization[0]` should be an object'],
+      [new Array(1), '`autoworkletization[0]` should be an object'],
+      [
+        [{ chains: new Array(1) }],
+        '`autoworkletization[0].chains[0]` should be an object',
+      ],
+      [
+        [{ chains: [{ roots: new Array(1), callbacks: [] }] }],
+        '`autoworkletization[0].chains[0].roots` should be an array of strings',
+      ],
+      [[{ hooks: {} }], "has the key 'hooks'"],
+      [
+        [{ functions: { foo: 'function' } }],
+        '`autoworkletization[0].functions.foo` should be an object',
+      ],
+      [
+        [{ functions: { foo: { first: 'function' } } }],
+        "`autoworkletization[0].functions.foo` should be an object with argument indices as keys, but it has the key 'first'",
+      ],
+      [
+        [{}, { functions: { foo: { 0: 'worklet' } } }],
+        '`autoworkletization[1].functions.foo[0]` should be',
+      ],
+      [
+        [{ functions: { foo: { 0: { keys: 'some' } } } }],
+        '`autoworkletization[0].functions.foo[0]` should be',
+      ],
+      [
+        [{ chains: [{ roots: ['Foo'] }] }],
+        '`autoworkletization[0].chains[0].callbacks` should be an array of strings',
+      ],
+    ])('rejects the invalid config %j', (config, message) => {
+      expect(() =>
+        moduleCount(
+          'foo();',
+          config as unknown as PluginOptions['autoworkletization']
+        )
+      ).toThrow(message);
+    });
+  });
+
   describe('autoworkletization of runtime APIs', () => {
     function factoryCount(input: string): number {
       const result = runCorePlugin(input);
@@ -2227,6 +2379,14 @@ describe('babel plugin core', () => {
         </script>`,
         expected: 1,
       },
+      {
+        name: 'a callback referenced by name',
+        input: html`<script>
+          const onEnd = (finished) => {};
+          SharedTransition.duration(300).withCallback(onEnd);
+        </script>`,
+        expected: 1,
+      },
     ])('workletizes $name', ({ input, expected }) => {
       expect(factoryCount(input)).toBe(expected);
     });
@@ -2242,13 +2402,6 @@ describe('babel plugin core', () => {
         name: 'custom on an unknown object',
         input: html`<script>
           animations.custom((values) => values);
-        </script>`,
-      },
-      {
-        name: 'a callback referenced by name',
-        input: html`<script>
-          const onEnd = (finished) => {};
-          SharedTransition.duration(300).withCallback(onEnd);
         </script>`,
       },
     ])('does not workletize $name', ({ input }) => {
@@ -2510,7 +2663,10 @@ describe('babel plugin in bundleMode', () => {
       );
       expect(modules[0].content).toMatchSnapshot();
       const dependency = { __esModule: true, default: 1, value: 2 };
-      const read = executeModule(modules[0].content, dependency)([3]) as () => number;
+      const read = executeModule(
+        modules[0].content,
+        dependency
+      )([3]) as () => number;
       expect(read()).toBe(6);
       dependency.default = 4;
       dependency.value = 5;
@@ -2616,7 +2772,9 @@ describe('babel plugin in bundleMode', () => {
         "function make(module) { return () => { 'worklet'; return module.id; }; }"
       );
       expect(modules[0].content).toMatchSnapshot();
-      const read = executeModule(modules[0].content)([{ id: 99 }]) as () => number;
+      const read = executeModule(modules[0].content)([
+        { id: 99 },
+      ]) as () => number;
       expect(read()).toBe(99);
       expect(read).toHaveProperty('__moduleId', 17);
     });
@@ -2651,7 +2809,9 @@ describe('babel plugin in bundleMode', () => {
         }`
       );
       expect(modules[0].content).toMatchSnapshot();
-      const recurse = executeModule(modules[0].content)([7]) as (n: number) => number;
+      const recurse = executeModule(modules[0].content)([7]) as (
+        n: number
+      ) => number;
       expect(recurse(2)).toBe(7);
       expect(recurse).toHaveProperty('__moduleId', 17);
     });
