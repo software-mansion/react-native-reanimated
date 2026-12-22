@@ -70,6 +70,9 @@ type withTimingType = <T extends AnimatableValue>(
 /**
  * Lets you create an animation based on duration and easing.
  *
+ * A style change that React state drives can be a CSS transition
+ * (`transitionProperty`), with no `withTiming` and no shared value.
+ *
  * @param toValue - The value on which the animation will come at rest -
  *   {@link AnimatableValue}.
  * @param config - The timing animation configuration - {@link TimingConfig}.
@@ -80,6 +83,7 @@ type withTimingType = <T extends AnimatableValue>(
  *   object](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#animation-object)
  *   which holds the current state of the animation.
  * @see https://docs.swmansion.com/react-native-reanimated/docs/animations/withTiming
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/css-transitions/overview
  */
 export const withTiming = function (
   toValue: AnimatableValue,

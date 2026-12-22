@@ -480,6 +480,16 @@ function progressDrivenAnimations(
   return animations;
 }
 
+/**
+ * Sets how a shared view moves in a shared element transition. Pass it to the
+ * `sharedTransitionStyle` prop. A transition uses the builder of the view that
+ * it starts from. To use the same builder in both directions, give it to both
+ * views.
+ *
+ * A transition runs only between two `SharedTransitionBoundary` components.
+ *
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/shared-transition
+ */
 export class SharedTransition
   extends AnimationConfigBuilder
   implements ILayoutAnimationBuilder
