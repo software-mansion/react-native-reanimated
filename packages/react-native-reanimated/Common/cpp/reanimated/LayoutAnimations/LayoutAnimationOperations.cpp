@@ -876,11 +876,21 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const S
     }
     react_native_assert(false && "Pending managed layout animation not found");
   }
+  LayoutAnimation *enteringAnimation = nullptr;
   if (const auto animationIt = layoutAnimations_.find(tag);
       animationIt != layoutAnimations_.end() && animationIt->second.type == LayoutAnimationType::ENTERING) {
-    animationIt->second.finalView = finalView;
-    if (animationIt->second.opacity) {
-      animationIt->second.opacity = getViewProps(finalView).opacity;
+    enteringAnimation = &animationIt->second;
+  } else if (const auto completedIt = completedAnimations_.find(tag); completedIt != completedAnimations_.end() &&
+             !completedIt->second.shouldRemove && completedIt->second.animation.type == LayoutAnimationType::ENTERING &&
+             completedIt->second.animation.opacity) {
+    // A completed entering animation that still holds the view's opacity has not restored it yet, for example
+    // when its only frame arrived before the view was mounted. Keep its record so that cleanup restores it.
+    enteringAnimation = &completedIt->second.animation;
+  }
+  if (enteringAnimation != nullptr) {
+    enteringAnimation->finalView = finalView;
+    if (enteringAnimation->opacity) {
+      enteringAnimation->opacity = getViewProps(finalView).opacity;
     }
     return true;
   }
@@ -1033,8 +1043,11 @@ void LayoutAnimationsProxy::cleanupCompletedAnimations(
         finalView.state = animation.finalView.state;
 #ifdef ANDROID
         // Android with accumulated raw props mounts only the props that an Update changes, so a prop that the
-        // animation overwrote would keep its last frame until React changes it.
-        if (ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid()) {
+        // animation overwrote would keep its last frame until React changes it. A completed entering record
+        // with pending opacity also needs the props from the React update that updateEnteringAnimationTarget
+        // kept alive, even when accumulated props are disabled.
+        if (ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid() ||
+            (animation.type == LayoutAnimationType::ENTERING && animation.opacity)) {
           finalView.props = animation.finalView.props;
         }
 #endif
