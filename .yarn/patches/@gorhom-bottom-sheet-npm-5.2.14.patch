@@ -1,0 +1,655 @@
+diff --git a/lib/module/components/bottomSheet/BottomSheet.js b/lib/module/components/bottomSheet/BottomSheet.js
+index ca4bb3b..3876567 100644
+--- a/lib/module/components/bottomSheet/BottomSheet.js
++++ b/lib/module/components/bottomSheet/BottomSheet.js
+@@ -4,7 +4,8 @@ import invariant from 'invariant';
+ import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo } from 'react';
+ import { Dimensions, Platform, StyleSheet } from 'react-native';
+ import { State } from 'react-native-gesture-handler';
+-import Animated, { cancelAnimation, Extrapolation, interpolate, ReduceMotion, runOnJS, runOnUI, useAnimatedReaction, useDerivedValue, useReducedMotion, useSharedValue } from 'react-native-reanimated';
++import Animated, { cancelAnimation, Extrapolation, interpolate, ReduceMotion, useAnimatedReaction, useDerivedValue, useReducedMotion, useSharedValue } from 'react-native-reanimated';
++import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+ import { ANIMATION_SOURCE, ANIMATION_STATUS, INITIAL_LAYOUT_VALUE, KEYBOARD_BEHAVIOR, KEYBOARD_BLUR_BEHAVIOR, KEYBOARD_INPUT_MODE, KEYBOARD_STATUS, SHEET_STATE, SNAP_POINT_TYPE } from '../../constants';
+ import { BottomSheetInternalProvider, BottomSheetProvider } from '../../contexts';
+ import { useAnimatedDetents, useAnimatedKeyboard, useAnimatedLayout, usePropsValidator, useReactiveSharedValue, useScrollable, useStableCallback } from '../../hooks';
+@@ -350,7 +351,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+       nextPosition
+     } = animatedAnimationState.get();
+     if (__DEV__) {
+-      runOnJS(print)({
++      scheduleOnRN(print, {
+         component: 'BottomSheet',
+         method: 'animateToPositionCompleted',
+         params: {
+@@ -366,10 +367,10 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+ 
+     // callbacks
+     if (nextIndex !== animatedCurrentIndex.get()) {
+-      runOnJS(handleOnChange)(nextIndex, nextPosition);
++      scheduleOnRN(handleOnChange, nextIndex, nextPosition);
+     }
+     if (nextIndex === -1) {
+-      runOnJS(handleOnClose)();
++      scheduleOnRN(handleOnClose);
+     }
+     animatedCurrentIndex.set(nextIndex);
+ 
+@@ -388,7 +389,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+     'worklet';
+ 
+     if (__DEV__) {
+-      runOnJS(print)({
++      scheduleOnRN(print, {
+         component: 'BottomSheet',
+         method: 'animateToPosition',
+         params: {
+@@ -470,7 +471,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+     /**
+      * fire `onAnimate` callback
+      */
+-    runOnJS(handleOnAnimate)(index, position);
++    scheduleOnRN(handleOnAnimate, index, position);
+ 
+     /**
+      * start animation
+@@ -508,7 +509,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+       return;
+     }
+     if (__DEV__) {
+-      runOnJS(print)({
++      scheduleOnRN(print, {
+         component: 'BottomSheet',
+         method: 'setToPosition',
+         params: {
+@@ -804,7 +805,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+      * reset temporary position boolean.
+      */
+     isInTemporaryPosition.value = false;
+-    runOnUI(animateToPosition)(targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
++    scheduleOnUI(animateToPosition, targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
+   });
+   const handleSnapToPosition = useCallback(function handleSnapToPosition(position, animationConfigs) {
+     'worklet';
+@@ -844,7 +845,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+      * mark the new position as temporary.
+      */
+     isInTemporaryPosition.value = true;
+-    runOnUI(animateToPosition)(targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
++    scheduleOnUI(animateToPosition, targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
+   }, [animateToPosition, isInTemporaryPosition, isLayoutCalculated, animatedLayoutState, animatedAnimationState]);
+   const handleClose = useCallback(function handleClose(animationConfigs) {
+     if (__DEV__) {
+@@ -877,7 +878,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+      * reset temporary position variable.
+      */
+     isInTemporaryPosition.value = false;
+-    runOnUI(animateToPosition)(targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
++    scheduleOnUI(animateToPosition, targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
+   }, [animateToPosition, isLayoutCalculated, isInTemporaryPosition, animatedDetentsState, animatedAnimationState]);
+   const handleForceClose = useCallback(function handleForceClose(animationConfigs) {
+     if (__DEV__) {
+@@ -921,7 +922,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+         isForcedClosing: true
+       };
+     });
+-    runOnUI(animateToPosition)(targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
++    scheduleOnUI(animateToPosition, targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
+   }, [animateToPosition, isInTemporaryPosition, animatedDetentsState, animatedAnimationState]);
+   const handleExpand = useCallback(function handleExpand(animationConfigs) {
+     if (__DEV__) {
+@@ -958,7 +959,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+      * reset temporary position boolean.
+      */
+     isInTemporaryPosition.value = false;
+-    runOnUI(animateToPosition)(targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
++    scheduleOnUI(animateToPosition, targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
+   }, [animateToPosition, isInTemporaryPosition, isLayoutCalculated, animatedDetentsState, animatedAnimationState]);
+   const handleCollapse = useCallback(function handleCollapse(animationConfigs) {
+     if (__DEV__) {
+@@ -994,7 +995,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+      * reset temporary position boolean.
+      */
+     isInTemporaryPosition.value = false;
+-    runOnUI(animateToPosition)(targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
++    scheduleOnUI(animateToPosition, targetPosition, ANIMATION_SOURCE.USER, 0, animationConfigs);
+   }, [animateToPosition, isLayoutCalculated, isInTemporaryPosition, animatedDetentsState, animatedAnimationState]);
+   useImperativeHandle(ref, () => ({
+     snapToIndex: handleSnapToIndex,
+@@ -1104,7 +1105,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+       return;
+     }
+     if (__DEV__) {
+-      runOnJS(print)({
++      scheduleOnRN(print, {
+         component: 'BottomSheet',
+         method: 'useAnimatedReaction::OnSnapPointChange',
+         category: 'effect',
+@@ -1159,7 +1160,7 @@ const BottomSheetComponent = /*#__PURE__*/forwardRef(function BottomSheet(props,
+     const containerOffset = animatedLayoutState.get().containerOffset;
+     let heightWithinContainer = height === 0 ? 0 : $modal ? Math.abs(height - Math.abs(bottomInset - containerOffset.bottom)) : Math.abs(height - containerOffset.bottom);
+     if (__DEV__) {
+-      runOnJS(print)({
++      scheduleOnRN(print, {
+         component: 'BottomSheet',
+         method: 'useAnimatedReaction::OnKeyboardStateChange',
+         category: 'effect',
+diff --git a/lib/module/components/bottomSheetBackdrop/BottomSheetBackdrop.js b/lib/module/components/bottomSheetBackdrop/BottomSheetBackdrop.js
+index aac25f6..21e137c 100644
+--- a/lib/module/components/bottomSheetBackdrop/BottomSheetBackdrop.js
++++ b/lib/module/components/bottomSheetBackdrop/BottomSheetBackdrop.js
+@@ -3,7 +3,8 @@
+ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { StyleSheet } from 'react-native';
+ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+-import Animated, { Extrapolation, interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated';
++import Animated, { Extrapolation, interpolate, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import { useBottomSheet } from '../../hooks';
+ import { DEFAULT_ACCESSIBILITY_HINT, DEFAULT_ACCESSIBILITY_LABEL, DEFAULT_ACCESSIBILITY_ROLE, DEFAULT_ACCESSIBLE, DEFAULT_APPEARS_ON_INDEX, DEFAULT_DISAPPEARS_ON_INDEX, DEFAULT_ENABLE_TOUCH_THROUGH, DEFAULT_OPACITY, DEFAULT_PRESS_BEHAVIOR } from './constants';
+ import { styles } from './styles';
+@@ -61,7 +62,7 @@ const BottomSheetBackdropComponent = ({
+   //#region tap gesture
+   const tapHandler = useMemo(() => {
+     const gesture = Gesture.Tap().onEnd(() => {
+-      runOnJS(handleOnPress)();
++      scheduleOnRN(handleOnPress);
+     });
+     return gesture;
+   }, [handleOnPress]);
+@@ -79,7 +80,7 @@ const BottomSheetBackdropComponent = ({
+     if (shouldDisableTouchability === previous) {
+       return;
+     }
+-    runOnJS(handleContainerTouchability)(shouldDisableTouchability);
++    scheduleOnRN(handleContainerTouchability, shouldDisableTouchability);
+   }, [disappearsOnIndex]);
+ 
+   // addressing updating the state after unmounting.
+diff --git a/lib/module/hooks/useAnimatedKeyboard.js b/lib/module/hooks/useAnimatedKeyboard.js
+index 8004523..e510b05 100644
+--- a/lib/module/hooks/useAnimatedKeyboard.js
++++ b/lib/module/hooks/useAnimatedKeyboard.js
+@@ -2,7 +2,8 @@
+ 
+ import { useCallback, useEffect, useRef } from 'react';
+ import { Dimensions, Keyboard, Platform } from 'react-native';
+-import { runOnUI, useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
++import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
++import { scheduleOnUI } from 'react-native-worklets';
+ import { KEYBOARD_STATUS } from '../constants';
+ const KEYBOARD_EVENT_MAPPER = {
+   KEYBOARD_SHOW: Platform.select({
+@@ -83,10 +84,10 @@ export const useAnimatedKeyboard = () => {
+   useEffect(() => {
+     const SCREEN_HEIGHT = Dimensions.get('screen').height;
+     const handleOnKeyboardShow = event => {
+-      runOnUI(handleKeyboardEvent)(KEYBOARD_STATUS.SHOWN, event.endCoordinates.height, event.duration, event.easing, SCREEN_HEIGHT - event.endCoordinates.height - event.endCoordinates.screenY);
++      scheduleOnUI(handleKeyboardEvent, KEYBOARD_STATUS.SHOWN, event.endCoordinates.height, event.duration, event.easing, SCREEN_HEIGHT - event.endCoordinates.height - event.endCoordinates.screenY);
+     };
+     const handleOnKeyboardHide = event => {
+-      runOnUI(handleKeyboardEvent)(KEYBOARD_STATUS.HIDDEN, event.endCoordinates.height, event.duration, event.easing);
++      scheduleOnUI(handleKeyboardEvent, KEYBOARD_STATUS.HIDDEN, event.endCoordinates.height, event.duration, event.easing);
+     };
+     const showSubscription = Keyboard.addListener(KEYBOARD_EVENT_MAPPER.KEYBOARD_SHOW, handleOnKeyboardShow);
+     const hideSubscription = Keyboard.addListener(KEYBOARD_EVENT_MAPPER.KEYBOARD_HIDE, handleOnKeyboardHide);
+diff --git a/lib/module/hooks/useBottomSheetContentContainerStyle.js b/lib/module/hooks/useBottomSheetContentContainerStyle.js
+index 75a594a..fb1a77d 100644
+--- a/lib/module/hooks/useBottomSheetContentContainerStyle.js
++++ b/lib/module/hooks/useBottomSheetContentContainerStyle.js
+@@ -2,7 +2,8 @@
+ 
+ import { useMemo, useState } from 'react';
+ import { Platform, StyleSheet } from 'react-native';
+-import { runOnJS, useAnimatedReaction } from 'react-native-reanimated';
++import { useAnimatedReaction } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import { useBottomSheetInternal } from './useBottomSheetInternal';
+ export function useBottomSheetContentContainerStyle(enableFooterMarginAdjustment, _style) {
+   const [footerHeight, setFooterHeight] = useState(0);
+@@ -49,7 +50,7 @@ export function useBottomSheetContentContainerStyle(enableFooterMarginAdjustment
+     if (!enableFooterMarginAdjustment) {
+       return;
+     }
+-    runOnJS(setFooterHeight)(result);
++    scheduleOnRN(setFooterHeight, result);
+     if (Platform.OS === 'web') {
+       /**
+        * a reaction that will append the footer height to the content
+diff --git a/lib/module/hooks/useGestureEventsHandlersDefault.js b/lib/module/hooks/useGestureEventsHandlersDefault.js
+index 7a86149..b33756e 100644
+--- a/lib/module/hooks/useGestureEventsHandlersDefault.js
++++ b/lib/module/hooks/useGestureEventsHandlersDefault.js
+@@ -2,7 +2,8 @@
+ 
+ import { useCallback } from 'react';
+ import { Keyboard, Platform } from 'react-native';
+-import { runOnJS, useSharedValue } from 'react-native-reanimated';
++import { useSharedValue } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import { ANIMATION_SOURCE, GESTURE_SOURCE, KEYBOARD_STATUS, SCROLLABLE_TYPE } from '../constants';
+ import { clamp } from '../utilities/clamp';
+ import { snapPoint } from '../utilities/snapPoint';
+@@ -53,7 +54,7 @@ export const useGestureEventsHandlersDefault = () => {
+     // blur the keyboard when user start dragging the bottom sheet
+     if (enableBlurKeyboardOnGesture && initialKeyboardStatus === KEYBOARD_STATUS.SHOWN) {
+       initialKeyboardStatus = KEYBOARD_STATUS.HIDDEN;
+-      runOnJS(dismissKeyboard)();
++      scheduleOnRN(dismissKeyboard);
+     }
+ 
+     // store current animated position
+@@ -239,7 +240,7 @@ export const useGestureEventsHandlersDefault = () => {
+         window
+       } = animatedLayoutState.get();
+       if (!(Platform.OS === 'ios' && isScrollable && absoluteY > window.height - animatedKeyboardState.get().heightWithinContainer)) {
+-        runOnJS(dismissKeyboard)();
++        scheduleOnRN(dismissKeyboard);
+       }
+     }
+ 
+diff --git a/lib/module/hooks/useGestureEventsHandlersDefault.web.js b/lib/module/hooks/useGestureEventsHandlersDefault.web.js
+index c9f599d..6aa3b40 100644
+--- a/lib/module/hooks/useGestureEventsHandlersDefault.web.js
++++ b/lib/module/hooks/useGestureEventsHandlersDefault.web.js
+@@ -2,7 +2,8 @@
+ 
+ import { useCallback } from 'react';
+ import { Keyboard, Platform } from 'react-native';
+-import { runOnJS, useSharedValue } from 'react-native-reanimated';
++import { useSharedValue } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import { ANIMATION_SOURCE, GESTURE_SOURCE, KEYBOARD_STATUS, SCROLLABLE_TYPE } from '../constants';
+ import { clamp } from '../utilities/clamp';
+ import { snapPoint } from '../utilities/snapPoint';
+@@ -13,7 +14,11 @@ const INITIAL_CONTEXT = {
+   initialKeyboardStatus: KEYBOARD_STATUS.UNDETERMINED,
+   isScrollablePositionLocked: false
+ };
+-const dismissKeyboardOnJs = runOnJS(Keyboard.dismiss);
++const dismissKeyboard = Keyboard.dismiss;
++const dismissKeyboardOnJs = () => {
++  'worklet';
++  scheduleOnRN(dismissKeyboard);
++};
+ 
+ // biome-ignore lint: to be addressed!
+ const resetContext = context => {
+diff --git a/lib/module/hooks/useScrollHandler.js b/lib/module/hooks/useScrollHandler.js
+index 6ed8293..2de8eb6 100644
+--- a/lib/module/hooks/useScrollHandler.js
++++ b/lib/module/hooks/useScrollHandler.js
+@@ -1,6 +1,7 @@
+ "use strict";
+ 
+-import { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
++import { useAnimatedRef, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import { workletNoop as noop } from '../utilities';
+ import { useScrollEventsHandlersDefault } from './useScrollEventsHandlersDefault';
+ export const useScrollHandler = (useScrollEventsHandlers = useScrollEventsHandlersDefault, onScroll, onScrollBeginDrag, onScrollEndDrag) => {
+@@ -24,7 +25,7 @@ export const useScrollHandler = (useScrollEventsHandlers = useScrollEventsHandle
+     onScroll: (event, context) => {
+       handleOnScroll(event, context);
+       if (onScroll) {
+-        runOnJS(onScroll)({
++        scheduleOnRN(onScroll, {
+           nativeEvent: event
+         });
+       }
+@@ -32,7 +33,7 @@ export const useScrollHandler = (useScrollEventsHandlers = useScrollEventsHandle
+     onBeginDrag: (event, context) => {
+       handleOnBeginDrag(event, context);
+       if (onScrollBeginDrag) {
+-        runOnJS(onScrollBeginDrag)({
++        scheduleOnRN(onScrollBeginDrag, {
+           nativeEvent: event
+         });
+       }
+@@ -40,7 +41,7 @@ export const useScrollHandler = (useScrollEventsHandlers = useScrollEventsHandle
+     onEndDrag: (event, context) => {
+       handleOnEndDrag(event, context);
+       if (onScrollEndDrag) {
+-        runOnJS(onScrollEndDrag)({
++        scheduleOnRN(onScrollEndDrag, {
+           nativeEvent: event
+         });
+       }
+diff --git a/src/components/bottomSheet/BottomSheet.tsx b/src/components/bottomSheet/BottomSheet.tsx
+index fc52033..0d0f903 100644
+--- a/src/components/bottomSheet/BottomSheet.tsx
++++ b/src/components/bottomSheet/BottomSheet.tsx
+@@ -14,8 +14,6 @@ import Animated, {
+   Extrapolation,
+   interpolate,
+   ReduceMotion,
+-  runOnJS,
+-  runOnUI,
+   useAnimatedReaction,
+   useDerivedValue,
+   useReducedMotion,
+@@ -23,6 +21,7 @@ import Animated, {
+   type WithSpringConfig,
+   type WithTimingConfig,
+ } from 'react-native-reanimated';
++import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+ import {
+   ANIMATION_SOURCE,
+   ANIMATION_STATUS,
+@@ -537,7 +536,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+         const { nextIndex, nextPosition } = animatedAnimationState.get();
+ 
+         if (__DEV__) {
+-          runOnJS(print)({
++          scheduleOnRN(print, {
+             component: 'BottomSheet',
+             method: 'animateToPositionCompleted',
+             params: {
+@@ -554,11 +553,11 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+ 
+         // callbacks
+         if (nextIndex !== animatedCurrentIndex.get()) {
+-          runOnJS(handleOnChange)(nextIndex, nextPosition);
++          scheduleOnRN(handleOnChange, nextIndex, nextPosition);
+         }
+ 
+         if (nextIndex === -1) {
+-          runOnJS(handleOnClose)();
++          scheduleOnRN(handleOnClose);
+         }
+ 
+         animatedCurrentIndex.set(nextIndex);
+@@ -592,7 +591,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+       ) {
+         'worklet';
+         if (__DEV__) {
+-          runOnJS(print)({
++          scheduleOnRN(print, {
+             component: 'BottomSheet',
+             method: 'animateToPosition',
+             params: {
+@@ -683,7 +682,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+         /**
+          * fire `onAnimate` callback
+          */
+-        runOnJS(handleOnAnimate)(index, position);
++        scheduleOnRN(handleOnAnimate, index, position);
+ 
+         /**
+          * start animation
+@@ -739,7 +738,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+         }
+ 
+         if (__DEV__) {
+-          runOnJS(print)({
++          scheduleOnRN(print, {
+             component: 'BottomSheet',
+             method: 'setToPosition',
+             params: {
+@@ -1144,7 +1143,8 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+        */
+       isInTemporaryPosition.value = false;
+ 
+-      runOnUI(animateToPosition)(
++      scheduleOnUI(
++        animateToPosition,
+         targetPosition,
+         ANIMATION_SOURCE.USER,
+         0,
+@@ -1193,7 +1193,8 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+          */
+         isInTemporaryPosition.value = true;
+ 
+-        runOnUI(animateToPosition)(
++        scheduleOnUI(
++          animateToPosition,
+           targetPosition,
+           ANIMATION_SOURCE.USER,
+           0,
+@@ -1247,7 +1248,8 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+          */
+         isInTemporaryPosition.value = false;
+ 
+-        runOnUI(animateToPosition)(
++        scheduleOnUI(
++          animateToPosition,
+           targetPosition,
+           ANIMATION_SOURCE.USER,
+           0,
+@@ -1307,7 +1309,8 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+           };
+         });
+ 
+-        runOnUI(animateToPosition)(
++        scheduleOnUI(
++          animateToPosition,
+           targetPosition,
+           ANIMATION_SOURCE.USER,
+           0,
+@@ -1362,7 +1365,8 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+          */
+         isInTemporaryPosition.value = false;
+ 
+-        runOnUI(animateToPosition)(
++        scheduleOnUI(
++          animateToPosition,
+           targetPosition,
+           ANIMATION_SOURCE.USER,
+           0,
+@@ -1417,7 +1421,8 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+          */
+         isInTemporaryPosition.value = false;
+ 
+-        runOnUI(animateToPosition)(
++        scheduleOnUI(
++          animateToPosition,
+           targetPosition,
+           ANIMATION_SOURCE.USER,
+           0,
+@@ -1605,7 +1610,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+         }
+ 
+         if (__DEV__) {
+-          runOnJS(print)({
++          scheduleOnRN(print, {
+             component: 'BottomSheet',
+             method: 'useAnimatedReaction::OnSnapPointChange',
+             category: 'effect',
+@@ -1673,7 +1678,7 @@ const BottomSheetComponent = forwardRef<BottomSheet, BottomSheetProps>(
+               : Math.abs(height - containerOffset.bottom);
+ 
+         if (__DEV__) {
+-          runOnJS(print)({
++          scheduleOnRN(print, {
+             component: 'BottomSheet',
+             method: 'useAnimatedReaction::OnKeyboardStateChange',
+             category: 'effect',
+diff --git a/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx b/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx
+index a0345b0..2d01c11 100644
+--- a/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx
++++ b/src/components/bottomSheetBackdrop/BottomSheetBackdrop.tsx
+@@ -11,10 +11,10 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+ import Animated, {
+   Extrapolation,
+   interpolate,
+-  runOnJS,
+   useAnimatedReaction,
+   useAnimatedStyle,
+ } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import { useBottomSheet } from '../../hooks';
+ import {
+   DEFAULT_ACCESSIBILITY_HINT,
+@@ -89,7 +89,7 @@ const BottomSheetBackdropComponent = ({
+   //#region tap gesture
+   const tapHandler = useMemo(() => {
+     const gesture = Gesture.Tap().onEnd(() => {
+-      runOnJS(handleOnPress)();
++      scheduleOnRN(handleOnPress);
+     });
+     return gesture;
+   }, [handleOnPress]);
+@@ -125,7 +125,7 @@ const BottomSheetBackdropComponent = ({
+       if (shouldDisableTouchability === previous) {
+         return;
+       }
+-      runOnJS(handleContainerTouchability)(shouldDisableTouchability);
++      scheduleOnRN(handleContainerTouchability, shouldDisableTouchability);
+     },
+     [disappearsOnIndex]
+   );
+diff --git a/src/hooks/useAnimatedKeyboard.ts b/src/hooks/useAnimatedKeyboard.ts
+index d7051bf..7d7d293 100644
+--- a/src/hooks/useAnimatedKeyboard.ts
++++ b/src/hooks/useAnimatedKeyboard.ts
+@@ -8,10 +8,10 @@ import {
+   Platform,
+ } from 'react-native';
+ import {
+-  runOnUI,
+   useAnimatedReaction,
+   useSharedValue,
+ } from 'react-native-reanimated';
++import { scheduleOnUI } from 'react-native-worklets';
+ import { KEYBOARD_STATUS } from '../constants';
+ import type { KeyboardState } from '../types';
+ 
+@@ -109,7 +109,8 @@ export const useAnimatedKeyboard = () => {
+   useEffect(() => {
+     const SCREEN_HEIGHT = Dimensions.get('screen').height;
+     const handleOnKeyboardShow = (event: KeyboardEvent) => {
+-      runOnUI(handleKeyboardEvent)(
++      scheduleOnUI(
++        handleKeyboardEvent,
+         KEYBOARD_STATUS.SHOWN,
+         event.endCoordinates.height,
+         event.duration,
+@@ -120,7 +121,8 @@ export const useAnimatedKeyboard = () => {
+       );
+     };
+     const handleOnKeyboardHide = (event: KeyboardEvent) => {
+-      runOnUI(handleKeyboardEvent)(
++      scheduleOnUI(
++        handleKeyboardEvent,
+         KEYBOARD_STATUS.HIDDEN,
+         event.endCoordinates.height,
+         event.duration,
+diff --git a/src/hooks/useBottomSheetContentContainerStyle.ts b/src/hooks/useBottomSheetContentContainerStyle.ts
+index 6c0bffe..57ff95e 100644
+--- a/src/hooks/useBottomSheetContentContainerStyle.ts
++++ b/src/hooks/useBottomSheetContentContainerStyle.ts
+@@ -5,7 +5,8 @@ import {
+   type ViewProps,
+   type ViewStyle,
+ } from 'react-native';
+-import { runOnJS, useAnimatedReaction } from 'react-native-reanimated';
++import { useAnimatedReaction } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import { useBottomSheetInternal } from './useBottomSheetInternal';
+ 
+ export function useBottomSheetContentContainerStyle(
+@@ -63,7 +64,7 @@ export function useBottomSheetContentContainerStyle(
+       if (!enableFooterMarginAdjustment) {
+         return;
+       }
+-      runOnJS(setFooterHeight)(result);
++      scheduleOnRN(setFooterHeight, result);
+ 
+       if (Platform.OS === 'web') {
+         /**
+diff --git a/src/hooks/useGestureEventsHandlersDefault.tsx b/src/hooks/useGestureEventsHandlersDefault.tsx
+index acf3890..38205bc 100644
+--- a/src/hooks/useGestureEventsHandlersDefault.tsx
++++ b/src/hooks/useGestureEventsHandlersDefault.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback } from 'react';
+ import { Keyboard, Platform } from 'react-native';
+-import { runOnJS, useSharedValue } from 'react-native-reanimated';
++import { useSharedValue } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import {
+   ANIMATION_SOURCE,
+   GESTURE_SOURCE,
+@@ -74,7 +75,7 @@ export const useGestureEventsHandlersDefault: GestureEventsHandlersHookType =
+           initialKeyboardStatus === KEYBOARD_STATUS.SHOWN
+         ) {
+           initialKeyboardStatus = KEYBOARD_STATUS.HIDDEN;
+-          runOnJS(dismissKeyboard)();
++          scheduleOnRN(dismissKeyboard);
+         }
+ 
+         // store current animated position
+@@ -355,7 +356,7 @@ export const useGestureEventsHandlersDefault: GestureEventsHandlersHookType =
+                   animatedKeyboardState.get().heightWithinContainer
+             )
+           ) {
+-            runOnJS(dismissKeyboard)();
++            scheduleOnRN(dismissKeyboard);
+           }
+         }
+ 
+diff --git a/src/hooks/useGestureEventsHandlersDefault.web.tsx b/src/hooks/useGestureEventsHandlersDefault.web.tsx
+index de6526e..b9a71c2 100644
+--- a/src/hooks/useGestureEventsHandlersDefault.web.tsx
++++ b/src/hooks/useGestureEventsHandlersDefault.web.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback } from 'react';
+ import { Keyboard, Platform } from 'react-native';
+-import { runOnJS, useSharedValue } from 'react-native-reanimated';
++import { useSharedValue } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import {
+   ANIMATION_SOURCE,
+   GESTURE_SOURCE,
+@@ -26,7 +27,11 @@ const INITIAL_CONTEXT: GestureEventContextType = {
+   isScrollablePositionLocked: false,
+ };
+ 
+-const dismissKeyboardOnJs = runOnJS(Keyboard.dismiss);
++const dismissKeyboard = Keyboard.dismiss;
++const dismissKeyboardOnJs = () => {
++  'worklet';
++  scheduleOnRN(dismissKeyboard);
++};
+ 
+ // biome-ignore lint: to be addressed!
+ const resetContext = (context: any) => {
+diff --git a/src/hooks/useScrollHandler.ts b/src/hooks/useScrollHandler.ts
+index a791083..fdcb913 100644
+--- a/src/hooks/useScrollHandler.ts
++++ b/src/hooks/useScrollHandler.ts
+@@ -1,9 +1,9 @@
+ import {
+-  runOnJS,
+   useAnimatedRef,
+   useAnimatedScrollHandler,
+   useSharedValue,
+ } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import type { Scrollable, ScrollableEvent } from '../types';
+ import { workletNoop as noop } from '../utilities';
+ import { useScrollEventsHandlersDefault } from './useScrollEventsHandlersDefault';
+@@ -36,21 +36,21 @@ export const useScrollHandler = (
+         handleOnScroll(event, context);
+ 
+         if (onScroll) {
+-          runOnJS(onScroll)({ nativeEvent: event });
++          scheduleOnRN(onScroll, { nativeEvent: event });
+         }
+       },
+       onBeginDrag: (event, context) => {
+         handleOnBeginDrag(event, context);
+ 
+         if (onScrollBeginDrag) {
+-          runOnJS(onScrollBeginDrag)({ nativeEvent: event });
++          scheduleOnRN(onScrollBeginDrag, { nativeEvent: event });
+         }
+       },
+       onEndDrag: (event, context) => {
+         handleOnEndDrag(event, context);
+ 
+         if (onScrollEndDrag) {
+-          runOnJS(onScrollEndDrag)({ nativeEvent: event });
++          scheduleOnRN(onScrollEndDrag, { nativeEvent: event });
+         }
+       },
+       onMomentumBegin: handleOnMomentumBegin,
