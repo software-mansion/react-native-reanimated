@@ -1,0 +1,136 @@
+diff --git a/lib/module/views/Drawer.native.js b/lib/module/views/Drawer.native.js
+index 6a78070..43f947a 100644
+--- a/lib/module/views/Drawer.native.js
++++ b/lib/module/views/Drawer.native.js
+@@ -2,7 +2,8 @@
+ 
+ import * as React from 'react';
+ import { I18nManager, Keyboard, Platform, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+-import Animated, { interpolate, ReduceMotion, runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
++import Animated, { interpolate, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import useLatestCallback from 'use-latest-callback';
+ import { DrawerGestureContext } from "../utils/DrawerGestureContext.js";
+ import { DrawerProgressContext } from "../utils/DrawerProgressContext.js";
+@@ -130,7 +131,7 @@ export function Drawer({
+ 
+     const translateX = getDrawerTranslationX(open);
+     if (velocity === undefined) {
+-      runOnJS(onAnimationStart)(open);
++      scheduleOnRN(onAnimationStart, open);
+     }
+     touchStartX.value = 0;
+     touchX.value = 0;
+@@ -141,11 +142,11 @@ export function Drawer({
+       mass: 3,
+       overshootClamping: true,
+       reduceMotion: ReduceMotion.Never
+-    }, finished => runOnJS(onAnimationEnd)(open, finished));
++    }, finished => scheduleOnRN(onAnimationEnd, open, finished));
+     if (open) {
+-      runOnJS(onOpen)();
++      scheduleOnRN(onOpen);
+     } else {
+-      runOnJS(onClose)();
++      scheduleOnRN(onClose);
+     }
+   }, [getDrawerTranslationX, onAnimationEnd, onAnimationStart, onClose, onOpen, touchStartX, touchX, translationX]);
+   const hasDrawerWidth = drawerWidth > 0;
+@@ -175,7 +176,7 @@ export function Drawer({
+     }).onStart(() => {
+       'worklet';
+ 
+-      runOnJS(onGestureBegin)();
++      scheduleOnRN(onGestureBegin);
+     }).onChange(event => {
+       'worklet';
+ 
+@@ -187,7 +188,7 @@ export function Drawer({
+ 
+       gestureState.value = event.state;
+       if (!success) {
+-        runOnJS(onGestureAbort)();
++        scheduleOnRN(onGestureAbort);
+       }
+       const nextOpen = Math.abs(event.translationX) > SWIPE_MIN_OFFSET && Math.abs(event.velocityX) > swipeMinVelocity || Math.abs(event.translationX) > swipeMinDistance ? drawerPosition === 'left' ?
+       // If swiped to right, open the drawer, otherwise close it
+@@ -195,7 +196,7 @@ export function Drawer({
+       // If swiped to left, open the drawer, otherwise close it
+       (event.velocityX === 0 ? event.translationX : event.velocityX) < 0 : open;
+       toggleDrawer(nextOpen, event.velocityX);
+-      runOnJS(onGestureFinish)();
++      scheduleOnRN(onGestureFinish);
+     }).activeOffsetX([-SWIPE_MIN_OFFSET, SWIPE_MIN_OFFSET]).failOffsetY([-SWIPE_MIN_OFFSET, SWIPE_MIN_OFFSET]).hitSlop(hitSlop).enabled(drawerType !== 'permanent' && swipeEnabled);
+     if (panGesture && configureGestureHandler) {
+       panGesture = configureGestureHandler(panGesture);
+diff --git a/src/views/Drawer.native.tsx b/src/views/Drawer.native.tsx
+index b3b7f4c..369fe71 100644
+--- a/src/views/Drawer.native.tsx
++++ b/src/views/Drawer.native.tsx
+@@ -11,12 +11,12 @@ import {
+ import Animated, {
+   interpolate,
+   ReduceMotion,
+-  runOnJS,
+   useAnimatedStyle,
+   useDerivedValue,
+   useSharedValue,
+   withSpring,
+ } from 'react-native-reanimated';
++import { scheduleOnRN } from 'react-native-worklets';
+ import useLatestCallback from 'use-latest-callback';
+ 
+ import type { DrawerProps } from '../types';
+@@ -182,7 +182,7 @@ export function Drawer({
+       const translateX = getDrawerTranslationX(open);
+ 
+       if (velocity === undefined) {
+-        runOnJS(onAnimationStart)(open);
++        scheduleOnRN(onAnimationStart, open);
+       }
+ 
+       touchStartX.value = 0;
+@@ -197,13 +197,13 @@ export function Drawer({
+           overshootClamping: true,
+           reduceMotion: ReduceMotion.Never,
+         },
+-        (finished) => runOnJS(onAnimationEnd)(open, finished)
++        (finished) => scheduleOnRN(onAnimationEnd, open, finished)
+       );
+ 
+       if (open) {
+-        runOnJS(onOpen)();
++        scheduleOnRN(onOpen);
+       } else {
+-        runOnJS(onClose)();
++        scheduleOnRN(onClose);
+       }
+     },
+     [
+@@ -256,7 +256,7 @@ export function Drawer({
+       .onStart(() => {
+         'worklet';
+ 
+-        runOnJS(onGestureBegin)();
++        scheduleOnRN(onGestureBegin);
+       })
+       .onChange((event) => {
+         'worklet';
+@@ -271,7 +271,7 @@ export function Drawer({
+         gestureState.value = event.state;
+ 
+         if (!success) {
+-          runOnJS(onGestureAbort)();
++          scheduleOnRN(onGestureAbort);
+         }
+ 
+         const nextOpen =
+@@ -288,7 +288,7 @@ export function Drawer({
+             : open;
+ 
+         toggleDrawer(nextOpen, event.velocityX);
+-        runOnJS(onGestureFinish)();
++        scheduleOnRN(onGestureFinish);
+       })
+       .activeOffsetX([-SWIPE_MIN_OFFSET, SWIPE_MIN_OFFSET])
+       .failOffsetY([-SWIPE_MIN_OFFSET, SWIPE_MIN_OFFSET])
