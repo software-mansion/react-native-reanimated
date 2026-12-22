@@ -10,7 +10,7 @@
 
 ### 🐛 Bug fixes
 
-- Require callable worklets and initializer functions during serialization. ([#12018](https://github.com/software-mansion/react-native-reanimated/pull/12018) by [@tjzel](https://github.com/tjzel))
+- Preserve plain objects with a `__workletHash` or a non-callable `__init` property during serialization. `createWorkletRuntime` now rejects non-worklet initializers, including `null` and `false`. Omit the initializer or pass `undefined` to skip it. ([#12018](https://github.com/software-mansion/react-native-reanimated/pull/12018) by [@tjzel](https://github.com/tjzel))
 
 ### 💡 Others
 

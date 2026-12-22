@@ -53,9 +53,15 @@ jsi::Value makeSerializableClone(
         return makeSerializableWorklet(rt, object, false);
       }
     }
-    if (!object.getProperty(rt, "__init").isUndefined()) {
-      return makeSerializableInitializer(rt, object);
-    } else if (object.isFunction(rt)) {
+    const auto init = object.getProperty(rt, "__init");
+    if (!init.isUndefined()) {
+      const auto type = extractSerializableOrThrow(rt, init)->valueType();
+      if (type == Serializable::ValueType::WorkletType || type == Serializable::ValueType::RemoteFunctionType ||
+          type == Serializable::ValueType::HostFunctionType) {
+        return makeSerializableInitializer(rt, object);
+      }
+    }
+    if (object.isFunction(rt)) {
       auto fun = object.asFunction(rt);
       if (fun.isHostFunction(rt)) {
         auto name = fun.getProperty(rt, "name").asString(rt).utf8(rt);
