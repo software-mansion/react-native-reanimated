@@ -51,7 +51,7 @@ const Stack = createNativeStackNavigator<Routes>();
 const navigation = createNavigationContainerRef<Routes>();
 
 describe('Shared transition while a native stack moves its screens', () => {
-  // A modal presentation moves only the presented screen, so the run lands during the dismissal.
+  // The screen below a modal settles before UIKit ends the dismissal, so the run lands during the dismissal.
   iosTest.each([['card'], ['modal']] as const)(
     'keeps the bar at its X when the run ends before the ${0} pop',
     async ([presentation]) => {
