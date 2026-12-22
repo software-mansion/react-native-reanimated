@@ -1968,7 +1968,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNWorklets (0.13.3):
+  - RNWorklets (0.13.4):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1990,10 +1990,10 @@ PODS:
     - ReactCommon/turbomodule/bridging
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNWorklets/apple (= 0.13.3)
-    - RNWorklets/common (= 0.13.3)
+    - RNWorklets/apple (= 0.13.4)
+    - RNWorklets/common (= 0.13.4)
     - Yoga
-  - RNWorklets/apple (0.13.3):
+  - RNWorklets/apple (0.13.4):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2016,7 +2016,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNWorklets/common (0.13.3):
+  - RNWorklets/common (0.13.4):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2283,7 +2283,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   FBLazyVector: 248c4d075c21685bbf8d27048857a926974d174c
-  hermes-engine: d82f0ae5ff19929efba881981bf583d0a9db7d30
+  hermes-engine: 689c110cdce7e8582e5336ea9352dd2758ed172a
   RCTDeprecation: 707417941c54d790c0c1b5b650c16328a1e8cedc
   RCTRequired: 4ee045f5a742778c45c940e11e9c17d2cf1ffb08
   RCTSwiftUI: 65e640ba61a2eacda4d1e35b0a97c9653977748b
@@ -2358,7 +2358,7 @@ SPEC CHECKSUMS:
   ReactNativeDependencies: 03f10d0e99c748e0e7e7369e94da4d787bb73879
   RNReanimated: e34bcab9dbeca78b190d9978ac8a4fd0c48db0ac
   RNScreens: de068bbd7d91b820fedac25c597d4b14830de74b
-  RNWorklets: 0fea73ef684a950c8b6df167b161fada0f993adc
+  RNWorklets: 2962e8477d0bed27e2627d8579f3380027bd4d19
   Yoga: c152491a69e81ff3279fec4ce614628e3bc6af8e
 
 PODFILE CHECKSUM: 969564fe20813ed734d37b432240c1cd0480ae3a
