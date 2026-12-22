@@ -1,5 +1,7 @@
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated, {
+  Easing,
+  LinearTransition,
   ReduceMotion,
   SharedTransition,
   SharedTransitionBoundary,
@@ -27,6 +29,7 @@ import { ComparisonMode } from '../../../ReJest/types';
 import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const transition = SharedTransition.duration(30000);
+const textLayout = LinearTransition.duration(30000).easing(Easing.linear);
 
 function Screens({
   transitionStyle = transition,
@@ -217,7 +220,13 @@ function NestedScreens({ innerMounted = true }: { innerMounted?: boolean }) {
   );
 }
 
-function TextScreens({ sourceActive = true }: { sourceActive?: boolean }) {
+function TextScreens({
+  sourceActive = true,
+  sourceFontSize = 40,
+}: {
+  sourceActive?: boolean;
+  sourceFontSize?: number;
+}) {
   const sourceScreen = useTestRef('textSourceScreen');
   const targetScreen = useTestRef('textTargetScreen');
   const source = useTestRef('textSource');
@@ -253,7 +262,8 @@ function TextScreens({ sourceActive = true }: { sourceActive?: boolean }) {
             allowFontScaling={false}
             sharedTransitionTag="gesture-text"
             sharedTransitionStyle={transition}
-            style={styles.sourceText}>
+            layout={textLayout}
+            style={[styles.sourceText, { fontSize: sourceFontSize }]}>
             Title
           </Animated.Text>
         </SharedTransitionBoundary>
@@ -1624,6 +1634,43 @@ describe('Text during native Screen progress', () => {
       expect(width < (smallWidth + bigWidth) / 2).toBe(true);
     }
   );
+
+  gestureTest.each([['back gesture'], ['timed transition']] as const)(
+    'starts at the font size on screen when a ${0} interrupts a layout animation',
+    async ([kind]) => {
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(<TextScreens sourceFontSize={20} />);
+      await waitForNotification('text-source-appeared');
+      await waitForNotification('text-target-appeared');
+      const source = getTestComponent('textSource').getTag();
+      const originalParent = await observer().observeParent(source);
+      await render(<TextScreens sourceFontSize={40} />);
+      await waitForFrames(3);
+      await advanceAnimationTimer(15000);
+      await expectEventually(() => observer().observeFontSize(source)).toBe(
+        30,
+        ComparisonMode.PIXEL
+      );
+      if (kind === 'back gesture') {
+        await observer().emitScreenTransitionProgress(
+          getTestComponent('textTargetScreen').getTag(),
+          0,
+          false,
+          false
+        );
+      } else {
+        await render(<TextScreens sourceActive={false} />);
+      }
+      await expectEventually(
+        async () => (await observer().observeParent(source)) !== originalParent
+      ).toBe(true);
+      await waitForFrames(3);
+      expect(await observer().observeFontSize(source)).toBe(
+        30,
+        ComparisonMode.PIXEL
+      );
+    }
+  );
 });
 
 async function mountedWidth(tag: number) {
@@ -1760,7 +1807,7 @@ const styles = StyleSheet.create({
   pages: { flexDirection: 'row' },
   page: { width: 300 },
   child: { width: 20, height: 15, backgroundColor: '#ffffff' },
-  sourceText: { alignSelf: 'flex-start', fontSize: 40 },
+  sourceText: { alignSelf: 'flex-start' },
   targetText: { alignSelf: 'flex-start', fontSize: 20 },
   nestedOuterSource: { width: 100, height: 100, backgroundColor: '#dd5522' },
   nestedOuterTarget: {

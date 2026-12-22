@@ -1358,6 +1358,8 @@ void LayoutAnimationsProxy::detachCarrier(
   // Android writes only the raw props of an Update, so the opacity must be in them to show
   // a carrier that was hidden.
   run.carrierStartView = cloneViewWithOpacity(startView, getViewProps(startView).opacity, propsParserContext);
+  // A layout animation of a Text draws its font size from the state on screen, not from the committed one.
+  run.carrierStartView.state = mounted.state;
 #ifdef ANDROID
   run.carrierStartView = resetPropsMissingFrom(run.carrierStartView, mounted, propsParserContext);
 #endif
