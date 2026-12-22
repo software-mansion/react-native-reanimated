@@ -34,8 +34,8 @@ A shared view moves only between two views in the same window.
 
 ## Updates during the transition
 
-- React updates to the props or the layout of the moving view apply when the transition ends, which can look like a jump. This includes `useAnimatedStyle` updates that go through React. The children of the moving view update during the move.
-- A style change of the target view also shows only when the transition ends.
+- A React update of the layout, `transform` or `opacity` of the moving view shows only when the transition ends, which can look like a jump. Other props update during the move, except the styles that the transition animates. If the `sharedTransitionTag` changes too, all updates wait for the end. These rules include `useAnimatedStyle` updates that go through React. The children of the moving view update during the move.
+- A style change of the target view shows only when the transition ends.
 - A view that moves with a built-in timing or spring animation follows its target when a transform moves the parents of the target or when a scroll view scrolls the target. A custom animation or a timed progress animation follows only the scroll.
 - If the layout of the target changes during the transition, the view starts a new move from its current frame. The new move can take the full duration again.
 - With the [`USE_ANIMATION_BACKEND`](../guides/feature-flags.md#use_animation_backend) feature flag, the moving view does not follow the transforms that the animation backend applies to the parents of the target. Disable the flag if these parents move during a transition.
