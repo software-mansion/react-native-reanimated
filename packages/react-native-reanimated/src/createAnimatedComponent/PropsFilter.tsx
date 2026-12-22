@@ -3,6 +3,7 @@
 import { Text } from 'react-native';
 
 import { initialUpdaterRun } from '../animation';
+import { IS_WEB } from '../common';
 import type { StyleProps } from '../commonTypes';
 import { getStaticFeatureFlag } from '../featureFlags';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
@@ -25,6 +26,7 @@ import {
 } from './utils';
 
 const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
+const KEEP_FIRST_RENDER_INLINE_STYLES = IS_WEB || USE_ANIMATION_BACKEND;
 
 function dummyListener() {
   // empty listener we use to assign to listener properties for which animated
@@ -43,9 +45,12 @@ export class PropsFilter implements IPropsFilter {
       component.props as AnimatedComponentProps<InitialComponentProps>;
     const props: Record<string, unknown> = {};
     let hasPseudoSelectors = false;
-    // React Native clears the values the animation backend wrote after each
-    // React commit, so inline shared values keep their first-render values on
-    // every render. Without the backend they render only on the first render.
+    // A changed rendered value would make React write over the value a shared
+    // value wrote: on web React writes to the DOM, and React Native clears the
+    // animation backend's values after each commit. The old native path
+    // reapplies those values in its commit hook. On web only styles keep their
+    // first-render values, because a top-level value React skips would have to
+    // be written back without React DOM's attribute rules.
     const initialInlineProps = USE_ANIMATION_BACKEND
       ? this._initialInlineProps
       : {};
@@ -71,7 +76,7 @@ export class PropsFilter implements IPropsFilter {
           } else if (hasInlineStyles(style)) {
             return getInlineStyle(
               style,
-              USE_ANIMATION_BACKEND
+              KEEP_FIRST_RENDER_INLINE_STYLES
                 ? (this._initialInlineStyles[index] ??= {})
                 : {},
               component._isFirstRender
