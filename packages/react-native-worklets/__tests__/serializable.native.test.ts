@@ -1,7 +1,13 @@
-import { createSerializable } from 'react-native-worklets';
+import {
+  createSerializable,
+  createWorkletRuntime,
+  RuntimeKind,
+} from 'react-native-worklets';
+import { WorkletsModule } from 'react-native-worklets/WorkletsModule/NativeWorklets';
 
 jest.mock('react-native-worklets/initializers/initializers', () => ({
   init: () => {},
+  getMemorySafeCapturableConsole: () => console,
 }));
 
 jest.mock('react-native-worklets/WorkletsModule/NativeWorklets', () => {
@@ -160,4 +166,98 @@ describe('createSerializable with `__proto__` key', () => {
     );
     expect(clonedB.__proto__).toEqual({ __serializableRef: true, value: {} });
   });
+});
+
+describe('createSerializable initializer objects', () => {
+  const globals = globalThis as unknown as {
+    __DEV__?: boolean;
+    __RUNTIME_KIND?: RuntimeKind;
+  };
+  const runtimeKind = globals.__RUNTIME_KIND;
+
+  beforeEach(() => {
+    globals.__DEV__ = true;
+    globals.__RUNTIME_KIND = RuntimeKind.ReactNative;
+  });
+
+  afterEach(() => {
+    delete globals.__DEV__;
+    globals.__RUNTIME_KIND = runtimeKind;
+    jest.restoreAllMocks();
+  });
+
+  it.each([true, false])(
+    'uses the captured initializer property (callable first: %p)',
+    (callableFirst) => {
+      const createInitializer = jest.spyOn(
+        WorkletsModule,
+        'createSerializableInitializer'
+      );
+      const initializer = () => 42;
+      const getInitializer = jest
+        .fn()
+        .mockReturnValueOnce(callableFirst ? initializer : 1)
+        .mockReturnValue(callableFirst ? 1 : initializer);
+
+      const source = {
+        get __init() {
+          return getInitializer() as number | (() => number);
+        },
+      };
+      const result = createSerializable(source);
+
+      expect(getInitializer).toHaveBeenCalledTimes(1);
+      if (callableFirst) {
+        expect(createInitializer).toHaveBeenCalledWith({
+          __init: { __serializableRef: true, value: initializer },
+        });
+      } else {
+        expect(createInitializer).not.toHaveBeenCalled();
+        expect(result).toHaveProperty('value.__init.value', 1);
+        expect(source.__init).toBe(1);
+        expect(getInitializer).toHaveBeenCalledTimes(1);
+      }
+    }
+  );
+
+  it('uses the context factory without reading unrelated getters', () => {
+    const createInitializer = jest.spyOn(
+      WorkletsModule,
+      'createSerializableInitializer'
+    );
+    const source = {
+      __init: 0,
+      __workletContextObjectFactory: () => ({}),
+      get unrelated() {
+        throw new Error('Unrelated getter read');
+      },
+    };
+
+    createSerializable(source);
+
+    expect(createInitializer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createWorkletRuntime initializer', () => {
+  const globalWithDev = globalThis as unknown as { __DEV__?: boolean };
+
+  beforeEach(() => {
+    globalWithDev.__DEV__ = true;
+  });
+
+  afterEach(() => {
+    delete globalWithDev.__DEV__;
+  });
+
+  it.each([false, 0, '', null, { __workletHash: 1 }])(
+    'rejects a non-callable initializer (%p)',
+    (value) => {
+      const initializer = value as unknown as () => void;
+
+      expect(() => createWorkletRuntime({ initializer })).toThrow(
+        'The initializer passed to `createWorkletRuntime` is not a worklet.'
+      );
+    }
+  );
 });

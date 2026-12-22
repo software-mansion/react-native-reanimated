@@ -45,14 +45,23 @@ jsi::Value makeSerializableClone(
   std::shared_ptr<Serializable> serializable;
   if (value.isObject()) {
     auto object = value.asObject(rt);
-    if (!object.getProperty(rt, "__workletHash").isUndefined()) {
-      // We pass `false` because this function is invoked only
-      // by `makeSerializableCloneOnUIRecursive` which doesn't
-      // make Retaining Serializables.
-      return makeSerializableWorklet(rt, object, false);
-    } else if (!object.getProperty(rt, "__init").isUndefined()) {
-      return makeSerializableInitializer(rt, object);
-    } else if (object.isFunction(rt)) {
+    const auto &source = nativeStateSource.isObject() ? nativeStateSource : value;
+    if (source.asObject(rt).isFunction(rt)) {
+      const auto workletHash = object.getProperty(rt, "__workletHash");
+      if (!workletHash.isUndefined() &&
+          extractSerializableOrThrow(rt, workletHash)->valueType() != Serializable::ValueType::UndefinedType) {
+        return makeSerializableWorklet(rt, object, false);
+      }
+    }
+    const auto init = object.getProperty(rt, "__init");
+    if (!init.isUndefined()) {
+      const auto type = extractSerializableOrThrow(rt, init)->valueType();
+      if (type == Serializable::ValueType::WorkletType || type == Serializable::ValueType::RemoteFunctionType ||
+          type == Serializable::ValueType::HostFunctionType) {
+        return makeSerializableInitializer(rt, object);
+      }
+    }
+    if (object.isFunction(rt)) {
       auto fun = object.asFunction(rt);
       if (fun.isHostFunction(rt)) {
         auto name = fun.getProperty(rt, "name").asString(rt).utf8(rt);

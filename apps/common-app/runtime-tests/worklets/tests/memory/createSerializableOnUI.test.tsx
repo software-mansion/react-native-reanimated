@@ -5,6 +5,55 @@ import { describe, expect, test } from '../../../ReJest/RuntimeTestsApi';
 import type { TestValue } from '../../../ReJest/types';
 
 describe('Test createSerializableOnUI', () => {
+  if (!globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    test('preserves worklet hash properties on ordinary Legacy Eval return values', () => {
+      const [defined, absent] = runOnUISync(() => {
+        'worklet';
+        return [
+          { __workletHash: 123, label: 'defined' },
+          { __workletHash: undefined, label: 'undefined' },
+        ] as const;
+      });
+
+      expect(defined.__workletHash).toBe(123);
+      expect(defined.label).toBe('defined');
+      expect(absent.__workletHash).toBe(undefined);
+      expect(absent.label).toBe('undefined');
+    });
+
+    test('preserves non-callable __init properties on Legacy Eval return values', () => {
+      const [numeric, withUndefined] = runOnUISync(() => {
+        'worklet';
+        return [
+          { __init: 1, label: 'data' },
+          { __init: undefined, label: 'undefined' },
+        ] as const;
+      });
+
+      expect(numeric.__init).toBe(1);
+      expect(numeric.label).toBe('data');
+      expect(Object.keys(withUndefined).includes('__init')).toBe(true);
+      expect(withUndefined.__init).toBe(undefined);
+      expect(withUndefined.label).toBe('undefined');
+    });
+
+    test('uses the captured Legacy Eval initializer without reading the getter twice', () => {
+      const initialize = () => 42;
+      const result = runOnUISync(() => {
+        'worklet';
+        let reads = 0;
+        return {
+          get __init() {
+            reads++;
+            return reads === 1 ? initialize : undefined;
+          },
+        };
+      });
+
+      expect(result).toBe(42);
+    });
+  }
+
   test('createSerializableOnUIString', () => {
     // Arrange & Act
     const stringValue = runOnUISync(() => {
