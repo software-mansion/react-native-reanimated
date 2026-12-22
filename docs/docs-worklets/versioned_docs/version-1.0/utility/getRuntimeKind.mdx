@@ -10,7 +10,7 @@ import ApiGetRuntimeKindSource from '!!raw-loader!./_examples/apiGetRuntimeKind'
 
 `getRuntimeKind` allows you to get the [kind of the current runtime](../concepts/runtimeKinds.mdx). It's useful in advanced scenarios, where you need to check the runtime kind before executing certain code paths or where you need to have separate implementations per runtime.
 
-We recommend using handy shorthands like [isRNRuntime](./isRNRuntime.mdx), [isUIRuntime](./isUIRuntime.mdx), [isWorkerRuntime](./isWorkerRuntime.mdx), and [isWorkletRuntime](./isWorkletRuntime.mdx).
+We recommend using handy shorthands like [isMainRuntime](./isMainRuntime.mdx), [isUIRuntime](./isUIRuntime.mdx), [isWorkerRuntime](./isWorkerRuntime.mdx), and [isWorkletRuntime](./isWorkletRuntime.mdx).
 
 ## Reference
 
@@ -21,7 +21,9 @@ We recommend using handy shorthands like [isRNRuntime](./isRNRuntime.mdx), [isUI
 
   ```typescript
   enum RuntimeKind {
+    /** @deprecated Use `RuntimeKind.Main` instead. */
     ReactNative = 1,
+    Main = 1,
     UI = 2,
     Worker = 3,
   }
@@ -34,9 +36,13 @@ We recommend using handy shorthands like [isRNRuntime](./isRNRuntime.mdx), [isUI
 
 An enum value representing the current runtime kind:
 
-- `1` for RN Runtime
+- `1` for Main Runtime
 - `2` for UI Runtime
 - `3` for Worker Runtime
+
+:::info
+Before Worklets 1.0 the Main Runtime was called the React Native Runtime. `RuntimeKind.ReactNative` is a deprecated alias of `RuntimeKind.Main`.
+:::
 
 ## Example
 
@@ -44,7 +50,7 @@ An enum value representing the current runtime kind:
 import {
   getRuntimeKind,
   RuntimeKind,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from 'react-native-worklets';
 
@@ -54,11 +60,11 @@ function logToConsole(message: string) {
 
 function log(message: string) {
   'worklet';
-  if (getRuntimeKind() === RuntimeKind.ReactNative) {
-    console.log(`RN: ${message}`);
+  if (getRuntimeKind() === RuntimeKind.Main) {
+    console.log(`Main: ${message}`);
   } else {
     // Fun fact - this is how `console.log` is implemented on Worklet Runtimes.
-    scheduleOnRN(logToConsole, `UI: ${message}`);
+    scheduleOnMain(logToConsole, `UI: ${message}`);
   }
 }
 
@@ -70,7 +76,7 @@ function randomDispatch() {
   }
 }
 
-randomDispatch(); // Could log either "RN: Hello!" or "UI: Hello!"
+randomDispatch(); // Could log either "Main: Hello!" or "UI: Hello!"
 ```
 
 ## Optimizations
@@ -78,7 +84,7 @@ randomDispatch(); // Could log either "RN: Hello!" or "UI: Hello!"
 For micro-optimizations of your code you can skip the invocation of `getRuntimeKind` and use the global variable `__RUNTIME_KIND` directly:
 
 ```typescript
-console.log(globalThis.__RUNTIME_KIND); // 1 (RN Runtime)
+console.log(globalThis.__RUNTIME_KIND); // 1 (Main Runtime)
 ```
 
 Be aware that accessing the global variable `__RUNTIME_KIND` before importing anything from `react-native-worklets` might return `undefined` value. This is because the global variable is set only after the `react-native-worklets` module is loaded. This is especially important in Web contexts, where additional bundler optimizations may be in place.

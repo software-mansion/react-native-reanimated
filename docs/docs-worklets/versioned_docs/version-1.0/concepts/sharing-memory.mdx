@@ -129,23 +129,23 @@ round trips between the Guest Runtimes and the Host Runtime.
 
 ## Compare the same update
 
-Each example starts with a counter at `0`, increments it on the UI Runtime, and then reads it on the RN Runtime. The callback runs after the update, so the different results come from the memory primitive, not the order of execution.
+Each example starts with a counter at `0`, increments it on the UI Runtime, and then reads it on the Main Runtime. The callback runs after the update, so the different results come from the memory primitive, not the order of execution.
 
 <Tabs lazy>
   <TabItem value="serializable" label="Serializable">
-    UI increments its own copy to `1`. RN still reads `0` from the original object. Passing a regular object would serialize it automatically; this example creates the reference explicitly to show the copy.
+    UI increments its own copy to `1`. Main still reads `0` from the original object. Passing a regular object would serialize it automatically; this example creates the reference explicitly to show the copy.
 
     <ThreadingSimulation module={CompareSerializableSnippet} source={CompareSerializableSource}/>
   </TabItem>
 
   <TabItem value="synchronizable" label="Synchronizable">
-    UI updates the shared value to `1`, and RN reads `1` from the same Synchronizable. Each access goes through the shared memory outside both runtimes.
+    UI updates the shared value to `1`, and Main reads `1` from the same Synchronizable. Each access goes through the shared memory outside both runtimes.
 
     <ThreadingSimulation module={CompareSynchronizableSnippet} source={CompareSynchronizableSource}/>
   </TabItem>
 
   <TabItem value="shareable" label="Shareable">
-    UI owns the value and updates it directly to `1`. RN also reads `1`, but its `getSync` call must acquire the UI Runtime to read the hosted value.
+    UI owns the value and updates it directly to `1`. Main also reads `1`, but its `getSync` call must acquire the UI Runtime to read the hosted value.
 
     <ThreadingSimulation module={CompareShareableSnippet} source={CompareShareableSource}/>
   </TabItem>

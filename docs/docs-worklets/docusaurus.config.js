@@ -219,6 +219,18 @@ const config = {
       ({
         redirects: [
           {
+            from: '/docs/1.0/threading/runOnRNSync',
+            to: '/docs/1.0/threading/runOnMainSync',
+          },
+          {
+            from: '/docs/1.0/threading/scheduleOnRN',
+            to: '/docs/1.0/threading/scheduleOnMain',
+          },
+          {
+            from: '/docs/1.0/utility/isRNRuntime',
+            to: '/docs/1.0/utility/isMainRuntime',
+          },
+          {
             from: '/docs/category/fundamentals',
             to: '/docs/category/concepts',
           },

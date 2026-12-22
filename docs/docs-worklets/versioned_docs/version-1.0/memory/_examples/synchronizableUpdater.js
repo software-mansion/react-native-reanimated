@@ -1,6 +1,6 @@
 import {
   createSynchronizable,
-  scheduleOnRN,
+  scheduleOnMain,
   scheduleOnUI,
 } from '@site/src/simulation/worklets';
 
@@ -15,7 +15,7 @@ export default function* main() {
   function* increment() {
     'worklet';
     yield counter.setBlocking((previous) => previous + 1);
-    yield scheduleOnRN(report);
+    yield scheduleOnMain(report);
   }
 
   yield counter.setBlocking((previous) => previous + 1);

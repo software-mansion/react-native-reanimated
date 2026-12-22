@@ -14,6 +14,7 @@ import FlashValue from './FlashValue';
 import GuestLinks from './GuestLinks';
 import QueueList from './QueueList';
 import AnimatedGrid from './AnimatedGrid';
+import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 import type { RuntimeDescriptor } from './runtimeColors';
 
 interface MemoryPanelProps {
@@ -37,6 +38,7 @@ export default function MemoryPanel({
   steady,
   active,
 }: MemoryPanelProps) {
+  const mainRuntimeName = useMainRuntimeName();
   const ordered = runtimes
     .filter((runtime) => present.has(runtime.id))
     .sort((a, b) => memoryRank(a) - memoryRank(b));
@@ -199,12 +201,12 @@ export default function MemoryPanel({
                                 runtimeClass(heapOwner),
                               heapOwner !== undefined && styles.shareableActive
                             )}
-                            title={`A Shareable Guest: a handle to the value hosted on the ${badgeName(cell.host!)} Runtime. This runtime reads it with getSync (borrowing the host) or getAsync (a job on the host).`}>
+                            title={`A Shareable Guest: a handle to the value hosted on the ${badgeName(cell.host!, mainRuntimeName)} Runtime. This runtime reads it with getSync (borrowing the host) or getAsync (a job on the host).`}>
                             <span className={styles.shareableLabel}>
                               Shareable Guest
                             </span>
                             <span className={styles.shareableHost}>
-                              {badgeName(cell.host!)}
+                              {badgeName(cell.host!, mainRuntimeName)}
                             </span>
                           </span>
                         );
@@ -221,7 +223,7 @@ export default function MemoryPanel({
                   )}>
                   <div className={styles.vmSectionHeader}>
                     <span className={styles.vmSectionTitle}>
-                      {badgeName(runtime.id)} event loop
+                      {badgeName(runtime.id, mainRuntimeName)} event loop
                     </span>
                     <span className={styles.boxDetail}>
                       {threadName(runtime)}
@@ -277,7 +279,8 @@ export default function MemoryPanel({
                                 styles.lockBadge
                               )}
                               title="The Synchronizable is locked. Other threads wait in getBlocking, setBlocking, setDirty and lock until the holder calls unlock.">
-                              locked · {badgeName(cell.lockedBy)}
+                              locked ·{' '}
+                              {badgeName(cell.lockedBy, mainRuntimeName)}
                             </span>
                           )}
                         </>

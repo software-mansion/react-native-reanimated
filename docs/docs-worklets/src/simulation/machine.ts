@@ -24,6 +24,7 @@ import type {
   PromiseHandle,
   SharedCell,
   PromiseState,
+  MainRuntimeName,
   ScheduleApi,
   ExternalInput,
   ScreenState,
@@ -77,6 +78,8 @@ const CREATE_RUNTIME_GUARD_MESSAGE =
 export class Machine {
   private readonly snippet: LoadedSnippet;
   private readonly bundleMode: boolean;
+  private readonly mainRuntimeName: MainRuntimeName;
+  private readonly mainScheduleApi: ScheduleApi;
   private readonly maxDepth: number;
   private readonly timeScale: number;
   private cores: CoreState[];
@@ -113,6 +116,9 @@ export class Machine {
   constructor(snippet: LoadedSnippet, options: SimulateOptions = {}) {
     this.snippet = snippet;
     this.bundleMode = options.bundleMode ?? false;
+    this.mainRuntimeName = options.mainRuntimeName ?? 'RN';
+    this.mainScheduleApi =
+      this.mainRuntimeName === 'Main' ? 'scheduleOnMain' : 'scheduleOnRN';
     this.inputs = [...(options.inputs ?? [])];
     this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
     this.timeScale =
@@ -168,6 +174,8 @@ export class Machine {
     this.cores = CORE_SPECS.map((spec) =>
       createCore({
         ...spec,
+        label:
+          spec.kind === 'rn' ? `${this.mainRuntimeName} Runtime` : spec.label,
         hasRuntime:
           spec.kind === 'ui'
             ? uiRuntime && this.uiBootTick === 0
@@ -350,7 +358,8 @@ export class Machine {
           String(args[0]),
           runtime === 'ui'
             ? 'UI'
-            : (runtime?.slice('worker:'.length) ?? 'unknown')
+            : (runtime?.slice('worker:'.length) ?? 'unknown'),
+          this.mainRuntimeName
         );
       }
       return undefined;
@@ -662,7 +671,7 @@ export class Machine {
       return undefined;
     }
     if (core.spec.kind === 'rn') {
-      this.scheduleMicrotask(core, fn, rest);
+      this.scheduleMicrotask(core, api, fn, rest);
       return undefined;
     }
     this.scheduleCrossRuntime(core, api, 'rn', fn, rest);
@@ -783,7 +792,7 @@ export class Machine {
         origin: {
           core: core.spec.id,
           line: 0,
-          api: 'scheduleOnRN',
+          api: this.mainScheduleApi,
           tick: this.tickCount,
         },
         gen,
@@ -1069,7 +1078,11 @@ export class Machine {
       );
       return;
     }
-    const job = this.createJob(fn, [value], this.origin(core, 'scheduleOnRN'));
+    const job = this.createJob(
+      fn,
+      [value],
+      this.origin(core, this.mainScheduleApi)
+    );
     job.gen = gen;
     core.macrotasks.push(job);
   }
@@ -1352,13 +1365,14 @@ export class Machine {
 
   private scheduleMicrotask(
     core: CoreState,
+    api: ScheduleApi,
     fn: unknown,
     args: unknown[]
   ): void {
     const job = this.createJob(
-      this.resolveFn('scheduleOnRN', fn),
+      this.resolveFn(api, fn),
       args,
-      this.origin(core, 'scheduleOnRN')
+      this.origin(core, api)
     );
     job.deadline = core.currentJob?.deadline;
     core.macrotasks.push(job);
@@ -1366,7 +1380,7 @@ export class Machine {
       type: 'scheduled',
       core: core.spec.id,
       line: core.line ?? 0,
-      api: 'scheduleOnRN',
+      api,
       target: 'rn',
       job: job.label,
       via: 'same-runtime',

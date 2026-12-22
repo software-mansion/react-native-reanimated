@@ -8,7 +8,7 @@ export default function* main() {
     yield console.log(label, globalThis.someValue);
   }
 
-  yield logSomeValue('RN global:'); // RN global: 42
+  yield logSomeValue('Main global:'); // Main global: 42
   // The UI Runtime has its own global scope.
   yield runOnUISync(logSomeValue, 'UI global:'); // UI global: undefined
 }

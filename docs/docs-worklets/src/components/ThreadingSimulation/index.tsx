@@ -22,6 +22,7 @@ import type { RuntimeDescriptor } from './runtimeColors';
 import styles from './styles.module.css';
 import TransportIcon from './TransportIcon';
 import { useSimulation } from './useSimulation';
+import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 import { useFullscreen } from './useFullscreen';
 import AnimatedGrid from './AnimatedGrid';
 
@@ -145,6 +146,7 @@ export default function ThreadingSimulation({
     setLocalCodeOpen(next);
     onCodeOpenChange?.(next);
   };
+  const mainRuntimeName = useMainRuntimeName();
   const simulation = useSimulation(
     module,
     source,
@@ -161,7 +163,8 @@ export default function ThreadingSimulation({
     transitioning,
     autoplay,
     skipIdleTicks,
-    timeScale
+    timeScale,
+    mainRuntimeName
   );
 
   useLayoutEffect(() => {
@@ -576,7 +579,7 @@ export default function ThreadingSimulation({
             </span>
             {log.runtime !== undefined && (
               <span className={clsx(styles.badge, runtimeClass(log.runtime))}>
-                {badgeName(log.runtime.id)} Runtime
+                {badgeName(log.runtime.id, mainRuntimeName)} Runtime
               </span>
             )}
             <span className={styles.consoleText}>{log.text}</span>

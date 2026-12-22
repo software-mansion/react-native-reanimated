@@ -1,6 +1,7 @@
 import Link from '@docusaurus/Link';
 
 import styles from './styles.module.css';
+import { useMainRuntimeName } from '@site/src/mainRuntimeName';
 
 interface CallTableRow {
   rnRuntime: boolean;
@@ -25,6 +26,7 @@ function renderCellValue(value: boolean) {
 }
 
 export function CallTable({ bundleMode, noBundleMode }: CallTableProps) {
+  const mainRuntimeName = useMainRuntimeName();
   const rows = [
     {
       label: 'Bundle Mode',
@@ -44,7 +46,7 @@ export function CallTable({ bundleMode, noBundleMode }: CallTableProps) {
         <thead>
           <tr>
             <th scope="col">Mode</th>
-            <th scope="col">RN Runtime</th>
+            <th scope="col">{mainRuntimeName} Runtime</th>
             <th scope="col">UI Runtime</th>
             <th scope="col">Worker Runtime</th>
           </tr>

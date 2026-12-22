@@ -1,0 +1,71 @@
+---
+sidebar_position: 42 # Use alphabetical order
+---
+
+# runOnMainSync
+
+`runOnMainSync` lets you run a function synchronously on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime) from any runtime and get its return value. The calling thread waits until the JavaScript thread finishes running the function.
+
+:::info
+Before Worklets 1.0 `runOnMainSync` was called `runOnRNSync`. `runOnRNSync` still works as a deprecated alias of `runOnMainSync`.
+:::
+
+## Reference
+
+```javascript
+import { runOnMainSync, scheduleOnUI } from 'react-native-worklets';
+
+const getUserName = (): string => store.user.name;
+
+scheduleOnUI(() => {
+  'worklet';
+  const name = runOnMainSync(getUserName);
+  console.log(name);
+});
+```
+
+<details>
+  <summary>Type definitions</summary>
+
+  ```typescript
+  function runOnMainSync<Args extends unknown[], ReturnValue>(
+    fun: (...args: Args) => ReturnValue,
+    ...args: Args
+  ): ReturnValue;
+  ```
+</details>
+
+### Arguments
+
+#### fun
+
+A function you want to execute on the [Main Runtime](../concepts/runtimeKinds.mdx#main-runtime). It can be a function defined on the Main Runtime, a [worklet](../tutorials/0-concurrency-model.mdx#worklet-functions) or a host function. The same functions as in [`scheduleOnMain`](./scheduleOnMain.mdx#what-functions-can-be-passed-to-scheduleonmain) are accepted.
+
+#### args
+
+Arguments to pass to the function. They must be convertible to a [Serializable](../memory/serializable.mdx).
+
+### Returns
+
+`runOnMainSync` returns the return value of the function passed as the first argument. It can only return values that can be converted to a [Serializable](../memory/serializable.mdx).
+
+## Remarks
+
+- When called on the Main Runtime, `runOnMainSync` calls the function directly.
+- An error thrown by the function is rethrown on the calling runtime with the same message. In development builds its stack holds the Main Runtime frames, labeled `[Main]`, followed by the stack of the `runOnMainSync` call.
+- The calling thread is blocked while the JavaScript thread runs the function. Don't call `runOnMainSync` in code that runs every frame.
+- `runOnMainSync` deadlocks if the JavaScript thread is waiting for the calling runtime at the same time. For example, a worklet on the UI Runtime must not call `runOnMainSync` while the Main Runtime waits in [`runOnUISync`](./runOnUISync.mdx) for the UI Runtime. Calling `runOnMainSync` from inside `runOnUISync` is safe, because that worklet already runs on the JavaScript thread.
+
+## Call table
+
+<RuntimeCallTable
+  calls={{
+rnRuntime: true,
+uiRuntime: true,
+workerRuntime: true,
+}}
+/>
+
+## Platform compatibility
+
+<PlatformTable native={true} web={true}/>
