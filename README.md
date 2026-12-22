@@ -52,17 +52,10 @@ You can find more information about Reanimated and Worklets, their API reference
 
 ## Agent skills
 
-If you write code with an AI coding agent, install the [Software Mansion agent skills](https://github.com/software-mansion-labs/skills). They give the agent current guidance for Reanimated and Worklets.
+If you write code with an AI coding agent, install the `react-native-best-practices` skill from the [Software Mansion agent skills](https://github.com/software-mansion-labs/skills). It gives the agent current guidance for Reanimated and Worklets.
 
 ```sh
-npx skills add software-mansion-labs/skills
-```
-
-In Claude Code, you can install them as a plugin:
-
-```
-/plugin marketplace add software-mansion-labs/skills
-/plugin install skills@swmansion
+npx skills add software-mansion-labs/skills --skill react-native-best-practices
 ```
 
 ## Examples
