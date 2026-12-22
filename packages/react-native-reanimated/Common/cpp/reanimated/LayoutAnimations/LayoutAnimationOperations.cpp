@@ -83,8 +83,8 @@ bool isCarrierKey(const std::string &name) {
 }
 
 // A Text draws the font size that the animation sets. Without one, the font size follows the progress of a built-in
-// shared transition, or the change of the size of a layout transition. When a layout transition keeps the runs of a
-// Text, each run moves between its own sizes.
+// shared transition, or the change of the size of a layout transition or a back gesture. When a layout transition keeps
+// the runs of a Text, each run moves between its own sizes.
 State::Shared textStateOf(const LayoutAnimation &animation, const Frame &frame) {
 #if REACT_NATIVE_VERSION_MINOR >= 89
   const auto &start = animation.startView;
@@ -98,9 +98,11 @@ State::Shared textStateOf(const LayoutAnimation &animation, const Frame &frame) 
   }
   auto fontSize = animation.fontSize;
   if (!fontSize) {
-    const auto progress = animation.geometryProgress    ? animation.geometryProgress
-        : animation.type == LayoutAnimationType::LAYOUT ? sizeProgress(start, target, frame)
-                                                        : std::nullopt;
+    const bool followsFrame = animation.type == LayoutAnimationType::LAYOUT ||
+        animation.type == LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS;
+    const auto progress = animation.geometryProgress ? animation.geometryProgress
+        : followsFrame                               ? sizeProgress(start, target, frame)
+                                                     : std::nullopt;
     if (progress) {
       fontSize = textFontSizeAt(start, target, *progress);
     }
