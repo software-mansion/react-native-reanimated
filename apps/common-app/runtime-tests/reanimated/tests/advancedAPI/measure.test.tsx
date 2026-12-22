@@ -81,26 +81,26 @@ describe('Test measuring component before and after animation of the component a
         scheduleOnUI(() => {
           measuredInitial.value = measure(ref);
           notify(INITIAL_MEASURED);
+
+          // The animations start here, after the initial measurement, so a
+          // late timer cannot measure a view that is already animating.
+          styleSV.value = withDelay(
+            400,
+            withTiming(finalStyle, { duration: 300 }, () => {
+              // The callback runs before the last frame of the animation is
+              // committed, so the final layout is there one frame later.
+              requestAnimationFrame(() => {
+                measuredFinal.value = measure(ref);
+                notify(FINAL_MEASURED);
+              });
+            })
+          );
+          parentMarginSV.value = withDelay(
+            400,
+            withTiming(finalParentMargin, { duration: 200 }, () => {})
+          );
         });
       }, 50);
-    });
-
-    useEffect(() => {
-      styleSV.value = withDelay(
-        400,
-        withTiming(finalStyle, { duration: 300 }, () => {
-          // The callback runs before the last frame of the animation is
-          // committed, so the final layout is there one frame later.
-          requestAnimationFrame(() => {
-            measuredFinal.value = measure(ref);
-            notify(FINAL_MEASURED);
-          });
-        })
-      );
-      parentMarginSV.value = withDelay(
-        400,
-        withTiming(finalParentMargin, { duration: 200 }, () => {})
-      );
     });
 
     return (
@@ -297,6 +297,8 @@ describe('Test measuring component during the animation', () => {
     await wait(650);
     const observedWidths =
       await getSharedValue<Array<[number, number]>>(OBSERVED_WIDTHS_REF);
+    // Without a sample the loop below checks nothing.
+    expect(observedWidths.length > 0).toBe(true);
     observedWidths.forEach(([width, timeSinceFirstFrame]) => {
       const expectedWidth = Math.min(
         FINAL_WIDTH,
