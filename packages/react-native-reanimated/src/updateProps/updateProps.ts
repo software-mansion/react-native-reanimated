@@ -12,15 +12,25 @@ const updateProps: (
   isAnimatedProps?: boolean
 ) => void = (viewDescriptors, updates, isAnimatedProps) => {
   'worklet';
-  viewDescriptors.value?.forEach((viewDescriptor) => {
+  const descriptors = viewDescriptors.value;
+  if (!descriptors?.length) {
+    return;
+  }
+
+  const { boxShadow, filter } = updates;
+  const resolvedBoxShadow =
+    boxShadow == null ? undefined : processBoxShadowWeb(boxShadow);
+  const resolvedFilter = filter == null ? undefined : processFilterWeb(filter);
+
+  descriptors.forEach((viewDescriptor) => {
     const component = viewDescriptor.tag as ReanimatedHTMLElement;
-    if ('boxShadow' in updates) {
-      updates.boxShadow = processBoxShadowWeb(updates.boxShadow);
-    }
-    if ('filter' in updates) {
-      updates.filter = processFilterWeb(updates.filter);
-    }
-    _updatePropsJS(updates, component, isAnimatedProps);
+    _updatePropsJS(
+      updates,
+      component,
+      isAnimatedProps,
+      resolvedBoxShadow,
+      resolvedFilter
+    );
   });
 };
 
