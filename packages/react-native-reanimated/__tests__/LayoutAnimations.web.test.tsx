@@ -15,7 +15,13 @@ import {
 import { Button, View, type ViewProps } from 'react-native';
 
 import type { EntryOrExitLayoutType } from '../src';
-import Animated, { BounceOut, FadeIn, FadeOut } from '../src';
+import Animated, {
+  BounceOut,
+  FadeIn,
+  FadeInUp,
+  FadeOut,
+  ZoomInRotate,
+} from '../src';
 
 function Example({
   initialVisible = false,
@@ -221,6 +227,70 @@ describe('Layout Animations', () => {
         expectSameEnteringAnimation(screen);
       });
     });
+  });
+
+  describe('initial transform values', () => {
+    const hasStructuredClone = typeof structuredClone !== 'undefined';
+
+    beforeAll(() => {
+      jest.useFakeTimers();
+      if (!hasStructuredClone) {
+        Object.defineProperty(globalThis, 'structuredClone', {
+          value: (value: unknown) => JSON.parse(JSON.stringify(value)),
+          configurable: true,
+        });
+      }
+    });
+
+    afterAll(() => {
+      jest.useRealTimers();
+      if (!hasStructuredClone) {
+        delete (globalThis as { structuredClone?: unknown }).structuredClone;
+      }
+    });
+
+    test.each([
+      [FadeInUp.withInitialValues({ translateY: 8 }), 'translateY(8px)'],
+      [FadeInUp.withInitialValues({ translateY: 0 }), 'translateY(0px)'],
+      [FadeInUp.withInitialValues({ translateY: '20%' }), 'translateY(20%)'],
+      [
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- exercise the legacy API
+        FadeInUp.withInitialValues({ transform: [{ translateY: 8 }] }),
+        'translateY(8px)',
+      ],
+      [
+        FadeInUp.withInitialValues({
+          translateY: 8,
+          // eslint-disable-next-line @typescript-eslint/no-deprecated -- exercise the legacy API
+          transform: [{ translateY: 12 }],
+        }),
+        'translateY(8px)',
+      ],
+      [
+        ZoomInRotate.withInitialValues({ scale: 0.5, rotate: '45deg' }),
+        'scale(0.5) rotate(45deg)',
+      ],
+    ])(
+      'uses initial transform values in the first keyframe',
+      (entering, expected) => {
+        const screen = originalRender(
+          <Example entering={entering} initialVisible />
+        );
+        act(() => {
+          jest.advanceTimersByTime(50);
+        });
+        const view = screen.getByTestId('box1').parentElement as HTMLElement;
+        const styleTag = document.getElementById(
+          'ReanimatedCustomWebAnimationsStyle'
+        ) as HTMLStyleElement;
+        const keyframes = Array.from(styleTag.sheet?.cssRules ?? []).find(
+          (rule) => (rule as CSSKeyframesRule).name === view.style.animationName
+        ) as CSSKeyframesRule;
+        expect(keyframes.cssRules[0].cssText).toContain(
+          `transform: ${expected};`
+        );
+      }
+    );
   });
 
   describe('an exiting animation that interrupts an entering animation', () => {
