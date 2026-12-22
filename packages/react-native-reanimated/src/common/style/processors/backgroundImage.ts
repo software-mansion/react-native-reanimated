@@ -58,7 +58,7 @@ const GRADIENT_REGEX =
 const URL_REGEX = /^url\(([\s\S]*)\)$/i;
 const HEX_ESCAPE_REGEX = /^[\da-f]{1,6}[ \t\n]?/i;
 const COLOR_STOP_PARTS_REGEX = /\S+\([^)]*\)|\S+/g;
-const PX_LENGTH_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}px$`);
+const LENGTH_REGEX = new RegExp(`^(?:0|${CSS_NUMBER_PATTERN}px)$`);
 const PERCENTAGE_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}%$`);
 const LINEAR_GRADIENT_DIRECTION_REGEX =
   /^to\s+(?:top|bottom|left|right)(?:\s+(?:top|bottom|left|right))?/;
@@ -368,7 +368,7 @@ const getPositionFromCSSValue = (value: string): number | string | null => {
   if (isPercentage(value)) {
     return value;
   }
-  if (PX_LENGTH_REGEX.test(value)) {
+  if (LENGTH_REGEX.test(value)) {
     return parseFloat(value);
   }
   return null;
@@ -387,7 +387,7 @@ const parseCSSColor = (
 
 const isLengthOrPercentageToken = (token: string): boolean => {
   'worklet';
-  return token.endsWith('px') || token.endsWith('%');
+  return token === '0' || token.endsWith('px') || token.endsWith('%');
 };
 
 const parseColorStopsCSSString = (

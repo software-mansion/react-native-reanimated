@@ -42,20 +42,20 @@ struct CSSGradient : public CSSSimpleValue<CSSGradient> {
   using Direction = std::variant<double, std::string>;
   using RadialSize = std::variant<SizeKeyword, std::pair<CSSGradientLength, CSSGradientLength>>;
 
-  struct RadialPosition {
+  struct GradientPosition {
     std::optional<CSSGradientLength> top;
     std::optional<CSSGradientLength> left;
     std::optional<CSSGradientLength> right;
     std::optional<CSSGradientLength> bottom;
 
-    static RadialPosition fromDynamic(const folly::dynamic &value);
+    static GradientPosition fromDynamic(const folly::dynamic &value);
 
     folly::dynamic toDynamic() const;
     std::string toString() const;
-    RadialPosition interpolate(double progress, const RadialPosition &to) const;
-    bool canInterpolateTo(const RadialPosition &to) const;
+    GradientPosition interpolate(double progress, const GradientPosition &to) const;
+    bool canInterpolateTo(const GradientPosition &to) const;
 
-    bool operator==(const RadialPosition &other) const;
+    bool operator==(const GradientPosition &other) const;
   };
 
   Type type{Type::Linear};
@@ -63,7 +63,7 @@ struct CSSGradient : public CSSSimpleValue<CSSGradient> {
   Shape shape{Shape::Ellipse};
   RadialSize size{SizeKeyword::FarthestCorner};
   double from{0};
-  RadialPosition position;
+  GradientPosition position;
   std::vector<ColorStop> colorStops;
 
   CSSGradient() = default;

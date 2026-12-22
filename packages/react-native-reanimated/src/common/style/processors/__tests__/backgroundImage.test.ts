@@ -387,6 +387,17 @@ describe(processBackgroundImage, () => {
       }
     );
 
+    test('parses a unitless zero as a length', () => {
+      expect(
+        process(
+          'linear-gradient(#ff0000 0, #0000ff), radial-gradient(at 0 0, #ff0000, #0000ff)'
+        )
+      ).toMatchObject([
+        { colorStops: [{ position: 0 }, { position: null }] },
+        { position: { top: 0, left: 0 } },
+      ]);
+    });
+
     test('parses a conic gradient', () => {
       expect(
         process(
@@ -416,6 +427,14 @@ describe(processBackgroundImage, () => {
       [
         'CONIC-GRADIENT(AT TOP, #FF0000, #0000FF)',
         { from: 0, position: { top: '0%', left: '50%' } },
+      ],
+      [
+        'conic-gradient(at 0 0, #ff0000, #0000ff)',
+        { from: 0, position: { top: 0, left: 0 } },
+      ],
+      [
+        'conic-gradient(at right 0 bottom 10px, #ff0000, #0000ff)',
+        { from: 0, position: { bottom: 10, right: 0 } },
       ],
     ])('parses conic prelude of %p', (value, expected) => {
       expect(process(value)?.[0]).toMatchObject(expected);
@@ -450,6 +469,7 @@ describe(processBackgroundImage, () => {
       'conic-gradient(#ff0000 1e309%, #0000ff)',
       'conic-gradient(from 90degat center, #ff0000, #0000ff)',
       'conic-gradient(at nowhere, #ff0000, #0000ff)',
+      'conic-gradient(at 10 0, #ff0000, #0000ff)',
       'conic-gradient(, #ff0000, #0000ff)',
       'conic-gradient(#ff0000 10px, #0000ff)',
       'conic-gradient(#ff0000)',
