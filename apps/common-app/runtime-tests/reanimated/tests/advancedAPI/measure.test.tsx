@@ -20,10 +20,12 @@ import {
   describe,
   expect,
   getSharedValue,
+  notify,
   registerValue,
   render,
   test,
   wait,
+  waitForNotifications,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
 
@@ -35,6 +37,7 @@ const DEFAULT_STYLE = {
   left: 0,
 };
 const DEFAULT_PARENT_MARGIN = 50;
+const PARENT_BORDER = 2;
 
 type TestCase = {
   initialStyle: AnimatableValueObject;
@@ -46,6 +49,8 @@ type TestCase = {
 describe('Test measuring component before and after animation of the component and its parent', () => {
   const INITIAL_MEASURE = 'INITIAL_MEASURE';
   const FINAL_MEASURE = 'FINAL_MEASURE';
+  const INITIAL_MEASURED = 'INITIAL_MEASURED';
+  const FINAL_MEASURED = 'FINAL_MEASURED';
   const MeasuredComponent = ({
     initialStyle,
     finalStyle,
@@ -75,6 +80,7 @@ describe('Test measuring component before and after animation of the component a
       setTimeout(() => {
         scheduleOnUI(() => {
           measuredInitial.value = measure(ref);
+          notify(INITIAL_MEASURED);
         });
       }, 50);
     });
@@ -83,7 +89,12 @@ describe('Test measuring component before and after animation of the component a
       styleSV.value = withDelay(
         400,
         withTiming(finalStyle, { duration: 300 }, () => {
-          measuredFinal.value = measure(ref);
+          // The callback runs before the last frame of the animation is
+          // committed, so the final layout is there one frame later.
+          requestAnimationFrame(() => {
+            measuredFinal.value = measure(ref);
+            notify(FINAL_MEASURED);
+          });
         })
       );
       parentMarginSV.value = withDelay(
@@ -165,7 +176,7 @@ describe('Test measuring component before and after animation of the component a
         />
       );
 
-      await wait(1000);
+      await waitForNotifications([INITIAL_MEASURED, FINAL_MEASURED]);
 
       const measuredInitial = (await getSharedValue(
         INITIAL_MEASURE
@@ -178,44 +189,44 @@ describe('Test measuring component before and after animation of the component a
       const finalStyleFull = { ...DEFAULT_STYLE, ...finalStyle };
       const initialStyleFull = { ...DEFAULT_STYLE, ...initialStyle };
 
-      expect(measuredFinal.height).toBeWithinRange(
-        finalStyleFull.height - 2,
-        finalStyleFull.height + 2
+      expect(measuredFinal.height).toBe(
+        finalStyleFull.height,
+        ComparisonMode.PIXEL
       );
-      expect(measuredInitial.height).toBeWithinRange(
-        initialStyleFull.height - 2,
-        initialStyleFull.height + 2
+      expect(measuredInitial.height).toBe(
+        initialStyleFull.height,
+        ComparisonMode.PIXEL
       );
-      expect(measuredFinal.width).toBeWithinRange(
-        finalStyleFull.width - 2,
-        finalStyleFull.width + 2
+      expect(measuredFinal.width).toBe(
+        finalStyleFull.width,
+        ComparisonMode.PIXEL
       );
-      expect(measuredInitial.width).toBeWithinRange(
-        initialStyleFull.width - 2,
-        initialStyleFull.width + 2
+      expect(measuredInitial.width).toBe(
+        initialStyleFull.width,
+        ComparisonMode.PIXEL
       );
 
       const expectedFinalDistanceFromLeft =
-        finalStyleFull.margin + finalStyleFull.left;
+        PARENT_BORDER + finalStyleFull.margin + finalStyleFull.left;
       const expectedInitialDistanceFromLeft =
-        initialStyleFull.margin + initialStyleFull.left;
+        PARENT_BORDER + initialStyleFull.margin + initialStyleFull.left;
 
-      expect(measuredFinal.x).toBeWithinRange(
-        expectedFinalDistanceFromLeft - 3,
-        expectedFinalDistanceFromLeft + 3
+      expect(measuredFinal.x).toBe(
+        expectedFinalDistanceFromLeft,
+        ComparisonMode.PIXEL
       );
-      expect(measuredInitial.x).toBeWithinRange(
-        expectedInitialDistanceFromLeft - 3,
-        expectedInitialDistanceFromLeft + 3
+      expect(measuredInitial.x).toBe(
+        expectedInitialDistanceFromLeft,
+        ComparisonMode.PIXEL
       );
 
-      expect(measuredFinal.pageX).toBeWithinRange(
-        expectedFinalDistanceFromLeft + finalParentMargin - 3,
-        expectedFinalDistanceFromLeft + finalParentMargin + 3
+      expect(measuredFinal.pageX).toBe(
+        expectedFinalDistanceFromLeft + finalParentMargin,
+        ComparisonMode.PIXEL
       );
-      expect(measuredInitial.pageX).toBeWithinRange(
-        expectedInitialDistanceFromLeft + initialParentMargin - 3,
-        expectedInitialDistanceFromLeft + initialParentMargin + 3
+      expect(measuredInitial.pageX).toBe(
+        expectedInitialDistanceFromLeft + initialParentMargin,
+        ComparisonMode.PIXEL
       );
 
       // Unfortunately we can't directly verify the distance from the top - it relies on top bar width
@@ -229,14 +240,14 @@ describe('Test measuring component before and after animation of the component a
       const expectedTopDiffAbsolute =
         expectedTopDiffRelative + finalParentMargin - initialParentMargin;
 
-      expect(measuredFinal.y - measuredInitial.y).toBeWithinRange(
-        expectedTopDiffRelative - 2,
-        expectedTopDiffRelative + 2
+      expect(measuredFinal.y - measuredInitial.y).toBe(
+        expectedTopDiffRelative,
+        ComparisonMode.PIXEL
       );
 
-      expect(measuredFinal.pageY - measuredInitial.pageY).toBeWithinRange(
-        expectedTopDiffAbsolute - 2,
-        expectedTopDiffAbsolute + 2
+      expect(measuredFinal.pageY - measuredInitial.pageY).toBe(
+        expectedTopDiffAbsolute,
+        ComparisonMode.PIXEL
       );
     }
   );
@@ -301,7 +312,7 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     margin: DEFAULT_PARENT_MARGIN,
     borderColor: 'darkseagreen',
-    borderWidth: 2,
+    borderWidth: PARENT_BORDER,
     borderRadius: 10,
   },
   smallBox: {
