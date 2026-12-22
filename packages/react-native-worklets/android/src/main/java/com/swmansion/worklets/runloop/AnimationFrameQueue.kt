@@ -10,7 +10,7 @@ class AnimationFrameQueue(
     reactApplicationContext: ReactApplicationContext,
 ) {
     @Volatile
-    private var mSlowAnimations: SlowAnimations? = null
+    private var mClockAnchor: ClockAnchor? = null
     private var lastFrameTimeMs = 0.0
 
     // ReactChoreographer is
@@ -71,12 +71,13 @@ class AnimationFrameQueue(
         slowAnimationsEnabled: Boolean,
         animationsDragFactor: Int,
     ) {
-        mSlowAnimations =
-            if (slowAnimationsEnabled) {
-                SlowAnimations(SystemClock.uptimeMillis(), animationsDragFactor)
-            } else {
-                null
-            }
+        val uptimeMs = SystemClock.uptimeMillis().toDouble()
+        mClockAnchor =
+            ClockAnchor(
+                uptimeMs = uptimeMs,
+                timestampMs = calculateTimestamp(uptimeMs),
+                dragFactor = if (slowAnimationsEnabled) animationsDragFactor else 1,
+            )
     }
 
     private fun scheduleQueueExecution() {
@@ -139,12 +140,15 @@ class AnimationFrameQueue(
     }
 
     private fun calculateTimestamp(uptimeMs: Double): Double {
-        val slowAnimations = mSlowAnimations ?: return uptimeMs
-        return slowAnimations.startUptimeMs + (uptimeMs - slowAnimations.startUptimeMs) / slowAnimations.dragFactor
+        val anchor = mClockAnchor ?: return uptimeMs
+        // The vsync time of a pending frame can be earlier than the anchor.
+        val elapsedMs = maxOf(uptimeMs - anchor.uptimeMs, 0.0)
+        return anchor.timestampMs + elapsedMs / anchor.dragFactor
     }
 
-    private class SlowAnimations(
-        val startUptimeMs: Long,
+    private class ClockAnchor(
+        val uptimeMs: Double,
+        val timestampMs: Double,
         val dragFactor: Int,
     )
 }

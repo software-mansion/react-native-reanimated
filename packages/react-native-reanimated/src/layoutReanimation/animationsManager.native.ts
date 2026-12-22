@@ -26,12 +26,15 @@ const MIN_BLOCKED_TIME = 33;
 
 type LayoutAnimationStart = {
   timestamp: Timestamp;
-  firstFrameTimestamp?: Timestamp;
+  unscaledTime: number;
+  /** `null` when the first frame is on time. */
+  restartTimestamp?: Timestamp | null;
 };
 
 // The start can run in a mount that blocks the main thread for longer than
 // the animation. Its first frame can carry a timestamp from before the block,
-// so the block is measured on the clock.
+// so the block is measured on the clock. Slow animations scale the clock of
+// `_getAnimationTimestamp`, but not the clock of `performance.now`.
 function startAtLateFirstFrame(
   animation: MovableStyleLayoutAnimation,
   start: LayoutAnimationStart
@@ -40,12 +43,15 @@ function startAtLateFirstFrame(
   const { onFrame, setStartTime } = animation;
   animation.onFrame = (self, timestamp) => {
     self.onFrame = onFrame;
-    start.firstFrameTimestamp ??= global._getAnimationTimestamp();
-    if (start.firstFrameTimestamp - start.timestamp < MIN_BLOCKED_TIME) {
+    if (start.restartTimestamp === undefined) {
+      const isLate = performance.now() - start.unscaledTime >= MIN_BLOCKED_TIME;
+      start.restartTimestamp = isLate ? global._getAnimationTimestamp() : null;
+    }
+    if (start.restartTimestamp === null) {
       return onFrame(self, timestamp);
     }
-    setStartTime(self, start.firstFrameTimestamp);
-    return onFrame(self, start.firstFrameTimestamp);
+    setStartTime(self, start.restartTimestamp);
+    return onFrame(self, start.restartTimestamp);
   };
 }
 
@@ -114,7 +120,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   let layoutAnimationStart: LayoutAnimationStart | undefined;
   const getLayoutAnimationStart = () => {
     if (layoutAnimationStart === undefined) {
-      layoutAnimationStart = { timestamp: global._getAnimationTimestamp() };
+      layoutAnimationStart = {
+        timestamp: global._getAnimationTimestamp(),
+        unscaledTime: performance.now(),
+      };
       globalThis.requestAnimationFrameFinalizer(() => {
         layoutAnimationStart = undefined;
       });
