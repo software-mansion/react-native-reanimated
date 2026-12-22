@@ -30568,6 +30568,7 @@ __metadata:
     "@babel/runtime": "npm:7.28.4"
     "@react-native/babel-preset": "npm:0.89.0"
     "@react-native/community-cli-plugin": "npm:0.89.0"
+    "@react-native/jest-preset": "npm:0.89.0"
     "@react-native/metro-config": "npm:0.89.0"
     "@react-native/typescript-config": "npm:0.89.0"
     "@types/react": "npm:19.2.18"
