@@ -43,75 +43,18 @@ NSData *loadScriptFromFile(NSURL *url)
   return data;
 }
 
-NSData *downloadScript(NSURL *url)
+NSData *loadDownloadedScript(NSURL *url, NSURL *downloadedBundleFileURL)
 {
-  dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
-  __block NSData *data = nil;
-  __block NSURLResponse *response = nil;
-  __block NSError *error = nil;
-
-  NSURLSessionDataTask *task = [[NSURLSession sharedSession]
-        dataTaskWithURL:url
-      completionHandler:^(NSData *taskData, NSURLResponse *taskResponse, NSError *taskError) {
-        data = taskData;
-        response = taskResponse;
-        error = taskError;
-        dispatch_semaphore_signal(semaphore);
-      }];
-  [task resume];
-  dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-
-  if (error != nil) [[unlikely]] {
-    NSString *errorMsg;
-    if ([error.domain isEqualToString:NSURLErrorDomain]) {
-      errorMsg = @"[Worklets] Could not connect to development server.\n";
-    } else {
-      errorMsg = [NSString stringWithFormat:@"[Worklets] Failed to load worklets bundle from URL %@: %@",
-                                            url,
-                                            error.localizedDescription];
-    }
-    NSLog(@"%@", errorMsg);
-    throw std::runtime_error([errorMsg UTF8String]);
-  }
-
-  NSInteger statusCode =
-      [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 200;
-  if (statusCode != 200) [[unlikely]] {
-    NSString *description = nil;
-    NSDictionary *jsonError = data != nil ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-    if ([jsonError isKindOfClass:[NSDictionary class]] && [jsonError[@"message"] isKindOfClass:[NSString class]] &&
-        [jsonError[@"message"] length] > 0) {
-      description = jsonError[@"message"];
-    } else {
-      description = [NSString stringWithFormat:@"Received status code %ld while fetching the bundle", (long)statusCode];
-    }
-    NSString *errorMsg =
-        [NSString stringWithFormat:@"[Worklets] Failed to load worklets bundle from URL %@: %@", url, description];
-    NSLog(@"%@", errorMsg);
-    throw std::runtime_error([errorMsg UTF8String]);
-  }
-
-  NSString *mimeType = response.MIMEType;
-  if (![mimeType isEqualToString:@"application/javascript"] && ![mimeType isEqualToString:@"text/javascript"])
-      [[unlikely]] {
+  if (downloadedBundleFileURL == nil) [[unlikely]] {
     NSString *errorMsg = [NSString
         stringWithFormat:
-            @"[Worklets] Expected MIME-Type of the worklets bundle to be 'application/javascript' or 'text/javascript', but got '%@'",
-            mimeType];
+            @"[Worklets] React Native didn't provide the file of the JavaScript bundle that it downloaded from %@. See `https://docs.swmansion.com/react-native-worklets/docs/guides/troubleshooting#downloaded-bundle-file-not-found` for more details.",
+            url];
     NSLog(@"%@", errorMsg);
     throw std::runtime_error([errorMsg UTF8String]);
   }
 
-  return data;
-}
-
-NSData *loadRemoteScript(NSURL *url, NSURL *downloadedBundleFileURL)
-{
-  if (downloadedBundleFileURL != nil &&
-      [[NSFileManager defaultManager] fileExistsAtPath:downloadedBundleFileURL.path]) {
-    return loadScriptFromFile(downloadedBundleFileURL);
-  }
-  return downloadScript(url);
+  return loadScriptFromFile(downloadedBundleFileURL);
 }
 
 } // namespace
@@ -126,7 +69,7 @@ std::shared_ptr<const ScriptBuffer> getScript(NSURL *url, NSURL *downloadedBundl
     throw std::runtime_error([errorMsg UTF8String]);
   }
 
-  NSData *data = url.isFileURL ? loadScriptFromFile(url) : loadRemoteScript(url, downloadedBundleFileURL);
+  NSData *data = url.isFileURL ? loadScriptFromFile(url) : loadDownloadedScript(url, downloadedBundleFileURL);
   return std::make_shared<const ScriptBuffer>(std::make_shared<const NSDataScript>(data));
 }
 

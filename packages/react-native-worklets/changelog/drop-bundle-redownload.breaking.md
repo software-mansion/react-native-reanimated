@@ -1,0 +1,1 @@
+Worklets no longer downloads the JavaScript bundle from the development server a second time; it only reads the file that React Native downloaded, and throws an error when React Native doesn't provide that file, for example on macOS or with a custom bundle loader on iOS.
