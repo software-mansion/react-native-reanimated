@@ -81,10 +81,12 @@ A function to check if it is a worklet function.
 
 ### Remarks
 
-* Do not call it before the worklet function is declared, as it will always return `false` then.
+* In Legacy Eval Mode, call it on the RN Runtime. On a Worklet Runtime, it returns `false` even for worklet functions. In Bundle Mode, it works on every runtime.
+
+* Call it only after the worklet function is declared. Before the declaration, it never returns `true`.
 
   ```ts
-  isWorkletFunction(myWorklet); // Will always return false.
+  isWorkletFunction(myWorklet); // Never returns true.
 
   function myWorklet() {
     'worklet';

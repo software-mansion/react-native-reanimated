@@ -22,7 +22,7 @@ This feature flags is supposed to improve the visual perception and perceived sm
 
 ### `FETCH_PREVIEW_ENABLED`
 
-**Removed in 0.13.0.** The [networking API on Worklet Runtimes](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/usage#running-network-requests-in-worklets) is enabled by default in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/bundleMode) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime#enablenetworking) to `createWorkletRuntime`.
+**Removed in 0.13.0.** The [networking API on Worklet Runtimes](https://docs.swmansion.com/react-native-worklets/docs/bundleModeFeatures/networking) is enabled by default in [Bundle Mode](https://docs.swmansion.com/react-native-worklets/docs/bundleMode) and no longer requires a feature flag. To leave it out of a particular runtime, pass [`enableNetworking: false`](https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime#enablenetworking) to `createWorkletRuntime`.
 
 ### `ENABLE_CROSS_RUNTIME_STACK_TRACES`
 
@@ -90,7 +90,7 @@ Static flags are intended to be resolved during code compilation and cannot be c
 }
 ```
 
-2. Run `pod install` (iOS only)
+2. Run `npx expo prebuild --clean`, or `pod install` (iOS only) if you don't use Expo Prebuild
 3. Rebuild the native app
 
 > WARNING

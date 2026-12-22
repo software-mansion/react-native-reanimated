@@ -8,6 +8,7 @@ Type definitions
 
 ```typescript
 interface PluginOptions {
+  disableSourceMaps?: boolean;
   extraPlugins?: string[];
   extraPresets?: string[];
   importForwarding?: {
@@ -26,7 +27,7 @@ For setup instructions, refer to the [Bundle Mode setup](https://docs.swmansion.
 
 Pass an object with the options to the plugin in your `babel.config.js` file. Pass the plugin and its options as a **two-element array**:
 
-```js {8-11}
+```js {12,17-20}
 /** @type {import('react-native-worklets/plugin-oxc').PluginOptions} */
 const workletsPluginOptions = {
   importForwarding: {
@@ -35,7 +36,12 @@ const workletsPluginOptions = {
 };
 
 module.exports = {
-  ...
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
   plugins: [
     ...
     [
@@ -46,13 +52,15 @@ module.exports = {
 };
 ```
 
+The example uses Expo. `babel-preset-expo` adds the plugin on its own, so turn it off there. In a React Native Community CLI app, keep your existing presets.
+
 ## Options
 
 ### importForwarding
 
 Defaults to no forwarding (an empty object).
 
-Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/bundleMode/importForwarding). It works the same way as the [`importForwarding`](https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options#importforwarding) option of the Babel plugin.
+Configures [import forwarding](https://docs.swmansion.com/react-native-worklets/docs/bundleModeFeatures/importForwarding). It works the same way as the [`importForwarding`](https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options#importforwarding) option of the Babel plugin.
 
 #### importForwarding.moduleNames
 
@@ -66,7 +74,7 @@ imports are forwarded; namespace imports such as
 [`importForwarding.moduleNames`](https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options#importforwardingmodulenames) of
 the Babel plugin.
 
-The Oxc plugin always forwards `react-native-worklets` and `react-native/Libraries/Core/setUpXHR`. The names in this list are added to them.
+The Oxc plugin always forwards `react-native-worklets`. The names in this list are added to it.
 
 #### importForwarding.relativePaths
 
@@ -83,6 +91,12 @@ A common folder name, such as `src`, also matches packages in `node_modules` tha
 Defaults to `false`.
 
 Hides the warning that the plugin prints when an `importForwarding.relativePaths` entry has only common folder names, such as `src`. It works the same way as [`silenceDangerousPathsWarning`](https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options#silencedangerouspathswarning) of the Babel plugin.
+
+### disableSourceMaps
+
+Defaults to `false`.
+
+Stops the plugin from adding a source map to each virtual worklet module. It works the same way as [`disableSourceMaps`](https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options#disablesourcemaps) of the Babel plugin.
 
 ### extraPlugins
 
