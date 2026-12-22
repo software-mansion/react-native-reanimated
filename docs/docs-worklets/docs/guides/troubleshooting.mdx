@@ -205,3 +205,14 @@ See [Tried to synchronously call a Remote Function](#tried-to-synchronously-call
 ### Locally defined function passed to scheduleOnRN
 
 See [this page](../threading/scheduleOnRN.mdx#what-functions-can-be-passed-to-scheduleonrn) to learn more about functions that can be passed to `scheduleOnRN`.
+
+### React Native didn't provide the file of the downloaded JavaScript bundle \{#downloaded-bundle-file-not-found}
+
+**Problem:** In development, React Native downloads the JavaScript bundle and saves it to a file. Worklet Runtimes run the same bundle, so Worklets reads that file and doesn't download the bundle again. This error means that React Native didn't tell Worklets where the file is.
+
+**Solution:**
+
+1. On iOS and tvOS, check that your app uses React Native 0.89 or newer.
+1. If your iOS app implements `loadBundleAtURL:onProgress:onComplete:` in its `RCTHostDelegate`, load the bundle with `RCTJavaScriptLoader`. It sets `downloadedBundleFileURL` on the `RCTSource` that it returns.
+1. If your Android app has its own `JSBundleLoader` for a remote bundle, save the bundle in the file from `DevSupportManager.downloadedJSBundleFile`.
+1. On macOS and visionOS, React Native doesn't provide this file yet, so you can't load the bundle from the development server. Use a bundle embedded in your app instead.
