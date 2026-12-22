@@ -1,1 +1,0 @@
-The `strictGlobal` option of the Babel plugin is now enabled by default in Bundle Mode, so worklets read unbound identifiers from the global scope of the runtime that runs them. Set `strictGlobal: false` to restore the previous behavior.

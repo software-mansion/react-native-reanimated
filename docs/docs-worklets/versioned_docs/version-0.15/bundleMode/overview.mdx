@@ -1,0 +1,44 @@
+---
+sidebar_position: 1
+sidebar_label: Overview
+slug: /bundleMode
+description: What Bundle Mode is, what it enables, and how it compares to Legacy Eval Mode.
+---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import ThemedImage from '@theme/ThemedImage';
+
+{/* lint-ignore-docs-title - the illustration opens this page. */}
+
+<ThemedImage
+  sources={{
+light: useBaseUrl('/img/bundleMode-light.png'),
+dark: useBaseUrl('/img/bundleMode-dark.png'),
+}}
+  alt="Bundle Mode conceptual illustration"
+/>
+
+# Overview
+
+Bundle Mode is a feature that gives worklet functions access to your whole JavaScript bundle, allowing you to use third party libraries on Worklet Runtimes.
+
+**Bundle Mode will be the default way of using worklet functions in the future.**
+
+## Legacy Eval Mode
+
+The former way of using worklet functions - where each worklet function is serialized as a string and evaluated individually on Worklet Runtimes.
+
+It's still the default mode of running worklet functions, but **we strongly recommend switching to Bundle Mode**.
+
+## Comparison
+
+| | Bundle Mode | Legacy Eval Mode |
+| --- | --- | --- |
+| Third-party libraries in worklet functions | ✅ After you [add them to the allow-list](../bundleModeFeatures/third-party.mdx). | ❌ Only the functions that a library ships as worklet functions. |
+| Bytecode optimizations in production builds | ✅ Worklet functions are compiled to Hermes bytecode together with the rest of the bundle. | ❌ Worklet functions are shipped as source code and compiled on the device. The experimental [`hermesBytecode`](../worklets-plugin/options.mdx#hermesbytecode) option is a workaround. |
+| Loading a worklet function on a Worklet Runtime | Cheaply looked up in the bundle by its ID. | Costly evaluated from its source code, once on each Runtime that uses it. |
+| Worklets APIs | Almost all work on every Runtime. | Many work only on the RN Runtime, for example `scheduleOnUI`. See [Call tables](../guides/call-tables.mdx). |
+| Networking on Worklet Runtimes | ✅ See [Networking](../bundleModeFeatures/networking.mdx). | ❌ |
+| Metadata added to the bundle | Very little, mainly the ID of each worklet function. | The source code of each worklet function as a string. Development builds also include its source map. |
+
+Instructions on how to opt-out of Legacy Eval Mode and enable Bundle Mode can be found [here](./setup.mdx).
