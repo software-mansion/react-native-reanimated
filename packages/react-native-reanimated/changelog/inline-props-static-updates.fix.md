@@ -1,0 +1,1 @@
+Fix inline shared values on native: plain `animatedProps` take precedence over a shared value passed as the same prop, a static value that replaces a shared value can be an object or an array and no longer overwrites an animated value, and moved style entries keep their values with `USE_ANIMATION_BACKEND` enabled.

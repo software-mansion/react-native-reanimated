@@ -341,7 +341,8 @@ For more, see the docs: \`https://docs.swmansion.com/react-native-reanimated/doc
             viewDescriptors,
             initial,
           },
-      styleUpdaterContainer
+      styleUpdaterContainer,
+      remoteState
     );
   }
 
