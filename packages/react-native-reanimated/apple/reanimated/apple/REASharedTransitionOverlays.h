@@ -27,6 +27,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (BOOL)isViewWithTagMovedByContainerTransition:(NSInteger)tag;
 
+- (BOOL)isModalTransitioningOverSurface:(NSInteger)surfaceId;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -137,6 +137,17 @@ static UIWindow *surfaceWindow(UIView *rootView)
   return nil;
 }
 
+static BOOL isModalTransitioningOver(UIView *rootView)
+{
+  for (UIViewController *presented = rootView.reactViewController.presentedViewController; presented;
+       presented = presented.presentedViewController) {
+    if (presented.isBeingPresented || presented.isBeingDismissed) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 // A container view controller, such as a navigation controller, moves the views of its children in its own
 // transitions. A shared transition does not follow these transitions.
 static BOOL isViewControllerView(UIView *view)
@@ -340,6 +351,12 @@ static reanimated::NativeViewPlacement placementInReactParent(UIView *view, UIVi
 {
   RCTAssertMainQueue();
   return isMovedByContainerTransition([self viewWithTag:tag]);
+}
+
+- (BOOL)isModalTransitioningOverSurface:(NSInteger)surfaceId
+{
+  RCTAssertMainQueue();
+  return isModalTransitioningOver([self viewWithTag:surfaceId]);
 }
 
 @end

@@ -173,6 +173,7 @@ struct LayoutAnimationsProxyDependencies {
   SetSharedTransitionOverlayFunction setSharedTransitionOverlay;
   NativeViewPlacementFunction nativeViewPlacement;
   IsMovedByContainerTransitionFunction isMovedByContainerTransition;
+  IsModalTransitioningFunction isModalTransitioning;
 #endif
 };
 
@@ -555,6 +556,7 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   SetSharedTransitionOverlayFunction setSharedTransitionOverlay_;
   NativeViewPlacementFunction nativeViewPlacement_;
   IsMovedByContainerTransitionFunction isMovedByContainerTransition_;
+  IsModalTransitioningFunction isModalTransitioning_;
 #endif
   mutable StaleSynchronousPropsTracker staleSynchronousProps_;
   // It starts above the initial LightNode::followedInSynchronousBatch, so a view that no batch marked never matches.

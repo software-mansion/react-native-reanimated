@@ -222,6 +222,7 @@ ReanimatedModuleProxy::ReanimatedModuleProxy(
       setSharedTransitionOverlay_(platformDepMethodsHolder.setSharedTransitionOverlayFunction),
       nativeViewPlacement_(platformDepMethodsHolder.nativeViewPlacementFunction),
       isMovedByContainerTransition_(platformDepMethodsHolder.isMovedByContainerTransitionFunction),
+      isModalTransitioning_(platformDepMethodsHolder.isModalTransitioningFunction),
 #endif
       staticPropsRegistry_(std::make_shared<StaticPropsRegistry>()),
       mountedRootsRegistry_(std::make_shared<MountedRootsRegistry>()),
@@ -1457,6 +1458,7 @@ void ReanimatedModuleProxy::initializeLayoutAnimationsProxyRegistry() {
       setSharedTransitionOverlay_,
       nativeViewPlacement_,
       isMovedByContainerTransition_,
+      isModalTransitioning_,
 #endif
   };
 

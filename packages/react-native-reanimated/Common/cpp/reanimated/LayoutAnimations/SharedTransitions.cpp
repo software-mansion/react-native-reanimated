@@ -3719,6 +3719,12 @@ void LayoutAnimationsProxy::followOffWindowTargets(
     const auto placement = targetBoundaryPlacementKind(run.target);
     const bool targetOffWindow = targetMapped && isOutOfWindow(placement);
     const bool waitsForWindow = targetOffWindow && !run.target->isExiting();
+#ifdef __APPLE__
+    // UIKit presents a modal only after the dismissal of the previous one ends.
+    if (waitsForWindow && isModalTransitioning_ && isModalTransitioning_(surfaceId_)) {
+      run.targetWindowDeadline = std::chrono::steady_clock::now() + kTargetWindowWait;
+    }
+#endif
     const bool waitEnded = std::chrono::steady_clock::now() >= run.targetWindowDeadline && !carriesRunningRun(run) &&
         (!run.followsTarget || (!isQueuedOrRunning(layoutAnimationPhase(carrierTag)) && !landsWithOtherRuns(run)));
     if ((targetMapped && placement == NativeViewPlacement::Kind::DifferentWindow) || (waitsForWindow && waitEnded)) {
