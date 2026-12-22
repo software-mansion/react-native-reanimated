@@ -10,8 +10,9 @@ const DURATION = 800;
 const SMALL = 24;
 const BIG = 32;
 
-// The animation can interrupt a running one. The width of a one-line text grows
-// with its font size, so it gives the size to start from.
+// The animation can interrupt a running one, so it starts at the font size on
+// screen. The width gives that size only for a one-line text without padding, in
+// a box that hugs it, when the text itself does not change.
 function fontSizeTransition(to: number): LayoutAnimationFunction {
   return (values) => {
     'worklet';
