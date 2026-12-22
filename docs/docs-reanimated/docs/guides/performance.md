@@ -8,6 +8,33 @@ sidebar_label: Performance
 
 This guide covers recommended practices and tips to achieve the best performance with Reanimated.
 
+## Inspect an animation in React Native DevTools
+
+The **Performance** panel in [React Native DevTools](https://reactnative.dev/docs/react-native-devtools#performance) lets you follow an animation from a gesture to a view update. In this example, a reading progress bar uses [`useScrollOffset`](../scroll/useScrollOffset.mdx) to change its width as you scroll through an article.
+
+1. Run a development build of your app on Android or iOS.
+1. Press `j` in the Metro terminal to open React Native DevTools.
+1. In the **Performance** panel, start recording and scroll in your app. Stop recording when scrolling has settled.
+1. Expand **Reanimated** to see work on the **JS thread** and **UI thread** tracks. Expand **UI thread**, zoom in on a scroll event and select `handleEvent`.
+
+![React Native DevTools showing a scroll event and the nested Reanimated operations on the UI thread.](/img/debugging/reanimated-scroll-event.png)
+
+In the **Summary** tab, `eventName` tells you which event ran and `target` identifies the view that sent it. Here, the `onScroll` payload shows a vertical scroll offset of 494 in `contentOffset.y`.
+
+:::caution
+
+Recordings include full payloads for events that Reanimated handles. These can contain sensitive data, such as text entered in a form. Use test data and check the recording before sharing it.
+
+:::
+
+In this recording, Reanimated updated the progress bar while handling the scroll event. You can see `performOperations` and `commitUpdates` nested under `handleEvent`. Select `cloneShadowTreeWithNewProps` and check **view count** to see how many views had prop updates in that batch. Here, only one view needed an update.
+
+![The Summary tab for cloneShadowTreeWithNewProps shows a view count of 1.](/img/debugging/reanimated-view-count.png)
+
+With [`USE_ANIMATION_BACKEND`](./feature-flags.md#use_animation_backend) enabled, React Native applies the updates. Expand the **UI thread** track and look for `runGrandCallback`. For scroll events, look for `collectEventUpdates` or, during Android event dispatch, `collectUpdatesWithoutLayout`.
+
+For animation frames, `executeWorkletsForFrame` shows when worklets run and `executeOperationsLoop` shows when Reanimated runs pending frame callbacks. Look for `executeOperationsAndCollectUpdates` to see when Reanimated collects the changes for React Native.
+
 ## Performance regressions on the New Architecture
 
 After enabling the New Architecture in your app, you might notice some performance regressions of animations, especially when compared to the Legacy Architecture. This can also happen after upgrading to Expo SDK 53 (or newer) where the New Architecture is enabled by default.

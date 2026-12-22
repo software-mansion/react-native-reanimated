@@ -5,6 +5,7 @@
 #include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
 #include <reanimated/Tools/FeatureFlags.h>
+#include <reanimated/Tools/ReanimatedPerformanceTracerSection.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 #include <worklets/Compat/StableApi.h>
 
@@ -230,6 +231,7 @@ std::optional<MountingTransaction> LayoutAnimationsProxy::pullTransaction(
     const TransactionTelemetry &telemetry,
     ShadowViewMutationList mutations) const {
   ReanimatedSystraceSection d("pullTransaction");
+  ReanimatedTrace trace("pullTransaction");
   react_native_assert(surfaceId == surfaceId_ && "pull routed to the wrong surface's proxy");
   assertUpdatesRegistryUnlocked();
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
