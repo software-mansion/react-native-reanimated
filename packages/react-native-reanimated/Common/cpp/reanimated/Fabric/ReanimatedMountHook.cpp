@@ -1,3 +1,4 @@
+#include <reanimated/Compat/ReactNativeVersionCompat.h>
 #include <reanimated/Fabric/ReanimatedCommitShadowNode.h>
 #include <reanimated/Fabric/ReanimatedMountHook.h>
 #include <reanimated/Tools/FeatureFlags.h>
@@ -50,9 +51,6 @@ void ReanimatedMountHook::shadowTreeDidMount(
     synchronousWritesTracker_->onMountReport(rootShadowNode);
   }
 
-  auto reaShadowNode = std::reinterpret_pointer_cast<const ReanimatedCommitShadowNode>(rootShadowNode);
-
-  const bool isReanimatedMount = reaShadowNode->hasReanimatedMountTrait();
   std::vector<Tag> removedTags;
 
   {
@@ -65,13 +63,16 @@ void ReanimatedMountHook::shadowTreeDidMount(
     // tree is torn down mid-animation.
     removedTags = updatesRegistryManager_->handleNodeRemovals(rootShadowNode->getSurfaceId());
 
-    if (!isReanimatedMount) {
-      // When a commit from React Native has finished, we reset the skip commit
-      // flag in order to allow Reanimated to commit its tree.
+#if REACT_NATIVE_VERSION_MINOR < 88
+    // Before 0.88 there is no `shadowTreeDidCommit`, so the pause lasts until the mount.
+    const auto reaShadowNode = std::reinterpret_pointer_cast<const ReanimatedCommitShadowNode>(rootShadowNode);
+    if (!reaShadowNode->hasReanimatedMountTrait()) {
       updatesRegistryManager_->unpauseReanimatedCommits();
-      if (updatesRegistryManager_->shouldCommitAfterPause()) {
-        requestFlush_();
-      }
+    }
+#endif
+    // During a pause the flush would be skipped again, so the request waits for the mount of the pausing commit.
+    if (!updatesRegistryManager_->shouldReanimatedSkipCommit() && updatesRegistryManager_->shouldCommitAfterPause()) {
+      requestFlush_();
     }
   }
 

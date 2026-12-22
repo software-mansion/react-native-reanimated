@@ -148,6 +148,10 @@ void ReanimatedCommitHook::shadowTreeDidCommit(
     const ShadowTree &,
     const RootShadowNode::Shared &rootShadowNode,
     const std::vector<const LayoutableShadowNode *> &) noexcept {
+  const auto reaShadowNode = std::reinterpret_pointer_cast<const ReanimatedCommitShadowNode>(rootShadowNode);
+  if (!reaShadowNode->hasReanimatedMountTrait()) {
+    updatesRegistryManager_->unpauseReanimatedCommits();
+  }
   if (synchronousWritesTracker_) {
     synchronousWritesTracker_->onDidCommit(rootShadowNode);
   }
