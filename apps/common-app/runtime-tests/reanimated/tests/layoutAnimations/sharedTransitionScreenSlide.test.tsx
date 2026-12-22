@@ -31,9 +31,6 @@ import {
 import { ComparisonMode } from '../../../ReJest/types';
 
 const iosTest = Platform.OS === 'ios' ? test : test.skip;
-// On iOS 18, a page sheet scales the screen below it until the dismissal ends. iOS 26 is not measured.
-const SHEET_SCALES_PRESENTER =
-  Platform.OS === 'ios' && parseInt(Platform.Version, 10) < 27;
 
 const STACK_READY = 'screenSlideStackReady';
 const PLAYER_SHOWN = 'screenSlidePlayerShown';
@@ -78,14 +75,6 @@ describe('Shared transition while a native stack moves its screens', () => {
         const visible = frames.filter(isVisible);
         expect(visible.length).toBe(1);
         expect(visible[0] === frames[0]).toBe(index >= landing);
-        if (
-          presentation === 'modal' &&
-          SHEET_SCALES_PRESENTER &&
-          index >= landing &&
-          frames[0]?.inContainerTransition
-        ) {
-          return;
-        }
         const keys = index < landing ? (['x'] as const) : FRAME_KEYS;
         for (const key of keys) {
           expect(visible[0]?.[key]).toBe(home?.[key], ComparisonMode.PIXEL);
