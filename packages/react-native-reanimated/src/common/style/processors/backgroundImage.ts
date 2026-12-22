@@ -63,7 +63,7 @@ const PERCENTAGE_REGEX = new RegExp(`^${CSS_NUMBER_PATTERN}%$`);
 const LINEAR_GRADIENT_DIRECTION_REGEX =
   /^to\s+(?:top|bottom|left|right)(?:\s+(?:top|bottom|left|right))?/;
 const CONIC_GRADIENT_PRELUDE_REGEX =
-  /^(?:from\s+(\S+)(?:\s+at\s+(.+))?|at\s+(.+))$/;
+  /^(?:from\s+(\S+)(?:\s+at\s+([\s\S]+))?|at\s+([\s\S]+))$/;
 
 const DEFAULT_DIRECTION = { type: 'angle', value: 180 } as const;
 const DEFAULT_RADIAL_SHAPE = 'ellipse';

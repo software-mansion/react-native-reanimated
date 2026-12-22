@@ -429,6 +429,14 @@ describe(processBackgroundImage, () => {
         { from: 0, position: { top: '0%', left: '50%' } },
       ],
       [
+        'conic-gradient(\nfrom 45deg\nat left\ntop,\n#ff0000,\n#0000ff\n)',
+        { from: 45, position: { top: '0%', left: '0%' } },
+      ],
+      [
+        'conic-gradient(at left\r\ntop, #ff0000, #0000ff)',
+        { from: 0, position: { top: '0%', left: '0%' } },
+      ],
+      [
         'conic-gradient(at 0 0, #ff0000, #0000ff)',
         { from: 0, position: { top: 0, left: 0 } },
       ],
