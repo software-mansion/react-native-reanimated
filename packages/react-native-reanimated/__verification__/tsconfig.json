@@ -1,0 +1,16 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "moduleSuffixes": [""],
+    "types": ["node", "jest"],
+    "paths": {
+      "react-native-worklets": ["../../react-native-worklets/src"]
+    },
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "*.tla.ts",
+    "../src/**/*.d.ts",
+    "../../react-native-worklets/src/privateGlobals.d.ts"
+  ]
+}

@@ -27,7 +27,8 @@ export default class FrameCallbackRegistryJS {
   }
 
   manageStateFrameCallback(callbackId: number, state: boolean): void {
-    if (callbackId === -1) {
+    const callback = this.frameCallbackRegistry.get(callbackId);
+    if (callback === undefined) {
       return;
     }
     if (state) {
@@ -36,7 +37,6 @@ export default class FrameCallbackRegistryJS {
         this.runCallbacks(this.nextCallId);
       }
     } else {
-      const callback = this.frameCallbackRegistry.get(callbackId)!;
       callback.startTime = null;
 
       this.activeFrameCallbacks.delete(callbackId);
