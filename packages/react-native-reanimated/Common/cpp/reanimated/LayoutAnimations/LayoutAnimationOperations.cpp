@@ -863,15 +863,11 @@ std::shared_ptr<Serializable> LayoutAnimationsProxy::getRetargetLayoutAnimationC
 
 namespace {
 bool shouldAbsorbCompletedEntering(const CompletedLayoutAnimation &completed) {
-  if (completed.shouldRemove || completed.animation.type != LayoutAnimationType::ENTERING) {
-    return false;
-  }
-  if (completed.animation.opacity) {
-    return true;
-  }
 #ifdef ANDROID
-  return completed.animation.absorbedUpdate;
+  return !completed.shouldRemove && completed.animation.type == LayoutAnimationType::ENTERING &&
+      (completed.animation.opacity || completed.animation.absorbedUpdate);
 #else
+  (void)completed;
   return false;
 #endif
 }

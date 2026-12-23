@@ -207,7 +207,13 @@ void LayoutAnimationsProxy::moveLayoutAnimationTarget(
     if (animation.type != LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS) {
       animation.frameOffset += offset;
     }
-    animation.finalView = newView;
+    if (animation.absorbedUpdate) {
+      const auto absorbedProps = animation.finalView.props;
+      animation.finalView = newView;
+      animation.finalView.props = absorbedProps;
+    } else {
+      animation.finalView = newView;
+    }
     return;
   }
   animation.finalView.layoutMetrics = newView.layoutMetrics;
