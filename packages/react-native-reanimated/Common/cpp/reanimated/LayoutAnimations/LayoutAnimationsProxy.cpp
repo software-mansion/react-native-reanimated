@@ -693,8 +693,12 @@ void LayoutAnimationsProxy::updateLightTree(
           filteredMutations.push_back(mutation);
           break;
         }
-        if ((!config || !shouldAnimate) && updateEnteringAnimationTarget(tag, node->current)) {
-          break;
+        if (!config || !shouldAnimate) {
+          // Android commits carry only changed raw props; fold them so an entering record absorbs the full set.
+          resolveLightNodeProps(node);
+          if (updateEnteringAnimationTarget(tag, node->current)) {
+            break;
+          }
         }
         if (config && shouldAnimate) {
           auto before = mutation.oldChildShadowView;

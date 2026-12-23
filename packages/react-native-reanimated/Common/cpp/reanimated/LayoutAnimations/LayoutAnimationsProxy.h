@@ -77,6 +77,8 @@ struct LayoutAnimation {
   std::optional<double> opacity;
   LayoutAnimationType type;
   std::shared_ptr<Serializable> config;
+  // Set when an entering record absorbs a React Update that cleanup still has to apply.
+  bool absorbedUpdate = false;
   react::Point frameOffset;
   // The scroll of the target since this start. A frame is the value of the worklet plus this offset.
   react::Point pathOffset;
