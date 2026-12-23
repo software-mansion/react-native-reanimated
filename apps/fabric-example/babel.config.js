@@ -19,8 +19,6 @@ function resolveWorkletsPlugin() {
   if (wanted === 'oxc') {
     return loadOxcPlugin();
   }
-  // The Oxc plugin only implements Bundle Mode: it always emits worklet files,
-  // which nothing resolves once Bundle Mode is toggled off.
   if (wanted === 'babel' || !workletsPluginOptions.bundleMode) {
     return BABEL_WORKLETS_PLUGIN;
   }

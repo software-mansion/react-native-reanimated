@@ -2,6 +2,7 @@
 
 #include <jsi/jsi.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
+#include <worklets/SharedItems/Serializable/SerializableWorklet.h>
 #include <worklets/WorkletRuntime/RuntimeIdentity.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 
@@ -19,8 +20,8 @@ class Shareable : public Serializable, public std::enable_shared_from_this<Share
       RuntimeIdentity hostIdentity,
       const std::shared_ptr<Serializable> &initial,
       const bool initSynchronously,
-      const std::shared_ptr<Serializable> &decorateHost,
-      const std::shared_ptr<Serializable> &decorateGuest);
+      const std::shared_ptr<SerializableWorklet> &decorateHost,
+      const std::shared_ptr<SerializableWorklet> &decorateGuest);
 
   ~Shareable() override;
 
@@ -37,8 +38,8 @@ class Shareable : public Serializable, public std::enable_shared_from_this<Share
   const bool initSynchronously_;
   std::mutex initializationMutex_;
   std::unique_ptr<jsi::Value> hostValue_;
-  std::shared_ptr<Serializable> decorateHost_;
-  const std::shared_ptr<Serializable> decorateGuest_;
+  std::shared_ptr<SerializableWorklet> decorateHost_;
+  const std::shared_ptr<SerializableWorklet> decorateGuest_;
 };
 
 } // namespace worklets

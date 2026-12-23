@@ -11,6 +11,8 @@ on:
       - '.github/workflows/npm-package-publish.yml'
       - '.github/actions/npm-package-publish/**'
   pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/npm-worklets-publish.yml'
       - '.github/workflows/npm-package-publish.yml'
@@ -52,15 +54,40 @@ on:
     - cron: '27 23 * * *' # at 23:27 every day
 
 jobs:
+  resolve-version:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
+      - name: Resolve release version
+        id: resolve
+        env:
+          RELEASE_TYPE: ${{ github.event_name == 'schedule' && 'nightly' || inputs.release-type || 'nightly' }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          args=(--package-name react-native-worklets --package-json-path packages/react-native-worklets/package.json)
+          if [ "$RELEASE_TYPE" != 'stable' ]; then args+=("--$RELEASE_TYPE"); fi
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
+          version=$(node scripts/resolve-release-version.js "${args[@]}")
+          echo "Resolved version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build-oxc-plugin:
+    needs: resolve-version
     strategy:
       fail-fast: true
       matrix:
         include:
           - name: darwin
-            os: macos-26
+            os: namespace-profile-ios
           - name: linux-arm64
-            os: ubuntu-22.04-arm
+            os: namespace-profile-linux-arm64
           - name: win32
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
@@ -68,24 +95,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Use Node.js
-        id: setup-node
-        uses: $/.github/actions/setup-node-yarn
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: '.nvmrc'
-      - name: Install monorepo dependencies
-        run: yarn install --immutable
-      - name: Save Yarn cache
-        uses: $/.github/actions/save-yarn-cache
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
-          cache-hit: ${{ steps.setup-node.outputs.cache-hit }}
-          cache-primary-key: ${{ steps.setup-node.outputs.cache-primary-key }}
-          cache-path: ${{ steps.setup-node.outputs.cache-path }}
+          toolchain: stable
+      - name: Set package version
+        env:
+          VERSION: ${{ needs.resolve-version.outputs.version }}
+        run: node -e "const fs = require('fs'); const p = 'packages/react-native-worklets/package.json'; const pkg = JSON.parse(fs.readFileSync(p, 'utf8')); pkg.version = process.env.VERSION; fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');"
       - name: Build Oxc plugin (darwin)
         if: matrix.name == 'darwin'
-        run: yarn workspace worklets-oxc-plugin build:all
+        working-directory: packages/react-native-worklets/plugin-oxc
+        run: node --experimental-strip-types scripts/build-all.mts
       - name: Build Oxc plugin (linux-arm64)
         if: matrix.name == 'linux-arm64'
-        run: yarn workspace worklets-oxc-plugin build
+        working-directory: packages/react-native-worklets/plugin-oxc
+        run: cargo build --release && node --experimental-strip-types scripts/post-build.mts release
       - name: Build Oxc plugin (win32)
         if: matrix.name == 'win32'
         working-directory: packages/react-native-worklets/plugin-oxc
@@ -96,6 +124,17 @@ jobs:
             cargo xwin build --release --target "$target"
             CARGO_BUILD_TARGET="$target" node --experimental-strip-types scripts/post-build.mts release
           done
+      - name: Check the version in the Oxc plugin
+        working-directory: packages/react-native-worklets/plugin-oxc
+        env:
+          VERSION: ${{ needs.resolve-version.outputs.version }}
+        run: |
+          for binary in *.node; do
+            if ! grep -qaF "$VERSION" "$binary"; then
+              echo "::error::$binary doesn't contain the version $VERSION."
+              exit 1
+            fi
+          done
       - name: Upload Oxc plugin
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -104,7 +143,7 @@ jobs:
           if-no-files-found: error
 
   npm-worklets-publish:
-    needs: build-oxc-plugin
+    needs: [resolve-version, build-oxc-plugin]
     uses: $/.github/workflows/npm-package-publish.yml
     with:
       runs-on: ubuntu-22.04
@@ -113,6 +152,6 @@ jobs:
       package-name: 'react-native-worklets'
       package-json-path: 'packages/react-native-worklets/package.json'
       release-type: ${{ github.event_name == 'schedule' && 'nightly' || inputs.release-type || 'nightly' }}
-      version: ${{ inputs.version }}
+      version: ${{ needs.resolve-version.outputs.version }}
       npm-tag: ${{ inputs.npm-tag }}
       publish: ${{ github.event_name == 'schedule' || inputs.publish || false }}

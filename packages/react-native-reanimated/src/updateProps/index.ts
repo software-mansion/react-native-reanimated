@@ -1,3 +1,8 @@
 'use strict';
 
-export { default as updateProps } from './updateProps';
+export {
+  releaseProps,
+  default as updateProps,
+  updatePropsOnUI,
+  writeStaticStyle,
+} from './updateProps';

@@ -6,15 +6,18 @@ import {
   runOnRuntimeAsync,
   runOnRuntimeAsyncWithId,
   runOnRuntimeSync,
+  runOnRuntimeSyncWithId,
   runOnUI,
   scheduleOnRN,
   scheduleOnRuntime,
+  scheduleOnRuntimeWithId,
   UIRuntimeId,
 } from 'react-native-worklets';
 
 import {
   describe,
   expect,
+  expectEventually,
   notify,
   test,
   wait,
@@ -40,6 +43,12 @@ const onStarted = () => {
   notify(STARTED_NOTIFICATION);
 };
 
+const FINISHED_NOTIFICATION = 'FINISHED_NOTIFICATION';
+
+const onFinished = () => {
+  notify(FINISHED_NOTIFICATION);
+};
+
 describe('abortWorkletRuntime', () => {
   test('lets the running job finish and drops the jobs that are still pending', async () => {
     // Arrange
@@ -57,6 +66,7 @@ describe('abortWorkletRuntime', () => {
         // Wait until the test releases the job.
       }
       finished.setBlocking(true);
+      scheduleOnRN(onFinished);
     });
     scheduleOnRuntime(runtime, () => {
       'worklet';
@@ -69,6 +79,7 @@ describe('abortWorkletRuntime', () => {
     } finally {
       release.setBlocking(true);
     }
+    await waitForNotification(FINISHED_NOTIFICATION);
     await wait(200);
 
     // Assert
@@ -96,6 +107,7 @@ describe('abortWorkletRuntime', () => {
         rescheduledRan.setBlocking(true);
       });
       finished.setBlocking(true);
+      scheduleOnRN(onFinished);
     });
 
     // Act
@@ -105,11 +117,105 @@ describe('abortWorkletRuntime', () => {
     } finally {
       release.setBlocking(true);
     }
+    await waitForNotification(FINISHED_NOTIFICATION);
     await wait(200);
 
     // Assert
     expect(finished.getBlocking()).toBe(true);
     expect(rescheduledRan.getBlocking()).toBe(false);
+  });
+
+  test('destroys the aborted runtime that captured itself', async () => {
+    // Arrange
+    const runtime = createWorkletRuntime({
+      name: 'abort-self-capture',
+      abortable: true,
+    });
+    const release = createSynchronizable(false);
+    scheduleOnRuntime(runtime, () => {
+      'worklet';
+      (globalThis as Record<string, unknown>).__self = runtime;
+      scheduleOnRN(onStarted);
+      while (!release.getBlocking()) {
+        // Wait until the test releases the job.
+      }
+    });
+
+    // Act
+    try {
+      await waitForNotification(STARTED_NOTIFICATION);
+      abortWorkletRuntime(runtime.runtimeId);
+    } finally {
+      release.setBlocking(true);
+    }
+
+    // Assert
+    await expectEventually(() => isRuntimeAlive(runtime.runtimeId)).toBe(false);
+  });
+
+  test('refuses work sent by id while the aborted runtime is busy and after it is destroyed', async () => {
+    // Arrange
+    const runtime = createWorkletRuntime({
+      name: 'abort-by-id',
+      abortable: true,
+    });
+    const release = createSynchronizable(false);
+    scheduleOnRuntimeWithId(runtime.runtimeId, () => {
+      'worklet';
+      scheduleOnRN(onStarted);
+      while (!release.getBlocking()) {
+        // Wait until the test releases the job.
+      }
+    });
+    const work = () => {
+      'worklet';
+      return 1;
+    };
+    const expectRefused = async () => {
+      const message = await runOnRuntimeAsyncWithId(
+        runtime.runtimeId,
+        work
+      ).then(
+        () => 'resolved',
+        (error: Error) => error.message
+      );
+      expect(message).toBe(ABORTED_MESSAGE);
+      await expect(() =>
+        runOnRuntimeSyncWithId(runtime.runtimeId, work)
+      ).toThrow('aborted');
+    };
+
+    // Act & Assert
+    try {
+      await waitForNotification(STARTED_NOTIFICATION);
+      abortWorkletRuntime(runtime.runtimeId);
+      await expectRefused();
+    } finally {
+      release.setBlocking(true);
+    }
+    await expectEventually(() => isRuntimeAlive(runtime.runtimeId)).toBe(false);
+    await expectRefused();
+  });
+
+  test('still reports the abort by id after the runtime object is collected', async () => {
+    // Arrange
+    const { runtimeId, runtimeRef } = createAbortedRuntime();
+
+    // Act
+    await expectEventually(() => {
+      globalThis.gc?.();
+      return runtimeRef.deref() === undefined;
+    }).toBe(true);
+    await expectEventually(() => isRuntimeAlive(runtimeId)).toBe(false);
+
+    // Assert
+    expect(abortWorkletRuntime(runtimeId)).toBe(true);
+    await expect(() =>
+      runOnRuntimeSyncWithId(runtimeId, () => {
+        'worklet';
+        return 1;
+      })
+    ).toThrow('aborted');
   });
 
   test('drops work scheduled on an aborted runtime', async () => {
@@ -163,6 +269,7 @@ describe('abortWorkletRuntime', () => {
             return 42;
           })
         );
+        scheduleOnRN(onFinished);
       });
 
       // Act
@@ -172,7 +279,7 @@ describe('abortWorkletRuntime', () => {
       } finally {
         release.setBlocking(true);
       }
-      await wait(200);
+      await waitForNotification(FINISHED_NOTIFICATION);
 
       // Assert
       expect(syncResult.getBlocking()).toBe(42);
@@ -199,6 +306,58 @@ describe('abortWorkletRuntime', () => {
     // Assert
     expect(message).toBe(ABORTED_MESSAGE);
   });
+
+  bundleModeTest(
+    'rejects runOnRuntimeAsync called by the running job of an aborted runtime',
+    async () => {
+      // Arrange
+      const caller = createWorkletRuntime({
+        name: 'abort-async-caller',
+        abortable: true,
+      });
+      const target = createWorkletRuntime({
+        name: 'abort-async-target',
+        abortable: true,
+      });
+      const targetId = target.runtimeId;
+      const release = createSynchronizable(false);
+      const message = createSynchronizable('');
+      const messageWithId = createSynchronizable('');
+      const job = () => {
+        'worklet';
+        return 1;
+      };
+      scheduleOnRuntime(caller, () => {
+        'worklet';
+        scheduleOnRN(onStarted);
+        while (!release.getBlocking()) {
+          // Wait until the test releases the job.
+        }
+        runOnRuntimeAsync(target, job).catch((error: Error) => {
+          message.setBlocking(error.message);
+        });
+        runOnRuntimeAsyncWithId(targetId, job).catch((error: Error) => {
+          messageWithId.setBlocking(error.message);
+        });
+      });
+
+      // Act
+      try {
+        await waitForNotification(STARTED_NOTIFICATION);
+        abortWorkletRuntime(caller.runtimeId);
+        abortWorkletRuntime(targetId);
+        await expectEventually(() => isRuntimeAlive(targetId)).toBe(false);
+      } finally {
+        release.setBlocking(true);
+      }
+
+      // Assert
+      await expectEventually(() => message.getBlocking()).toBe(ABORTED_MESSAGE);
+      await expectEventually(() => messageWithId.getBlocking()).toBe(
+        ABORTED_MESSAGE
+      );
+    }
+  );
 
   test('throws when running work synchronously on an aborted runtime', async () => {
     // Arrange
@@ -564,3 +723,19 @@ describe('abortWorkletRuntime', () => {
     ).not.toThrow();
   });
 });
+
+function createAbortedRuntime() {
+  const runtime = createWorkletRuntime({
+    name: 'abort-collected',
+    abortable: true,
+  });
+  abortWorkletRuntime(runtime.runtimeId);
+  return { runtimeId: runtime.runtimeId, runtimeRef: new WeakRef(runtime) };
+}
+
+function isRuntimeAlive(runtimeId: number) {
+  const isAlive = globalThis.__workletsModuleProxy.isRuntimeAlive as (
+    runtimeId: number
+  ) => boolean;
+  return isAlive(runtimeId);
+}

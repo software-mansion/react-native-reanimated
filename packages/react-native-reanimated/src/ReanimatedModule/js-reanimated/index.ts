@@ -1,10 +1,13 @@
 'use strict';
 import { logger } from '../../common';
+import { processBackgroundImageWeb } from '../../common/web';
 import type { AnimatedStyle, StyleProps } from '../../commonTypes';
 import type { PropUpdates } from '../../createAnimatedComponent/commonTypes';
 import { createReactDOMStyle } from './webUtils';
 
 export { createJSReanimatedModule } from './JSReanimated';
+
+const LEGACY_BACKGROUND_IMAGE_KEY = 'experimental_backgroundImage';
 
 interface JSReanimatedComponent {
   previousStyle: StyleProps;
@@ -50,6 +53,7 @@ export const _updatePropsJS = (
       },
       [{}, {}]
     );
+    normalizeBackgroundImage(rawStyles);
 
     // Check for a DOM node first: React Native Web 0.22 gives its DOM nodes
     // a setNativeProps function that does nothing.
@@ -84,6 +88,78 @@ export const _updatePropsJS = (
         `It's not possible to manipulate the component ${componentName}`
       );
     }
+  }
+};
+
+function normalizeBackgroundImage(styles: PropUpdates) {
+  if (LEGACY_BACKGROUND_IMAGE_KEY in styles) {
+    if (!('backgroundImage' in styles)) {
+      styles.backgroundImage = styles[LEGACY_BACKGROUND_IMAGE_KEY];
+    }
+    delete styles[LEGACY_BACKGROUND_IMAGE_KEY];
+  }
+  if (Array.isArray(styles.backgroundImage)) {
+    styles.backgroundImage = processBackgroundImageWeb(styles.backgroundImage);
+  }
+}
+
+/**
+ * Each update rewrites every key in `previousStyle`, so keys that React owns
+ * again must leave it, or later updates write stale values over React's.
+ */
+export const _releasePropsJS = (
+  keys: string[],
+  viewRef: (JSReanimatedComponent | ReanimatedHTMLElement) & {
+    getAnimatableRef?: () => JSReanimatedComponent | ReanimatedHTMLElement;
+  }
+): void => {
+  const component = viewRef?.getAnimatableRef
+    ? viewRef.getAnimatableRef()
+    : viewRef;
+  if (!component?.previousStyle) {
+    return;
+  }
+  for (const key of keys) {
+    delete component.previousStyle[key];
+  }
+};
+
+/**
+ * Writes the CSS properties of the keys React owns again, resolved the way
+ * React resolves the whole static style, so a static shorthand or longhand
+ * reaches them. The values Reanimated still drives, kept in `previousStyle`,
+ * take part in that resolution, so an animated longhand keeps its value.
+ */
+export const _writeStaticStyleJS = (
+  releasedKeys: string[],
+  replacements: PropUpdates,
+  staticStyle: PropUpdates,
+  viewRef: (JSReanimatedComponent | ReanimatedHTMLElement) & {
+    getAnimatableRef?: () => JSReanimatedComponent | ReanimatedHTMLElement;
+  }
+): void => {
+  const component = viewRef?.getAnimatableRef
+    ? viewRef.getAnimatableRef()
+    : viewRef;
+  if (createReactDOMStyle == null || !component || !('nodeType' in component)) {
+    _updatePropsJS(replacements, viewRef);
+    _releasePropsJS(Object.keys(replacements), viewRef);
+    return;
+  }
+  // `createReactDOMStyle` drops nullish values, so a placeholder keeps the CSS
+  // properties of every released key.
+  const releasedStyle: PropUpdates = {};
+  for (const key of releasedKeys) {
+    releasedStyle[key] = staticStyle[key] ?? 'initial';
+  }
+  const writingDirection = getWritingDirection(component);
+  const domStyle = createReactDOMStyle(
+    { ...staticStyle, ...component.previousStyle },
+    writingDirection
+  );
+  const style = component.style as unknown as StyleProps;
+  for (const key in createReactDOMStyle(releasedStyle, writingDirection)) {
+    style[key] = domStyle[key] ?? '';
   }
 };
 
@@ -156,6 +232,10 @@ const updatePropsDOM = (
     ...styleWithoutShadow
   } = currentStyle;
 
+  // React Native Web skips null and undefined, so use an empty string to clear the image.
+  if ('backgroundImage' in style && style.backgroundImage == null) {
+    styleWithoutShadow.backgroundImage = '';
+  }
   const domStyle = createReactDOMStyle(
     styleWithoutShadow,
     getWritingDirection(component)

@@ -6,50 +6,18 @@ import { describe, expect, test } from '@jest/globals';
 import { strict as assert } from 'assert';
 import { html } from 'code-tag';
 
-import { countOccurrences } from '../jest/pluginTestUtils';
-
-type CapturedFile = { path: string; content: string };
-
-const capturedFiles: CapturedFile[] = [];
-
-// The Oxc transform writes its files from Rust, so they never reach the `fs`
-// mock below. Its jest setup records them on `globalThis` instead.
-function nativelyEmittedFiles(): CapturedFile[] {
-  return ((
-    globalThis as { __WORKLETS_OXC_EMITTED__?: CapturedFile[] }
-  ).__WORKLETS_OXC_EMITTED__ ??= []);
-}
-
-function emittedFiles(): CapturedFile[] {
-  return capturedFiles.length > 0 ? [...capturedFiles] : nativelyEmittedFiles();
-}
-
-jest.mock('fs', () => {
-  const actual: object = jest.requireActual('fs');
-  return {
-    ...actual,
-    writeFileSync: (filepath: string, content: string) => {
-      capturedFiles.push({ path: String(filepath), content: String(content) });
-    },
-    renameSync: (oldPath: string, newPath: string) => {
-      const file = capturedFiles.find((f) => f.path === String(oldPath));
-      if (file) {
-        file.path = String(newPath);
-      }
-    },
-  };
-});
-
-// eslint-disable-next-line import/first
 import type { PluginOptions } from '../index';
-// eslint-disable-next-line import/first
 import plugin from '../index';
+import {
+  countOccurrences,
+  decodeWorkletModules,
+} from '../jest/pluginTestUtils';
 
 const MOCK_LOCATION = 'test.js';
 
 type RunResult = {
   code: string;
-  files: CapturedFile[];
+  modules: string[];
 };
 
 function runPlugin(
@@ -57,8 +25,6 @@ function runPlugin(
   pluginOpts: PluginOptions,
   transformOpts: TransformOptions = {}
 ): RunResult {
-  capturedFiles.length = 0;
-  nativelyEmittedFiles().length = 0;
   const strippedInput = input.replace(/<\/?script[^>]*>/g, '');
   const transformed = transformSync(strippedInput, {
     filename: MOCK_LOCATION,
@@ -79,12 +45,13 @@ function runPlugin(
     ],
   });
   assert(transformed);
-  return { code: transformed.code ?? '', files: emittedFiles() };
+  const code = transformed.code ?? '';
+  return { code, modules: decodeWorkletModules(code) };
 }
 
 function workletText(result: RunResult, bundleMode: boolean): string {
   if (bundleMode) {
-    return result.files.map((f) => f.content).join('\n');
+    return result.modules.join('\n');
   }
   return result.code;
 }
@@ -96,8 +63,6 @@ describe.each([
   beforeEach(() => {
     process.env.WORKLETS_JEST_SHOULD_MOCK_VERSION = '1';
     process.env.WORKLETS_JEST_SHOULD_MOCK_SOURCE_MAP = '1';
-    capturedFiles.length = 0;
-    nativelyEmittedFiles().length = 0;
   });
 
   describe('worklet shapes', () => {
@@ -154,17 +119,216 @@ describe.each([
     test.each(cases)('workletizes $name', ({ input }) => {
       const result = runPlugin(input, { bundleMode });
       const factoryCount = bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
       expect(factoryCount).toBe(1);
       expect(result.code).toMatchSnapshot();
       if (bundleMode) {
-        expect(result.files[0].content).toMatchSnapshot();
+        expect(result.modules[0]).toMatchSnapshot();
       }
     });
   });
 
   describe('closure handling', () => {
+    test('renames an object method worklet that shares its name with a captured binding', () => {
+      const input = html`<script>
+        const f = (x) => x + 1;
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x);
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _f = function\s*\(x\)/);
+      expect(text).toMatch(/_f\.__closure = \[f\]/);
+    });
+
+    test('does not bind the name of a class method worklet in its body', () => {
+      const input = html`<script>
+        class C {
+          parseInt(x) {
+            'worklet';
+            return x ? parseInt(x - 1) : 7;
+          }
+        }
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _parseInt = function\s*\(x\)/);
+      expect(text).toMatch(/parseInt\(x - 1\)/);
+      expect(text).not.toMatch(/function parseInt\s*\(/);
+    });
+
+    test('keeps static and computed class method worklets static and computed', () => {
+      const input = html`<script>
+        const bar = 'k';
+        class C {
+          static foo(x) {
+            'worklet';
+            return x;
+          }
+          [bar](x) {
+            'worklet';
+            return x;
+          }
+        }
+      </script>`;
+
+      const { code } = runPlugin(input, { bundleMode });
+      expect(code).toMatch(/static foo =/);
+      expect(code).toMatch(/\[bar\] =/);
+    });
+
+    test('renames an object method worklet named e without colliding with the stack details', () => {
+      const input = html`<script>
+        const e = (x) => x + 1;
+        const o = {
+          e(x) {
+            'worklet';
+            return e(x);
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(
+        bundleMode
+          ? /const _e = function\s*\(x\)/
+          : /const __e = function\s*\(x\)/
+      );
+    });
+
+    test('does not rename an object method worklet to a global it reads', () => {
+      const input = html`<script>
+        const f = (x) => x + 1;
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x) + _f;
+          },
+        };
+      </script>`;
+
+      const text = workletText(
+        runPlugin(input, { bundleMode, strictGlobal: true }),
+        bundleMode
+      );
+      expect(text).toMatch(/const __f = function\s*\(x\)/);
+      expect(text).toMatch(/return f\(x\) \+ _f/);
+    });
+
+    test('renames an object method worklet to avoid a name its parameter default reads', () => {
+      const input = html`<script>
+        const o = {
+          fetch(x = fetch) {
+            'worklet';
+            return x;
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _fetch = function\s*\(x = fetch\)/);
+    });
+
+    test('renames a worklet named global in development', () => {
+      const input = html`<script>
+        function global() {
+          'worklet';
+          return 1;
+        }
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _global = function/);
+    });
+
+    test('keeps recursion working when a recursive worklet is renamed', () => {
+      const input = html`<script>
+        function _e(x) {
+          'worklet';
+          return x <= 0 ? 0 : _e(x - 1);
+        }
+        const g = function _e(x) {
+          'worklet';
+          return x <= 0 ? 0 : _e(x - 1);
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text.match(/_e\(x - 1\)/g)).toHaveLength(2);
+      expect(
+        text.match(
+          bundleMode ? /const _e = function/g : /const __e = function _e\(x\)/g
+        )
+      ).toHaveLength(2);
+    });
+
+    test('keeps the name of a recursive worklet', () => {
+      const input = html`<script>
+        function countdown(n) {
+          'worklet';
+          return n > 0 ? countdown(n - 1) : 0;
+        }
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const countdown = function/);
+      expect(text).toMatch(/countdown\(n - 1\)/);
+    });
+
+    test('keeps the outer binding in the worklet code of an object method', () => {
+      const input = html`<script>
+        const f = (x) => x + 1;
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x);
+          },
+        };
+      </script>`;
+
+      const { code } = runPlugin(input, { bundleMode });
+      if (!bundleMode) {
+        const workletCode = code.match(/code: "([^"]*)"/)?.[1];
+        expect(workletCode).toMatch(/return f\(x\)/);
+      }
+    });
+
+    test('keeps a computed key of an object method worklet', () => {
+      const input = html`<script>
+        const key = 'foo';
+        const o = {
+          [key]() {
+            'worklet';
+            return 1;
+          },
+        };
+      </script>`;
+
+      const { code } = runPlugin(input, { bundleMode });
+      expect(code).toMatch(/\[key\]:/);
+    });
+
+    test('renames an object method worklet that shares its name with a forwarded import', () => {
+      const input = html`<script>
+        import { f } from 'react-native-worklets';
+        const o = {
+          f(x) {
+            'worklet';
+            return f(x);
+          },
+        };
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/const _f = function\s*\(x\)/);
+      expect(text).toMatch(/return f\(x\)/);
+    });
+
     test('does not capture default globals', () => {
       const input = html`<script>
         function f() {
@@ -248,7 +412,7 @@ describe.each([
       const result = runPlugin(input, { bundleMode });
       expect(result.code).toMatchSnapshot();
       if (bundleMode) {
-        expect(result.files[0].content).toMatchSnapshot();
+        expect(result.modules[0]).toMatchSnapshot();
       }
     });
   });
@@ -257,7 +421,7 @@ describe.each([
     function factoryCount(input: string): number {
       const result = runPlugin(input, { bundleMode });
       return bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
     }
 
@@ -451,7 +615,7 @@ describe.each([
     function factoryCount(input: string): number {
       const result = runPlugin(input, { bundleMode });
       return bundleMode
-        ? result.files.length
+        ? result.modules.length
         : countOccurrences(result.code, 'Factory(');
     }
 
@@ -579,7 +743,7 @@ describe.each([
       </script>`;
 
       const result = runPlugin(input, { bundleMode });
-      expect(result.files).toHaveLength(0);
+      expect(result.modules).toHaveLength(0);
       expect(result.code).toMatchSnapshot();
     });
   });
@@ -625,7 +789,7 @@ describe.each([
       );
 
       const notOutlinedFunction = '.map(() => null);';
-      const output = bundleMode ? result.files[0].content : result.code;
+      const output = bundleMode ? result.modules[0] : result.code;
 
       expect(output).toMatch(notOutlinedFunction);
       expect(output).toMatchSnapshot();

@@ -44,17 +44,21 @@ Using this is straightforward for Babel plugins; you just need to pass an object
 
 Here's an example:
 
-```js {13-16}
+```js {12,17-20}
 /** @type {import('react-native-worklets/plugin').PluginOptions} */
 const workletsPluginOptions = {
   bundleMode: true,
   disableInlineStylesWarning: true,
-  globals: ['myObjectOnUI'],
   substituteWebPlatformChecks: true,
 }
 
 module.exports = {
-  ...
+  presets: [
+    [
+      'babel-preset-expo',
+      { worklets: false, reanimated: false },
+    ],
+  ],
   plugins: [
     ...
     [
@@ -64,6 +68,8 @@ module.exports = {
   ],
 };
 ```
+
+The example uses Expo. `babel-preset-expo` adds the plugin on its own, so turn it off there. In a React Native Community CLI app, keep your existing presets.
 
 ## Options
 
@@ -86,7 +92,7 @@ import Animated, {useSharedValue} from 'react-native-reanimated';
 
 function MyView() {
   const width = useSharedValue(100);
-  return <Animated.View style={{ width: width.value }}>; // Loss of reactivity when using `width.value` instead of `width`!
+  return <Animated.View style={{ width: width.value }} />; // Loss of reactivity when using `width.value` instead of `width`!
 }
 ```
 
@@ -115,7 +121,7 @@ Defaults to `false`.
 
 This option turns off the source map generation for worklet functions. Mostly used for testing purposes.
 
-In [Bundle Mode](../bundleMode/overview.mdx), it also stops the plugin from adding a source map to each generated worklet file. Errors in worklets then point to the generated files in `react-native-worklets/.worklets` instead of your code.
+In [Bundle Mode](../bundleMode/overview.mdx), it also stops the plugin from adding a source map to each generated worklet module. Stack traces may then show line numbers from the generated module.
 
 <Badges version="0.7.0">
   ### disableWorkletClasses
@@ -284,10 +290,10 @@ your code.
 </Badges>
 
 :::note
-We highly recommend enabling this option as it will be enabled by default in the future.
+In [Legacy Eval Mode](../bundleMode/overview.mdx#legacy-eval-mode), we highly recommend enabling this option.
 :::
 
-Defaults to `false`.
+Defaults to `true` in [Bundle Mode](../bundleMode/overview.mdx) and to `false` in Legacy Eval Mode. To turn it off in Bundle Mode, set it to `false` explicitly.
 
 This option changes how global variables are handled inside worklet functions. You can read more about closures and global scoping [here](../concepts/closures.mdx#global-scoping).
 
@@ -309,7 +315,7 @@ global.something = 10;
 
 function setOnUI() {
   'worklet';
-  console.log(something); // undefined - accessed from worklet global scope
+  console.log(something); // ReferenceError - not defined in the worklet global scope
 }
 ```
 
@@ -327,7 +333,7 @@ function setOnUI() {
 
 While it might seem handy to copy everything implicitly, it can lead to unexpected behavior when the captured object shouldn't be copied between runtimes. Compare this to the [globals option](#globals), which allows you to specify which global variables should not be copied to the worklet runtime at all.
 
-`strictGlobal` takes precedence over the `globals` option.
+`strictGlobal` takes precedence over the `globals` option. In Bundle Mode, `globals` has an effect only when you set `strictGlobal` to `false`.
 
 ### substituteWebPlatformChecks
 
@@ -339,12 +345,12 @@ This option can also be useful for Web apps. In Reanimated, there are numerous c
 
 Defaults to no forwarding (an empty object).
 
-Configures [import forwarding](../bundleMode/importForwarding.mdx) for Bundle
+Configures [import forwarding](../bundleModeFeatures/importForwarding.mdx) for Bundle
 Mode. See the dedicated page for the full overview.
 
 #### importForwarding.moduleNames
 
-Defaults to an empty array.
+Defaults to an empty array. `react-native-worklets` is always forwarded, in addition to the listed modules.
 
 Modules in this list are forwarded as imports inside worklet functions. Only
 named and default imports are forwarded; namespace imports such as
@@ -453,7 +459,7 @@ function foo() {
 
 #### importForwarding.relativePaths
 
-Defaults to an empty array.
+Defaults to an empty array. Relative imports inside `react-native-worklets` are always forwarded, in addition to the listed paths.
 
 List of paths that determine whether a module should forward its **relative**
 imports inside worklet functions. If a module's path matches any of the provided paths,
@@ -536,6 +542,11 @@ which starts with the package name. So `my-library` matches
 `node_modules/my-library/index.js`, and `my-library/src` matches
 `node_modules/my-library/src/utils.js`.
 
+`moduleNames` won't work here: adding `'./utils'` to it would forward every
+`'./utils'` import across the bundle, potentially breaking other libraries
+with a file at the same relative path. `relativePaths` scopes forwarding to a
+specific package.
+
 :::warning
 A common folder name, such as `src`, also matches every package that has a folder
 with that name. For example, `src` matches `node_modules/react-native-reanimated/src/...`.
@@ -552,8 +563,3 @@ the sequence does not also occur in the paths of your dependencies. For example,
 In Bundle Mode, the plugin prints a warning when a path has only common folder names. You can
 hide it with [`silenceDangerousPathsWarning`](#silencedangerouspathswarning).
 :::
-
-`moduleNames` won't work here: adding `'./utils'` to it would forward every
-`'./utils'` import across the bundle, potentially breaking other libraries
-with a file at the same relative path. `relativePaths` scopes forwarding to a
-specific package.

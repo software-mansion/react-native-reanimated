@@ -77,14 +77,6 @@ const CombinedTest: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/Combined').default as React.FC
   );
-const ComposedHandlerDifferentEventsExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerDifferentEventsExample').default
-  );
-const ComposedHandlerInternalMergingExample: React.FC = () =>
-  React.createElement(
-    require('./ComposedHandlerInternalMergingExample').default
-  );
 const CustomLayoutAnimationScreen: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/CustomLayout').default as React.FC
@@ -101,8 +93,6 @@ const DetachAnimatedStylesExample: React.FC = () =>
   React.createElement(
     require('./DetachAnimatedStylesExample').default as React.FC
   );
-const DispatchCommandExample: React.FC = () =>
-  React.createElement(require('./DispatchCommandExample').default as React.FC);
 const DurationZeroExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/DurationZero').default as React.FC
@@ -129,10 +119,6 @@ const FadeContentExample: React.FC = () =>
   );
 const SettledPropsLeakExample: React.FC = () =>
   React.createElement(require('./SettledPropsLeakExample').default as React.FC);
-const InlineStylesAndPropsExample: React.FC = () =>
-  React.createElement(
-    require('./InlineStylesAndPropsExample').default as React.FC
-  );
 const SuspenseLayoutAnimationCrashExample: React.FC = () =>
   React.createElement(
     require('./SuspenseLayoutAnimationCrashExample').default as React.FC
@@ -141,8 +127,6 @@ const NestedExitingCleanupExample: React.FC = () =>
   React.createElement(
     require('./NestedExitingCleanupExample').default as React.FC
   );
-const ExtrapolationExample: React.FC = () =>
-  React.createElement(require('./ExtrapolationExample').default as React.FC);
 const FilterExample: React.FC = () =>
   React.createElement(require('./FilterExample').default as React.FC);
 const LayoutTextSizeExample: React.FC = () =>
@@ -269,8 +253,6 @@ const ReducedMotionLayoutExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/ReducedMotionLayoutExample').default
   );
-const RefExample: React.FC = () =>
-  React.createElement(require('./RefExample').default as React.FC);
 const ReparentingExample: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/ReparentingExample').default as React.FC
@@ -293,8 +275,6 @@ const ScrollViewOffsetExample: React.FC = () =>
   React.createElement(require('./ScrollViewOffsetExample').default as React.FC);
 const SetNativePropsExample: React.FC = () =>
   React.createElement(require('./SetNativePropsExample').default as React.FC);
-const SharedStyleExample: React.FC = () =>
-  React.createElement(require('./SharedStyleExample').default as React.FC);
 const SlowAnimationsExample: React.FC = () =>
   React.createElement(require('./SlowAnimationsExample').default as React.FC);
 const SpringPresetsAndClampExample: React.FC = () =>
@@ -309,8 +289,6 @@ const StrictModeComparison: React.FC = () =>
   React.createElement(
     require('./LayoutAnimations/StrictModeComparisonExample').default
   );
-const SyncBackToReactExample: React.FC = () =>
-  React.createElement(require('./SyncBackToReactExample').default as React.FC);
 const SynchronousPropsExample: React.FC = () =>
   React.createElement(require('./SynchronousPropsExample').default as React.FC);
 const TabNavigatorExample: React.FC = () =>
@@ -363,22 +341,11 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Settled props leak',
     screen: SettledPropsLeakExample,
   },
-
-  InlineStylesAndPropsExample: {
-    icon: '🎛️',
-    title: 'Inline styles and props',
-    screen: InlineStylesAndPropsExample,
-  },
   SlowAnimationsExample: {
     icon: '🐢',
     title: 'Slow animations',
     section: REGRESSIONS,
     screen: SlowAnimationsExample,
-  },
-  SyncBackToReactExample: {
-    icon: '🔄',
-    title: 'Sync back to React',
-    screen: SyncBackToReactExample,
   },
   AndroidDrawPassExample: {
     icon: '✍️',
@@ -539,21 +506,11 @@ const ALL_EXAMPLES: Record<string, Example> = {
     screen: StickyHeaderExample,
     disabledPlatforms: [REAPlatform.WEB],
   },
-  DispatchCommandExample: {
-    icon: '🫡',
-    title: 'Dispatch command',
-    screen: DispatchCommandExample,
-  },
   WidthExample: {
     icon: '🌲',
     title: 'Layout props',
     section: REGRESSIONS,
     screen: WidthExample,
-  },
-  RefExample: {
-    icon: '🦑',
-    title: 'Ref & useImperativeHandle',
-    screen: RefExample,
   },
   ChessExample: {
     icon: '♟️',
@@ -615,16 +572,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     section: REGRESSIONS,
     screen: PerformanceMonitorExample,
   },
-  ComposedHandlerDifferentEventsExample: {
-    icon: '📣',
-    title: 'Composed handler different events',
-    screen: ComposedHandlerDifferentEventsExample,
-  },
-  ComposedHandlerInternalMergingExample: {
-    icon: '🪢',
-    title: 'Composed handler internal merging',
-    screen: ComposedHandlerInternalMergingExample,
-  },
   BBExample: {
     icon: '💀',
     title: 'BB',
@@ -685,10 +632,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
   },
 
   // Old examples
-  SharedStyleExample: {
-    title: 'Shared style',
-    screen: SharedStyleExample,
-  },
   ChatHeadsExample: {
     title: 'Chat heads',
     section: REGRESSIONS,
@@ -698,10 +641,6 @@ const ALL_EXAMPLES: Record<string, Example> = {
     title: 'Color interpolation',
     section: SHOW_CASES,
     screen: ColorInterpolationExample,
-  },
-  ExtrapolationExample: {
-    title: 'Extrapolation example',
-    screen: ExtrapolationExample,
   },
   InvertedFlatListExample: {
     title: 'Inverted FlatList example',

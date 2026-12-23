@@ -15,7 +15,13 @@ const FIXTURES_DIR = path.join(
 );
 
 function resolveVersion(fixture: string, args: string[]) {
-  const result = spawnSync(
+  const result = runScript(fixture, args);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+function runScript(fixture: string, args: string[]) {
+  return spawnSync(
     process.execPath,
     [
       SCRIPT_PATH,
@@ -25,8 +31,6 @@ function resolveVersion(fixture: string, args: string[]) {
     ],
     { encoding: 'utf8' }
   );
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
 }
 
 describe('resolve-release-version', () => {
@@ -46,5 +50,22 @@ describe('resolve-release-version', () => {
 
   it('keeps a released version for stable releases', () => {
     assert.equal(resolveVersion('released', []), '4.7.1');
+  });
+
+  it('keeps an exact version passed together with the release type', () => {
+    assert.equal(
+      resolveVersion('unreleased', [
+        '--nightly',
+        '--version',
+        '4.8.0-nightly-20261216-0123456789',
+      ]),
+      '4.8.0-nightly-20261216-0123456789'
+    );
+  });
+
+  it('rejects an exact version together with --fresh', () => {
+    const result = runScript('unreleased', ['--fresh', '--version', '4.8.0']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--fresh and --version/);
   });
 });

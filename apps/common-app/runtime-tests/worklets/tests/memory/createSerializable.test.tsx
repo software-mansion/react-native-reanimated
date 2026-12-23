@@ -474,6 +474,21 @@ describe('Test createSerializable', () => {
         expect(result).toBe(true);
       });
 
+      test('createSerializableErrorWithNonStringStack', async () => {
+        const errorValue = new Error('test');
+        (errorValue as { stack: unknown }).stack = null;
+        scheduleOnTarget(() => {
+          'worklet';
+          const checks = [
+            errorValue instanceof Error,
+            String(errorValue).includes('test'),
+          ];
+          scheduleOnRN(callbackPass, checks.every(Boolean));
+        });
+        await waitForNotification(PASS_NOTIFICATION);
+        expect(result).toBe(true);
+      });
+
       test('createSerializableRegExp', async () => {
         const regExpValue = /a/;
         scheduleOnTarget(() => {

@@ -65,6 +65,12 @@ export interface Spec extends TurboModule {
     tag: CodegenTypes.Int32
   ): Promise<TransformObservation | null>;
 
+  /**
+   * IOS only. The font size of the first character that the mounted Text draws.
+   * Android returns null.
+   */
+  observeFontSize(tag: CodegenTypes.Int32): Promise<number | null>;
+
   observeTextInput(
     tag: CodegenTypes.Int32
   ): Promise<TextInputObservation | null>;
@@ -102,6 +108,12 @@ export interface Spec extends TurboModule {
   waitForHeadlessTaskFinish(taskId: CodegenTypes.Int32): Promise<void>;
 
   delay(milliseconds: CodegenTypes.Int32): Promise<void>;
+
+  /**
+   * Resolves after the UI thread has mounted the React commits made before the
+   * call.
+   */
+  waitForMount(): Promise<void>;
 
   hasCurrentActivity(): Promise<boolean>;
 }

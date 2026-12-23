@@ -1,8 +1,11 @@
 'use strict';
 
+import { Text } from 'react-native';
+
 import { initialUpdaterRun } from '../animation';
+import { IS_WEB } from '../common';
 import type { StyleProps } from '../commonTypes';
-import { isCSSConfigProp, isPseudoSelectorValue } from '../css/utils';
+import { getStaticFeatureFlag } from '../featureFlags';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
 import { isSharedValue } from '../isSharedValue';
 import { WorkletEventHandler } from '../WorkletEventHandler';
@@ -15,7 +18,15 @@ import type {
 } from './commonTypes';
 import { getInlineStyle, hasInlineStyles } from './InlinePropManager';
 import { svgHitTestResponder } from './platform';
-import { flattenArray, has } from './utils';
+import {
+  assignRenderedValues,
+  flattenArray,
+  has,
+  normalizeTextProp,
+} from './utils';
+
+const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
+const KEEP_FIRST_RENDER_INLINE_STYLES = IS_WEB || USE_ANIMATION_BACKEND;
 
 function dummyListener() {
   // empty listener we use to assign to listener properties for which animated
@@ -24,6 +35,8 @@ function dummyListener() {
 
 export class PropsFilter implements IPropsFilter {
   private _initialPropsMap = new Map<AnimatedStyleHandle, StyleProps>();
+  private _initialInlineStyles: Record<string, unknown>[] = [];
+  private _initialInlineProps: Record<string, unknown> = {};
 
   public filterNonAnimatedProps(
     component: AnimatedComponentTypeInternal
@@ -32,6 +45,15 @@ export class PropsFilter implements IPropsFilter {
       component.props as AnimatedComponentProps<InitialComponentProps>;
     const props: Record<string, unknown> = {};
     let hasPseudoSelectors = false;
+    // A changed rendered value would make React write over the value a shared
+    // value wrote: on web React writes to the DOM, and React Native clears the
+    // animation backend's values after each commit. The old native path
+    // reapplies those values in its commit hook. On web only styles keep their
+    // first-render values, because a top-level value React skips would have to
+    // be written back without React DOM's attribute rules.
+    const initialInlineProps = USE_ANIMATION_BACKEND
+      ? this._initialInlineProps
+      : {};
 
     for (const key in inputProps) {
       const value = inputProps[key];
@@ -39,7 +61,7 @@ export class PropsFilter implements IPropsFilter {
         const styleProp = inputProps.style;
         const styles = flattenArray<StyleProps>(styleProp ?? []);
 
-        const processedStyle: StyleProps[] = styles.map((style) => {
+        const processedStyle: StyleProps[] = styles.map((style, index) => {
           if (style?.viewDescriptors) {
             const handle = style as AnimatedStyleHandle;
 
@@ -52,7 +74,13 @@ export class PropsFilter implements IPropsFilter {
 
             return this._initialPropsMap.get(handle) ?? {};
           } else if (hasInlineStyles(style)) {
-            return getInlineStyle(style, component._isFirstRender);
+            return getInlineStyle(
+              style,
+              KEEP_FIRST_RENDER_INLINE_STYLES
+                ? (this._initialInlineStyles[index] ??= {})
+                : {},
+              component._isFirstRender
+            );
           } else {
             return style;
           }
@@ -82,7 +110,10 @@ export class PropsFilter implements IPropsFilter {
         }
       } else if (isSharedValue(value)) {
         if (component._isFirstRender) {
-          props[key] = value.value;
+          initialInlineProps[key] = value.value;
+        }
+        if (key in initialInlineProps) {
+          props[key] = initialInlineProps[key];
         }
       } else {
         props[key] = value;
@@ -105,26 +136,22 @@ export class PropsFilter implements IPropsFilter {
         }
         if (animatedProps.viewDescriptors && animatedProps.initial) {
           const initialValue = animatedProps.initial.value;
+          const isText = component.ChildComponent === Text;
           for (const initialValueKey in initialValue) {
-            props[initialValueKey] = initialValue[initialValueKey];
-          }
-        } else {
-          for (const animatedPropKey in animatedProps) {
-            if (isCSSConfigProp(animatedPropKey)) {
-              continue;
-            }
-            const animatedPropValue = animatedProps[animatedPropKey];
-            if (isPseudoSelectorValue(animatedPropValue)) {
-              hasPseudoSelectors = true;
-              // Forward only the resting value; pseudo states are driven by
-              // the CSS manager, like pseudo values in style are.
-              if (animatedPropValue.default !== undefined) {
-                props[animatedPropKey] = animatedPropValue.default;
+            const value = initialValue[initialValueKey];
+            if (isText && initialValueKey === 'children') {
+              if (value === undefined) {
+                continue;
               }
-              continue;
+              if (value === null) {
+                props.children = normalizeTextProp(value);
+                continue;
+              }
             }
-            props[animatedPropKey] = animatedPropValue;
+            props[initialValueKey] = value;
           }
+        } else if (assignRenderedValues(props, animatedProps)) {
+          hasPseudoSelectors = true;
         }
       });
     }

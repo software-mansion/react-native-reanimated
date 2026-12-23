@@ -35,7 +35,9 @@ This repository contains two main packages:
 
 ## Installation
 
-Check out the detailed installation [instructions for Reanimated](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started/#installation) and [instructions for Worklets](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/getting-started/#installation) on their dedicated documentation pages.
+Follow the [Reanimated installation guide](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started/#installation) to install Reanimated with a compatible version of Worklets. To use Worklets on its own, follow the [Worklets installation guide](https://docs.swmansion.com/react-native-worklets/docs/getting-started/installation/).
+
+To use third-party libraries inside worklet functions, [enable Bundle Mode](packages/react-native-worklets/README.md#bundle-mode). The setup depends on your Worklets version. Worklets 0.15 uses Metro virtual modules and needs no patches.
 
 ## Compatibility
 

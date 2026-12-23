@@ -31,13 +31,13 @@ export type FadeContentConfig = {
    * the move, more than 0 and at most 1, at which they reach opacity 0. A value
    * below 0.000001 works as 0.000001. Defaults to 1.
    */
-  fadeOut?: { end?: number };
+  fadeOut?: { end?: number | undefined } | undefined;
   /**
    * The fade-in of the children of the target view after the move. `duration`
    * is in milliseconds. Defaults to half of the transition duration, or 250 ms
    * when `springify()` gets no duration.
    */
-  fadeIn?: { duration?: number };
+  fadeIn?: { duration?: number | undefined } | undefined;
 };
 
 export type SharedTransitionContentFade = {
@@ -459,6 +459,12 @@ function progressDrivenAnimations(
           driver.onStart(driver, 0, timestamp, undefined!);
           animation.current = initialStyle[key];
         },
+        setStartTime: (
+          _animation: Animation<AnimationObject>,
+          timestamp: Timestamp
+        ) => {
+          driver.setStartTime?.(driver, timestamp);
+        },
         onFrame: (
           animation: Animation<AnimationObject>,
           timestamp: Timestamp
@@ -474,6 +480,16 @@ function progressDrivenAnimations(
   return animations;
 }
 
+/**
+ * Sets how a shared view moves in a shared element transition. Pass it to the
+ * `sharedTransitionStyle` prop. A transition uses the builder of the view that
+ * it starts from. To use the same builder in both directions, give it to both
+ * views.
+ *
+ * A transition runs only between two `SharedTransitionBoundary` components.
+ *
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/shared-transition
+ */
 export class SharedTransition
   extends AnimationConfigBuilder
   implements ILayoutAnimationBuilder

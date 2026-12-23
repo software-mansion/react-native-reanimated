@@ -1,23 +1,21 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
 use oxc_allocator::Allocator;
 use oxc_ast::AstBuilder;
 use oxc_ast::NONE;
 use oxc_ast::ast::{Argument, Expression, FormalParameters, FunctionBody};
 use oxc_semantic::Scoping;
-use oxc_span::SPAN;
+use oxc_span::{SPAN, Span};
 use oxc_syntax::node::NodeId;
 use oxc_syntax::reference::{Reference, ReferenceFlags, ReferenceId};
 use oxc_syntax::scope::ScopeId;
 
 use crate::closure::get_closure;
 use crate::factory_expression::{
-    body_references_name, build_closure_array, build_factory_expression,
+    build_closure_array, build_factory_expression, function_references_name,
 };
-use crate::imports::update_relative_requires;
 use crate::naming::make_worklet_name;
-use crate::naming::worklet_hash;
-use crate::types::State;
-use crate::worklet_file::{generate_worklet_file, write_worklet_file};
-use crate::worklet_string_code::build_worklet_string;
+use crate::types::{MODULE_SCOPE_RESERVED_NAMES, State};
+use crate::worklet_file::{INLINE_MODULE_SPECIFIER_PREFIX, generate_worklet_module};
 
 pub struct WorkletInput<'a, 'b> {
     pub params: &'b FormalParameters<'a>,
@@ -70,88 +68,55 @@ pub fn make_worklet_factory<'a>(
 
     let closure = get_closure(&input, scoping, state, filename);
 
-    // Closure-free worklets share module scope with forwarded imports.
-    if closure.closure_variables.is_empty() {
-        while closure
+    while closure.closure_variables.contains(&names.react_name)
+        || MODULE_SCOPE_RESERVED_NAMES.contains(&names.react_name.as_str())
+        || closure
             .imports
             .iter()
             .any(|import| import.local == names.react_name)
-        {
-            names.react_name.insert(0, '_');
-        }
+        || (input.recursion_name() != Some(names.react_name.as_str())
+            && function_references_name(
+                input.params,
+                input.body,
+                &names.react_name,
+                scoping,
+                input.function_scope_id,
+            ))
+    {
+        names.react_name.insert(0, '_');
     }
 
-    let recursive_name = input.recursion_name().and_then(|name| {
-        if body_references_name(input.body, name, scoping, input.function_scope_id) {
-            Some(names.react_name.as_str())
-        } else {
-            None
-        }
-    });
-
-    if state.error.is_none() && closure.closure_variables.contains(&names.react_name) {
-        state.error = Some(format!(
-            "the `{}` worklet shadows a captured binding of the same name",
-            names.react_name
-        ));
-    }
-
-    let body_string = build_worklet_string(
-        &names.worklet_name,
-        &input,
-        &closure.closure_variables,
-        recursive_name,
-        allocator,
-        state.source_text,
-    );
-
-    let hash = worklet_hash(&body_string);
-
-    let mut factory_expr = build_factory_expression(
+    let factory_expr = build_factory_expression(
         builder,
         allocator,
         &names,
         &input,
         &closure.closure_variables,
-        hash,
         state,
     );
 
-    if let Expression::FunctionExpression(func) = &mut factory_expr
-        && let Some(body) = func.body.as_mut()
-    {
-        update_relative_requires(
-            body,
-            filename,
-            state.opts.worklets_package_dir.as_deref(),
-            builder,
-        );
-    }
-    let file_content = generate_worklet_file(
+    let code = generate_worklet_module(
         builder,
         factory_expr,
         &closure.imports,
         filename,
-        state.source_text,
-        state.opts.worklets_package_dir.as_deref(),
-        !state.opts.disable_source_maps.unwrap_or(false),
+        state,
+        &names.react_name,
+        &closure.closure_variables,
     );
-    let file_path = format!("react-native-worklets/.worklets/{hash}.js");
-
-    if let Some(package_dir) = state.opts.worklets_package_dir.as_deref()
-        && let Err(message) = write_worklet_file(package_dir, &file_path, &file_content)
-        && state.error.is_none()
-    {
-        state.error = Some(message);
-    }
+    let specifier = format!("{INLINE_MODULE_SPECIFIER_PREFIX}{}", STANDARD.encode(code));
 
     let call_scope = scoping
         .scope_parent_id(input.function_scope_id)
         .unwrap_or_else(|| scoping.root_scope_id());
     let bound_closure = bind_closure_references(scoping, call_scope, &closure.closure_variables);
 
-    let factory_call = make_worklet_factory_call(builder, &file_path, &bound_closure);
-    state.emitted_files.push((file_path, file_content));
+    let factory_call = make_worklet_factory_call(
+        builder,
+        &specifier,
+        &bound_closure,
+        Span::new(input.params.span.start, input.params.span.start + 1),
+    );
 
     FactoryOutput {
         factory_call,
@@ -188,13 +153,14 @@ fn bind_closure_references(
 
 fn make_worklet_factory_call<'a>(
     builder: AstBuilder<'a>,
-    file_path: &str,
+    specifier: &str,
     closure: &[(String, Option<ReferenceId>)],
+    worklet_span: Span,
 ) -> Expression<'a> {
-    let path_str = builder.str(file_path);
+    let path_str = builder.str(specifier);
     let require_call = builder.expression_call(
         SPAN,
-        builder.expression_identifier(SPAN, "require"),
+        builder.expression_identifier(worklet_span, "require"),
         NONE,
         {
             let mut args = builder.vec_with_capacity(1);

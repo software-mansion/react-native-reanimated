@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -50,8 +51,9 @@ concept SyncCallResult = std::is_same_v<TResult, jsi::Value> || std::is_same_v<T
  */
 class JSIWorkletsModuleProxy;
 class RuntimeManager;
+class WorkletRuntimeHandle;
 
-class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_this<WorkletRuntime> {
+class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
  public:
   /**
    * Schedules a std::function to run asynchronously.
@@ -59,16 +61,6 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
    * Runs a single microtask checkpoint on completion.
    */
   void schedule(std::function<void(jsi::Runtime &)> job) const;
-
-  /**
-   * Schedules a jsi::Function to run asynchronously.
-   *
-   * The jsi::Function has to originate from this runtime, otherwise it will
-   crash.
-   *
-   * Runs a single microtask checkpoint on completion.
-   */
-  void schedule(jsi::Function &&function) const;
 
   /**
    * Schedules a serialized worklet to run asynchronously.
@@ -287,14 +279,6 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
       const std::optional<std::string> &scheduleStack) const -> std::shared_ptr<Serializable>;
 #endif // NDEBUG
 
-  jsi::Value get(jsi::Runtime &rt, const jsi::PropNameID &propName) override;
-
-  std::vector<jsi::PropNameID> getPropertyNames(jsi::Runtime &rt) override;
-
-  [[nodiscard]] std::string toString() const noexcept {
-    return "[WorkletRuntime \"" + name_ + "\"]";
-  }
-
   [[nodiscard]] jsi::Runtime &getJSIRuntime() const noexcept {
     return *runtime_;
   }
@@ -310,6 +294,8 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   [[nodiscard]] bool isLockingEnabled() const noexcept {
     return enableLocking_;
   }
+
+  std::shared_ptr<WorkletRuntimeHandle> getHandle();
 
   void abort();
 
@@ -336,7 +322,7 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
       bool enableNetworking = true,
       bool abortable = false);
 
-  ~WorkletRuntime() override;
+  ~WorkletRuntime();
 
   void init(const std::shared_ptr<JSIWorkletsModuleProxy> &jsiWorkletsModuleProxy);
 
@@ -389,6 +375,29 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
    * Scheduled jobs must use the unlocked implementation methods.
    */
   void scheduleImpl(ScheduledJob job) const;
+
+#ifndef NDEBUG
+  /**
+   * Runs a scheduled job and reports an exception it throws to the RN Runtime,
+   * so that the exception does not escape into native code without a JS
+   * caller.
+   */
+  template <typename TJob>
+  void runReportingErrors(const std::optional<std::string> &scheduleStack, TJob &&job) const {
+    try {
+      std::forward<TJob>(job)();
+    } catch (jsi::JSError &error) {
+      JSLogger::handleJSError(jsScheduler_, getJSIRuntime(), name_, error, scheduleStack);
+    } catch (std::exception &error) {
+      JSLogger::reportFatalErrorOnJS(
+          jsScheduler_,
+          JSErrorData{
+              .message = error.what(),
+              .stack = JSLogger::joinStacks(error.what(), "\n    at (native)", name_, scheduleStack),
+              .name = "WorkletsError"});
+    }
+  }
+#endif // NDEBUG
 
   /**
    * Assumes the caller acquired the runtime lock.
@@ -576,6 +585,8 @@ class WorkletRuntime : public jsi::HostObject, public std::enable_shared_from_th
   std::atomic_bool aborted_{false};
   const std::shared_ptr<RuntimeTaskState> taskState_{std::make_shared<RuntimeTaskState>()};
   std::weak_ptr<Networking> networking_;
+  std::mutex handleMutex_;
+  std::weak_ptr<WorkletRuntimeHandle> handle_;
 };
 
 // This function needs to be non-inline to avoid problems with dynamic_cast on

@@ -1,5 +1,7 @@
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated, {
+  Easing,
+  LinearTransition,
   ReduceMotion,
   SharedTransition,
   SharedTransitionBoundary,
@@ -27,6 +29,7 @@ import { ComparisonMode } from '../../../ReJest/types';
 import { runOnUIBlocking } from '../../../ReJest/utils/runOnUIBlocking';
 
 const transition = SharedTransition.duration(30000);
+const textLayout = LinearTransition.duration(30000).easing(Easing.linear);
 
 function Screens({
   transitionStyle = transition,
@@ -211,6 +214,68 @@ function NestedScreens({ innerMounted = true }: { innerMounted?: boolean }) {
               />
             )}
           </Animated.View>
+        </SharedTransitionBoundary>
+      </Screen>
+    </View>
+  );
+}
+
+function TextScreens({
+  sourceActive = true,
+  sourceFontSize = 40,
+  sourceLayout,
+  sourceSize,
+  targetSize,
+}: {
+  sourceActive?: boolean;
+  sourceFontSize?: number;
+  sourceLayout?: LinearTransition;
+  sourceSize?: { width: number; height: number };
+  targetSize?: { width: number; height: number };
+}) {
+  const sourceScreen = useTestRef('textSourceScreen');
+  const targetScreen = useTestRef('textTargetScreen');
+  const source = useTestRef('textSource');
+  const target = useTestRef('textTarget');
+  return (
+    <View style={styles.container}>
+      <Screen
+        ref={targetScreen}
+        onAppear={() => notify('text-target-appeared')}
+        enabled
+        activityState={2}
+        style={styles.screen}>
+        <SharedTransitionBoundary isActive={!sourceActive}>
+          <Animated.Text
+            ref={target}
+            allowFontScaling={false}
+            sharedTransitionTag="gesture-text"
+            sharedTransitionStyle={transition}
+            style={[styles.targetText, targetSize]}>
+            Title
+          </Animated.Text>
+        </SharedTransitionBoundary>
+      </Screen>
+      <Screen
+        ref={sourceScreen}
+        onAppear={() => notify('text-source-appeared')}
+        enabled
+        activityState={2}
+        style={styles.screen}>
+        <SharedTransitionBoundary isActive={sourceActive}>
+          <Animated.Text
+            ref={source}
+            allowFontScaling={false}
+            sharedTransitionTag="gesture-text"
+            sharedTransitionStyle={transition}
+            layout={sourceLayout}
+            style={[
+              styles.sourceText,
+              { fontSize: sourceFontSize },
+              sourceSize,
+            ]}>
+            Title
+          </Animated.Text>
         </SharedTransitionBoundary>
       </Screen>
     </View>
@@ -1505,6 +1570,183 @@ describe('Clip of a native Screen gesture', () => {
   });
 });
 
+describe('Text during native Screen progress', () => {
+  const gestureTest = Platform.OS === 'ios' ? test : test.skip;
+
+  gestureTest(
+    'draws a font size that follows the progress of the gesture',
+    async () => {
+      await render(<TextScreens />);
+      await waitForNotification('text-source-appeared');
+      await waitForNotification('text-target-appeared');
+      const source = getTestComponent('textSource').getTag();
+      const targetScreen = getTestComponent('textTargetScreen').getTag();
+      const originalParent = await observer().observeParent(source);
+      for (const [progress, fontSize] of [
+        [0, 40],
+        [0.25, 35],
+        [0.75, 25],
+        [0.5, 30],
+      ] as const) {
+        await observer().emitScreenTransitionProgress(
+          targetScreen,
+          progress,
+          false,
+          false
+        );
+        await expectEventually(
+          async () =>
+            (await observer().observeParent(source)) !== originalParent
+        ).toBe(true);
+        await expectEventually(() => observer().observeFontSize(source)).toBe(
+          fontSize,
+          ComparisonMode.PIXEL
+        );
+      }
+    }
+  );
+
+  gestureTest(
+    'draws a font size that fits the frame when the gesture interrupts a transition',
+    async () => {
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(<TextScreens sourceActive={false} />);
+      await waitForNotification('text-source-appeared');
+      await waitForNotification('text-target-appeared');
+      const target = getTestComponent('textTarget').getTag();
+      const targetScreen = getTestComponent('textTargetScreen').getTag();
+      const smallWidth = await mountedWidth(target);
+      const bigWidth = await mountedWidth(
+        getTestComponent('textSource').getTag()
+      );
+      await render(<TextScreens />);
+      await waitForFrames(3);
+      await advanceAnimationTimer(15000);
+      await expectEventually(() => observer().observeFontSize(target)).toBe(
+        30,
+        ComparisonMode.PIXEL
+      );
+      for (const progress of [0, 0.25, 0.75]) {
+        await observer().emitScreenTransitionProgress(
+          targetScreen,
+          progress,
+          false,
+          false
+        );
+        await waitForFrames(3);
+        const width = await mountedWidth(target);
+        expect(await observer().observeFontSize(target)).toBe(
+          20 + (20 * (width - smallWidth)) / (bigWidth - smallWidth),
+          ComparisonMode.PIXEL
+        );
+      }
+      const width = await mountedWidth(target);
+      expect(width < (smallWidth + bigWidth) / 2).toBe(true);
+    }
+  );
+
+  gestureTest.each([['back gesture'], ['timed transition']] as const)(
+    'starts at the font size on screen when a ${0} interrupts a layout animation',
+    async ([kind]) => {
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(
+        <TextScreens sourceFontSize={20} sourceLayout={textLayout} />
+      );
+      await waitForNotification('text-source-appeared');
+      await waitForNotification('text-target-appeared');
+      const source = getTestComponent('textSource').getTag();
+      const originalParent = await observer().observeParent(source);
+      await render(<TextScreens sourceLayout={textLayout} />);
+      await waitForFrames(3);
+      await advanceAnimationTimer(15000);
+      await expectEventually(() => observer().observeFontSize(source)).toBe(
+        30,
+        ComparisonMode.PIXEL
+      );
+      const isGesture = kind === 'back gesture';
+      const moveGestureTo = (progress: number) =>
+        observer().emitScreenTransitionProgress(
+          getTestComponent('textTargetScreen').getTag(),
+          progress,
+          false,
+          false
+        );
+      if (isGesture) {
+        await moveGestureTo(0);
+      } else {
+        await render(
+          <TextScreens sourceActive={false} sourceLayout={textLayout} />
+        );
+      }
+      await expectEventually(
+        async () => (await observer().observeParent(source)) !== originalParent
+      ).toBe(true);
+      await waitForFrames(3);
+      expect(await observer().observeFontSize(source)).toBe(
+        30,
+        ComparisonMode.PIXEL
+      );
+      await (isGesture ? moveGestureTo(0.5) : advanceAnimationTimer(15000));
+      await waitForFrames(3);
+      const fontSize = (await observer().observeFontSize(source))!;
+      expect(fontSize).toBeWithinRange(20.5, 29.5);
+    }
+  );
+
+  gestureTest(
+    'keeps the font size on screen when the gesture does not change the size of the frame',
+    async () => {
+      const targetSize = { width: 150, height: 60 };
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(
+        <TextScreens
+          sourceFontSize={20}
+          sourceLayout={textLayout}
+          sourceSize={{ width: 100, height: 40 }}
+          targetSize={targetSize}
+        />
+      );
+      await waitForNotification('text-source-appeared');
+      await waitForNotification('text-target-appeared');
+      const source = getTestComponent('textSource').getTag();
+      await render(
+        <TextScreens
+          sourceLayout={textLayout}
+          sourceSize={{ width: 200, height: 80 }}
+          targetSize={targetSize}
+        />
+      );
+      await waitForFrames(3);
+      await advanceAnimationTimer(15000);
+      await expectEventually(() => mountedWidth(source)).toBe(
+        targetSize.width,
+        ComparisonMode.PIXEL
+      );
+      for (const progress of [0, 0.5]) {
+        await observer().emitScreenTransitionProgress(
+          getTestComponent('textTargetScreen').getTag(),
+          progress,
+          false,
+          false
+        );
+        await waitForFrames(3);
+        expect(await observer().observeFontSize(source)).toBe(
+          30,
+          ComparisonMode.PIXEL
+        );
+      }
+    }
+  );
+});
+
+async function mountedWidth(tag: number) {
+  const width = await runOnUIBlocking(() => {
+    'worklet';
+    return global._obtainMountedViewProps(tag, false)?.width;
+  });
+  return width as number;
+}
+
 async function carrierClipY(carrier: number) {
   const content = await observer().observeParent(carrier);
   const clip = await observer().observeParent(content ?? -1);
@@ -1631,6 +1873,8 @@ const styles = StyleSheet.create({
   pages: { flexDirection: 'row' },
   page: { width: 300 },
   child: { width: 20, height: 15, backgroundColor: '#ffffff' },
+  sourceText: { alignSelf: 'flex-start' },
+  targetText: { alignSelf: 'flex-start', fontSize: 20 },
   nestedOuterSource: { width: 100, height: 100, backgroundColor: '#dd5522' },
   nestedOuterTarget: {
     marginLeft: 100,

@@ -26,8 +26,8 @@
 //                                                                    [--metro-port <port>]
 //                                                                    [--connect-timeout <secs>] [--idle-timeout <secs>]
 //
-// `pick` prints the UDID of the best remote simulator (an explicit --udid
-// passes through; otherwise the first available iPhone, preferring booted);
+// `pick` prints the UDID of the remote simulator to use (an explicit --udid
+// passes through; otherwise the iPhone 18 Pro with the newest iOS);
 // `install` boots the sim and uploads the app (once per job);
 // `run` executes one library's suites (once per workflow step, like --launch).
 
@@ -39,6 +39,12 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+  availableSimulators,
+  pickSimulator,
+  SIMULATOR_NAME,
+} from './runtime-tests-simulator.mts';
+import type { SimctlDeviceList } from './runtime-tests-simulator.mts';
+import {
   describeCommandFailure,
   startTunnelWithRetries,
 } from './runtime-tests-tunnel.mts';
@@ -49,17 +55,6 @@ const BUNDLE_ID = 'org.reactjs.native.example.FabricExample';
 const projectRoot = path.resolve(scriptDir, '..');
 const SERVER_SCRIPT = path.join(scriptDir, 'runtime-tests-server.mts');
 const METRO_LOG = path.join(os.tmpdir(), 'metro-runtime-tests.log');
-
-interface SimctlDevice {
-  name: string;
-  udid: string;
-  state: string;
-  isAvailable?: boolean;
-}
-
-interface SimctlDeviceList {
-  devices: Record<string, SimctlDevice[]>;
-}
 
 function fail(message: string): never {
   console.error(`[runtime-tests-remote] ${message}`);
@@ -109,6 +104,7 @@ const CONNECT_TIMEOUT = positiveInt(
   args['connect-timeout'] ?? 900
 );
 const IDLE_TIMEOUT = positiveInt('idle-timeout', args['idle-timeout'] ?? 900);
+const KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000;
 
 // ── process helpers ──
 
@@ -222,19 +218,18 @@ async function pick() {
     return;
   }
   const { stdout } = await simRemote(['simctl', 'list', 'devices', '--json']);
-  const devices = Object.values(
-    (JSON.parse(stdout) as SimctlDeviceList).devices
-  ).flat();
-  const candidates = devices
-    .filter((device) => device.isAvailable !== false)
-    .filter((device) => device.name.startsWith('iPhone'))
-    .sort(
-      (a, b) => (a.state === 'Booted' ? 0 : 1) - (b.state === 'Booted' ? 0 : 1)
+  const list = JSON.parse(stdout) as SimctlDeviceList;
+  const device = pickSimulator(list);
+  if (!device) {
+    const available = availableSimulators(list).map(
+      ({ name, os }) => `\n  ${name}, ${os}`
     );
-  if (candidates.length === 0) {
-    fail('no available remote iPhone simulator found');
+    fail(`no remote ${SIMULATOR_NAME} found, available:${available.join('')}`);
   }
-  console.log(candidates[0].udid);
+  console.error(
+    `[runtime-tests-remote] picked ${device.name}, ${device.os} (${device.udid})`
+  );
+  console.log(device.udid);
 }
 
 async function install() {
@@ -332,6 +327,11 @@ async function runLibrary() {
   const serverExit = new Promise<number>((resolve) => {
     server.on('exit', (code) => resolve(code ?? 1));
   });
+  const keepalive = setInterval(() => {
+    simRemote(['keepalive']).catch((error: unknown) =>
+      log(`keepalive failed: ${errorMessage(error)}`)
+    );
+  }, KEEPALIVE_INTERVAL_MS);
 
   log(`launching ${BUNDLE_ID} (library: ${LIBRARY})`);
   await simRemote(['simctl', 'terminate', UDID, BUNDLE_ID]).catch(() => {});
@@ -360,6 +360,7 @@ async function runLibrary() {
   }
 
   const exitCode = await serverExit;
+  clearInterval(keepalive);
   log(`library '${LIBRARY}' finished with exit code ${exitCode}`);
   process.exit(exitCode);
 }

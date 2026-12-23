@@ -1,13 +1,13 @@
 import type { Component, ReactElement, RefObject } from 'react';
 import { useRef } from 'react';
 import { findNodeHandle } from 'react-native';
-import { getViewProp } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { ValueGetter } from '../matchers/EventualMatchers';
 import { EventualMatchers } from '../matchers/EventualMatchers';
 import { Matchers } from '../matchers/Matchers';
 import { SharedValueMatchers } from '../matchers/SharedValueMatchers';
+import RuntimeTestObserver from '../native/NativeRuntimeTestObserver';
 import { TestComponent } from '../TestComponent';
 import type {
   DefaultValue,
@@ -19,6 +19,7 @@ import type {
   TestValue,
 } from '../types';
 import { TestDecorator } from '../types';
+import { getViewProp } from '../utils/getViewProp';
 import { RenderLock } from '../utils/RenderLock';
 import { sleep } from '../utils/waitFor';
 import { waitForFrames } from '../utils/waitForFrames';
@@ -41,6 +42,7 @@ const FRAME_INTERVAL_MS = 16;
 
 export class TestRunner {
   private _currentTestCase: TestCase | null = null;
+  private _allowedFatalErrorSubstrings: string[] = [];
   private _renderHook: (component: ReactElement<Component> | null) => void =
     () => {};
   private _renderLock: RenderLock = new RenderLock();
@@ -183,6 +185,7 @@ export class TestRunner {
     if (component) {
       await this._waitForMount(previousRefs);
     }
+    await RuntimeTestObserver?.waitForMount();
   }
 
   private async _waitForMount(
@@ -252,11 +255,42 @@ export class TestRunner {
             : sum + suite.testCases.filter((testCase) => !testCase.skip).length,
         0
       );
-    for (const testSuite of this._testSuiteBuilder.getTestSuites()) {
-      await this.runTestSuite(testSuite);
+    const restoreGlobalErrorHandler = this.installUncaughtFatalErrorRecorder();
+    try {
+      for (const testSuite of this._testSuiteBuilder.getTestSuites()) {
+        await this.runTestSuite(testSuite);
+      }
+    } finally {
+      restoreGlobalErrorHandler();
     }
     this._testSummary.printSummary();
     return this._testSummary.getSummary();
+  }
+
+  private installUncaughtFatalErrorRecorder() {
+    const { ErrorUtils: errorUtils } = globalThis as unknown as {
+      ErrorUtils?: {
+        getGlobalHandler: () => (error: Error, isFatal?: boolean) => void;
+        setGlobalHandler: (
+          handler: (error: Error, isFatal?: boolean) => void
+        ) => void;
+      };
+    };
+    if (!errorUtils) {
+      return () => {};
+    }
+    const previousHandler = errorUtils.getGlobalHandler();
+    errorUtils.setGlobalHandler((error, isFatal) => {
+      const message = error instanceof Error ? error.message : String(error);
+      const details =
+        error instanceof Error ? (error.stack ?? error.message) : message;
+      if (isFatal && this.recordUncaughtFatalError(message, details)) {
+        console.warn(`[uncaught fatal] ${details}`);
+        return;
+      }
+      previousHandler(error, isFatal);
+    });
+    return () => errorUtils.setGlobalHandler(previousHandler);
   }
 
   private async runTestSuite(testSuite: TestSuite) {
@@ -290,6 +324,7 @@ export class TestRunner {
     this._callTrackerRegistry.resetRegistry();
     this._notificationRegistry.resetRegistry();
     this._currentTestCase = testCase;
+    this._allowedFatalErrorSubstrings = [];
     this._progressIndex += 1;
     this._progressHook?.({
       current: this._progressIndex,
@@ -302,6 +337,7 @@ export class TestRunner {
         await testSuite.beforeEach();
       }
       await testCase.run();
+      await waitForFrames(1, DRAIN_MAX_WAIT_TIME_MS);
     } catch (error) {
       const message =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -354,6 +390,26 @@ export class TestRunner {
         testSuite.runtimeTestSuiteName
       );
     }
+  }
+
+  public allowUncaughtFatalErrors(messageSubstring: string) {
+    assertTestCase(this._currentTestCase);
+    this._allowedFatalErrorSubstrings.push(messageSubstring);
+  }
+
+  private recordUncaughtFatalError(message: string, details: string): boolean {
+    if (!this._currentTestCase) {
+      return false;
+    }
+    if (
+      this._allowedFatalErrorSubstrings.some((substring) =>
+        message.includes(substring)
+      )
+    ) {
+      return true;
+    }
+    this._currentTestCase.errors.push(`[uncaught fatal] ${details}`);
+    return true;
   }
 
   public expect(currentValue: TestValue): Matchers {

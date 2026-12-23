@@ -1,6 +1,7 @@
 'use strict';
 import type { StyleProps } from '../commonTypes';
 import type { CSSStyle } from '../css';
+import { isCSSConfigProp, isPseudoSelectorValue } from '../css/utils';
 import type { NestedArray } from './commonTypes';
 
 export function normalizeTextProp(text: unknown): string {
@@ -68,4 +69,33 @@ export function filterStyles(styles: StyleProps[] | undefined): FilteredStyles {
     },
     { animatedStyles: [], cssStyle: null }
   );
+}
+
+/**
+ * Assigns the values that a plain props or style object renders: CSS config
+ * props are left out and pseudo selector values render their default. Returns
+ * whether the object holds pseudo selector values.
+ */
+export function assignRenderedValues(
+  props: Record<string, unknown>,
+  animatedProps: Record<string, unknown>
+): boolean {
+  let hasPseudoSelectors = false;
+  for (const key in animatedProps) {
+    if (isCSSConfigProp(key)) {
+      continue;
+    }
+    const value = animatedProps[key];
+    if (isPseudoSelectorValue(value)) {
+      hasPseudoSelectors = true;
+      // Forward only the resting value; pseudo states are driven by
+      // the CSS manager, like pseudo values in style are.
+      if (value.default !== undefined) {
+        props[key] = value.default;
+      }
+      continue;
+    }
+    props[key] = value;
+  }
+  return hasPseudoSelectors;
 }

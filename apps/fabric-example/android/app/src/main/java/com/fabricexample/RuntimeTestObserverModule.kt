@@ -14,6 +14,7 @@ import com.facebook.react.bridge.WritableArray
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import com.facebook.react.jstasks.HeadlessJsTaskContext
 import com.facebook.react.jstasks.HeadlessJsTaskEventListener
+import com.facebook.react.modules.core.ReactChoreographer
 import com.facebook.react.uimanager.IllegalViewOperationException
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.uimanager.UIManagerHelper
@@ -94,6 +95,10 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
       observation.putArray("matrix", affineMatrix(view))
       promise.resolve(observation)
     }
+  }
+
+  override fun observeFontSize(tag: Double, promise: Promise) {
+    promise.resolve(null)
   }
 
   override fun observeTextInput(tag: Double, promise: Promise) {
@@ -200,6 +205,15 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
 
   override fun delay(milliseconds: Double, promise: Promise) {
     Handler(Looper.getMainLooper()).postDelayed({ promise.resolve(null) }, milliseconds.toLong())
+  }
+
+  override fun waitForMount(promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      // Fabric mounts in the DISPATCH_UI callback, which runs before IDLE_EVENT in the same frame.
+      ReactChoreographer.getInstance().postFrameCallback(ReactChoreographer.CallbackType.IDLE_EVENT) {
+        promise.resolve(null)
+      }
+    }
   }
 
   override fun hasCurrentActivity(promise: Promise) {

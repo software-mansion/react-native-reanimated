@@ -127,6 +127,7 @@ async function queueSetNativePropsDuringFrame(
 ) {
   const inFrame = createSynchronizable(false);
   const queued = createSynchronizable(false);
+  const handshakeState = createSynchronizable(0);
   scheduleOnUI(() => {
     requestAnimationFrame(() => {
       inFrame.setBlocking(true);
@@ -134,6 +135,7 @@ async function queueSetNativePropsDuringFrame(
       while (!queued.getBlocking() && performance.now() - start < 1000) {
         // wait for the JS thread to queue the job
       }
+      handshakeState.setBlocking(queued.getBlocking() ? 1 : -1);
     });
   });
   if (!(await waitOnJS(() => inFrame.getBlocking(), 2000))) {
@@ -141,8 +143,10 @@ async function queueSetNativePropsDuringFrame(
   }
   queueSetNativeProps(ref, opacity);
   queueMicrotask(() => queued.setBlocking(true));
-  await Promise.resolve();
-  return true;
+  if (!(await waitOnJS(() => handshakeState.getBlocking() !== 0, 2000))) {
+    return false;
+  }
+  return handshakeState.getBlocking() === 1;
 }
 
 describe('CSS transition with a delayed property and UI jobs queued from JS', () => {

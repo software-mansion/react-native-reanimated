@@ -8,6 +8,7 @@
 #include <reanimated/LayoutAnimations/SharedTransitionValuesFactory.h>
 #include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
+#include <reanimated/Tools/ReanimatedTags.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -984,13 +985,10 @@ CarrierClip LayoutAnimationsProxy::createCarrierClip(
   // iOS mounts a view only with a view event emitter.
   view.eventEmitter = source.eventEmitter;
   view.layoutMetrics.pointScaleFactor = source.layoutMetrics.pointScaleFactor;
+  const auto baseTag = reserveTagBlocks(1);
+  view.tag = baseTag - 4;
   auto content = view;
-  {
-    auto lock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
-    view.tag = sharedTransitionManager_->nextClipTag_;
-    content.tag = view.tag + 2;
-    sharedTransitionManager_->nextClipTag_ -= 10;
-  }
+  content.tag = baseTag - 2;
   content.layoutMetrics.frame.size = windowFrame().size;
   content.props =
       descriptor.cloneProps(propsParserContext, nullptr, RawProps(folly::dynamic::object("pointerEvents", "box-none")));
@@ -1330,6 +1328,7 @@ void LayoutAnimationsProxy::detachCarrier(
   const auto parent = node->parent.lock();
   react_native_assert(parent && "Parent node is nullptr");
   const auto mounted = mountedView(node);
+  const auto stateOnScreen = viewOnScreen(node).state;
   cancelLayoutAnimation(tag);
   const bool beforeScreenSnapshot = canDetachBeforeScreenSnapshot(node, transaction);
   ShadowViewMutationList mutations;
@@ -1360,6 +1359,8 @@ void LayoutAnimationsProxy::detachCarrier(
   // Android writes only the raw props of an Update, so the opacity must be in them to show
   // a carrier that was hidden.
   run.carrierStartView = cloneViewWithOpacity(startView, getViewProps(startView).opacity, propsParserContext);
+  // The committed state can differ from the one on screen. A Text draws its font size from its state.
+  run.carrierStartView.state = stateOnScreen;
 #ifdef ANDROID
   run.carrierStartView = resetPropsMissingFrom(run.carrierStartView, mounted, propsParserContext);
 #endif
@@ -2107,11 +2108,7 @@ void LayoutAnimationsProxy::ensureCarrierLayer(
   layer.componentName = descriptor.getComponentName();
   layer.componentHandle = descriptor.getComponentHandle();
   layer.surfaceId = surfaceId_;
-  {
-    auto lock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
-    layer.tag = sharedTransitionManager_->nextOverlayTag_;
-    sharedTransitionManager_->nextOverlayTag_ -= 10;
-  }
+  layer.tag = reserveTagBlocks(1);
   layer.props = descriptor.cloneProps(
       propsParserContext,
       nullptr,

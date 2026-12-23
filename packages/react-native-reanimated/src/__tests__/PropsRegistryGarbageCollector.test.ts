@@ -1,5 +1,5 @@
 'use strict';
-import type { BoxShadowValue } from 'react-native';
+import type { BoxShadowValue, Platform } from 'react-native';
 import { processColor as processColorRN } from 'react-native';
 // @ts-expect-error React Native ships no type declarations for this internal module.
 import processBackgroundImageRN from 'react-native/Libraries/StyleSheet/processBackgroundImage';
@@ -160,6 +160,7 @@ describe('unprocessSettledUpdate', () => {
   describe('backgroundImage', () => {
     test.each([
       'linear-gradient(45deg, #ff0000 0%, #0000ff 100%)',
+      'linear-gradient(-0.0000001deg, red, blue)',
       'linear-gradient(to top right, red, 30%, blue 90%)',
       'linear-gradient(rgba(255, 0, 0, 0.5) 10px, transparent 20px)',
       'radial-gradient(circle at 30% 50%, #ffffff, #0000ff00 20px)',
@@ -181,6 +182,49 @@ describe('unprocessSettledUpdate', () => {
       );
     });
 
+    test.each(['0.0000001', '-0.0000000123', '1200000000000000000000'])(
+      'writes %s degrees without exponent notation for React Native',
+      (angle) => {
+        const style = {
+          backgroundImage: processBackgroundImage(
+            `conic-gradient(from ${angle}deg, red, blue)`,
+            context
+          ),
+        } as unknown as StyleProps;
+
+        unprocessSettledUpdate({
+          props: {},
+          style,
+          keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+        });
+
+        expect(style.backgroundImage).toEqual([
+          expect.objectContaining({ from: `${angle}deg` }),
+        ]);
+      }
+    );
+
+    test('round-trips a conic gradient through Reanimated', () => {
+      const processed = processBackgroundImage(
+        'conic-gradient(from 0.25turn at 10% 20px, #ff0000 0 90deg, 50%, #0000ff)',
+        context
+      );
+      const style = { backgroundImage: processed } as unknown as StyleProps;
+
+      unprocessSettledUpdate({
+        props: {},
+        style,
+        keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+      });
+
+      expect(
+        processBackgroundImage(
+          style.backgroundImage as Parameters<typeof processBackgroundImage>[0],
+          context
+        )
+      ).toEqual(processed);
+    });
+
     test('leaves a backgroundImage last written by animated props untouched', () => {
       const props = {
         backgroundImage: [...RAW_BACKGROUND_IMAGE],
@@ -197,6 +241,63 @@ describe('unprocessSettledUpdate', () => {
 
       expect(props.backgroundImage).toEqual(RAW_BACKGROUND_IMAGE);
       expect(style.backgroundImage).toEqual(RAW_BACKGROUND_IMAGE);
+    });
+
+    test('keeps URL layers of a backgroundImage last written by animated style', () => {
+      const urlImage = { type: 'url' as const, uri: 'image.png' };
+      const style = {
+        backgroundImage: processBackgroundImage(
+          [...RAW_BACKGROUND_IMAGE, urlImage],
+          context
+        ),
+      } as StyleProps;
+
+      unprocessSettledUpdate({
+        props: {},
+        style,
+        keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+      });
+
+      expect(style.backgroundImage).toEqual([
+        expect.objectContaining({ type: 'linear-gradient' }),
+        urlImage,
+      ]);
+    });
+
+    test('drops URL layers on React Native versions without them', () => {
+      jest.isolateModules(() => {
+        const reactNative = jest.requireActual<{
+          Platform: typeof Platform;
+        }>('react-native');
+        jest.spyOn(reactNative.Platform, 'constants', 'get').mockReturnValue({
+          ...reactNative.Platform.constants,
+          reactNativeVersion: {
+            major: 0,
+            minor: 89,
+            patch: 0,
+            prerelease: undefined,
+          },
+        });
+        const isolated = jest.requireActual<{
+          unprocessSettledUpdate: typeof unprocessSettledUpdate;
+        }>('../PropsRegistryGarbageCollector.native');
+        const style = {
+          backgroundImage: processBackgroundImage(
+            [{ type: 'url', uri: 'image.png' }, ...RAW_BACKGROUND_IMAGE],
+            context
+          ),
+        } as StyleProps;
+
+        isolated.unprocessSettledUpdate({
+          props: {},
+          style,
+          keysLastWrittenByAnimatedStyle: ['backgroundImage'],
+        });
+
+        expect(style.backgroundImage).toEqual([
+          expect.objectContaining({ type: 'linear-gradient' }),
+        ]);
+      });
     });
 
     test.each(['backgroundImage', 'experimental_backgroundImage'])(

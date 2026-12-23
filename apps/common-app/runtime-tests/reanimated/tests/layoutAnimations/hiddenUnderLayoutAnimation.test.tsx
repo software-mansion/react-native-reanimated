@@ -17,6 +17,10 @@ import {
   waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
+import {
+  runsReactNativeLayoutAnimation,
+  unmountsHiddenSubtrees,
+} from '../../../ReJest/utils/reactNativeLayoutAnimation';
 
 const EXIT_MS = 600;
 // Long enough that the view is shown again while LayoutAnimation still defers its removal.
@@ -74,42 +78,47 @@ const HIDING: Hiding[] = [
 // `useTraitHiddenOnAndroid`. With a delete config, LayoutAnimation defers that removal, and showing
 // the subtree again before the animation ends flushes the Remove and Delete in the transaction that
 // creates the same tags.
-describe('Views hidden while React Native LayoutAnimation runs', () => {
-  test.each(HIDING)(
-    'shows a view hidden by ${name} again during LayoutAnimation and keeps its exiting animation',
-    async ({ Container }) => {
-      await render(
-        <Container hidden={false}>
-          <Box />
-        </Container>
-      );
-      await waitForFrames();
-      const tag = getTestComponent('box').getTag();
+(runsReactNativeLayoutAnimation() && unmountsHiddenSubtrees()
+  ? describe
+  : describe.skip)(
+  'Views hidden while React Native LayoutAnimation runs',
+  () => {
+    test.each(HIDING)(
+      'shows a view hidden by ${name} again during LayoutAnimation and keeps its exiting animation',
+      async ({ Container }) => {
+        await render(
+          <Container hidden={false}>
+            <Box />
+          </Container>
+        );
+        await waitForFrames();
+        const tag = getTestComponent('box').getTag();
 
-      LayoutAnimation.configureNext(DELETE_ANIMATION);
-      await render(
-        <Container hidden={true}>
-          <Box />
-        </Container>
-      );
-      await wait(EXIT_MS / 3);
-      await render(
-        <Container hidden={false}>
-          <Box />
-        </Container>
-      );
-      await wait(EXIT_MS);
+        LayoutAnimation.configureNext(DELETE_ANIMATION);
+        await render(
+          <Container hidden={true}>
+            <Box />
+          </Container>
+        );
+        await wait(EXIT_MS / 3);
+        await render(
+          <Container hidden={false}>
+            <Box />
+          </Container>
+        );
+        await wait(EXIT_MS);
 
-      const component = getTestComponent('box');
-      expect(component.getTag()).toBe(tag);
-      await expectEventually(
-        async () => (await component.getMountedViewProps())?.opacity
-      ).toBe(1, ComparisonMode.FLOAT_DISTANCE);
+        const component = getTestComponent('box');
+        expect(component.getTag()).toBe(tag);
+        await expectEventually(
+          async () => (await component.getMountedViewProps())?.opacity
+        ).toBe(1, ComparisonMode.FLOAT_DISTANCE);
 
-      await render(<Container hidden={false}>{null}</Container>);
-      await waitForFrames(3);
-      expect(await isViewMountedNatively(tag)).toBe(true);
-      await expectEventually(() => isViewMountedNatively(tag)).toBe(false);
-    }
-  );
-});
+        await render(<Container hidden={false}>{null}</Container>);
+        await waitForFrames(3);
+        expect(await isViewMountedNatively(tag)).toBe(true);
+        await expectEventually(() => isViewMountedNatively(tag)).toBe(false);
+      }
+    );
+  }
+);

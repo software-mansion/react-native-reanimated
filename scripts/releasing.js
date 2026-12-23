@@ -164,10 +164,15 @@ function processFlags({ help, rc, beta, nightly, fresh, customVersion }) {
     process.exit(1);
   }
 
-  if ([nightly, fresh, customVersion, rc, beta].filter(Boolean).length > 1) {
+  if ([nightly, fresh, rc, beta].filter(Boolean).length > 1) {
     console.error(
-      'Only one of --nightly, --fresh, --rc, --beta, and --version flags can be used.'
+      'Only one of --nightly, --fresh, --rc and --beta flags can be used.'
     );
+    process.exit(1);
+  }
+
+  if (fresh && customVersion) {
+    console.error('--fresh and --version flags cannot be used together.');
     process.exit(1);
   }
 }

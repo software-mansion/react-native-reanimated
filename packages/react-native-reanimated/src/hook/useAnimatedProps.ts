@@ -35,6 +35,9 @@ function useAnimatedPropsInternal<Props extends object>(
  * Lets you create an animated props object which can be animated using shared
  * values.
  *
+ * To show a shared value as text, pass it as a child of `Animated.Text`. An
+ * animated `TextInput` with the `text` prop is not necessary.
+ *
  * @param updater - A function returning an object with properties you want to
  *   animate.
  * @param dependencies - An optional array of dependencies. Only relevant when
@@ -44,6 +47,7 @@ function useAnimatedPropsInternal<Props extends object>(
  * @returns An animated props object which has to be passed to `animatedProps`
  *   property of an Animated component that you want to animate.
  * @see https://docs.swmansion.com/react-native-reanimated/docs/core/useAnimatedProps
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/core/animatedText
  */
 export const useAnimatedProps: UseAnimatedProps =
   useAnimatedPropsInternal as UseAnimatedProps;

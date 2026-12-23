@@ -28,6 +28,10 @@ export function isRelease(state: WorkletsPluginPass) {
   );
 }
 
+export function isStrictGlobal(state: WorkletsPluginPass) {
+  return state.opts.strictGlobal ?? !!state.opts.bundleMode;
+}
+
 /**
  * This function replaces the node with a factory call while making sure that
  * it's a legal operation. If the node cannot be simply replaced with a factory

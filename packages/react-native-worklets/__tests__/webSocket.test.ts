@@ -41,7 +41,10 @@ beforeEach(() => {
       openedSockets.push({ socketId, config, emit: onEvent });
       return socketId;
     },
-    sendWebSocketMessage(socketId, message) {
+    sendWebSocketText(socketId, message) {
+      sentMessages.push({ socketId, message });
+    },
+    sendWebSocketBinary(socketId, message) {
       sentMessages.push({ socketId, message });
     },
     closeWebSocket(socketId, code, reason) {
@@ -346,6 +349,13 @@ describe('WebSocket close', () => {
     expect(closedSockets).toEqual([
       { socketId: lastSocket().socketId, code: 3000, reason: 'done' },
     ]);
+  });
+
+  it('passes a non-string reason to native code as a string', () => {
+    const socket = connected();
+    socket.close(3000, 42 as unknown as string);
+
+    expect(closedSockets[0].reason).toBe('42');
   });
 
   it('defaults to the no-status code', () => {

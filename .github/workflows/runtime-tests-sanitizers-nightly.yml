@@ -5,6 +5,8 @@ on:
     # matrices do not compete for macOS runners.
     - cron: '53 4 * * *'
   pull_request:
+    branches:
+      - main
     paths:
       - .github/workflows/runtime-tests-sanitizers-nightly.yml
   workflow_dispatch:

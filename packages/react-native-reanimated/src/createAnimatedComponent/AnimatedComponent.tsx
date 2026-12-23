@@ -7,6 +7,7 @@ import type { StyleProps } from '../commonTypes';
 import { LayoutAnimationType } from '../commonTypes';
 import { SkipEnteringContext } from '../component/LayoutAnimationConfig';
 import ReanimatedAnimatedComponent from '../css/component/AnimatedComponent';
+import type { AnimatedStyleHandle } from '../hook/commonTypes';
 import { isSharedValue } from '../isSharedValue';
 import { type BaseAnimationBuilder } from '../layoutReanimation';
 import {
@@ -19,6 +20,7 @@ import {
 import type { CustomConfig } from '../layoutReanimation/web/config';
 import { addHTMLMutationObserver } from '../layoutReanimation/web/domUtils';
 import type { ReanimatedHTMLElement } from '../ReanimatedModule/js-reanimated';
+import { _releasePropsJS } from '../ReanimatedModule/js-reanimated';
 import type {
   AnimatedComponentProps,
   AnimatedComponentRef,
@@ -29,6 +31,7 @@ import type {
   InitialComponentProps,
   LayoutAnimationOrBuilder,
   NestedArray,
+  Options,
   ViewInfo,
 } from './commonTypes';
 import { InlinePropManager } from './InlinePropManager';
@@ -38,11 +41,6 @@ import { filterStyles, flattenArray, normalizeTextProp } from './utils';
 
 configureWebLayoutAnimations(); // is-tree-shakable-suppress
 
-export type Options<P> = {
-  setNativeProps?: (ref: AnimatedComponentRef, props: P) => void;
-  jsProps?: string[];
-};
-
 export default class AnimatedComponent
   extends ReanimatedAnimatedComponent<
     AnimatedComponentProps<InitialComponentProps>,
@@ -50,7 +48,7 @@ export default class AnimatedComponent
   >
   implements IAnimatedComponentInternal
 {
-  _options?: Options<InitialComponentProps>;
+  _options?: Options<InitialComponentProps> | undefined;
   _displayName: string;
   _animatedStyles: StyleProps[] = [];
   _prevAnimatedStyles: StyleProps[] = [];
@@ -249,6 +247,11 @@ export default class AnimatedComponent
         });
         if (!isPresent) {
           prevStyle.viewDescriptors.remove(viewTag);
+          // Its last values must not take part in a later static write.
+          _releasePropsJS(
+            Object.keys((prevStyle as AnimatedStyleHandle).initial.value),
+            viewTag as ReanimatedHTMLElement
+          );
         }
       }
     }

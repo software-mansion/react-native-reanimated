@@ -8,8 +8,9 @@ use oxc_semantic::SemanticBuilder;
 use oxc_span::{SourceType, Span};
 use oxc_syntax::symbol::SymbolId;
 
-use crate::types::{ImportInfo, ImportShape, State};
-use crate::{EmittedFile, PluginOptions, TransformResult};
+use crate::types::{ImportInfo, ImportShape, MODULE_SCOPE_RESERVED_NAMES, State};
+use crate::worklet_file::{WORKLET_MODULE_DIRECTIVE, resolve_module_bindings};
+use crate::{PluginOptions, TransformResult};
 use crate::{bundle_mode, file_directive, plugin};
 
 const PARSE_ERROR_CODE: &str = "WORKLETS_ERR_PARSE";
@@ -21,18 +22,17 @@ pub fn run(
     filename: &str,
     options: PluginOptions,
 ) -> Result<TransformResult, String> {
-    if is_generated_worklet_file(filename) {
-        return Ok(TransformResult {
-            code: source_text.to_string(),
-            map: None,
-            files: Vec::new(),
-            changed: false,
-        });
-    }
-
     let allocator = Allocator::default();
     let source_type = source_type_of(filename);
     let mut program = parse_program(&allocator, source_text, filename, source_type)?;
+
+    if is_generated_worklet_module(&program) {
+        return Ok(TransformResult {
+            code: source_text.to_string(),
+            map: None,
+            changed: false,
+        });
+    }
     let builder = oxc_ast::AstBuilder::new(&allocator);
 
     let is_worklet_file = file_directive::process_file_directive(&mut program, builder);
@@ -51,8 +51,9 @@ pub fn run(
     let mut scoping = semantic_ret.semantic.into_scoping();
 
     state.imports_by_symbol = build_imports_index(&program);
+    state.has_require_binding = scoping.symbol_names().any(|name| name == "require");
 
-    let emitted = plugin::process_program(
+    plugin::process_program(
         &mut program,
         &mut state,
         &mut scoping,
@@ -65,24 +66,69 @@ pub fn run(
         return Err(message);
     }
 
+    let has_reserved_binding = MODULE_SCOPE_RESERVED_NAMES
+        .iter()
+        .any(|name| scoping.get_root_binding(builder.ident(name)).is_some());
+    let module_scoping =
+        if state.worklet_number > 1 && (state.has_require_binding || has_reserved_binding) {
+            if has_reserved_binding {
+                split_reserved_exports(builder, &mut program);
+            }
+            Some(resolve_module_bindings(builder, &program))
+        } else {
+            None
+        };
     let printed = Codegen::new()
+        .with_scoping(module_scoping)
         .with_options(CodegenOptions {
             source_map_path: Some(std::path::PathBuf::from(filename)),
             ..CodegenOptions::default()
         })
         .build(&program);
 
-    let files: Vec<EmittedFile> = emitted
-        .into_iter()
-        .map(|(path, content)| EmittedFile { path, content })
-        .collect();
-
     Ok(TransformResult {
         code: printed.code,
         map: printed.map.map(|map| map.to_json_string()),
-        changed: flag_enabled || is_worklet_file || !files.is_empty(),
-        files,
+        changed: flag_enabled || is_worklet_file || state.worklet_number > 1,
     })
+}
+
+fn split_reserved_exports<'a>(builder: oxc_ast::AstBuilder<'a>, program: &mut Program<'a>) {
+    use oxc_ast::ast::{Declaration, ImportOrExportKind};
+    for index in (0..program.body.len()).rev() {
+        let Statement::ExportNamedDeclaration(export) = &mut program.body[index] else {
+            continue;
+        };
+        let Some(declaration) = &export.declaration else {
+            continue;
+        };
+        let names = match declaration {
+            Declaration::VariableDeclaration(vars) => vars
+                .declarations
+                .iter()
+                .flat_map(|item| item.id.get_binding_identifiers())
+                .collect::<Vec<_>>(),
+            _ => declaration.id().into_iter().collect(),
+        };
+        if !names
+            .iter()
+            .any(|id| MODULE_SCOPE_RESERVED_NAMES.contains(&id.name.as_str()))
+        {
+            continue;
+        }
+        let mut specifiers = builder.vec_with_capacity(names.len());
+        for id in names {
+            specifiers.push(builder.export_specifier(
+                id.span,
+                builder.module_export_name_identifier_reference(id.span, id.name),
+                builder.module_export_name_identifier_name(id.span, id.name),
+                ImportOrExportKind::Value,
+            ));
+        }
+        export.specifiers = specifiers;
+        let declaration = export.declaration.take().unwrap();
+        program.body.insert(index, Statement::from(declaration));
+    }
 }
 
 fn source_type_of(filename: &str) -> SourceType {
@@ -198,8 +244,11 @@ fn build_imports_index<'a>(program: &Program<'a>) -> HashMap<SymbolId, ImportInf
     out
 }
 
-fn is_generated_worklet_file(filename: &str) -> bool {
-    filename.contains("react-native-worklets/.worklets")
+fn is_generated_worklet_module(program: &Program<'_>) -> bool {
+    program
+        .directives
+        .iter()
+        .any(|directive| directive.directive == WORKLET_MODULE_DIRECTIVE)
 }
 
 fn parse_error(filename: &str, first: &impl std::fmt::Display) -> String {

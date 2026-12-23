@@ -3,6 +3,7 @@
 #import <React/RCTBackedTextInputViewProtocol.h>
 #import <React/RCTComponentViewRegistry.h>
 #import <React/RCTMountingManager.h>
+#import <React/RCTParagraphComponentView.h>
 #import <React/RCTScheduler.h>
 #import <React/RCTSurfacePresenter.h>
 #import <React/RCTViewComponentView.h>
@@ -202,6 +203,17 @@ RCT_EXPORT_MODULE()
   });
 }
 
+- (void)observeFontSize:(NSInteger)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIView *view = [self.surfacePresenter.mountingManager.componentViewRegistry findComponentViewWithTag:tag];
+    NSAttributedString *text =
+        [view isKindOfClass:RCTParagraphComponentView.class] ? ((RCTParagraphComponentView *)view).attributedText : nil;
+    UIFont *font = text.length > 0 ? [text attribute:NSFontAttributeName atIndex:0 effectiveRange:nil] : nil;
+    resolve(font ? @(font.pointSize) : (id)kCFNull);
+  });
+}
+
 - (void)observeTextInput:(NSInteger)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -317,6 +329,14 @@ RCT_EXPORT_MODULE()
 - (void)delay:(NSInteger)milliseconds resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   reject(@"E_PLATFORM", @"Host pause tests require Android", nil);
+}
+
+- (void)waitForMount:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  // React Native mounts a commit in a block on the main queue, which runs before this one.
+  dispatch_async(dispatch_get_main_queue(), ^{
+    resolve(nil);
+  });
 }
 
 - (void)hasCurrentActivity:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject

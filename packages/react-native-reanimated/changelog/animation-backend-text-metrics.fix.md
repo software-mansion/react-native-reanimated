@@ -1,0 +1,1 @@
+Commit animated text style props such as `color`, `fontSize` and `textShadowColor`, and every animated prop of an `Animated.Text` nested in another `Text`, when `USE_ANIMATION_BACKEND` is enabled, so they are drawn.

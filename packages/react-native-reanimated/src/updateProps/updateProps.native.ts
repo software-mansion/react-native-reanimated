@@ -59,6 +59,33 @@ const updateProps: (
 
 export default updateProps;
 
+export function releaseProps(
+  _viewDescriptors: ViewDescriptorsWrapper,
+  _keys: string[]
+) {
+  // Native views keep no copy of the props written to them.
+}
+
+export function writeStaticStyle(
+  viewDescriptors: ViewDescriptorsWrapper,
+  _releasedKeys: string[],
+  replacements: StyleProps | null,
+  _staticStyle: StyleProps
+) {
+  // Native layout resolves a shorthand against its longhands on its own.
+  if (replacements) {
+    scheduleOnUI(updateProps, viewDescriptors, replacements);
+  }
+}
+
+export function updatePropsOnUI(
+  viewDescriptors: ViewDescriptorsWrapper,
+  updates: PropUpdates,
+  isAnimatedProps = false
+) {
+  scheduleOnUI(updateProps, viewDescriptors, updates, isAnimatedProps);
+}
+
 function updateJSProps(operations: JSPropsOperation[]) {
   jsPropsUpdater.updateProps(operations);
 }
@@ -153,11 +180,16 @@ function createUpdatePropsManager() {
           });
         }
 
-        if (!flushPending && (nativePropUpdates || jsPropUpdates)) {
-          global.__requestMapperRunFinalizer(this.flush);
-          flushPending = true;
+        if (nativePropUpdates || jsPropUpdates) {
+          this.requestFlush();
         }
       });
+    },
+    requestFlush() {
+      if (!flushPending) {
+        global.__requestMapperRunFinalizer(this.flush);
+        flushPending = true;
+      }
     },
     flush(this: void) {
       if (nativeOperations.length) {

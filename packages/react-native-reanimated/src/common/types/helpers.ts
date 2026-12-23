@@ -20,6 +20,12 @@ export type Simplify<T> = {
   [K in keyof T]: T[K];
 } & {};
 
+/**
+ * A caller's config: a key left out and a key set to `undefined` both read as
+ * unset.
+ */
+export type ConfigInput<T> = { [K in keyof T]?: T[K] | undefined };
+
 export type RequireAtLeastOne<T, Keys extends keyof T = keyof T> = {
   [K in Keys]-?: Required<Pick<T, K>> & Partial<Omit<T, K>>;
 }[Keys];
@@ -40,8 +46,9 @@ type AllKeys<U> = U extends unknown ? keyof U : never;
 /**
  * Turns a tuple of object shapes into a union whose members are mutually
  * exclusive: choosing one member forbids every key that belongs only to the
- * others (each such key becomes `?: never`). Use it instead of hand-writing the
- * `?: never` fields.
+ * others (each such key becomes `?: Absent`, `?: never` by default). Use it
+ * instead of hand-writing those fields, and pass `undefined` as `Absent` when
+ * the runtime reads an `undefined` key as unset.
  *
  * @example
  *   `MutuallyExclusiveUnion<[{ x: number }, { y: number }]>` resolves to
@@ -49,6 +56,7 @@ type AllKeys<U> = U extends unknown ? keyof U : never;
  */
 export type MutuallyExclusiveUnion<
   T extends ReadonlyArray<unknown>,
+  Absent extends undefined = never,
   Processed extends ReadonlyArray<unknown> = [],
 > = T extends readonly [infer First, ...infer Rest]
   ? Simplify<
@@ -56,8 +64,8 @@ export type MutuallyExclusiveUnion<
           [K in Exclude<
             AllKeys<[...Processed, ...Rest][number]>,
             keyof First
-          >]?: never;
+          >]?: Absent;
         })
-      | MutuallyExclusiveUnion<Rest, readonly [...Processed, First]>
+      | MutuallyExclusiveUnion<Rest, Absent, readonly [...Processed, First]>
     >
   : never;

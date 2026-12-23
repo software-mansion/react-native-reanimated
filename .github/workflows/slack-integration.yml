@@ -88,13 +88,9 @@ jobs:
             "react-native-reanimated@${{ matrix.reanimatedVersion }}" \
             "react-native-worklets@${{ matrix.workletsVersion }}"
 
-      - name: Make the released Worklets plugin write worklet origins
+      - name: Prepare file-based Worklets releases for bundle measurement
         if: matrix.reanimatedRange != 'main' && matrix.bundleMode
-        run: node --experimental-strip-types .github/workflows/helper/patch-worklets-attribution.ts
-
-      - name: Make the released Worklets plugin rewrite relative imports in worklets
-        if: matrix.reanimatedRange != 'main' && matrix.bundleMode
-        run: node --experimental-strip-types .github/workflows/helper/patch-worklets-relative-imports.ts
+        run: node --experimental-strip-types scripts/prepare-bundle-cost.mts
 
       - name: Report what is actually installed
         id: installed
@@ -122,7 +118,6 @@ jobs:
         run: |
           node scripts/measure-bundle-cost.mts \
             --platform=ios,android \
-            --bundle-mode=${{ matrix.bundleMode }} \
             --json > /tmp/raw.json
           cat /tmp/raw.json
 
@@ -139,12 +134,12 @@ jobs:
             --arg worklets "$WORKLETS_VERSION" \
             --arg reactNative "$REACT_NATIVE_VERSION" \
             --argjson bundleMode "$BUNDLE_MODE" \
-            'del(.mode) as $results | {
+            '{
                reanimatedVersion: $reanimated,
                workletsVersion: $worklets,
                reactNativeVersion: $reactNative,
                bundleMode: $bundleMode,
-               results: $results
+               results: .
              }' /tmp/raw.json > "/tmp/bundle-cost-results/${REANIMATED_VERSION}-bundle-mode-${BUNDLE_MODE}.json"
 
       - name: Upload result
