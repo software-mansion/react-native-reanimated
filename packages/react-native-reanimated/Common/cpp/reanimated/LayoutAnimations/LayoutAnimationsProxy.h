@@ -260,6 +260,16 @@ struct TargetLayout {
   bool operator==(const TargetLayout &other) const = default;
 };
 
+// A gesture can take over a run before the run reaches its target. The start of the gesture then moves on to that
+// target, so that a cancelled gesture ends there.
+struct SettlingStart {
+  ShadowView from;
+  ShadowView to;
+  double contentOpacityFrom = 1;
+  std::optional<AncestorClipRange> clip;
+  std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
+};
+
 // The carrier is the view that the run animates, moved from its parent to the carrier layer of its layout root for the
 // time of the run. A new run moves its source. A run that reverses keeps its carrier, which is then its target.
 // When an ancestor of either end clips the view, a carrier in a carrier layer moves inside a clip.
@@ -294,6 +304,7 @@ struct SharedTransitionRun {
   std::chrono::steady_clock::time_point targetWindowDeadline;
   bool restoreCarrierOnFinish = false;
   std::optional<CarrierClip> clip;
+  std::optional<SettlingStart> settlingStart;
   // The scroll positions on the path of the target that the end of the run includes.
   std::vector<ScrollPosition> targetScroll;
   bool sourceDrawsWithinFrame = false;
@@ -627,7 +638,18 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       const ShadowView &after,
       const Props::Shared &frameProps,
       const std::shared_ptr<Serializable> &config) const;
-  void applyProgressAnimations();
+  void applyProgressAnimations() const;
+  void applyProgressAnimation(SharedTransitionRun &run) const;
+  LayoutAnimation *progressAnimationOf(const SharedTransitionRun &run) const;
+  std::optional<SettlingStart> settlingStartOf(const SharedTransitionRun &run) const;
+  LayoutAnimation *settleGestureStart(SharedTransitionRun &run) const;
+  void followSettlingStarts() const;
+  jsi::Value progressStyle(
+      const SharedTransitionRun &run,
+      const LayoutAnimation &animation,
+      const ShadowView &start,
+      const ShadowView &target,
+      double progress) const;
   bool followSharedTransitionTargets(const PropsParserContext &propsParserContext, bool onlyPlacedNatively) const;
   bool followSharedTransitionTarget(SharedTransitionRun &run, const PropsParserContext &propsParserContext) const;
   bool carriesRunningRun(const SharedTransitionRun &run) const;
@@ -833,7 +855,9 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       ShadowViewMutationList &mutations,
       const PropsParserContext &propsParserContext) const;
   bool restartsAtRoot(const SharedTransitionRun &run) const;
-  react::Point carriedDistance(const std::shared_ptr<LightNode> &carrier) const;
+  react::Point carriedDistance(
+      const std::shared_ptr<LightNode> &carrier,
+      ShadowView SettlingStart::*settlingEnd = nullptr) const;
   ShadowView movedCarrierTarget(Tag tag, react::Point offset) const;
   ShadowView inParentSpace(const ShadowView &snapshot, const std::shared_ptr<LightNode> &node) const;
   react::Point originOnScreen(const std::shared_ptr<LightNode> &node) const;

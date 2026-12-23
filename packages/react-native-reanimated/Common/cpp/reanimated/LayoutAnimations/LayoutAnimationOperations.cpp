@@ -737,6 +737,7 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperations() const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   flushLayoutAnimationOperationsLocked();
   followTargetsPlacedNatively();
+  followSettlingStarts();
 }
 
 void LayoutAnimationsProxy::cancelLayoutAnimation(const Tag tag) const {

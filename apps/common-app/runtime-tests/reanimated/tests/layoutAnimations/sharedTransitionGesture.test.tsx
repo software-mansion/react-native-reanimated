@@ -167,7 +167,13 @@ function DeferredScreen({
   );
 }
 
-function NestedScreens({ innerMounted = true }: { innerMounted?: boolean }) {
+function NestedScreens({
+  innerMounted = true,
+  sourceActive = true,
+}: {
+  innerMounted?: boolean;
+  sourceActive?: boolean;
+}) {
   const sourceScreen = useTestRef('nestedGestureSourceScreen');
   const targetScreen = useTestRef('nestedGestureTargetScreen');
   const outer = useTestRef('nestedGestureOuter');
@@ -180,7 +186,7 @@ function NestedScreens({ innerMounted = true }: { innerMounted?: boolean }) {
         enabled
         activityState={2}
         style={styles.screen}>
-        <SharedTransitionBoundary isActive={false}>
+        <SharedTransitionBoundary isActive={!sourceActive}>
           <Animated.View
             sharedTransitionTag="nested-gesture-outer"
             sharedTransitionStyle={transition}
@@ -199,7 +205,7 @@ function NestedScreens({ innerMounted = true }: { innerMounted?: boolean }) {
         enabled
         activityState={2}
         style={styles.screen}>
-        <SharedTransitionBoundary isActive>
+        <SharedTransitionBoundary isActive={sourceActive}>
           <Animated.View
             ref={outer}
             sharedTransitionTag="nested-gesture-outer"
@@ -1221,24 +1227,8 @@ describe('Endpoint visibility after a cancelled Screen gesture', () => {
   gestureTest(
     'keeps the grid endpoint hidden when a reverse gesture interrupts its forward carrier',
     async () => {
-      await mockAnimationTimer({ autoAdvance: false });
-      await render(<Screens sourceActive={false} />);
-      await waitForNotification('gesture-source-appeared');
-      await waitForNotification('gesture-target-appeared');
-      const target = getTestComponent('gestureTarget').getTag();
-      const originalParent = await observer().observeParent(target);
-      await render(<Screens />);
-      await waitForFrames(3);
-      await advanceAnimationTimer(15000);
-      await expectCarrier(target, 105);
-      const sourceScreen = getTestComponent('gestureSourceScreen').getTag();
-      const targetScreen = getTestComponent('gestureTargetScreen').getTag();
-      await observer().emitScreenTransitionProgress(
-        targetScreen,
-        0.25,
-        false,
-        false
-      );
+      const { sourceScreen, target, originalParent } =
+        await interruptForwardRun();
       await waitForFrames(3);
       await observer().emitScreenGestureCancel(sourceScreen);
       await expectTargetOpacity(0);
@@ -1248,25 +1238,33 @@ describe('Endpoint visibility after a cancelled Screen gesture', () => {
   );
 
   gestureTest(
-    'follows its own slot when a reverse gesture interrupts its forward carrier',
+    'returns to the source while the finger rests or moves back after it interrupts a forward carrier',
     async () => {
-      await mockAnimationTimer({ autoAdvance: false });
-      await render(<Screens sourceActive={false} />);
-      await waitForNotification('gesture-source-appeared');
-      await waitForNotification('gesture-target-appeared');
-      const target = getTestComponent('gestureTarget').getTag();
-      await render(<Screens />);
-      await waitForFrames(3);
-      await advanceAnimationTimer(15000);
-      await expectCarrier(target, 105);
-      const targetScreen = getTestComponent('gestureTargetScreen').getTag();
+      const { sourceScreen, target, targetScreen } =
+        await interruptForwardRun();
+      await expectCarrier(target, 82.5);
       await observer().emitScreenTransitionProgress(
         targetScreen,
-        0.25,
+        0,
         false,
         false
       );
-      await waitForFrames(3);
+      await expectCarrier(target, 60);
+      await expectEventually(() => carrierColor(target)).toBe(
+        styles.source.backgroundColor,
+        ComparisonMode.COLOR
+      );
+      await observer().emitScreenGestureCancel(sourceScreen);
+      await expectCarrier(getTestComponent('gestureSource').getTag(), 60);
+      await expectTargetOpacity(0);
+    }
+  );
+
+  gestureTest(
+    'follows its own slot when a reverse gesture interrupts its forward carrier',
+    async () => {
+      const { target, targetScreen } = await interruptForwardRun();
+      await expectCarrier(target, 82.5);
       const before = (await observer().observeLocationOnScreen(target))!.y;
       await render(<Screens targetOffset={100} />);
       await waitForFrames(3);
@@ -1465,7 +1463,56 @@ describe('Nested shared view during native Screen progress', () => {
       await expectGone(inner);
     }
   );
+
+  gestureTest(
+    'keeps a removed nested view in place when a gesture interrupts its run',
+    async () => {
+      await mockAnimationTimer({ autoAdvance: false });
+      await render(<NestedScreens />);
+      await waitForNotification('nested-gesture-source-appeared');
+      await waitForNotification('nested-gesture-target-appeared');
+      for (const sourceActive of [false, true]) {
+        await render(<NestedScreens sourceActive={sourceActive} />);
+        await waitForFrames(3);
+        await advanceAnimationTimer(10000);
+      }
+      const targetScreen = getTestComponent(
+        'nestedGestureTargetScreen'
+      ).getTag();
+      const outer = getTestComponent('nestedGestureOuter').getTag();
+      const inner = getTestComponent('nestedGestureInner').getTag();
+      await observer().emitScreenTransitionProgress(
+        targetScreen,
+        0.25,
+        false,
+        false
+      );
+      await waitForFrames(2);
+      await render(<NestedScreens innerMounted={false} />);
+      await waitForFrames(30);
+      const outerX = await mountedX(outer);
+      if (outerX === undefined) {
+        throw new Error('The outer carrier is not mounted');
+      }
+      // The inner view moves by 20 inside the outer view.
+      await expectEventually(() => mountedX(inner)).toBe(
+        outerX + 5,
+        ComparisonMode.PIXEL
+      );
+      await expectEventually(() => mountedY(inner)).toBe(
+        await mountedY(outer),
+        ComparisonMode.PIXEL
+      );
+    }
+  );
 });
+
+function mountedY(tag: number) {
+  return runOnUIBlocking(() => {
+    'worklet';
+    return global._obtainMountedViewProps(tag, false)?.y;
+  });
+}
 
 function mountedX(tag: number) {
   return runOnUIBlocking(() => {
@@ -1782,6 +1829,28 @@ async function startGestureWithHiddenTarget() {
   await advanceAnimationTimer(30000);
   await expectTargetOpacity(0);
   return beginGesture();
+}
+
+async function interruptForwardRun() {
+  await mockAnimationTimer({ autoAdvance: false });
+  await render(<Screens sourceActive={false} />);
+  await waitForNotification('gesture-source-appeared');
+  await waitForNotification('gesture-target-appeared');
+  const target = getTestComponent('gestureTarget').getTag();
+  const originalParent = await observer().observeParent(target);
+  await render(<Screens />);
+  await waitForFrames(3);
+  await advanceAnimationTimer(15000);
+  await expectCarrier(target, 105);
+  const sourceScreen = getTestComponent('gestureSourceScreen').getTag();
+  const targetScreen = getTestComponent('gestureTargetScreen').getTag();
+  await observer().emitScreenTransitionProgress(
+    targetScreen,
+    0.25,
+    false,
+    false
+  );
+  return { sourceScreen, targetScreen, target, originalParent };
 }
 
 async function beginGesture() {

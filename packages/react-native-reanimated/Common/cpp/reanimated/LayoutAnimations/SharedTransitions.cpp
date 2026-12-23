@@ -5,6 +5,7 @@
 #include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsUtils.h>
+#include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 #include <reanimated/LayoutAnimations/SharedTransitionValuesFactory.h>
 #include <reanimated/Tools/FeatureFlags.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
@@ -22,6 +23,7 @@ namespace reanimated {
 namespace {
 // A screen that UIKit presents enters the window in less time than this.
 constexpr auto kTargetWindowWait = std::chrono::milliseconds(500);
+constexpr std::chrono::duration<double, std::milli> kGestureStartSettleTime{250};
 } // namespace
 
 #ifdef ANDROID
@@ -460,6 +462,9 @@ void LayoutAnimationsProxy::handleProgressTransition(
             asCarrierView(target, run.carrier, propsParserContext),
             carrierFrameProps(run, target, carrierViewOnScreen(run), propsParserContext),
             config);
+        if (run.settlingStart) {
+          schedulePullOnNextFrame();
+        }
       }
       hideTransitioningViews(BEFORE, transaction, propsParserContext);
       hideTransitioningViews(AFTER, transaction, propsParserContext);
@@ -501,48 +506,130 @@ void LayoutAnimationsProxy::handleProgressTransition(
 
 // Called from onTransitionProgress on the UI thread. pullTransaction can run off the UI thread, so it must not call
 // worklets.
-void LayoutAnimationsProxy::applyProgressAnimations() {
-  for (const auto &run : activeSharedTransitionRuns()) {
-    if (run.driver != SharedTransitionDriver::GESTURE) {
-      continue;
+void LayoutAnimationsProxy::applyProgressAnimations() const {
+  for (auto &run : activeSharedTransitionRuns()) {
+    if (run.driver == SharedTransitionDriver::GESTURE) {
+      applyProgressAnimation(run);
     }
-    const auto tag = run.carrier->current.tag;
-    if (layoutAnimationPhase(tag) == LayoutAnimationPhase::QUEUED) {
-      continue;
+  }
+}
+
+void LayoutAnimationsProxy::applyProgressAnimation(SharedTransitionRun &run) const {
+  const auto tag = run.carrier->current.tag;
+  if (layoutAnimationPhase(tag) == LayoutAnimationPhase::QUEUED) {
+    return;
+  }
+  auto *animation = run.settlingStart ? settleGestureStart(run) : progressAnimationOf(run);
+  if (!animation) {
+    return;
+  }
+  if (const auto &contentFade = run.contentFade) {
+    const auto &[from, to] = contentFade->range;
+    const auto fadeProgress = std::clamp(transition_->progress / fadeLength(*contentFade), 0.0, 1.0);
+    animation->contentOpacity = from + fadeProgress * (to - from);
+  }
+  if (run.clip) {
+    animation->clipProgress = transition_->progress;
+  }
+  const auto style = progressStyle(run, *animation, animation->startView, animation->finalView, transition_->progress);
+  if (style.isObject()) {
+    progressLayoutAnimation(tag, style.asObject(uiRuntime_));
+  }
+}
+
+LayoutAnimation *LayoutAnimationsProxy::progressAnimationOf(const SharedTransitionRun &run) const {
+  const auto it = layoutAnimations_.find(run.carrier->current.tag);
+  if (it == layoutAnimations_.end() || it->second.type != LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS) {
+    return nullptr;
+  }
+  react_native_assert(it->second.config && "Progress shared transition without a progress animation");
+  return it->second.config ? &it->second : nullptr;
+}
+
+jsi::Value LayoutAnimationsProxy::progressStyle(
+    const SharedTransitionRun &run,
+    const LayoutAnimation &animation,
+    const ShadowView &start,
+    const ShadowView &target,
+    const double progress) const {
+  auto values = SharedTransitionValuesFactory(uiRuntime_).create(start, target);
+  if (run.clip) {
+    setClipValues(uiRuntime_, values, run.clip->range);
+  }
+  values.setProperty(uiRuntime_, "windowWidth", window_.width);
+  values.setProperty(uiRuntime_, "windowHeight", window_.height);
+  const auto progressAnimation = animation.config->toJSValue(uiRuntime_).asObject(uiRuntime_).asFunction(uiRuntime_);
+  auto style = jsi::Value::undefined();
+  LayoutAnimationsManager::runGuardedOnUIRuntime(
+      uiRuntime_, "progressAnimation", [&](jsi::Runtime &rt) { style = progressAnimation.call(rt, values, progress); });
+  return style;
+}
+
+std::optional<SettlingStart> LayoutAnimationsProxy::settlingStartOf(const SharedTransitionRun &run) const {
+  if (layoutAnimationPhase(run.carrier->current.tag) != LayoutAnimationPhase::RUNNING) {
+    return std::nullopt;
+  }
+  return SettlingStart{
+      .from = carrierViewOnScreen(run),
+      .to = carrierAnimation(run).finalView,
+      .contentOpacityFrom = run.contentFade ? contentOpacityOnScreen(run) : 1,
+      .clip = run.clip ? std::optional(AncestorClipRange{carrierClipOnScreen(run), run.clip->range.to}) : std::nullopt,
+  };
+}
+
+LayoutAnimation *LayoutAnimationsProxy::settleGestureStart(SharedTransitionRun &run) const {
+  auto *animation = progressAnimationOf(run);
+  if (!animation) {
+    run.settlingStart.reset();
+    return nullptr;
+  }
+  const auto &[from, to, contentOpacityFrom, clip, startTime] = *run.settlingStart;
+  const auto elapsed = std::min((std::chrono::steady_clock::now() - startTime) / kGestureStartSettleTime, 1.0);
+  const auto settled = elapsed * (2 - elapsed);
+  if (run.contentFade) {
+    const double contentOpacityTo = run.carrier == run.source ? 1 : 0;
+    run.contentFade->range.from = contentOpacityFrom + settled * (contentOpacityTo - contentOpacityFrom);
+  }
+  if (run.clip && clip) {
+    run.clip->range.from = interpolateClip(*clip, settled);
+  }
+  auto start = to;
+#if REACT_NATIVE_VERSION_MINOR >= 89
+  if (const auto fontSize = textFontSizeAt(from, to, settled)) {
+    if (auto textState = textStateWithFontSize(to, *fontSize)) {
+      start.state = std::move(textState);
     }
-    const auto layoutAnimationIt = layoutAnimations_.find(tag);
-    if (layoutAnimationIt == layoutAnimations_.end() ||
-        layoutAnimationIt->second.type != LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS) {
-      continue;
-    }
-    auto &layoutAnimation = layoutAnimationIt->second;
-    if (const auto &contentFade = run.contentFade) {
-      const auto &[from, to] = contentFade->range;
-      const auto fadeProgress = std::clamp(transition_->progress / fadeLength(*contentFade), 0.0, 1.0);
-      layoutAnimation.contentOpacity = from + fadeProgress * (to - from);
-    }
-    if (run.clip) {
-      layoutAnimation.clipProgress = transition_->progress;
-    }
-    react_native_assert(layoutAnimation.config && "Progress shared transition without a progress animation");
-    if (!layoutAnimation.config) {
-      continue;
-    }
-    auto values =
-        SharedTransitionValuesFactory(uiRuntime_).create(layoutAnimation.startView, layoutAnimation.finalView);
-    if (run.clip) {
-      setClipValues(uiRuntime_, values, run.clip->range);
-    }
-    values.setProperty(uiRuntime_, "windowWidth", window_.width);
-    values.setProperty(uiRuntime_, "windowHeight", window_.height);
-    const auto progressAnimation =
-        layoutAnimation.config->toJSValue(uiRuntime_).asObject(uiRuntime_).asFunction(uiRuntime_);
-    auto style = jsi::Value::undefined();
-    LayoutAnimationsManager::runGuardedOnUIRuntime(uiRuntime_, "progressAnimation", [&](jsi::Runtime &rt) {
-      style = progressAnimation.call(rt, values, transition_->progress);
-    });
+  }
+#endif
+  if (elapsed < 1) {
+    const auto style = progressStyle(run, *animation, from, to, settled);
     if (style.isObject()) {
-      progressLayoutAnimation(tag, style.asObject(uiRuntime_));
+      const PropsParserContext propsParserContext{surfaceId_, *contextContainer_};
+      start.props = componentDescriptorRegistry_->at(to.componentHandle)
+                        .cloneProps(propsParserContext, to.props, RawProps(uiRuntime_, jsi::Value(uiRuntime_, style)));
+      updateLayoutMetrics(start.layoutMetrics, Frame(uiRuntime_, style.asObject(uiRuntime_)));
+    }
+  }
+  // The worklet can end the animation of its carrier.
+  animation = progressAnimationOf(run);
+  if (animation) {
+    animation->startView = std::move(start);
+  }
+  if (elapsed == 1) {
+    run.settlingStart.reset();
+  }
+  return animation;
+}
+
+// The progress events stop while the finger does not move.
+void LayoutAnimationsProxy::followSettlingStarts() const {
+  if (!transition_) {
+    return;
+  }
+  for (auto &run : activeSharedTransitionRuns()) {
+    if (run.settlingStart) {
+      applyProgressAnimation(run);
+      schedulePullOnNextFrame();
     }
   }
 }
@@ -1161,6 +1248,8 @@ SharedTransitionRun &LayoutAnimationsProxy::startSharedTransitionRun(
         nested,
         transaction,
         propsParserContext);
+  } else {
+    run->settlingStart = driver == SharedTransitionDriver::GESTURE ? settlingStartOf(*run) : std::nullopt;
   }
 #ifdef __APPLE__
   transaction.startedSources.push_back(nodes[BEFORE]);
@@ -1741,12 +1830,18 @@ void LayoutAnimationsProxy::moveNestedCarrierToRoot(
   if (const auto animationIt = layoutAnimations_.find(tag); animationIt != layoutAnimations_.end()) {
     animationIt->second.startView.layoutMetrics.frame.origin += startOffset - offset;
   }
+  if (auto &settling = run.settlingStart) {
+    settling->from.layoutMetrics.frame.origin += offset - carriedDistance(node, &SettlingStart::from);
+    settling->to.layoutMetrics.frame.origin += offset - carriedDistance(node, &SettlingStart::to);
+  }
   takeTargetScroll(run);
   mutations.push_back(ShadowViewMutation::InsertMutation(carrierHostTag(node), view, carrierHostIndex(node)));
 }
 
 // How far the carriers that move a nested carrier moved it since their runs started.
-react::Point LayoutAnimationsProxy::carriedDistance(const std::shared_ptr<LightNode> &carrier) const {
+react::Point LayoutAnimationsProxy::carriedDistance(
+    const std::shared_ptr<LightNode> &carrier,
+    ShadowView SettlingStart::*settlingEnd) const {
   react::Point distance{};
   for (auto node = carrierAncestorOf(carrier); node;
        node = node->placement() == CarrierPlacement::AT_ROOT ? nullptr : carrierAncestorOf(node)) {
@@ -1755,7 +1850,9 @@ react::Point LayoutAnimationsProxy::carriedDistance(const std::shared_ptr<LightN
       break;
     }
     const auto &animation = carrierAnimation(*carried);
-    distance += animation.currentView.layoutMetrics.frame.origin - animation.startView.layoutMetrics.frame.origin;
+    const auto &start =
+        settlingEnd && carried->settlingStart ? (*carried->settlingStart).*settlingEnd : animation.startView;
+    distance += animation.currentView.layoutMetrics.frame.origin - start.layoutMetrics.frame.origin;
   }
   return distance;
 }
