@@ -720,6 +720,200 @@ if (Platform.OS === 'ios') {
       }
     );
   });
+
+  describe('Shared transition to a modal that replaces another modal', () => {
+    // UIKit presents the new modal after the old one closes, which takes longer than TARGET_WINDOW_WAIT.
+    test.each([
+      {
+        name: 'built-in',
+        builder: () => SharedTransition.duration(TARGET_WINDOW_WAIT / 2),
+      },
+      { name: 'custom', builder: customTransitionBuilder },
+    ])('lands the ${name} animation in the new modal', async ({ builder }) => {
+      const id = sheetTestId++;
+      const opened = `replacedModalOpened${id}`;
+      const replaced = `replacedModalReplaced${id}`;
+      const dismissed = `replacedModalDismissed${id}`;
+      const landed = makeMutable(false);
+      const openTransition = builder().withCallback((finished) => {
+        'worklet';
+        if (finished) notify(opened);
+      });
+      const replaceTransition = builder().withCallback((finished) => {
+        'worklet';
+        landed.value = finished;
+        notify(replaced);
+      });
+      const show = (phase: ReplacedModalPhase) =>
+        render(
+          <ReplacedModal
+            phase={phase}
+            openTransition={openTransition}
+            replaceTransition={replaceTransition}
+            dismissed={dismissed}
+          />
+        );
+      await show('source');
+      await waitForFrames(10);
+      try {
+        await show('first');
+        await waitForNotification(opened);
+        await show('second');
+        await waitForNotification(replaced);
+        const result = await runOnUIBlocking(() => {
+          'worklet';
+          return landed.value;
+        });
+        expect(result).toBe(true);
+      } finally {
+        await show('closed');
+        await waitForNotification(dismissed);
+        await render(null);
+      }
+    });
+  });
+
+  describe('Shared transition to a Modal that never shows', () => {
+    // React Native does not retry a Modal that UIKit refuses to present because another one is open.
+    test.each([
+      { name: 'built-in', builder: linearTransitionBuilder },
+      { name: 'custom', builder: customTransitionBuilder },
+    ])(
+      'puts the view of the ${name} animation back in the open Modal',
+      async ({ builder }) => {
+        const shown = `neverShownModalSource${sheetTestId++}`;
+        const { callbacks, transition } = countedCallbacks(builder());
+        const show = (secondOpen: boolean) =>
+          render(
+            <TwoModals
+              secondOpen={secondOpen}
+              transition={transition}
+              shown={shown}
+            />
+          );
+        await show(false);
+        await waitForNotification(shown);
+        await waitForFrames(10);
+        const sourceTag = getTestComponent('openModalSource').getTag();
+        const parent = await RuntimeTestObserver!.observeParent(sourceTag);
+        try {
+          await show(true);
+          await expectReportedCallbacks(callbacks, 0, 1);
+          await expectEventually(() =>
+            RuntimeTestObserver!.observeParent(sourceTag)
+          ).toBe(parent);
+        } finally {
+          await render(null);
+        }
+      }
+    );
+  });
+}
+
+function TwoModals({
+  secondOpen,
+  transition,
+  shown,
+}: {
+  secondOpen: boolean;
+  transition: SharedTransition;
+  shown: string;
+}) {
+  const sourceRef = useTestRef('openModalSource');
+  return (
+    <View style={styles.root}>
+      <Modal visible animationType="none" onShow={() => notify(shown)}>
+        <SharedTransitionBoundary isActive={!secondOpen}>
+          <View collapsable={false} style={styles.content}>
+            <Animated.View
+              ref={sourceRef}
+              sharedTransitionTag="twoModals"
+              sharedTransitionStyle={transition}
+              style={styles.sheetSource}
+            />
+          </View>
+        </SharedTransitionBoundary>
+      </Modal>
+      <Modal visible={secondOpen} animationType="none">
+        <SharedTransitionBoundary isActive={secondOpen}>
+          <View collapsable={false} style={styles.content}>
+            <Animated.View
+              sharedTransitionTag="twoModals"
+              sharedTransitionStyle={transition}
+              style={styles.sheetTarget}
+            />
+          </View>
+        </SharedTransitionBoundary>
+      </Modal>
+    </View>
+  );
+}
+
+type ReplacedModalPhase = 'source' | 'first' | 'second' | 'closed';
+
+function ReplacedModal({
+  phase,
+  openTransition,
+  replaceTransition,
+  dismissed,
+}: {
+  phase: ReplacedModalPhase;
+  openTransition: SharedTransition;
+  replaceTransition: SharedTransition;
+  dismissed: string;
+}) {
+  const modal = phase === 'first' || phase === 'second' ? phase : null;
+  return (
+    <NativeScreenStack
+      style={styles.root}
+      onFinishTransitioning={() => {
+        if (phase === 'closed') notify(dismissed);
+      }}>
+      <Screen isNativeStack activityState={2} style={styles.root}>
+        <ReplacedModalBox
+          active={!modal}
+          transition={openTransition}
+          style={styles.sheetSource}
+        />
+      </Screen>
+      {modal && (
+        <Screen
+          key={modal}
+          isNativeStack
+          activityState={2}
+          style={styles.root}
+          stackPresentation="modal">
+          <ReplacedModalBox
+            active
+            transition={replaceTransition}
+            style={modal === 'first' ? styles.sheetTarget : styles.flipTarget}
+          />
+        </Screen>
+      )}
+    </NativeScreenStack>
+  );
+}
+
+function ReplacedModalBox({
+  active,
+  transition,
+  style,
+}: {
+  active: boolean;
+  transition: SharedTransition;
+  style: StyleProp<ViewStyle>;
+}) {
+  return (
+    <SharedTransitionBoundary isActive={active}>
+      <View collapsable={false} style={styles.content}>
+        <Animated.View
+          sharedTransitionTag="replacedModal"
+          sharedTransitionStyle={transition}
+          style={style}
+        />
+      </View>
+    </SharedTransitionBoundary>
+  );
 }
 
 // About 0.65 s of a flight of DURATION. The flip takes about 0.6 s.

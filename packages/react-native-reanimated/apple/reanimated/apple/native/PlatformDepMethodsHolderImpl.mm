@@ -246,6 +246,13 @@ IsMovedByContainerTransitionFunction makeIsMovedByContainerTransitionFunction(RE
     return [overlays isViewWithTagMovedByContainerTransition:tag];
   };
 }
+
+IsModalTransitioningFunction makeIsModalTransitioningFunction(REASharedTransitionOverlays *overlays)
+{
+  return [overlays](SurfaceId surfaceId) {
+    return [overlays isModalTransitioningOverSurface:surfaceId];
+  };
+}
 #endif
 
 ReadMountedViewPropsFunction makeReadMountedViewPropsFunction(REANodesManager *nodesManager)
@@ -343,6 +350,7 @@ PlatformDepMethodsHolder makePlatformDepMethodsHolder(
   SetSharedTransitionOverlayFunction setSharedTransitionOverlayFunction;
   NativeViewPlacementFunction nativeViewPlacementFunction;
   IsMovedByContainerTransitionFunction isMovedByContainerTransitionFunction;
+  IsModalTransitioningFunction isModalTransitioningFunction;
 #if TARGET_OS_IOS
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     REASharedTransitionOverlays *sharedTransitionOverlays =
@@ -350,6 +358,7 @@ PlatformDepMethodsHolder makePlatformDepMethodsHolder(
     setSharedTransitionOverlayFunction = makeSetSharedTransitionOverlayFunction(sharedTransitionOverlays);
     nativeViewPlacementFunction = makeNativeViewPlacementFunction(sharedTransitionOverlays);
     isMovedByContainerTransitionFunction = makeIsMovedByContainerTransitionFunction(sharedTransitionOverlays);
+    isModalTransitioningFunction = makeIsModalTransitioningFunction(sharedTransitionOverlays);
   }
 #endif
 
@@ -389,6 +398,7 @@ PlatformDepMethodsHolder makePlatformDepMethodsHolder(
       setSharedTransitionOverlayFunction,
       nativeViewPlacementFunction,
       isMovedByContainerTransitionFunction,
+      isModalTransitioningFunction,
       synchronouslyUpdateUIPropsFunction,
       getAnimationTimestamp,
       isSensorAvailableFunction,

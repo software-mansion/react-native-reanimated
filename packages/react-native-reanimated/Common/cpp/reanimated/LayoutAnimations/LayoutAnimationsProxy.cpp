@@ -125,6 +125,7 @@ LayoutAnimationsProxy::LayoutAnimationsProxy(
   setSharedTransitionOverlay_ = dependencies.setSharedTransitionOverlay;
   nativeViewPlacement_ = dependencies.nativeViewPlacement;
   isMovedByContainerTransition_ = dependencies.isMovedByContainerTransition;
+  isModalTransitioning_ = dependencies.isModalTransitioning;
 #endif
 #ifdef ANDROID
   releaseViewTransitions_ = dependencies.releaseViewTransitions;
