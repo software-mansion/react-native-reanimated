@@ -19,12 +19,20 @@ class SerializableObject : public Serializable {
       const facebook::jsi::Object &object,
       const facebook::jsi::Value &nativeStateSource);
 
+  explicit SerializableObject(
+      std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data,
+      std::shared_ptr<facebook::jsi::NativeState> nativeState = nullptr)
+      : Serializable(ValueType::ObjectType), data_(std::move(data)), nativeState_(std::move(nativeState)) {}
+
+  SerializableObject(
+      facebook::jsi::Runtime &,
+      std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data,
+      std::shared_ptr<facebook::jsi::NativeState> nativeState = nullptr)
+      : Serializable(ValueType::ObjectType), data_(std::move(data)), nativeState_(std::move(nativeState)) {}
+
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
  protected:
-  explicit SerializableObject(std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data)
-      : Serializable(ValueType::ObjectType), data_(std::move(data)) {}
-
   std::vector<std::pair<std::string, std::shared_ptr<Serializable>>> data_;
   std::shared_ptr<facebook::jsi::NativeState> nativeState_;
 };

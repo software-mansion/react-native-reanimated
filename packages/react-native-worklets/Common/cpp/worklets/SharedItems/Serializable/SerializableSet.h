@@ -4,6 +4,7 @@
 #include <worklets/SharedItems/Serializable/Serializable.h>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace worklets {
@@ -11,6 +12,9 @@ namespace worklets {
 class SerializableSet : public Serializable {
  public:
   SerializableSet(facebook::jsi::Runtime &rt, const facebook::jsi::Array &values);
+
+  explicit SerializableSet(std::vector<std::shared_ptr<Serializable>> &&data)
+      : Serializable(ValueType::SetType), data_(std::move(data)) {}
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 

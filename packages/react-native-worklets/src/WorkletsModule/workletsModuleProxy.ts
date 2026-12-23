@@ -121,6 +121,30 @@ export interface WorkletsModuleProxy {
     shouldPersistRemote: boolean
   ): SerializableRef<object>;
 
+  createSerializableNative<TValue>(
+    value: TValue,
+    shouldPersistRemote: boolean,
+    mappingEntries: WeakMap<object, unknown> | undefined,
+    serializableMappingFlag: symbol | undefined,
+    remoteFunctionBearingFlag: symbol | undefined,
+    cacheRemoteFunctionBearing:
+      | ((
+          value: object,
+          clone: SerializableRef<unknown>,
+          shouldPersistRemote: boolean,
+          isRemoteFunction: boolean
+        ) => void)
+      | undefined,
+    fallbackSerializer:
+      | ((
+          value: unknown,
+          shouldPersistRemote: boolean,
+          depth: number
+        ) => [SerializableRef<unknown>, boolean] | SerializableRef<unknown>)
+      | undefined,
+    onRemoteFunction: (() => void) | undefined
+  ): SerializableRef<TValue>;
+
   /**
    * Returns an opaque marker that refers to `serializable` without owning it.
    * `serializableMappingCache` stores it for clones that hold a JS function.

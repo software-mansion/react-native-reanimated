@@ -5,9 +5,12 @@
 import { TurboModuleRegistry } from 'react-native';
 import {
   createSerializable,
+  getSerializableMapping,
+  isSerializableRef,
   scheduleOnRN,
   scheduleOnRuntime,
   scheduleOnUI,
+  serializableMappingCache,
 } from 'react-native-worklets';
 
 import {
@@ -709,6 +712,155 @@ describe('Test createSerializable', () => {
         );
         expect(errorMessage).toInclude('anonymous');
         expect(errorMessage).toInclude('on the ' + runtimeName + ' Runtime');
+      });
+
+      test('Map and Set subclasses with overridden forEach use iterators safely', async () => {
+        let escapedMapCb: ((...args: any[]) => void) | undefined;
+        let escapedSetCb: ((...args: any[]) => void) | undefined;
+
+        class CustomMap<K, V> extends Map<K, V> {
+          override forEach(cb: any) {
+            escapedMapCb = cb;
+          }
+        }
+        class CustomSet<T> extends Set<T> {
+          override forEach(cb: any) {
+            escapedSetCb = cb;
+          }
+        }
+
+        const customMap = new CustomMap<string, number>([
+          ['a', 1],
+          ['b', 2],
+        ]);
+        const customSet = new CustomSet<number>([10, 20, 30]);
+
+        createSerializable(customMap);
+        createSerializable(customSet);
+
+        expect(escapedMapCb).toBeUndefined();
+        expect(escapedSetCb).toBeUndefined();
+
+        scheduleOnTarget(() => {
+          'worklet';
+          const checks = [
+            customMap instanceof Map,
+            customMap.size === 2,
+            customMap.get('a') === 1,
+            customMap.get('b') === 2,
+            customSet instanceof Set,
+            customSet.size === 3,
+            customSet.has(10),
+            customSet.has(20),
+            customSet.has(30),
+          ];
+          scheduleOnRN(callbackPass, checks.every(Boolean));
+        });
+        await waitForNotification(PASS_NOTIFICATION);
+        expect(result).toBe(true);
+      });
+
+      test('second remote function container uses weak cache ownership', async () => {
+        const firstCallback = () => 1;
+        const container: { callback?: () => unknown } = {};
+        container.callback = () => container;
+
+        createSerializable([firstCallback, container]);
+
+        const cachedContainer = serializableMappingCache.get(container);
+        expect(cachedContainer).not.toBeUndefined();
+        expect(isSerializableRef(cachedContainer)).toBe(false);
+      });
+
+      test('shared child aliasing with shouldPersistRemote preserves identity', async () => {
+        const child = { count: 0 };
+        const parent = { left: child, right: child };
+        const arr8 = [child, 1, 2, 3, 4, 5, 6, child];
+        const arr9 = [child, 1, 2, 3, 4, 5, 6, 7, child];
+
+        createSerializable(parent, true);
+        createSerializable(arr8, true);
+        createSerializable(arr9, true);
+
+        expect(getSerializableMapping(child)).not.toBeUndefined();
+
+        scheduleOnTarget(() => {
+          'worklet';
+          const checks = [
+            parent.left === parent.right,
+            arr8.length === 8,
+            arr8[0] === arr8[7],
+            arr9.length === 9,
+            arr9[0] === arr9[8],
+            parent.left === arr8[0],
+            parent.left === arr9[0],
+          ];
+          scheduleOnRN(callbackPass, checks.every(Boolean));
+        });
+        await waitForNotification(PASS_NOTIFICATION);
+        expect(result).toBe(true);
+      });
+
+      test('inherited enumerable Object.prototype property is not copied as own property', async () => {
+        const inheritedKey = '__workletsTestInheritedProp__';
+        Object.defineProperty(Object.prototype, inheritedKey, {
+          value: 'inherited',
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+        const plain = { own: 42 };
+        try {
+          createSerializable(plain);
+        } finally {
+          delete (Object.prototype as any)[inheritedKey];
+        }
+
+        scheduleOnTarget(() => {
+          'worklet';
+          const checks = [
+            plain.own === 42,
+            !Object.prototype.hasOwnProperty.call(plain, inheritedKey),
+          ];
+          scheduleOnRN(callbackPass, checks.every(Boolean));
+        });
+        await waitForNotification(PASS_NOTIFICATION);
+        expect(result).toBe(true);
+      });
+
+      test('getter mutating sibling property matches Object.entries snapshot semantics', async () => {
+        const directMutation: any = {
+          get a() {
+            this.b = 99;
+            return 1;
+          },
+          b: 2,
+        };
+        const childMutation: any = {
+          a: {
+            get nested() {
+              childMutation.b = 999;
+              return 10;
+            },
+          },
+          b: 20,
+        };
+
+        createSerializable(directMutation);
+        createSerializable(childMutation);
+
+        scheduleOnTarget(() => {
+          'worklet';
+          const checks = [
+            directMutation.a === 1,
+            directMutation.b === 99,
+            childMutation.a.nested === 10,
+            childMutation.b === 20,
+          ];
+          scheduleOnRN(callbackPass, checks.every(Boolean));
+        });
+        await waitForNotification(PASS_NOTIFICATION);
+        expect(result).toBe(true);
       });
     });
   });
