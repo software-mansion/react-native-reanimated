@@ -1,0 +1,1 @@
+Add doc comments for shared element transitions (`sharedTransitionTag`, `SharedTransitionBoundary`, `SharedTransition`), and doc comment lines that point to `Animated.Text` and to CSS transitions and animations.

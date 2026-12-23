@@ -96,6 +96,11 @@ export function createAnimatedComponent<
  * - use `value` or `defaultValue` for those. It's added only to the inline
  * props (not to the base component props) so that `useAnimatedProps`, which
  * supplies raw values, keeps accepting `{ text: string }`.
+ *
+ * To show a shared value as text, pass it as a child of `Animated.Text`. An
+ * animated `TextInput` is not necessary.
+ *
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/core/animatedText
  */
 export function createAnimatedComponent(
   Component: typeof TextInput,

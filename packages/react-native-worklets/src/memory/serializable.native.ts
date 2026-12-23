@@ -272,7 +272,7 @@ export function createSerializable<TValue>(
   if (isHostObject(value)) {
     return cloneHostObject(value);
   }
-  if ((isPlainJSObject(value) || isFunction) && isWorkletFunction(value)) {
+  if (isWorkletFunction(value)) {
     return cloneWorklet(value, shouldPersistRemote, depth);
   }
   if (isSynchronizable(value)) {

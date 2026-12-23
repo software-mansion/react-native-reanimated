@@ -112,6 +112,11 @@ function HomeScreen({
 }) {
   const mode = useContext(ModeContext);
   const [scenario, setScenario] = useState<Scenario>('list');
+  const openDetails = (id: string) => {
+    if (navigation.isFocused()) {
+      navigation.navigate('Details', { id });
+    }
+  };
   return (
     <View style={styles.screen}>
       <Options options={SCENARIOS} selected={scenario} onSelect={setScenario} />
@@ -120,9 +125,7 @@ function HomeScreen({
         selected={mode}
         onSelect={setMode}
       />
-      {scenario === 'list' && (
-        <ItemList onPress={(id) => navigation.navigate('Details', { id })} />
-      )}
+      {scenario === 'list' && <ItemList onPress={openDetails} />}
       {scenario === 'player' && (
         <MiniPlayer onPress={() => navigation.navigate('Player')} />
       )}

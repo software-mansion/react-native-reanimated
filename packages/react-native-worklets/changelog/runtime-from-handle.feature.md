@@ -1,1 +1,0 @@
-Added `getWorkletRuntimeFromHandle` and `getHandleFromWorkletRuntime` to the stable C++ API, which convert between a C++ `WorkletRuntime` and the JavaScript object that `createWorkletRuntime` returns.

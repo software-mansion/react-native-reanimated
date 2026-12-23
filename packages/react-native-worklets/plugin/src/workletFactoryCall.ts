@@ -7,6 +7,7 @@ import {
   stringLiteral,
 } from '@babel/types';
 
+import { renameBinding } from './renameBinding';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
 import { moduleScopeReservedNames } from './types';
 import { makeWorkletFactory } from './workletFactory';
@@ -19,7 +20,7 @@ export function makeWorkletFactoryCall(
     const program = path.scope.getProgramParent();
     for (const name of moduleScopeReservedNames) {
       if (program.hasOwnBinding(name)) {
-        program.rename(name, program.generateUid(name));
+        renameBinding(program, name);
       }
     }
     for (
@@ -28,7 +29,7 @@ export function makeWorkletFactoryCall(
       scope = scope.parent
     ) {
       if (scope.hasOwnBinding('require')) {
-        scope.rename('require', scope.generateUid('require'));
+        renameBinding(scope, 'require');
       }
     }
   }

@@ -171,7 +171,7 @@ export function createWorkletRuntime(
   const customQueue =
     typeof queue === 'object' && queue !== null ? queue : undefined;
 
-  if (initializerFn && !isWorkletFunction(initializerFn)) {
+  if (initializerFn !== undefined && !isWorkletFunction(initializerFn)) {
     throw new Error(
       '[Worklets] The initializer passed to `createWorkletRuntime` is not a worklet.'
     );

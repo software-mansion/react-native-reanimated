@@ -10,6 +10,9 @@ import { makeMutable } from '../core';
  * values](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#shared-value)
  * in your components.
  *
+ * A style change that React state drives can be a CSS transition
+ * (`transitionProperty`), with no shared value.
+ *
  * @param initialValue - The value you want to be initially stored to a `.value`
  *   property. You can also pass a function that returns the initial value; it
  *   is called once on mount. Useful when the initial value is expensive to
@@ -20,6 +23,7 @@ import { makeMutable } from '../core';
  * @returns A shared value with a single `.value` property initially set to the
  *   `initialValue` - {@link SharedValue}.
  * @see https://docs.swmansion.com/react-native-reanimated/docs/core/useSharedValue
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/css-transitions/overview
  */
 export function useSharedValue<Value>(
   initialValue: Value | (() => Value)

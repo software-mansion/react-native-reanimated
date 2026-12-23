@@ -5,7 +5,12 @@ import type { StyleProps } from '../commonTypes';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
 import { isSharedValue } from '../isSharedValue';
 import { startMapper, stopMapper } from '../mappers';
-import { updateProps, updatePropsOnUI } from '../updateProps';
+import {
+  releaseProps,
+  updateProps,
+  updatePropsOnUI,
+  writeStaticStyle,
+} from '../updateProps';
 import type { ViewDescriptorsSet } from '../ViewDescriptorsSet';
 import { makeViewDescriptorsSet } from '../ViewDescriptorsSet';
 import type {
@@ -164,24 +169,32 @@ function getStaticTopLevelProps(
 }
 
 /**
- * A static value that replaces an inline shared value does not reach the view
- * through React: with the animation backend React skips a value that equals the
- * cached first-render value, and without it the last value the shared value
- * wrote overrides it. So it has to be written like an animated value.
+ * Keys that left the inline set and no animated handle drives, so React owns
+ * them again.
  */
-function getStaticReplacements(
+function getReleasedKeys(
   previousInlineProps: UnknownRecord,
   inlineProps: UnknownRecord,
-  staticProps: UnknownRecord,
   animatedKeys: Set<string>
+): string[] {
+  return Object.keys(previousInlineProps).filter(
+    (key) => !(key in inlineProps) && !animatedKeys.has(key)
+  );
+}
+
+/**
+ * A static value that replaces an inline shared value does not reach the view
+ * through React: React skips a value that equals the cached first-render value,
+ * and on the old native path the last value the shared value wrote overrides
+ * it. So it has to be written like an animated value.
+ */
+function getStaticReplacements(
+  releasedKeys: string[],
+  staticProps: UnknownRecord
 ): UnknownRecord | null {
   let replacements: UnknownRecord | null = null;
-  for (const key in previousInlineProps) {
-    if (
-      !(key in inlineProps) &&
-      !animatedKeys.has(key) &&
-      staticProps[key] !== undefined
-    ) {
+  for (const key of releasedKeys) {
+    if (staticProps[key] !== undefined) {
       replacements ??= {};
       replacements[key] = staticProps[key];
     }
@@ -289,14 +302,12 @@ export class InlinePropManager implements IInlinePropManager {
           updateProps(shareableViewDescriptors, update, true);
         }
       };
-      if (!IS_WEB) {
-        this._writeStaticReplacements(
-          animatedComponent,
-          shareableViewDescriptors,
-          inlineStyleProps,
-          inlineTopLevelProps
-        );
-      }
+      this._releaseInlineKeys(
+        animatedComponent,
+        shareableViewDescriptors,
+        inlineStyleProps,
+        inlineTopLevelProps
+      );
       this._inlineStyleProps = inlineStyleProps;
       this._inlineTopLevelProps = inlineTopLevelProps;
 
@@ -313,28 +324,51 @@ export class InlinePropManager implements IInlinePropManager {
     }
   }
 
-  private _writeStaticReplacements(
+  private _releaseInlineKeys(
     animatedComponent: AnimatedComponentTypeInternal,
     viewDescriptors: ViewDescriptorsSet['shareableViewDescriptors'],
     inlineStyleProps: UnknownRecord,
     inlineTopLevelProps: UnknownRecord
   ) {
     const animatedKeys = getAnimatedKeys(animatedComponent.props);
-    const styleReplacements = getStaticReplacements(
+    const releasedStyleKeys = getReleasedKeys(
       this._inlineStyleProps,
       inlineStyleProps,
-      getStaticStyle(animatedComponent.props),
       animatedKeys
     );
-    if (styleReplacements) {
-      updatePropsOnUI(viewDescriptors, styleReplacements as StyleProps);
-    }
-    const topLevelPropReplacements = getStaticReplacements(
+    const releasedTopLevelKeys = getReleasedKeys(
       this._inlineTopLevelProps,
       inlineTopLevelProps,
-      getStaticTopLevelProps(animatedComponent.props),
       animatedKeys
     );
+    releaseProps(viewDescriptors, [
+      ...releasedStyleKeys,
+      ...releasedTopLevelKeys,
+    ]);
+
+    if (releasedStyleKeys.length > 0) {
+      const staticStyle = getStaticStyle(animatedComponent.props);
+      for (const key in inlineStyleProps) {
+        delete staticStyle[key];
+      }
+      writeStaticStyle(
+        viewDescriptors,
+        releasedStyleKeys,
+        getStaticReplacements(
+          releasedStyleKeys,
+          staticStyle
+        ) as StyleProps | null,
+        staticStyle as StyleProps
+      );
+    }
+    // On web React applies top-level props itself, because they keep no
+    // first-render value there.
+    const topLevelPropReplacements = IS_WEB
+      ? null
+      : getStaticReplacements(
+          releasedTopLevelKeys,
+          getStaticTopLevelProps(animatedComponent.props)
+        );
     if (topLevelPropReplacements) {
       updatePropsOnUI(viewDescriptors, topLevelPropReplacements, true);
     }

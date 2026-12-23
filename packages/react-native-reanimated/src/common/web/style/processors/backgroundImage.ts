@@ -1,54 +1,36 @@
 'use strict';
-import type { ColorValue, ViewStyle } from 'react-native';
-
+import type {
+  GradientValue,
+  ImageValue,
+} from '../../../style/processors/backgroundImage';
 import { isNumber, maybeAddSuffix } from '../../../utils';
 import type { ValueProcessor } from '../types';
 import { processColor } from './colors';
 
-type BackgroundImageStyleValue = NonNullable<
-  ViewStyle[Extract<
-    keyof ViewStyle,
-    'backgroundImage' | 'experimental_backgroundImage'
-  >]
->;
-type BackgroundImageValue = Exclude<BackgroundImageStyleValue, string>[number];
-type LinearGradientValue = Extract<
-  BackgroundImageValue,
-  { type: 'linear-gradient' }
->;
-type RadialGradientValue = Extract<
-  BackgroundImageValue,
-  { type: 'radial-gradient' }
->;
-
-// TODO: Use Extract when all supported React Native versions include conic gradients.
-type ConicGradientValue = {
-  type: 'conic-gradient';
-  from?: string;
-  position?: RadialGradientValue['position'];
-  colorStops: ReadonlyArray<
-    | { color: ColorValue; positions?: readonly string[] }
-    | { color?: null; positions: readonly [string] }
-  >;
-};
-
-type ImageValue = BackgroundImageValue | ConicGradientValue;
-type GradientValue = Extract<ImageValue, { colorStops: unknown }>;
+type LinearGradientValue = Extract<GradientValue, { type: 'linear-gradient' }>;
+type RadialGradientValue = Extract<GradientValue, { type: 'radial-gradient' }>;
+type ConicGradientValue = Extract<GradientValue, { type: 'conic-gradient' }>;
 
 const DEFAULT_POSITION = { top: '50%', left: '50%' } as const;
 
+type WebImageValue = ImageValue | { type: 'url'; uri: { uri: string } };
+
 export const processBackgroundImageWeb: ValueProcessor<
-  string | readonly ImageValue[]
+  string | readonly WebImageValue[]
 > = (value) => {
   if (typeof value === 'string') {
     return value;
   }
 
-  return value.filter(isGradient).map(processGradient).join(', ');
+  return value.map(processImage).join(', ');
 };
 
-function isGradient(image: ImageValue): image is GradientValue {
-  return 'colorStops' in image;
+function processImage(image: WebImageValue): string {
+  if (image.type !== 'url') {
+    return processGradient(image);
+  }
+  const uri = typeof image.uri === 'object' ? image.uri?.uri : image.uri;
+  return typeof uri === 'string' ? `url("${escapeCSSString(uri)}")` : 'none';
 }
 
 function processGradient(gradient: GradientValue): string {
@@ -82,7 +64,7 @@ function processConicGradient({
   from = '0deg',
   position = DEFAULT_POSITION,
   colorStops,
-}: Extract<GradientValue, { type: 'conic-gradient' }>) {
+}: ConicGradientValue) {
   const stops = processColorStops(colorStops, (positions) =>
     positions.join(' ')
   );
@@ -126,3 +108,8 @@ const processGradientPosition = (position: RadialGradientValue['position']) =>
   Object.entries(position)
     .map(([edge, offset]) => `${edge} ${maybeAddSuffix(offset, 'px')}`)
     .join(' ');
+
+const escapeCSSString = (value: string) =>
+  value
+    .replace(/["\\]/g, '\\$&')
+    .replace(/[\n\r\f]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `);

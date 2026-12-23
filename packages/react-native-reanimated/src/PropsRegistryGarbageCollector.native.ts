@@ -1,5 +1,6 @@
 'use strict';
 
+import { Platform } from 'react-native';
 import { createSynchronizable, scheduleOnRN } from 'react-native-worklets';
 
 import { IS_JEST } from './common';
@@ -21,6 +22,9 @@ import { getStaticFeatureFlag } from './featureFlags';
 import { ReanimatedModule } from './ReanimatedModule';
 
 const FLUSH_INTERVAL_MS = 500;
+
+const { major, minor } = Platform.constants.reactNativeVersion;
+const SUPPORTS_URL_BACKGROUND_IMAGES = major > 0 || minor >= 90;
 
 const SYNC_SETTLED_PROPS =
   getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
@@ -167,21 +171,48 @@ function unprocessBackgroundImage(value: unknown) {
   if (!Array.isArray(value)) {
     return value;
   }
-  return (value as ProcessedBackgroundImageValue[]).map((backgroundImage) => {
-    const colorStops = backgroundImage.colorStops.map(unprocessColorStop);
-    if (backgroundImage.type === 'linear-gradient') {
-      return {
-        ...backgroundImage,
-        direction: unprocessDirection(backgroundImage.direction),
-        colorStops,
-      };
-    }
-    return { ...backgroundImage, colorStops };
-  });
+  return (value as ProcessedBackgroundImageValue[])
+    .filter(({ type }) => SUPPORTS_URL_BACKGROUND_IMAGES || type !== 'url')
+    .map((backgroundImage) => {
+      if (backgroundImage.type === 'url') {
+        return backgroundImage;
+      }
+      const colorStops = backgroundImage.colorStops.map(unprocessColorStop);
+      if (backgroundImage.type === 'linear-gradient') {
+        return {
+          ...backgroundImage,
+          direction: unprocessDirection(backgroundImage.direction),
+          colorStops,
+        };
+      }
+      if (backgroundImage.type === 'conic-gradient') {
+        return {
+          ...backgroundImage,
+          from: formatGradientAngle(backgroundImage.from),
+          colorStops,
+        };
+      }
+      return { ...backgroundImage, colorStops };
+    });
 }
 
 function unprocessDirection({ type, value }: ProcessedDirection) {
-  return type === 'angle' ? `${value}deg` : value;
+  return type === 'angle' ? formatGradientAngle(value) : value;
+}
+
+function formatGradientAngle(value: number) {
+  const angle = String(value);
+  if (!angle.includes('e')) {
+    return `${angle}deg`;
+  }
+
+  // React Native accepts decimal angles only.
+  const [mantissa, exponent] = String(Math.abs(value)).split('e');
+  const digits = mantissa.replace('.', '');
+  const point = Number(exponent) + 1;
+  const decimal =
+    point <= 0 ? `0.${'0'.repeat(-point)}${digits}` : digits.padEnd(point, '0');
+  return `${value < 0 ? '-' : ''}${decimal}deg`;
 }
 
 function unprocessColorStop({ color, position }: ProcessedColorStop) {

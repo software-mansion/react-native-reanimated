@@ -65,6 +65,12 @@ export interface Spec extends TurboModule {
     tag: CodegenTypes.Int32
   ): Promise<TransformObservation | null>;
 
+  /**
+   * IOS only. The font size of the first character that the mounted Text draws.
+   * Android returns null.
+   */
+  observeFontSize(tag: CodegenTypes.Int32): Promise<number | null>;
+
   observeTextInput(
     tag: CodegenTypes.Int32
   ): Promise<TextInputObservation | null>;

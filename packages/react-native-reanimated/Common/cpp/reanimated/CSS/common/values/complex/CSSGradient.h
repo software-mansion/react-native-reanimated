@@ -28,7 +28,7 @@ struct CSSGradientLength {
 };
 
 struct CSSGradient : public CSSSimpleValue<CSSGradient> {
-  enum class Type : std::uint8_t { Linear, Radial };
+  enum class Type : std::uint8_t { Linear, Radial, Conic };
   enum class Shape : std::uint8_t { Circle, Ellipse };
   enum class SizeKeyword : std::uint8_t { ClosestSide, ClosestCorner, FarthestSide, FarthestCorner };
 
@@ -42,20 +42,28 @@ struct CSSGradient : public CSSSimpleValue<CSSGradient> {
   using Direction = std::variant<double, std::string>;
   using RadialSize = std::variant<SizeKeyword, std::pair<CSSGradientLength, CSSGradientLength>>;
 
-  struct RadialPosition {
+  struct GradientPosition {
     std::optional<CSSGradientLength> top;
     std::optional<CSSGradientLength> left;
     std::optional<CSSGradientLength> right;
     std::optional<CSSGradientLength> bottom;
 
-    bool operator==(const RadialPosition &other) const;
+    static GradientPosition fromDynamic(const folly::dynamic &value);
+
+    folly::dynamic toDynamic() const;
+    std::string toString() const;
+    GradientPosition interpolate(double progress, const GradientPosition &to) const;
+    bool canInterpolateTo(const GradientPosition &to) const;
+
+    bool operator==(const GradientPosition &other) const;
   };
 
   Type type{Type::Linear};
   Direction direction{180.0};
   Shape shape{Shape::Ellipse};
   RadialSize size{SizeKeyword::FarthestCorner};
-  RadialPosition position;
+  double from{0};
+  GradientPosition position;
   std::vector<ColorStop> colorStops;
 
   CSSGradient() = default;

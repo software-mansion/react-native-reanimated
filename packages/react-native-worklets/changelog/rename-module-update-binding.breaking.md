@@ -1,1 +1,0 @@
-Rename the native module update binding, so that a leftover `metro-runtime` patch no longer sends Fast Refresh updates to Worklet Runtimes. Bundle Mode with Metro 0.88.0 or 0.88.1 now needs Metro 0.88.2 for Fast Refresh in worklets.

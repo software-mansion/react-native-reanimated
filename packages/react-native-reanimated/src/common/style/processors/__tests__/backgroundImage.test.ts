@@ -2,7 +2,10 @@
 import type { ViewStyle } from 'react-native';
 
 import { ValueProcessorTarget } from '../../../types';
-import type { ProcessedBackgroundImageValue } from '../backgroundImage';
+import type {
+  ConicGradientValue,
+  ProcessedBackgroundImageValue,
+} from '../backgroundImage';
 import { ERROR_MESSAGES, processBackgroundImage } from '../backgroundImage';
 import {
   ERROR_MESSAGES as COLOR_ERROR_MESSAGES,
@@ -21,6 +24,10 @@ type RadialGradientInput = Extract<
   { type: 'radial-gradient' }
 >;
 
+type ProcessedGradient = Exclude<
+  ProcessedBackgroundImageValue,
+  { type: 'url' }
+>;
 type ProcessedLinearGradient = Extract<
   ProcessedBackgroundImageValue,
   { type: 'linear-gradient' }
@@ -36,12 +43,9 @@ type RadialPrelude = Pick<
 >;
 
 const process = (
-  value: BackgroundImageInput,
+  value: Parameters<typeof processBackgroundImage>[0],
   context?: Parameters<typeof processBackgroundImage>[1]
-) =>
-  processBackgroundImage(value, context) as
-    | ProcessedBackgroundImageValue[]
-    | undefined;
+) => processBackgroundImage(value, context) as ProcessedGradient[] | undefined;
 
 const processLinear = (value: BackgroundImageInput) =>
   process(value)?.[0] as ProcessedLinearGradient;
@@ -61,6 +65,12 @@ const radial = (gradient: Partial<RadialGradientInput>): BackgroundImageValue =>
     ...gradient,
   }) as RadialGradientInput;
 
+const conic = (gradient: Partial<ConicGradientValue>): ConicGradientValue => ({
+  type: 'conic-gradient',
+  colorStops: [{ color: '#ff0000' }, { color: '#0000ff' }],
+  ...gradient,
+});
+
 const RED = processColor('#ff0000');
 const BLUE = processColor('#0000ff');
 
@@ -77,11 +87,28 @@ describe(processBackgroundImage, () => {
     expect(
       process([
         {
-          type: 'conic-gradient',
+          type: 'repeating-linear-gradient',
           colorStops: [],
         } as unknown as RadialGradientInput,
       ])
     ).toEqual([]);
+  });
+
+  test('keeps string URL images in place and skips asset URL images', () => {
+    const layers = processBackgroundImage([
+      linear({ direction: 'to top' }),
+      { type: 'url', uri: 'https://example.com/image.png' },
+      { type: 'url', uri: 1 },
+      radial({ shape: 'circle' }),
+    ]) as ProcessedBackgroundImageValue[];
+
+    expect(
+      layers.map((layer) => (layer.type === 'url' ? layer : layer.type))
+    ).toEqual([
+      'linear-gradient',
+      { type: 'url', uri: 'https://example.com/image.png' },
+      'radial-gradient',
+    ]);
   });
 
   test('keeps the order of multiple layers', () => {
@@ -96,6 +123,63 @@ describe(processBackgroundImage, () => {
   describe('css strings', () => {
     const WHITE = processColor('#ffffff');
     const CENTER = { top: '50%', left: '50%' };
+
+    test.each([
+      [
+        'url(https://example.com/A.png?x=1,2)',
+        'https://example.com/A.png?x=1,2',
+      ],
+      ['URL( "a (b).png" )', 'a (b).png'],
+      ['url(\u00a0a.png)', '\u00a0a.png'],
+      ['url( \t\r\n\f\u00a0a.png \t)', '\u00a0a.png'],
+      ['url("\u00a0a.png")', '\u00a0a.png'],
+      ["url('a b.png')", 'a b.png'],
+      ['url(a\\62.png)', 'ab.png'],
+      ['url(\\000061 b\\ c.png)', 'ab c.png'],
+      ['url("a\\"b\\\\c.png")', 'a"b\\c.png'],
+      ["url('a\\\r\nb.png')", 'ab.png'],
+      ['url(a\\)b.png)', 'a)b.png'],
+      ['url(\\0 \\D800 \\110000)', '\uFFFD\uFFFD\uFFFD'],
+      ['url()', ''],
+    ])('parses %s', (value, uri) => {
+      expect(processBackgroundImage(value)).toEqual([{ type: 'url', uri }]);
+    });
+
+    test.each([
+      'url(a b.png)',
+      'url(a.png \u00a0)',
+      'url("a.png"\u00a0)',
+      'url("a.png)',
+      'url(a.png) b',
+      'url(a\\)',
+      'url(a\\\nb)',
+      'url("a\nb")',
+    ])('skips an invalid url %s', (value) => {
+      expect(processBackgroundImage(value)).toEqual([]);
+    });
+
+    test('keeps layer separators outside quoted and escaped URLs', () => {
+      expect(
+        processBackgroundImage(
+          'url("a),.png"), url(\'b(.png\'), url(c\\).png), url(d.png)'
+        )
+      ).toEqual([
+        { type: 'url', uri: 'a),.png' },
+        { type: 'url', uri: 'b(.png' },
+        { type: 'url', uri: 'c).png' },
+        { type: 'url', uri: 'd.png' },
+      ]);
+    });
+
+    test('keeps the order of url and gradient layers', () => {
+      expect(
+        (
+          processBackgroundImage(
+            'linear-gradient(#ff0000, #0000ff), url(a.png)'
+          ) as ProcessedBackgroundImageValue[]
+        ).map(({ type }) => type)
+      ).toEqual(['linear-gradient', 'url']);
+    });
 
     test('parses a linear gradient', () => {
       expect(process('linear-gradient(to right, #ff0000, #0000ff)')).toEqual([
@@ -303,6 +387,67 @@ describe(processBackgroundImage, () => {
       }
     );
 
+    test('parses a unitless zero as a length', () => {
+      expect(
+        process(
+          'linear-gradient(#ff0000 0, #0000ff), radial-gradient(at 0 0, #ff0000, #0000ff)'
+        )
+      ).toMatchObject([
+        { colorStops: [{ position: 0 }, { position: null }] },
+        { position: { top: 0, left: 0 } },
+      ]);
+    });
+
+    test('parses a conic gradient', () => {
+      expect(
+        process(
+          'conic-gradient(from 0.25turn at left 10% top 20%, #ff0000 0 90deg, 50%, #0000ff)'
+        )
+      ).toEqual([
+        {
+          type: 'conic-gradient',
+          from: 90,
+          position: { top: '20%', left: '10%' },
+          colorStops: [
+            { color: RED, position: '0%' },
+            { color: RED, position: '25%' },
+            { color: null, position: '50%' },
+            { color: BLUE, position: null },
+          ],
+        },
+      ]);
+    });
+
+    test.each([
+      ['conic-gradient(#ff0000, #0000ff)', { from: 0, position: CENTER }],
+      [
+        'conic-gradient(from 45deg, #ff0000, #0000ff)',
+        { from: 45, position: CENTER },
+      ],
+      [
+        'CONIC-GRADIENT(AT TOP, #FF0000, #0000FF)',
+        { from: 0, position: { top: '0%', left: '50%' } },
+      ],
+      [
+        'conic-gradient(\nfrom 45deg\nat left\ntop,\n#ff0000,\n#0000ff\n)',
+        { from: 45, position: { top: '0%', left: '0%' } },
+      ],
+      [
+        'conic-gradient(at left\r\ntop, #ff0000, #0000ff)',
+        { from: 0, position: { top: '0%', left: '0%' } },
+      ],
+      [
+        'conic-gradient(at 0 0, #ff0000, #0000ff)',
+        { from: 0, position: { top: 0, left: 0 } },
+      ],
+      [
+        'conic-gradient(at right 0 bottom 10px, #ff0000, #0000ff)',
+        { from: 0, position: { bottom: 10, right: 0 } },
+      ],
+    ])('parses conic prelude of %p', (value, expected) => {
+      expect(process(value)?.[0]).toMatchObject(expected);
+    });
+
     test.each([
       'linear-gradient()',
       'linear-gradient(to nowhere, #ff0000, #0000ff)',
@@ -326,7 +471,16 @@ describe(processBackgroundImage, () => {
       'radial-gradient(at nowhere, #ff0000, #0000ff)',
       'radial-gradient(at 10% 20% 30%, #ff0000, #0000ff)',
       'radial-gradient(at middle 10% top 20%, #ff0000, #0000ff)',
-      'conic-gradient(#ff0000, #0000ff)',
+      'conic-gradient(from 90px, #ff0000, #0000ff)',
+      'conic-gradient(from 1e309deg, #ff0000, #0000ff)',
+      'conic-gradient(#ff0000 1e307turn, #0000ff)',
+      'conic-gradient(#ff0000 1e309%, #0000ff)',
+      'conic-gradient(from 90degat center, #ff0000, #0000ff)',
+      'conic-gradient(at nowhere, #ff0000, #0000ff)',
+      'conic-gradient(at 10 0, #ff0000, #0000ff)',
+      'conic-gradient(, #ff0000, #0000ff)',
+      'conic-gradient(#ff0000 10px, #0000ff)',
+      'conic-gradient(#ff0000)',
       'linear-gradient(#ff0000)',
       'linear-gradient(to right, #ff0000)',
       'radial-gradient(circle, #ff0000)',
@@ -675,7 +829,7 @@ describe(processBackgroundImage, () => {
         ])
       ).toThrow(
         new Error(
-          `[Reanimated] ${ERROR_MESSAGES.invalidRadialPosition(position)}`
+          `[Reanimated] ${ERROR_MESSAGES.invalidGradientPosition(position)}`
         )
       );
     });
@@ -696,5 +850,82 @@ describe(processBackgroundImage, () => {
         ])
       ).toThrow(new Error(`[Reanimated] ${ERROR_MESSAGES.invalidSize(size)}`));
     });
+  });
+
+  describe('conic gradients', () => {
+    test.each(['.5%', '+5%', '1e-7%'])(
+      'accepts a %s stop in both forms',
+      (position) => {
+        const gradient = conic({
+          colorStops: [
+            { color: '#ff0000', positions: [position] },
+            { color: '#0000ff' },
+          ],
+        });
+        const css = process(`conic-gradient(#ff0000 ${position}, #0000ff)`);
+        expect(css?.[0].colorStops[0].position).toBe(position);
+        expect(process([gradient])).toEqual(css);
+      }
+    );
+
+    test('converts angles to degrees and angular positions to percentages', () => {
+      expect(
+        process([
+          conic({
+            from: '0.25turn',
+            colorStops: [
+              { color: '#ff0000', positions: ['0', '90deg'] },
+              { color: null, positions: ['50%'] },
+              { color: '#0000ff' },
+            ],
+          }),
+        ])
+      ).toEqual([
+        {
+          type: 'conic-gradient',
+          from: 90,
+          position: { top: '50%', left: '50%' },
+          colorStops: [
+            { color: RED, position: '0%' },
+            { color: RED, position: '25%' },
+            { color: null, position: '50%' },
+            { color: BLUE, position: null },
+          ],
+        },
+      ]);
+    });
+
+    test('keeps explicit positions', () => {
+      expect(
+        process([conic({ position: { bottom: '10%', right: 20 } })])?.[0]
+      ).toMatchObject({ from: 0, position: { bottom: '10%', right: 20 } });
+    });
+
+    test.each(['90px', 90, '1e309deg', '-1e308turn'])(
+      'throws on invalid from %p',
+      (from) => {
+        expect(() => process([conic({ from: from as string })])).toThrow(
+          new Error(`[Reanimated] ${ERROR_MESSAGES.invalidConicFrom(from)}`)
+        );
+      }
+    );
+
+    test.each(['10px', 10, '1e309rad', '1e309%'])(
+      'throws on invalid angular position %p',
+      (position) => {
+        expect(() =>
+          process([
+            conic({
+              colorStops: [
+                { color: '#ff0000', positions: [position as string] },
+                { color: '#0000ff' },
+              ],
+            }),
+          ])
+        ).toThrow(
+          new Error(`[Reanimated] ${ERROR_MESSAGES.invalidPosition(position)}`)
+        );
+      }
+    );
   });
 });

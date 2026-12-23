@@ -121,7 +121,7 @@ const config = {
           sidebarCollapsed: false,
           editUrl:
             'https://github.com/software-mansion/react-native-reanimated/edit/main/docs/docs-worklets',
-          lastVersion: '0.14',
+          lastVersion: '0.15',
           versions: {
             current: {
               label: 'Unreleased',
@@ -134,6 +134,7 @@ const config = {
               banner: 'none',
               noIndex: true,
             },
+            0.15: { label: '0.15', banner: 'none' },
             0.14: { label: '0.14', banner: 'none' },
             0.13: { label: '0.13', banner: 'none' },
             '0.10-0.12': { label: '0.10-0.12', banner: 'none' },
@@ -218,6 +219,14 @@ const config = {
       /** @type {import('@docusaurus/plugin-client-redirects').Options} */
       ({
         redirects: [
+          {
+            from: '/docs/bundleMode/importForwarding',
+            to: '/docs/bundleModeFeatures/importForwarding',
+          },
+          {
+            from: '/docs/bundleMode/usage',
+            to: '/docs/category/bundle-mode-features',
+          },
           {
             from: '/docs/category/fundamentals',
             to: '/docs/category/concepts',

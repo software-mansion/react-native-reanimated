@@ -209,4 +209,38 @@ describe(processBackgroundImageWeb, () => {
       'linear-gradient(to right, red, blue), radial-gradient(circle closest-corner at top 50% left 50%, white, black)'
     );
   });
+
+  test('converts a URL image with a string uri', () => {
+    expect(
+      processBackgroundImageWeb([
+        { type: 'url', uri: 'https://example.com/a "b"\\c.png?x=(1)' },
+      ])
+    ).toBe('url("https://example.com/a \\"b\\"\\\\c.png?x=(1)")');
+  });
+
+  test('escapes line breaks in a URL image uri', () => {
+    expect(processBackgroundImageWeb([{ type: 'url', uri: 'a\nb' }])).toBe(
+      'url("a\\a b")'
+    );
+  });
+
+  test('reads and escapes the URI of an Expo web asset', () => {
+    const asset = { uri: 'images/a "b".png', width: 40, height: 20 };
+    expect(processBackgroundImageWeb([{ type: 'url', uri: asset }])).toBe(
+      'url("images/a \\"b\\".png")'
+    );
+  });
+
+  test('writes none for a URL image with an asset uri', () => {
+    expect(
+      processBackgroundImageWeb([
+        { type: 'url', uri: 'top.png' },
+        { type: 'url', uri: 1 },
+        {
+          type: 'linear-gradient',
+          colorStops: [{ color: 'red' }, { color: 'blue' }],
+        },
+      ])
+    ).toBe('url("top.png"), none, linear-gradient(to bottom, red, blue)');
+  });
 });

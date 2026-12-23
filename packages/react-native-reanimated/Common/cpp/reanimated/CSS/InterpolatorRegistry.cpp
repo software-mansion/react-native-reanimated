@@ -9,6 +9,7 @@
 #include <reanimated/CSS/common/values/CSSLength.h>
 #include <reanimated/CSS/common/values/CSSNumber.h>
 #include <reanimated/CSS/common/values/CSSPlatformColor.h>
+#include <reanimated/CSS/common/values/CSSURLImage.h>
 #include <reanimated/CSS/common/values/CSSValue.h>
 
 #include <reanimated/CSS/common/transforms/TransformMatrix2D.h>
@@ -179,8 +180,8 @@ const InterpolatorFactoriesRecord STYLE_INTERPOLATORS = {
     // View
     {"backfaceVisibility", value<CSSKeyword>("visible")},
     {"backgroundColor", value<CSSColor, CSSPlatformColor>(TRANSPARENT)},
-    {"backgroundImage", array({value<CSSGradient>(CSSGradient())})},
-    {"experimental_backgroundImage", array({value<CSSGradient>(CSSGradient())})},
+    {"backgroundImage", array({value<CSSGradient, CSSURLImage>(CSSGradient())})},
+    {"experimental_backgroundImage", array({value<CSSGradient, CSSURLImage>(CSSGradient())})},
     {"borderBlockColor", value<CSSColor, CSSPlatformColor>(BLACK)},
     {"borderBlockEndColor", value<CSSColor, CSSPlatformColor>(BLACK)},
     {"borderBlockStartColor", value<CSSColor, CSSPlatformColor>(BLACK)},

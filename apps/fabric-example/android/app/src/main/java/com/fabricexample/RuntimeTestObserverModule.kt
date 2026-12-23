@@ -97,6 +97,10 @@ class RuntimeTestObserverModule(context: ReactApplicationContext) :
     }
   }
 
+  override fun observeFontSize(tag: Double, promise: Promise) {
+    promise.resolve(null)
+  }
+
   override fun observeTextInput(tag: Double, promise: Promise) {
     UiThreadUtil.runOnUiThread {
       val view = mountedView(tag)
