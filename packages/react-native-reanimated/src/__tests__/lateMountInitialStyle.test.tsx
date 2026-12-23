@@ -26,6 +26,7 @@ function LateView({ animated }: { animated: boolean }) {
     width: animated ? withTiming(200) : 200,
     backgroundColor: 'blue',
     boxShadow: INITIAL_SHADOW,
+    opacity: undefined,
   }));
   simulateOtherMountedView(style);
   return <Animated.View testID="view" style={style} />;
@@ -35,6 +36,7 @@ test.each([
   ['a color', true, { backgroundColor: RED }, 'rgba(255,0,0,1)'],
   ['a color reset', true, { backgroundColor: null }, 'blue'],
   ['a raw shadow', true, { boxShadow: [{ color: '#ff0000' }] }, 'blue'],
+  ['a cleared opacity', true, { opacity: 0.3 }, 'blue'],
   ['no animation', false, { backgroundColor: RED }, 'blue'],
 ])(
   'initial style of a late view with %s',
@@ -50,6 +52,7 @@ test.each([
         width: animated ? 120 : 200,
         backgroundColor,
         boxShadow: INITIAL_SHADOW,
+        opacity: undefined,
       },
     ]);
   }
