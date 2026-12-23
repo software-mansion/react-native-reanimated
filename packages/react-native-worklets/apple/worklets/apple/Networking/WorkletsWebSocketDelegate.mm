@@ -48,6 +48,11 @@ std::string toStdString(NSString *_Nullable string)
   std::shared_ptr<std::unordered_map<uint64_t, SocketRecord>> _state;
   NSLock *_lock;
   std::atomic_bool _invalidated;
+  /**
+   * `NSURLSessionWebSocketTask` can drop queued messages and the Close frame,
+   * and still report a clean close, unless it is used at a high priority.
+   */
+  dispatch_queue_t _writeQueue;
 }
 
 - (instancetype)init
@@ -55,6 +60,9 @@ std::string toStdString(NSString *_Nullable string)
   if (self = [super init]) {
     _state = std::make_shared<std::unordered_map<uint64_t, SocketRecord>>();
     _lock = [NSLock new];
+    _writeQueue = dispatch_queue_create(
+        "com.swmansion.worklets.websocket",
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     NSOperationQueue *queue = [NSOperationQueue new];
     /**
      * `NSURLSession.h` requires a serial queue to keep callbacks ordered. The
@@ -160,14 +168,16 @@ std::string toStdString(NSString *_Nullable string)
   const auto byteCount = static_cast<int64_t>(message.size());
   NSURLSessionWebSocketMessage *wsMessage = [[NSURLSessionWebSocketMessage alloc] initWithString:text];
   __weak __typeof(self) weakSelf = self;
-  [task sendMessage:wsMessage
-      completionHandler:^(NSError *_Nullable error) {
-        if (error != nil) {
-          [weakSelf failSocket:socketId message:toStdString(error.localizedDescription)];
-          return;
-        }
-        [weakSelf reportFlushed:socketId bytes:byteCount];
-      }];
+  dispatch_async(_writeQueue, ^{
+    [task sendMessage:wsMessage
+        completionHandler:^(NSError *_Nullable error) {
+          if (error != nil) {
+            [weakSelf failSocket:socketId message:toStdString(error.localizedDescription)];
+            return;
+          }
+          [weakSelf reportFlushed:socketId bytes:byteCount];
+        }];
+  });
 }
 
 - (void)sendBinary:(uint64_t)socketId message:(std::vector<uint8_t> &&)message
@@ -180,14 +190,16 @@ std::string toStdString(NSString *_Nullable string)
   const auto byteCount = static_cast<int64_t>(message.size());
   NSURLSessionWebSocketMessage *wsMessage = [[NSURLSessionWebSocketMessage alloc] initWithData:data];
   __weak __typeof(self) weakSelf = self;
-  [task sendMessage:wsMessage
-      completionHandler:^(NSError *_Nullable error) {
-        if (error != nil) {
-          [weakSelf failSocket:socketId message:toStdString(error.localizedDescription)];
-          return;
-        }
-        [weakSelf reportFlushed:socketId bytes:byteCount];
-      }];
+  dispatch_async(_writeQueue, ^{
+    [task sendMessage:wsMessage
+        completionHandler:^(NSError *_Nullable error) {
+          if (error != nil) {
+            [weakSelf failSocket:socketId message:toStdString(error.localizedDescription)];
+            return;
+          }
+          [weakSelf reportFlushed:socketId bytes:byteCount];
+        }];
+  });
 }
 
 - (void)close:(uint64_t)socketId code:(uint16_t)code reason:(std::string &&)reason
@@ -211,11 +223,13 @@ std::string toStdString(NSString *_Nullable string)
       openRecord->second.noStatus = true;
     }
     [_lock unlock];
-    [task cancel];
+    dispatch_async(_writeQueue, ^{ [task cancel]; });
     return;
   }
   NSData *reasonData = [NSData dataWithBytes:reason.data() length:reason.size()];
-  [task cancelWithCloseCode:static_cast<NSURLSessionWebSocketCloseCode>(code) reason:reasonData];
+  dispatch_async(_writeQueue, ^{
+    [task cancelWithCloseCode:static_cast<NSURLSessionWebSocketCloseCode>(code) reason:reasonData];
+  });
 }
 
 - (void)invalidate
