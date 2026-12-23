@@ -26,7 +26,7 @@ Please note that downgrading your Expo SDK version or using an older release of 
 
 **Problem:** FPS drops when there are many animated components on the screen during scrolling.
 
-**Solution:** You need to upgrade to React Native 0.80 (or newer), upgrade to Reanimated 4.2.0 (or newer) and enable [`USE_COMMIT_HOOK_ONLY_FOR_REACT_COMMITS`](./feature-flags.md#use_commit_hook_only_for_react_commits) static feature flag as described [here](./feature-flags.md#use_commit_hook_only_for_react_commits).
+**Solution:** You need to upgrade to React Native 0.80 (or newer) and Reanimated 4.3.0 (or newer), where [`USE_COMMIT_HOOK_ONLY_FOR_REACT_COMMITS`](./feature-flags.md#use_commit_hook_only_for_react_commits) static feature flag is enabled by default. In Reanimated 4.2.x, you need to enable it manually as described [here](./feature-flags.md#use_commit_hook_only_for_react_commits).
 
 You can also consider enabling `enableCppPropsIteratorSetter` feature flag as described [below](#️-low-fps-when-running-multiple-animations-at-once).
 
