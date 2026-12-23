@@ -40,6 +40,23 @@ static BOOL isInContainerTransition(UIView *view)
   return NO;
 }
 
+static NSString *visibleText(NSAttributedString *attributedText)
+{
+  NSMutableString *text = [attributedText.string mutableCopy];
+  [attributedText enumerateAttribute:NSForegroundColorAttributeName
+                             inRange:NSMakeRange(0, attributedText.length)
+                             options:0
+                          usingBlock:^(UIColor *color, NSRange range, BOOL *stop) {
+                            if (color && CGColorGetAlpha(color.CGColor) == 0) {
+                              NSString *hidden = [@"" stringByPaddingToLength:range.length
+                                                                   withString:@"_"
+                                                              startingAtIndex:0];
+                              [text replaceCharactersInRange:range withString:hidden];
+                            }
+                          }];
+  return text;
+}
+
 static id presentedFrame(UIView *view)
 {
   if (view.window == nil) {
@@ -179,6 +196,30 @@ RCT_EXPORT_MODULE()
         view.center.x - view.bounds.size.width * anchor.x, view.center.y - view.bounds.size.height * anchor.y};
     const CGPoint origin = [view.superview convertPoint:untransformedOrigin toView:nil];
     resolve(@{@"x" : @(origin.x), @"y" : @(origin.y)});
+  });
+}
+
+- (void)observeTexts:(NSInteger)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIView *view = [self.surfacePresenter.mountingManager.componentViewRegistry findComponentViewWithTag:tag];
+    if (view.window == nil) {
+      resolve((id)kCFNull);
+      return;
+    }
+    NSMutableArray *texts = [NSMutableArray new];
+    for (UIView *child in view.subviews) {
+      if ([child isKindOfClass:[RCTParagraphComponentView class]]) {
+        [texts addObject:@{
+          @"text" : visibleText(((RCTParagraphComponentView *)child).attributedText),
+          @"x" : @(child.frame.origin.x),
+          @"y" : @(child.frame.origin.y),
+          @"width" : @(child.frame.size.width),
+          @"height" : @(child.frame.size.height),
+        }];
+      }
+    }
+    resolve(texts);
   });
 }
 

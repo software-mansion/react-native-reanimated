@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
+import { Platform } from 'react-native';
 import { getStaticFeatureFlag } from 'react-native-reanimated';
 import { isBundleModeEnabled } from 'react-native-worklets';
 
@@ -118,6 +119,9 @@ const SUITES: RuntimeTestSuite[] = [
       require('./tests/props/boxShadow.test');
       require('./tests/props/animatedText.test');
       require('./tests/props/animatedTextStyle.test');
+      if (Platform.constants.reactNativeVersion.minor >= 88) {
+        require('./tests/props/textOverlays.test');
+      }
       require('./tests/props/nonLayoutPropAndRender.test');
       require('./tests/props/mountedViewProps.test');
       require('./tests/props/setNativeProps.test');

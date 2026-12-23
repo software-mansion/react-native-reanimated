@@ -127,6 +127,7 @@ export function unprocessSettledUpdate({
   style,
   keysLastWrittenByAnimatedStyle,
 }: Omit<SettledUpdate, 'viewTag'>) {
+  delete props.reanimatedTextRuns;
   unprocessColorsInProps(props);
   unprocessColorsInProps(style);
   for (const key of keysLastWrittenByAnimatedStyle) {

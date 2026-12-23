@@ -60,6 +60,15 @@ export class TestComponent {
     return RuntimeTestObserver.observeTransform(this.getTag());
   }
 
+  public getMountedTexts() {
+    if (!RuntimeTestObserver) {
+      throw new Error(
+        'RuntimeTestObserver requires a FabricExample runtime-test build'
+      );
+    }
+    return RuntimeTestObserver.observeTexts(this.getTag());
+  }
+
   public getTextInputObservation() {
     if (!RuntimeTestObserver) {
       throw new Error(

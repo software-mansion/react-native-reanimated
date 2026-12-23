@@ -21,6 +21,7 @@ ReanimatedCommitHook::ReanimatedCommitHook(
     const std::shared_ptr<SynchronousWritesTracker> &synchronousWritesTracker)
     : uiManager_(uiManager),
       updatesRegistryManager_(updatesRegistryManager),
+      animatedTextOverlays_(std::make_shared<AnimatedTextOverlays>(uiManager->getContextContainer())),
       mountedRootsRegistry_(mountedRootsRegistry),
       layoutAnimationsProxyRegistry_(layoutAnimationsProxyRegistry),
       layoutAnimationsManager_(layoutAnimationsManager),
@@ -28,6 +29,9 @@ ReanimatedCommitHook::ReanimatedCommitHook(
   uiManager_->registerCommitHook(*this);
   uiManager_->getShadowTreeRegistry().enumerate([this](const ShadowTree &shadowTree, bool & /*stop*/) {
     registerLayoutAnimations(shadowTree);
+    if constexpr (REACT_NATIVE_VERSION_MINOR >= 88) {
+      animatedTextOverlays_->registerSurface(shadowTree);
+    }
     auto lock = updatesRegistryManager_->lock();
     mountedRootsRegistry_->registerSurface(shadowTree.getSurfaceId());
   });
@@ -53,6 +57,10 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
 
   if (const auto proxy = registerLayoutAnimations(shadowTree)) {
     proxy->shadowTreeWillCommit(newRootShadowNode->getChildren().empty());
+  }
+
+  if constexpr (REACT_NATIVE_VERSION_MINOR >= 88) {
+    animatedTextOverlays_->registerSurface(shadowTree);
   }
 
   std::vector<Tag> removedTags;
