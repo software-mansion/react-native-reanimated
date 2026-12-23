@@ -865,8 +865,50 @@ std::shared_ptr<Serializable> LayoutAnimationsProxy::getRetargetLayoutAnimationC
   return nullptr;
 }
 
-bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const ShadowView &finalView) const {
+namespace {
+bool shouldAbsorbCompletedEntering(const CompletedLayoutAnimation &completed) {
+#ifdef ANDROID
+  return !completed.shouldRemove && completed.animation.type == LayoutAnimationType::ENTERING &&
+      (completed.animation.opacity || completed.animation.absorbedUpdate);
+#else
+  (void)completed;
+  return false;
+#endif
+}
+
+#ifdef ANDROID
+folly::dynamic changedPropsForEnteringUpdate(const ShadowView &previousView, const ShadowView &updatedView) {
+  if (previousView.props == nullptr || updatedView.props == nullptr) {
+    return folly::dynamic::object();
+  }
+  if (!ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid()) {
+    return updatedView.props->rawProps;
+  }
+  return diffDynamicProps(previousView.props->rawProps, updatedView.props->rawProps);
+}
+#endif
+} // namespace
+
+bool LayoutAnimationsProxy::updateEnteringAnimationTarget(
+    const Tag tag,
+    const ShadowView &finalView,
+    const ShadowView &previousView,
+    const ShadowView &updatedView) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
+  const auto mergeAbsorbedProps = [&](const ShadowView &storedTarget) {
+    auto merged = finalView;
+#ifdef ANDROID
+    if (previousView.props == updatedView.props) {
+      merged.props = storedTarget.props;
+      return merged;
+    }
+    const auto changedProps = changedPropsForEnteringUpdate(previousView, updatedView);
+    merged.props = changedProps.empty() ? storedTarget.props : mergeSynchronousProps(storedTarget, changedProps);
+#else
+    (void)storedTarget;
+#endif
+    return merged;
+  };
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
     if (pendingIt->second.type != LayoutAnimationType::ENTERING) {
       return false;
@@ -874,17 +916,27 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const S
     const auto operationIndex = pendingIt->second.operationIndex;
     react_native_assert(operationIndex < layoutAnimationOperations_.size());
     if (auto *start = std::get_if<ManagedLayoutAnimationStart>(&layoutAnimationOperations_[operationIndex])) {
-      start->after = finalView;
-      start->opacity = getViewProps(finalView).opacity;
+      start->after = mergeAbsorbedProps(start->after);
+      start->opacity = getViewProps(start->after).opacity;
       return true;
     }
     react_native_assert(false && "Pending managed layout animation not found");
   }
+  LayoutAnimation *enteringAnimation = nullptr;
   if (const auto animationIt = layoutAnimations_.find(tag);
       animationIt != layoutAnimations_.end() && animationIt->second.type == LayoutAnimationType::ENTERING) {
-    animationIt->second.finalView = finalView;
-    if (animationIt->second.opacity) {
-      animationIt->second.opacity = getViewProps(finalView).opacity;
+    enteringAnimation = &animationIt->second;
+  } else if (const auto completedIt = completedAnimations_.find(tag);
+             completedIt != completedAnimations_.end() && shouldAbsorbCompletedEntering(completedIt->second)) {
+    // A completed entering animation that still holds the view's opacity or absorbed an Update has not restored
+    // the view yet. Keep its record so that cleanup applies the absorbed target.
+    enteringAnimation = &completedIt->second.animation;
+  }
+  if (enteringAnimation != nullptr) {
+    enteringAnimation->finalView = mergeAbsorbedProps(enteringAnimation->finalView);
+    enteringAnimation->absorbedUpdate = true;
+    if (enteringAnimation->opacity) {
+      enteringAnimation->opacity = getViewProps(enteringAnimation->finalView).opacity;
     }
     return true;
   }
@@ -1037,8 +1089,11 @@ void LayoutAnimationsProxy::cleanupCompletedAnimations(
         finalView.state = animation.finalView.state;
 #ifdef ANDROID
         // Android with accumulated raw props mounts only the props that an Update changes, so a prop that the
-        // animation overwrote would keep its last frame until React changes it.
-        if (ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid()) {
+        // animation overwrote would keep its last frame until React changes it. A completed entering record
+        // that absorbed an Update, or still has pending opacity, also needs finalView.props when accumulated
+        // props are disabled.
+        if (ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid() ||
+            (animation.type == LayoutAnimationType::ENTERING && (animation.opacity || animation.absorbedUpdate))) {
           finalView.props = animation.finalView.props;
         }
 #endif

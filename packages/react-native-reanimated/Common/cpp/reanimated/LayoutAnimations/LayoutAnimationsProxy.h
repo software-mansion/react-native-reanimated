@@ -77,6 +77,8 @@ struct LayoutAnimation {
   std::optional<double> opacity;
   LayoutAnimationType type;
   std::shared_ptr<Serializable> config;
+  // Set when an entering record absorbs a React Update that cleanup still has to apply.
+  bool absorbedUpdate = false;
   react::Point frameOffset;
   // The scroll of the target since this start. A frame is the value of the worklet plus this offset.
   react::Point pathOffset;
@@ -1167,7 +1169,11 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       std::optional<ContentOpacityRange> contentOpacity = std::nullopt,
       std::optional<AncestorClipRange> clip = std::nullopt) const;
   std::shared_ptr<Serializable> getRetargetLayoutAnimationConfig(Tag tag) const;
-  bool updateEnteringAnimationTarget(Tag tag, const ShadowView &finalView) const;
+  bool updateEnteringAnimationTarget(
+      Tag tag,
+      const ShadowView &finalView,
+      const ShadowView &previousView,
+      const ShadowView &updatedView) const;
   std::optional<ShadowView> takeCompletedLayoutAnimationView(Tag tag) const;
   std::optional<ShadowView> layoutAnimationViewOnScreen(Tag tag) const;
   const ShadowView *queuedLayoutStartView(Tag tag) const;
