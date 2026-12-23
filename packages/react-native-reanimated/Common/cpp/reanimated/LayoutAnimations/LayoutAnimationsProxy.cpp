@@ -1569,6 +1569,11 @@ void LayoutAnimationsProxy::cleanupAnimations(
   for (const auto &[tag, _] : unqueuedBatchTags_) {
     preservedTags.insert(tag);
   }
+  // A JS-thread pull sends no frames. An ended animation whose last frame still waits keeps its record until a
+  // UI-thread pull has sent it.
+  for (const auto &[tag, _] : updateMap_) {
+    preservedTags.insert(tag);
+  }
 #endif
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
     finishRetiringSharedTransitions(transaction, propsParserContext, flushStructuralMutations);
