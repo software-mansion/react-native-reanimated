@@ -2,6 +2,10 @@
 
 Layout transitions allows you to replace layout changes with smooth transitions. Each layout change may include changes of size and position and both of them can be animated.
 
+## Text size
+
+From React Native 0.89, a layout transition of a `Text` whose `fontSize` changes also animates the size of the text. The size follows how far the frame has moved from the old size to the new one. When the outer `Text` and its nested `Text`s keep the same strings in the same order, a nested `Text` moves between its own old and new size, so a nested `Text` with its own `fontSize` keeps it. When the strings change, every nested `Text` scales with the outer one. Other text attributes, such as the font weight, change at once.
+
 ## Predefined Transitions
 
 Below we listed all of the currently available predefined layout transitions with their [layout animation modifiers](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#layout-animation-modifier).

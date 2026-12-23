@@ -58,6 +58,6 @@ A shared value used as a child has to hold a `string`, a `number`, `null` or `un
 
 * A number is converted to a string, so use [`useDerivedValue`](https://docs.swmansion.com/react-native-reanimated/docs/core/useDerivedValue) to format it, for example to round it or to add a unit.
 
-* `Animated.Text` doesn't update shared value children when the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag is enabled.
+* With the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag enabled, `Animated.Text` updates shared value children only on React Native 0.89 or newer.
 
 ## Platform compatibility

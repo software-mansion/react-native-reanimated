@@ -15,7 +15,10 @@ For animating `react-native-svg` components, see [Animating SVG](https://docs.sw
 | backgroundImage         |  |  |  |
 | borderBlockColor        |              |              |  |
 | borderBlockEndColor     |              |              |  |
+| borderBlockEndWidth     |  |  |  |
 | borderBlockStartColor   |              |              |  |
+| borderBlockStartWidth   |  |  |  |
+| borderBlockWidth        |  |  |  |
 | borderBottomColor       |              |              |  |
 | borderBottomEndRadius   |              |              |  |
 | borderBottomLeftRadius  |              |              |  |
@@ -28,6 +31,12 @@ For animating `react-native-svg` components, see [Animating SVG](https://docs.sw
 | borderEndEndRadius      |              |              |  |
 | borderEndStartRadius    |              |              |  |
 | borderEndWidth          |              |              |  |
+| borderInlineColor       |  |  |  |
+| borderInlineEndColor    |  |  |  |
+| borderInlineEndWidth    |  |  |  |
+| borderInlineStartColor  |  |  |  |
+| borderInlineStartWidth  |  |  |  |
+| borderInlineWidth       |  |  |  |
 | borderLeftColor         |              |              |  |
 | borderLeftWidth         |              |              |  |
 | borderRadius            |              |              |  |
@@ -187,6 +196,10 @@ Yoga calculates borders in different ways for numeric values and relative (%) va
 ### flexBasis
 
 Even though changes of this property are calculated properly during the animation, they aren't applied to the view. Other flex properties, such as `flexGrow` and `flexShrink` work fine, so they could be used for animations.
+
+### Logical border properties
+
+On Android and iOS, the `borderBlock*Width`, `borderInline*Width` and `borderInline*Color` properties need React Native 0.90 or newer. Reanimated sends these properties to React Native unchanged. React Native resolves them from the layout direction and decides which property applies when a logical and a physical property set the same edge. On the web, React Native Web changes `borderInlineStart*` and `borderInlineEnd*` into physical properties from the app direction, not from the `direction` style. If these two directions are different, a transition of these properties can change the wrong edge.
 
 ### Animating text shadow styles
 

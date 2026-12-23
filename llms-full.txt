@@ -1585,7 +1585,7 @@ A shared value used as a child has to hold a `string`, a `number`, `null` or `un
 
 * A number is converted to a string, so use [`useDerivedValue`](https://docs.swmansion.com/react-native-reanimated/docs/core/useDerivedValue) to format it, for example to round it or to add a unit.
 
-* `Animated.Text` doesn't update shared value children when the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag is enabled.
+* With the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag enabled, `Animated.Text` updates shared value children only on React Native 0.89 or newer.
 
 ## Platform compatibility
 
@@ -6217,7 +6217,7 @@ Feature flags allow developers to opt-in for experimental changes or opt-out fro
 | [`USE_SYNCHRONIZABLE_FOR_MUTABLES`](#use_synchronizable_for_mutables)                               | [static](#static-feature-flags) |  4.1.0   | 4.7.0 | `true` for 4.3.0+  `false` otherwise |
 | [`USE_COMMIT_HOOK_ONLY_FOR_REACT_COMMITS`](#use_commit_hook_only_for_react_commits)                 | [static](#static-feature-flags) |  4.2.0   |  –   | `true` for 4.3.0+  `false` otherwise |
 | [`ENABLE_SHARED_ELEMENT_TRANSITIONS`](#enable_shared_element_transitions)                           | [static](#static-feature-flags) |  4.2.0   |  –   | `true` for 4.8.0+  `false` otherwise |
-| [`USE_LEGACY_LAYOUT_ANIMATIONS_PROXY`](#use_legacy_layout_animations_proxy)                         | [static](#static-feature-flags) |  4.7.0   |  –   |                  `false`                  |
+| [`USE_LEGACY_LAYOUT_ANIMATIONS_PROXY`](#use_legacy_layout_animations_proxy)                         | [static](#static-feature-flags) |  4.7.0   | 4.9.0 |                  `false`                  |
 | [`FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS`](#force_react_render_for_settled_animations)           | [static](#static-feature-flags) |  4.2.0   |  –   | `true` for 4.3.0+  `false` otherwise |
 | [`USE_ANIMATION_BACKEND`](#use_animation_backend)                                                   | [static](#static-feature-flags) |  4.4.0   |  –   |                  `false`                  |
 | [`IOS_CSS_CORE_ANIMATION`](#ios_css_core_animation-and-android_css_platform_transitions)            | [static](#static-feature-flags) |  4.4.0   |  –   |                  `false`                  |
@@ -6316,13 +6316,9 @@ This feature flag is supposed to fix performance regressions of animations while
 
 When enabled, [Shared Element Transitions](https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/overview) are available to use. The flag is enabled by default from Reanimated 4.8.0. To turn the feature off, set this flag to `false` in `reanimated.staticFeatureFlags` in your app's `package.json`.
 
-This feature flag conflicts with [`USE_LEGACY_LAYOUT_ANIMATIONS_PROXY`](#use_legacy_layout_animations_proxy) and they cannot be enabled simultaneously, because the legacy layout animations proxy does not support Shared Element Transitions.
-
 ### `USE_LEGACY_LAYOUT_ANIMATIONS_PROXY`
 
-When enabled, layout animations run on the legacy layout animations proxy instead of the current default implementation. This is a rollback flag: use it only when the default proxy causes a regression in your app. If it does, please report an issue. The legacy proxy has no light tree, so [`TRACK_SYNCHRONOUS_PROPS_IN_LAYOUT_ANIMATIONS`](#track_synchronous_props_in_layout_animations) has no effect with it.
-
-This feature flag conflicts with [`ENABLE_SHARED_ELEMENT_TRANSITIONS`](#enable_shared_element_transitions) and they cannot be enabled simultaneously. From Reanimated 4.8.0, `ENABLE_SHARED_ELEMENT_TRANSITIONS` is enabled by default, so you need to explicitly disable it in your app's `package.json` when enabling `USE_LEGACY_LAYOUT_ANIMATIONS_PROXY`.
+This flag selected the legacy layout animations proxy in Reanimated 4.7 and 4.8. Reanimated 4.9 removed the legacy proxy and its flag. Remove the flag from `reanimated.staticFeatureFlags` in your app's `package.json` when upgrading.
 
 ### `FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS`
 
@@ -6816,7 +6812,10 @@ For animating `react-native-svg` components, see [Animating SVG](https://docs.sw
 | backgroundImage         |  |  |  |
 | borderBlockColor        |              |              |  |
 | borderBlockEndColor     |              |              |  |
+| borderBlockEndWidth     |  |  |  |
 | borderBlockStartColor   |              |              |  |
+| borderBlockStartWidth   |  |  |  |
+| borderBlockWidth        |  |  |  |
 | borderBottomColor       |              |              |  |
 | borderBottomEndRadius   |              |              |  |
 | borderBottomLeftRadius  |              |              |  |
@@ -6829,6 +6828,12 @@ For animating `react-native-svg` components, see [Animating SVG](https://docs.sw
 | borderEndEndRadius      |              |              |  |
 | borderEndStartRadius    |              |              |  |
 | borderEndWidth          |              |              |  |
+| borderInlineColor       |  |  |  |
+| borderInlineEndColor    |  |  |  |
+| borderInlineEndWidth    |  |  |  |
+| borderInlineStartColor  |  |  |  |
+| borderInlineStartWidth  |  |  |  |
+| borderInlineWidth       |  |  |  |
 | borderLeftColor         |              |              |  |
 | borderLeftWidth         |              |              |  |
 | borderRadius            |              |              |  |
@@ -6988,6 +6993,10 @@ Yoga calculates borders in different ways for numeric values and relative (%) va
 ### flexBasis
 
 Even though changes of this property are calculated properly during the animation, they aren't applied to the view. Other flex properties, such as `flexGrow` and `flexShrink` work fine, so they could be used for animations.
+
+### Logical border properties
+
+On Android and iOS, the `borderBlock*Width`, `borderInline*Width` and `borderInline*Color` properties need React Native 0.90 or newer. Reanimated sends these properties to React Native unchanged. React Native resolves them from the layout direction and decides which property applies when a logical and a physical property set the same edge. On the web, React Native Web changes `borderInlineStart*` and `borderInlineEnd*` into physical properties from the app direction, not from the `direction` style. If these two directions are different, a transition of these properties can change the wrong edge.
 
 ### Animating text shadow styles
 
@@ -7221,7 +7230,7 @@ For animating text style (e.g. text color, font size or text shadow), you need t
 
 ## Animating text content
 
-For animating the text content itself, you need to choose one of the approaches described below. If your app uses an older version of Reanimated or enables the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag, use [`AnimatedTextInput`](#using-animatedtextinput) instead.
+For animating the text content itself, you need to choose one of the approaches described below. If your app uses an older version of Reanimated, or enables the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag on React Native older than 0.89 or Reanimated older than 4.9.0, use [`AnimatedTextInput`](#using-animatedtextinput) instead.
 
 ### Using `Animated.Text`&#x20;
 
@@ -7229,7 +7238,7 @@ The recommended approach is to pass a shared value as a child of the [`Animated.
 
 > **Warning**
 >
-> `Animated.Text` doesn't update shared value children when the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag is enabled. In such case, use [`AnimatedTextInput`](#using-animatedtextinput).
+> With the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag enabled, `Animated.Text` updates shared value children only in Reanimated 4.9.0 or newer on React Native 0.89 or newer. Otherwise, use [`AnimatedTextInput`](#using-animatedtextinput).
 
 #### Shared value as children
 
@@ -7281,7 +7290,7 @@ A shared value used as a child has to hold a `string`, a `number`, `null` or `un
 
 ### Using `AnimatedTextInput`
 
-Another approach is to animate the value of `TextInput` component. This approach is no longer recommended and should be used only in apps that run a Reanimated version older than 4.8.0 or enable the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag, where `Animated.Text` doesn't update shared value children. In some cases, the contents can be incorrectly cropped resulting in showing the ellipsis instead of the last character. Also, it is prone to crashes during a reload ([link to the issue](https://github.com/software-mansion/react-native-reanimated/issues/7647)).
+Another approach is to animate the value of `TextInput` component. This approach is no longer recommended and should be used only in apps that run a Reanimated version older than 4.8.0, or that enable the [`USE_ANIMATION_BACKEND`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags) static feature flag on React Native older than 0.89 or Reanimated older than 4.9.0, where `Animated.Text` doesn't update shared value children. In some cases, the contents can be incorrectly cropped resulting in showing the ellipsis instead of the last character. Also, it is prone to crashes during a reload ([link to the issue](https://github.com/software-mansion/react-native-reanimated/issues/7647)).
 
 Reanimated does not expose `Animated.TextInput` on its own, so you need to create an animated component yourself using [`createAnimatedComponent`](https://docs.swmansion.com/react-native-reanimated/docs/core/createAnimatedComponent) function:
 
@@ -7964,6 +7973,7 @@ interface WindowDimensions {
 
 ## Remarks
 
+* A custom layout transition of a `Text` can return `fontSize` in `initialValues` and `animations`. From React Native 0.89, the text draws that size. When the outer `Text` and its nested `Text`s keep the same strings in the same order, a nested `Text` with its own `fontSize` moves in step between its own old and new size; otherwise it scales with the outer one.
 * Each Reanimated component has a shared value that keeps the current animations assigned to that particular component. If you start a new animation for a specific property without providing an initial value for that property, the initial value will be taken from the last animation assigned to the component. The only exception is the `Entering` animation, as we have no way to get the previous animation values.
 
 ## Platform compatibility
@@ -9519,6 +9529,10 @@ A boolean indicating whether children's exiting animations should be skipped whe
 
 Layout transitions allows you to replace layout changes with smooth transitions. Each layout change may include changes of size and position and both of them can be animated.
 
+## Text size
+
+From React Native 0.89, a layout transition of a `Text` whose `fontSize` changes also animates the size of the text. The size follows how far the frame has moved from the old size to the new one. When the outer `Text` and its nested `Text`s keep the same strings in the same order, a nested `Text` moves between its own old and new size, so a nested `Text` with its own `fontSize` keeps it. When the strings change, every nested `Text` scales with the outer one. Other text attributes, such as the font weight, change at once.
+
 ## Predefined Transitions
 
 Below we listed all of the currently available predefined layout transitions with their [layout animation modifiers](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#layout-animation-modifier).
@@ -10127,7 +10141,7 @@ A child with its own matching `sharedTransitionTag` moves from its place in the 
 
 Give the child the same tag on both screens, and use the same native component on both screens, as for any [shared view](https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/shared-transition-props#sharedtransitiontag).
 
-The moving view keeps its own content, so a different `fontSize` on the two screens changes at once when the transition ends. To change the size of a child smoothly, give it the same `fontSize` on both screens and scale it with `transform`, which animates.
+From React Native 0.89, a shared `Text` animates a different `fontSize` on the two screens, together with its line height and letter spacing. Other text attributes, such as the font weight, change when the transition ends. A child without its own tag, a custom timed transition and older React Native versions keep the font size of the moving view until the transition ends. There, give the child the same `fontSize` on both screens and scale it with `transform`, which animates.
 
 ## `fadeContent()`
 
@@ -10339,7 +10353,7 @@ Check these points:
 * The tag is on a component with its own native view. A `Text` inside another `Text` has no native view, so it cannot be a shared view.
 * The view is not in a native header. React Navigation renders `headerTitle`, `headerLeft` and `headerRight` outside of the screen, so they are outside of its boundary. Put the view in the content of the screen, or hide the native header and render your own header in the screen.
 * Both views are in the same window. See [Modals and windows](#modals-and-windows).
-* The [`USE_LEGACY_LAYOUT_ANIMATIONS_PROXY`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags#use_legacy_layout_animations_proxy) feature flag is off. The legacy layout animations proxy does not support Shared Element Transitions.
+* The [`ENABLE_SHARED_ELEMENT_TRANSITIONS`](https://docs.swmansion.com/react-native-reanimated/docs/guides/feature-flags#enable_shared_element_transitions) feature flag is enabled.
 
 When Reanimated cannot run a transition, the two views show in their own places, and the callback of [`.withCallback()`](https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/shared-transition) gets `false`.
 
