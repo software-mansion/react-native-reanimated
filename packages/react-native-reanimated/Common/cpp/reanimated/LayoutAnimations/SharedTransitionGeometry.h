@@ -2,6 +2,7 @@
 
 #include <folly/dynamic.h>
 #include <react/renderer/mounting/ShadowView.h>
+#include <reanimated/CSS/common/transforms/TransformMatrix3D.h>
 #include <reanimated/Compat/ReactNativeVersionCompat.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsUtils.h>
 
@@ -21,6 +22,11 @@ SharedTransitionGeometry interpolateSharedTransitionGeometry(
     const ShadowView &target,
     double progress,
     Float baseOpacity);
+
+css::TransformMatrix3D interpolateSharedTransitionMatrix(
+    const css::TransformMatrix3D::MatrixArray &start,
+    const css::TransformMatrix3D::MatrixArray &target,
+    double progress);
 
 #if REACT_NATIVE_VERSION_MINOR >= 89
 // The font size between the one that the start draws and the one in the props of the target. Null for other views.

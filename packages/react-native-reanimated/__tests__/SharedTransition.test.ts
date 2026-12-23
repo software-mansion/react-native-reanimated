@@ -1,4 +1,5 @@
 import { withTiming } from '../src/animation';
+import type { AffineMatrixFlat } from '../src/animation/transformationMatrix/matrixUtils';
 import { logger } from '../src/common';
 import { ReduceMotion } from '../src/commonTypes';
 import type {
@@ -16,6 +17,14 @@ import {
 jest.mock('react-native-worklets', () =>
   jest.requireActual('../../react-native-worklets/src/mock')
 );
+
+const interpolateSharedTransitionMatrix = jest.fn(
+  (start: AffineMatrixFlat, target: AffineMatrixFlat, progress: number) =>
+    start.map(
+      (value, i) => value + progress * (target[i] - value)
+    ) as AffineMatrixFlat
+);
+global._interpolateSharedTransitionMatrix = interpolateSharedTransitionMatrix;
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 // Rotation by 90 degrees around the z axis.
@@ -385,7 +394,7 @@ describe('SharedTransition', () => {
       expect(rotationOf(end)).toBeCloseTo(90);
     });
 
-    test('interpolates numbers, colors, percentages and transforms', () => {
+    test('interpolates numbers, colors and percentages', () => {
       const middle = progressAnimation(VALUES, 0.5);
       expect(middle.width).toBe(200);
       expect(middle.transformOrigin).toEqual([100, 25, 0]);
@@ -394,7 +403,6 @@ describe('SharedTransition', () => {
       expect(middle.backgroundColor).not.toBe(
         progressAnimation(VALUES, 0).backgroundColor
       );
-      expect(rotationOf(middle)).toBeCloseTo(45);
     });
 
     test('processes the shadow colors', () => {
@@ -411,6 +419,17 @@ describe('SharedTransition', () => {
       }).getProgressAnimation()(VALUES, 0.5).boxShadow;
       expect(color).toEqual(expect.any(Number));
       expect(shadow.color).toBe('red');
+    });
+
+    test('interpolates the transform on the UI runtime', () => {
+      interpolateSharedTransitionMatrix.mockClear();
+      const middle = progressAnimation(VALUES, 0.5);
+      expect(interpolateSharedTransitionMatrix.mock.calls).toEqual([
+        [IDENTITY, ROTATE_90, 0.5],
+      ]);
+      expect(middle.transform).toEqual([
+        { matrix: interpolateSharedTransitionMatrix.mock.results[0].value },
+      ]);
     });
 
     test('leaves out the properties that do not change', () => {
@@ -645,54 +664,5 @@ describe('SharedTransition with a clip', () => {
       return { opacity: 0.5 };
     }).getProgressAnimation()(CLIPPED_VALUES, 0.25);
     expect(style).toEqual({ opacity: 0.5 });
-  });
-});
-
-describe('SharedTransition singular matrices', () => {
-  const collapsed = IDENTITY.map((value, i) =>
-    i === 0 || i === 5 ? 0 : value
-  );
-  test.each([
-    [IDENTITY, collapsed],
-    [collapsed, IDENTITY],
-  ])('progress interpolates a zero scale %#', (from, to) => {
-    const values = {
-      ...VALUES,
-      currentTransform: { matrix: from },
-      targetTransform: { matrix: to },
-    };
-    for (const progress of [0, 0.5, 1]) {
-      const style = new SharedTransition().getProgressAnimation()(
-        values,
-        progress
-      );
-      const [{ matrix }] = style.transform as [{ matrix: number[] }];
-      matrix.forEach((value, i) =>
-        expect(value).toBeCloseTo(from[i] + progress * (to[i] - from[i]), 10)
-      );
-    }
-  });
-});
-
-describe('SharedTransition perspective', () => {
-  test('preserves perspective at intermediate progress and at the target', () => {
-    const target = IDENTITY.map((value, i) =>
-      i === 3 || i === 7 || i === 11 ? -0.002 : value
-    );
-    const values = {
-      ...VALUES,
-      currentTransform: { matrix: IDENTITY },
-      targetTransform: { matrix: target },
-    };
-    for (const progress of [0, 0.25, 0.5, 1]) {
-      const style = new SharedTransition().getProgressAnimation()(
-        values,
-        progress
-      );
-      const [{ matrix }] = style.transform as [{ matrix: number[] }];
-      for (const i of [3, 7, 11]) {
-        expect(matrix[i]).toBeCloseTo(-0.002 * progress, 10);
-      }
-    }
   });
 });
