@@ -65,6 +65,10 @@ describe('Shared transition while a native stack moves its screens', () => {
       await navigateAndLand(() => navigation.navigate('Player'));
       await waitForNotification(PLAYER_SHOWN);
       const tags = [homeTag, getTestComponent('player').getTag()];
+      const openSamples = await recordPresentedFrames(tags, () =>
+        waitForFrames(2)
+      );
+      const player = openSamples[openSamples.length - 1]?.[1];
       const samples = await recordPresentedFrames(tags, async () => {
         await navigateAndLand(() => navigation.goBack());
         await wait(500);
@@ -75,8 +79,16 @@ describe('Shared transition while a native stack moves its screens', () => {
         const visible = frames.filter(isVisible);
         expect(visible.length).toBe(1);
         expect(visible[0] === frames[0]).toBe(index >= landing);
-        const keys = index < landing ? (['x'] as const) : FRAME_KEYS;
-        for (const key of keys) {
+        if (index < landing) {
+          // On iPhone Duo, a page sheet is inset, so the bar starts at another X.
+          const ends = [home!.x, player!.x];
+          expect(visible[0]?.x).toBeWithinRange(
+            Math.min(...ends) - 0.5,
+            Math.max(...ends) + 0.5
+          );
+          return;
+        }
+        for (const key of FRAME_KEYS) {
           expect(visible[0]?.[key]).toBe(home?.[key], ComparisonMode.PIXEL);
         }
       });
