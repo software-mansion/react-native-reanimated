@@ -23,7 +23,7 @@ Reference examples: PR #10797 (`release(Reanimated): 4.7.1`, with the changelog 
 | Worktree path | `../rnr-release-<version>` (sibling of the repo; `rnr` because it's a Reanimated release) |
 | Branch | `@<you>/reanimated/release-<version>` |
 | Commit + PR title | `release(Reanimated): <version>` |
-| PR body | `## Summary` / `Releasing Reanimated <version>` / `Dry run CI: <run URL>` (bare URL). **No AI preamble** — recent release PRs (#10797, #10427) don't carry one. |
+| PR body | `## Summary` / `Releasing Reanimated <version>` / `Public skill: <pull request URL, "no change" or "not checked">` (step 3b) / `Dry run CI: <run URL>` (bare URL). **No AI preamble** — recent release PRs (#10797, #10427) don't carry one. |
 
 ## Expected diff
 
@@ -82,6 +82,29 @@ Branches older than `4.7-stable` have no fragments. `4.5-stable` and older have 
 `4.6-stable`, move the `## Unpublished` entries in `packages/react-native-reanimated/CHANGELOG.md` under a new
 `## <version> — <YYYY-MM-DD>` heading by hand, and keep the empty `## Unpublished` section above it.
 
+### 3b. Check the public skill
+
+The public animations skill is in [software-mansion-labs/skills](https://github.com/software-mansion-labs/skills), in
+`skills/react-native-best-practices/references/animations/` and
+`skills/react-native-best-practices/references/migrate-to-css-animations/`. It must agree with each released version.
+
+Read the `## <version>` section that step 3a wrote to `CHANGELOG.md`. For each entry that adds, changes, deprecates or
+removes a public API, a default value, a feature flag or a version requirement, or that fixes a bug that the skill
+names, find the statements of the skill that the entry makes wrong or incomplete.
+
+- If the skill needs a change, open a pull request in `software-mansion-labs/skills` and give its link to the user. Do
+  not merge it before each release that it covers is published (step 13).
+- Pull requests in that repo that wait for this release (see the PR template) are a part of this check.
+- Put the result in the body of the release PR (step 8): `Public skill: <pull request URL>`, `Public skill: no change`
+  or `Public skill: not checked`.
+- If the same cherry-picks go to more than one minor, check the entries that the releases share one time. Check the
+  entries that only one release has for that release. The result line of each release PR covers all entries of that
+  release: give the URL of each skill pull request that applies to it.
+
+This step does not block the release. Do not wait for a review of the skill pull request. If the user tells you to skip
+the check, or if you cannot do it (for example, you have no access to that repo), write `Public skill: not checked`,
+tell the user, and continue.
+
 ### 4. Build the packages
 
 ```bash
@@ -134,7 +157,7 @@ git push -u origin '@<you>/reanimated/release-<version>'
 
 ### 8. Open the release PR
 
-Open it ready-for-review (omit `--draft`); drafting is optional. The body is the minimal three lines below — **no AI preamble** (recent release PRs #10797 / #10427 don't carry one). The CI link is added in step 10.
+Open it ready-for-review (omit `--draft`); drafting is optional. The body is the minimal lines below — **no AI preamble** (recent release PRs #10797 / #10427 don't carry one). The CI link is added in step 10.
 
 ```bash
 gh pr create --base <release-branch> \
@@ -142,7 +165,9 @@ gh pr create --base <release-branch> \
   --title 'release(Reanimated): <version>' \
   --body '## Summary
 
-Releasing Reanimated <version>'
+Releasing Reanimated <version>
+
+Public skill: <pull request URL, "no change" or "not checked">'
 ```
 
 ### 9. Dispatch the publish workflow as a dry run
@@ -233,6 +258,12 @@ Attach the published tarball to the release:
 npm pack react-native-reanimated@<version>            # downloads the published .tgz
 gh release upload <version> react-native-reanimated-<version>.tgz
 ```
+
+### 14a. Release the public skill change (after publish)
+
+If step 3b gave one or more pull requests in `software-mansion-labs/skills`, tell the user that each of them can merge
+when each release that it covers is published. Do not merge them yourself unless the user asks. If the result of step 3b
+was `not checked`, tell the user that the check is still open.
 
 ### 15. Cleanup (after the PR is merged)
 
