@@ -46,12 +46,14 @@ static CGPoint originInWindow(UIView *view, BOOL current)
   return [superlayer convertPoint:untransformedOrigin(layer) toLayer:windowLayer];
 }
 
-// The rotation, scale and skew from the space of one layer to the space of another, without the translation.
-static facebook::react::Transform linearTransform(CALayer *from, CALayer *to)
+// The rotation, scale and skew from the space of one layer to the space of another, without the translation. The outer
+// transform applies in the space of the second layer.
+static facebook::react::Transform
+linearTransform(CALayer *from, CALayer *to, CGAffineTransform outer = CGAffineTransformIdentity)
 {
-  const CGPoint origin = [from convertPoint:CGPointZero toLayer:to];
-  const CGPoint x = [from convertPoint:CGPointMake(1, 0) toLayer:to];
-  const CGPoint y = [from convertPoint:CGPointMake(0, 1) toLayer:to];
+  const CGPoint origin = CGPointApplyAffineTransform([from convertPoint:CGPointZero toLayer:to], outer);
+  const CGPoint x = CGPointApplyAffineTransform([from convertPoint:CGPointMake(1, 0) toLayer:to], outer);
+  const CGPoint y = CGPointApplyAffineTransform([from convertPoint:CGPointMake(0, 1) toLayer:to], outer);
   facebook::react::Transform transform;
   transform.matrix[0] = x.x - origin.x;
   transform.matrix[1] = x.y - origin.y;
@@ -90,13 +92,23 @@ static UIPresentationController *runningPresentationControllerShowing(UIView *vi
   return presentationController;
 }
 
-// The origin of the view in the space of the presented view, with the transforms between them but not its own.
+// The origin of the view in the space of the presented view, with the transforms between them but not its own. A sheet
+// that floats above the screen edges keeps a 2D transform after its presentation, and the settled frame of the
+// presented view does not include it. UIView.transform does not have the half turns of a flip.
 static CGPoint originInPresentedView(UIView *view, UIView *presentedView)
 {
   if (view == presentedView) {
     return presentedView.bounds.origin;
   }
-  return [view.superview.layer convertPoint:untransformedOrigin(view.layer) toLayer:presentedView.layer];
+  const CGPoint origin = [view.superview.layer convertPoint:untransformedOrigin(view.layer)
+                                                    toLayer:presentedView.layer];
+  const CGRect bounds = presentedView.bounds;
+  const CGPoint anchorPoint = presentedView.layer.anchorPoint;
+  const CGPoint anchor = {
+      bounds.origin.x + bounds.size.width * anchorPoint.x, bounds.origin.y + bounds.size.height * anchorPoint.y};
+  const CGPoint fromAnchor =
+      CGPointApplyAffineTransform({origin.x - anchor.x, origin.y - anchor.y}, presentedView.transform);
+  return {anchor.x + fromAnchor.x, anchor.y + fromAnchor.y};
 }
 
 static facebook::react::Transform ancestorTransformInPresentedView(UIView *view, UIView *presentedView)
@@ -104,11 +116,11 @@ static facebook::react::Transform ancestorTransformInPresentedView(UIView *view,
   if (view == presentedView) {
     return {};
   }
-  return linearTransform(view.superview.layer, presentedView.layer);
+  return linearTransform(view.superview.layer, presentedView.layer, presentedView.transform);
 }
 
 // A presentation animates the presented view and its ancestors, e.g. with the half turns of a flip, so the origin
-// uses the settled frame of the presented view and none of their transforms.
+// uses the settled frame of the presented view and none of their 3D transforms.
 static CGPoint settledOriginInWindow(UIView *view, UIPresentationController *presentationController)
 {
   UIView *presentedView = presentationController.presentedView;
