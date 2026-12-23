@@ -11719,7 +11719,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"axios@npm:1.19.0, axios@npm:^1.12.1":
+"axios@npm:1.22.0":
+  version: 1.22.0
+  resolution: "axios@npm:1.22.0"
+  dependencies:
+    follow-redirects: "npm:^1.16.2"
+    form-data: "npm:^4.0.6"
+    https-proxy-agent: "npm:^5.0.1"
+  checksum: 10/c846a0246114ee16f2c118e744fbfb4392023f9d9d8a22005ccc8bddfeb5fe319c3f26d42b6f10cd4a91d1eb74e6daa22ecedd1e972b59ffc2e1173a96250c6e
+  languageName: node
+  linkType: hard
+
+"axios@npm:^1.12.1":
   version: 1.19.0
   resolution: "axios@npm:1.19.0"
   dependencies:
@@ -14002,7 +14013,7 @@ __metadata:
     "@types/d3-shape": "npm:3.1.7"
     "@types/react": "npm:19.2.18"
     "@types/react-test-renderer": "npm:19.1.0"
-    axios: "npm:1.19.0"
+    axios: "npm:1.22.0"
     d3-shape: "npm:3.2.0"
     fuse.js: "npm:7.5.0"
     madge: "npm:8.0.0"
@@ -17945,6 +17956,16 @@ __metadata:
     debug:
       optional: true
   checksum: 10/3fbe3d80b3b544c22705d837aa5d4a0d07a740d913534a2620b0a004c610af4148e3b58723536dd099aaa1c9d3a155964bde9665d6e5cb331460809a1fc572fd
+  languageName: node
+  linkType: hard
+
+"follow-redirects@npm:^1.16.2":
+  version: 1.16.3
+  resolution: "follow-redirects@npm:1.16.3"
+  peerDependenciesMeta:
+    debug:
+      optional: true
+  checksum: 10/ac3b15f7d18c26be8b38fb314d271b8def49f710388eea76079721792ef1b828fdb6696cacc92962f54bcd2462479fdcf33497502dc20ed0a5a8be1afb092215
   languageName: node
   linkType: hard
 
