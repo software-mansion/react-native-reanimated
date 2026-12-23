@@ -588,10 +588,8 @@ describe('Test fixed-type Synchronizable access', () => {
 });
 
 describe('Test Synchronizable error handling', () => {
-  const lockReleaseTest = __DEV__ ? test : test.skip;
-
   for (const { variantName, config } of VARIANTS) {
-    lockReleaseTest(
+    test(
       `a throwing setter function releases the lock (${variantName})`,
       async () => {
         const READ_DONE = 'READ_DONE';
