@@ -2,7 +2,6 @@
 #include <worklets/AnimationFrameQueue/AnimationFrameBatchinator.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 
-#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -12,11 +11,18 @@
 namespace worklets {
 
 void AnimationFrameBatchinator::addToBatch(jsi::Function &&callback) {
+  bool shouldFlush = false;
   {
     std::lock_guard<std::mutex> lock(callbacksMutex_);
     callbacks_.push_back(std::make_shared<const jsi::Function>(std::move(callback)));
+    if (!flushRequested_) {
+      flushRequested_ = true;
+      shouldFlush = true;
+    }
   }
-  flush();
+  if (shouldFlush) {
+    flush();
+  }
 }
 
 AnimationFrameBatchinator::JsiRequestAnimationFrame AnimationFrameBatchinator::getJsiRequestAnimationFrame() {
@@ -31,10 +37,6 @@ AnimationFrameBatchinator::JsiRequestAnimationFrame AnimationFrameBatchinator::g
 }
 
 void AnimationFrameBatchinator::flush() {
-  if (flushRequested_.exchange(true)) {
-    return;
-  }
-
   requestAnimationFrame_([weakThis = weak_from_this()](double timestampMs) {
     const auto strongThis = weakThis.lock();
     if (!strongThis) {
@@ -42,7 +44,6 @@ void AnimationFrameBatchinator::flush() {
     }
 
     auto callbacks = strongThis->pullCallbacks();
-    strongThis->flushRequested_ = false;
 
     auto &uiWorkletRuntime = strongThis->uiWorkletRuntime_;
     uiWorkletRuntime->runSync([&](jsi::Runtime &rt) {
@@ -54,8 +55,13 @@ void AnimationFrameBatchinator::flush() {
 }
 
 std::vector<std::shared_ptr<const jsi::Function>> AnimationFrameBatchinator::pullCallbacks() {
-  std::lock_guard<std::mutex> lock(callbacksMutex_);
-  return std::move(callbacks_);
+  std::vector<std::shared_ptr<const jsi::Function>> callbacks;
+  {
+    std::lock_guard<std::mutex> lock(callbacksMutex_);
+    callbacks.swap(callbacks_);
+    flushRequested_ = false;
+  }
+  return callbacks;
 }
 
 AnimationFrameBatchinator::AnimationFrameBatchinator(

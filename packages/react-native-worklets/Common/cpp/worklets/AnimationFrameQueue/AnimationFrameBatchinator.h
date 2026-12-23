@@ -5,7 +5,6 @@
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
 
-#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -30,7 +29,7 @@ class AnimationFrameBatchinator : public std::enable_shared_from_this<AnimationF
 
   std::vector<std::shared_ptr<const jsi::Function>> callbacks_{};
   std::mutex callbacksMutex_{};
-  std::atomic_bool flushRequested_{};
+  bool flushRequested_{false};
   std::shared_ptr<WorkletRuntime> uiWorkletRuntime_;
   std::function<void(std::function<void(const double)>)> requestAnimationFrame_;
 };
