@@ -72,14 +72,20 @@ static facebook::react::Transform ancestorTransformInWindow(UIView *view, BOOL c
   return linearTransform(superlayer, windowLayer);
 }
 
+static UIViewController *outermostViewController(UIView *view)
+{
+  UIViewController *viewController = view.reactViewController;
+  while (viewController.parentViewController) {
+    viewController = viewController.parentViewController;
+  }
+  return viewController;
+}
+
 // The controller of a running presentation or dismissal whose presented view contains the view. When none runs, the
 // model layers already have the settled values.
 static UIPresentationController *runningPresentationControllerShowing(UIView *view)
 {
-  UIViewController *presented = view.reactViewController;
-  while (presented.parentViewController) {
-    presented = presented.parentViewController;
-  }
+  UIViewController *presented = outermostViewController(view);
   if (!presented.presentingViewController || !(presented.isBeingPresented || presented.isBeingDismissed)) {
     return nil;
   }
@@ -144,12 +150,26 @@ static BOOL isViewControllerView(UIView *view)
   return [view.nextResponder isKindOfClass:[UIViewController class]];
 }
 
-// UIKit also gives the transition coordinator to view controllers that it does not move, for example the presenter of a
-// modal. On iOS 27.2, a presentation moves only the presented view.
+// The model layers have the settled values while UIKit animates the view or its ancestors.
+static BOOL isShownAtSettledFrame(UIView *view)
+{
+  CALayer *layer = view.layer.presentationLayer ?: view.layer;
+  CALayer *windowLayer = view.window.layer.presentationLayer ?: view.window.layer;
+  const CGRect shown = [layer convertRect:layer.bounds toLayer:windowLayer];
+  const CGRect settled = [view.layer convertRect:view.layer.bounds toLayer:view.window.layer];
+  const CGFloat halfPixel = 0.5 / view.window.screen.scale;
+  return fabs(CGRectGetMinX(shown) - CGRectGetMinX(settled)) <= halfPixel &&
+      fabs(CGRectGetMinY(shown) - CGRectGetMinY(settled)) <= halfPixel &&
+      fabs(CGRectGetMaxX(shown) - CGRectGetMaxX(settled)) <= halfPixel &&
+      fabs(CGRectGetMaxY(shown) - CGRectGetMaxY(settled)) <= halfPixel;
+}
+
+// UIKit also gives the transition coordinator to view controllers that it does not move. The presenter of a page sheet
+// moves on iOS 18, but not on iOS 27.2.
 static BOOL isMovedByCoordinator(UIView *view, id<UIViewControllerTransitionCoordinator> coordinator)
 {
   if (coordinator.presentationStyle != UIModalPresentationNone) {
-    return runningPresentationControllerShowing(view) != nil;
+    return runningPresentationControllerShowing(view) || !isShownAtSettledFrame(outermostViewController(view).view);
   }
   UIView *fromView = [coordinator viewForKey:UITransitionContextFromViewKey];
   UIView *toView = [coordinator viewForKey:UITransitionContextToViewKey];

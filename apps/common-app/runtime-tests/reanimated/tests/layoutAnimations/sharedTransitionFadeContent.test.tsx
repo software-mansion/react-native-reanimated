@@ -586,6 +586,8 @@ describe('Shared transition with fadeContent', () => {
 
     await advanceAnimationTimer(1500);
     await expectOpacity('target', 1);
+    // The clock must not advance before the first frame of the fade, which starts at the landing.
+    await waitForFrames();
     await advanceAnimationTimer(TARGET_FADE_IN_MS);
     await expectOpacity('targetChild', CHILD_OPACITY);
     await expectOpacity('source', 0);

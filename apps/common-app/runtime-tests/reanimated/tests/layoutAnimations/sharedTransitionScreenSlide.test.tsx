@@ -31,9 +31,6 @@ import {
 import { ComparisonMode } from '../../../ReJest/types';
 
 const iosTest = Platform.OS === 'ios' ? test : test.skip;
-// On iOS 18, a page sheet scales the screen below it until the dismissal ends. iOS 26 is not measured.
-const SHEET_SCALES_PRESENTER =
-  Platform.OS === 'ios' && parseInt(Platform.Version, 10) < 27;
 
 const STACK_READY = 'screenSlideStackReady';
 const PLAYER_SHOWN = 'screenSlidePlayerShown';
@@ -54,7 +51,7 @@ const Stack = createNativeStackNavigator<Routes>();
 const navigation = createNavigationContainerRef<Routes>();
 
 describe('Shared transition while a native stack moves its screens', () => {
-  // A modal presentation moves only the presented screen, so the run lands during the dismissal.
+  // The screen below a modal settles before UIKit ends the dismissal, so the run lands during the dismissal.
   iosTest.each([['card'], ['modal']] as const)(
     'keeps the bar at its X when the run ends before the ${0} pop',
     async ([presentation]) => {
@@ -68,6 +65,10 @@ describe('Shared transition while a native stack moves its screens', () => {
       await navigateAndLand(() => navigation.navigate('Player'));
       await waitForNotification(PLAYER_SHOWN);
       const tags = [homeTag, getTestComponent('player').getTag()];
+      const openSamples = await recordPresentedFrames(tags, () =>
+        waitForFrames(2)
+      );
+      const player = openSamples[openSamples.length - 1]?.[1];
       const samples = await recordPresentedFrames(tags, async () => {
         await navigateAndLand(() => navigation.goBack());
         await wait(500);
@@ -78,16 +79,16 @@ describe('Shared transition while a native stack moves its screens', () => {
         const visible = frames.filter(isVisible);
         expect(visible.length).toBe(1);
         expect(visible[0] === frames[0]).toBe(index >= landing);
-        if (
-          presentation === 'modal' &&
-          SHEET_SCALES_PRESENTER &&
-          index >= landing &&
-          frames[0]?.inContainerTransition
-        ) {
+        if (index < landing) {
+          // On iPhone Duo, a page sheet is inset, so the bar starts at another X.
+          const ends = [home!.x, player!.x];
+          expect(visible[0]?.x).toBeWithinRange(
+            Math.min(...ends) - 0.5,
+            Math.max(...ends) + 0.5
+          );
           return;
         }
-        const keys = index < landing ? (['x'] as const) : FRAME_KEYS;
-        for (const key of keys) {
+        for (const key of FRAME_KEYS) {
           expect(visible[0]?.[key]).toBe(home?.[key], ComparisonMode.PIXEL);
         }
       });
