@@ -31,6 +31,14 @@ If your app still runs on the old architecture, please consider adopting the New
 
 Check out our dedicated documentation page for info about this library, API reference and more: [https://docs.swmansion.com/react-native-reanimated/](https://docs.swmansion.com/react-native-reanimated/)
 
+## Agent skills
+
+If you write code with an AI coding agent, install the `react-native-best-practices` skill from the [Software Mansion agent skills](https://github.com/software-mansion-labs/skills). It gives the agent current guidance for Reanimated.
+
+```sh
+npx skills add software-mansion-labs/skills --skill react-native-best-practices
+```
+
 ## License
 
 Reanimated library is licensed under [The MIT License](LICENSE).
