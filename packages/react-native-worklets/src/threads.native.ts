@@ -3,10 +3,7 @@
 import { isBundleModeEnabled } from './debug/bundleMode';
 import { getStaticFeatureFlag } from './featureFlags/featureFlags';
 import { addNoBundleModeGuardImplementation } from './guardImplementation';
-import {
-  createSerializable,
-  makeShareableCloneOnUIRecursive,
-} from './memory/serializable';
+import { createSerializable } from './memory/serializable';
 import type { RemoteFunction, SerializableRef } from './memory/types';
 import { RuntimeKind } from './runtimeKind';
 import type { WorkletFunction, WorkletImport } from './types';
@@ -48,16 +45,6 @@ function runAsyncUIJob<Args extends unknown[], ReturnValue>(
 }
 
 let serializableRunAsyncUIJob: SerializableRef | undefined;
-
-function runSyncUIJob<Args extends unknown[], ReturnValue>(
-  worklet: WorkletFunction<Args, ReturnValue>,
-  args: Args
-): SerializableRef<ReturnValue> {
-  'worklet';
-  return makeShareableCloneOnUIRecursive(
-    worklet(...args)
-  ) as SerializableRef<ReturnValue>;
-}
 
 /**
  * Lets you schedule a function to be executed on the [UI
@@ -183,8 +170,8 @@ export function runOnUISync<Args extends unknown[], ReturnValue>(
   ...args: Args
 ): ReturnValue {
   return WorkletsModule.runOnUISync(
-    createSerializable(runSyncUIJob),
-    createSerializable([worklet, args]),
+    createSerializable(worklet),
+    args.length === 0 ? undefined : createSerializable(args),
     SHOULD_CAPTURE_SCHEDULE_STACK ? (new Error().stack ?? '') : undefined
   );
 }

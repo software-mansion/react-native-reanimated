@@ -13,10 +13,12 @@
 #include <worklets/Tools/JSLogger.h>
 #include <worklets/Tools/JSScheduler.h>
 #include <worklets/Tools/ScriptBuffer.h>
+#include <worklets/WorkletRuntime/BundleCodeCache.h>
 #include <worklets/WorkletRuntime/RuntimeBindings.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -25,6 +27,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace worklets {
@@ -45,6 +48,8 @@ concept RuntimeJob = !RuntimeCallable<TJob> && requires(TJob &&job, jsi::Runtime
 
 template <typename TResult>
 concept SyncCallResult = std::is_same_v<TResult, jsi::Value> || std::is_same_v<TResult, std::shared_ptr<Serializable>>;
+
+using SyncReturnValue = std::variant<std::monostate, std::nullptr_t, bool, double, std::shared_ptr<Serializable>>;
 
 /**
  * Forward declaration to avoid circular dependencies.
@@ -230,6 +235,21 @@ class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
   auto runSyncAndDrainMicrotasksSerializedWithArguments(
       const std::shared_ptr<SerializableWorklet> &worklet,
       const std::shared_ptr<SerializableArray> &arguments) const -> std::shared_ptr<Serializable>;
+
+  /**
+   * Synchronously invokes a serialized callable with optional arguments, drains
+   * microtasks, and returns the result directly (zero serialization overhead
+   * for undefined/null/boolean/number primitives, falling back to `__serializer`
+   * for objects/strings).
+   */
+  SyncReturnValue runSyncAndDrainMicrotasksDirect(
+      const std::shared_ptr<Serializable> &callable,
+      const std::shared_ptr<SerializableArray> &args
+#ifndef NDEBUG
+      ,
+      const std::optional<std::string> &scheduleStack = std::nullopt
+#endif // NDEBUG
+  ) const;
 
 #ifndef NDEBUG
   /**
@@ -582,6 +602,7 @@ class WorkletRuntime : public std::enable_shared_from_this<WorkletRuntime> {
   const std::string name_;
   std::shared_ptr<AsyncQueue> queue_;
   std::shared_ptr<EventLoop> eventLoop_;
+  std::shared_ptr<RuntimeBundleCodeCache> bundleCodeCache_;
   std::atomic_bool aborted_{false};
   const std::shared_ptr<RuntimeTaskState> taskState_{std::make_shared<RuntimeTaskState>()};
   std::weak_ptr<Networking> networking_;

@@ -28,6 +28,7 @@
 #include <worklets/Tools/FeatureFlags.h>
 #include <worklets/Tools/JSLogger.h>
 #include <worklets/Tools/WorkletsJSIUtils.h>
+#include <worklets/WorkletRuntime/BundleCodeCache.h>
 #include <worklets/WorkletRuntime/BundleModeConfig.h>
 #include <worklets/WorkletRuntime/RuntimeData.h>
 #include <worklets/WorkletRuntime/WorkletRuntimeHandle.h>
@@ -53,9 +54,8 @@ namespace worklets {
 namespace {
 
 template <typename TCall>
-  requires std::is_invocable_r_v<std::shared_ptr<Serializable>, TCall>
-std::shared_ptr<Serializable>
-invokeWithErrorRedirect(jsi::Runtime &callerRuntime, const WorkletRuntime &workletRuntime, TCall &&call) {
+auto invokeWithErrorRedirect(jsi::Runtime &callerRuntime, const WorkletRuntime &workletRuntime, TCall &&call)
+    -> std::invoke_result_t<TCall> {
   if (&callerRuntime == &workletRuntime.getJSIRuntime()) {
     return std::forward<TCall>(call)();
   }
@@ -70,9 +70,33 @@ invokeWithErrorRedirect(jsi::Runtime &callerRuntime, const WorkletRuntime &workl
   }
 }
 
-std::shared_ptr<Serializable> runSerializableWorkletSync(
+jsi::Value syncReturnValueToJSValue(jsi::Runtime &rt, const SyncReturnValue &value) {
+  return std::visit(
+      [&rt](const auto &v) -> jsi::Value {
+        using T = std::decay_t<decltype(v)>;
+        if constexpr (std::is_same_v<T, std::monostate>) {
+          return jsi::Value::undefined();
+        } else if constexpr (std::is_same_v<T, std::nullptr_t>) {
+          return jsi::Value::null();
+        } else if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, double>) {
+          return jsi::Value(v);
+        } else {
+          return v ? v->toJSValue(rt) : jsi::Value::undefined();
+        }
+      },
+      value);
+}
+
+void validateCallableSerializable(jsi::Runtime &rt, const std::shared_ptr<Serializable> &serializable) {
+  const auto type = serializable->valueType();
+  if (type != Serializable::ValueType::WorkletType && type != Serializable::ValueType::ImportType) [[unlikely]] {
+    throw jsi::JSError(rt, "[Worklets] Expected a worklet or import serializable.");
+  }
+}
+
+SyncReturnValue runSerializableWorkletSync(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
-    const std::shared_ptr<SerializableWorklet> &serializableWorklet,
+    const std::shared_ptr<Serializable> &serializableCallable,
     const std::shared_ptr<SerializableArray> &serializableArguments
 #ifndef NDEBUG
     ,
@@ -80,14 +104,9 @@ std::shared_ptr<Serializable> runSerializableWorkletSync(
 #endif // NDEBUG
 ) {
 #ifndef NDEBUG
-  return serializableArguments ? workletRuntime->runSyncWithStackAndDrainMicrotasksSerializedWithArguments(
-                                     serializableWorklet, serializableArguments, scheduleStack)
-                               : workletRuntime->runSyncWithStackAndDrainMicrotasks<std::shared_ptr<Serializable>>(
-                                     serializableWorklet, scheduleStack);
+  return workletRuntime->runSyncAndDrainMicrotasksDirect(serializableCallable, serializableArguments, scheduleStack);
 #else
-  return serializableArguments
-      ? workletRuntime->runSyncAndDrainMicrotasksSerializedWithArguments(serializableWorklet, serializableArguments)
-      : workletRuntime->runSyncAndDrainMicrotasksSerialized(serializableWorklet);
+  return workletRuntime->runSyncAndDrainMicrotasksDirect(serializableCallable, serializableArguments);
 #endif // NDEBUG
 }
 
@@ -549,9 +568,10 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       "runOnUISync",
       [uiWorkletRuntime = uiWorkletRuntime_](
           jsi::Runtime &rt,
-          const std::shared_ptr<SerializableWorklet> &worklet,
+          const std::shared_ptr<Serializable> &worklet,
           const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
           [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) -> jsi::Value {
+        validateCallableSerializable(rt, worklet);
         const auto strongUIWorkletRuntime = uiWorkletRuntime.lock();
         if (!strongUIWorkletRuntime) {
           return jsi::Value::undefined();
@@ -559,23 +579,24 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         const auto scheduleStack = scheduleStackArgument.toOptional(rt);
 #endif // NDEBUG
-        auto serializedResult = invokeWithErrorRedirect(rt, *strongUIWorkletRuntime, [&]() {
+        auto result = invokeWithErrorRedirect(rt, *strongUIWorkletRuntime, [&]() {
 #ifndef NDEBUG
           return runSerializableWorkletSync(strongUIWorkletRuntime, worklet, arguments.value(), scheduleStack);
 #else
           return runSerializableWorkletSync(strongUIWorkletRuntime, worklet, arguments.value());
 #endif // NDEBUG
         });
-        return serializedResult->toJSValue(rt);
+        return syncReturnValueToJSValue(rt, result);
       });
 
   methods.addMethod(
       "runOnRuntimeSync",
       [](jsi::Runtime &rt,
          const std::shared_ptr<WorkletRuntimeHandle> &handle,
-         const std::shared_ptr<SerializableWorklet> &worklet,
+         const std::shared_ptr<Serializable> &worklet,
          const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
          [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
+        validateCallableSerializable(rt, worklet);
         const auto workletRuntime = handle->getRuntime();
         if (!workletRuntime || (workletRuntime->isAborted() && &rt != &workletRuntime->getJSIRuntime())) [[unlikely]] {
           throw jsi::JSError(rt, "[Worklets] Cannot run work on an aborted Worklet Runtime.");
@@ -583,14 +604,14 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         const auto scheduleStack = scheduleStackArgument.toOptional(rt);
 #endif // NDEBUG
-        auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
+        auto result = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
 #ifndef NDEBUG
           return runSerializableWorkletSync(workletRuntime, worklet, arguments.value(), scheduleStack);
 #else
           return runSerializableWorkletSync(workletRuntime, worklet, arguments.value());
 #endif // NDEBUG
         });
-        return serializedResult->toJSValue(rt);
+        return syncReturnValueToJSValue(rt, result);
       });
 
   methods.addMethod(
@@ -598,9 +619,10 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
       [runtimeManager = runtimeManager_](
           jsi::Runtime &rt,
           RuntimeData::RuntimeId runtimeId,
-          const std::shared_ptr<SerializableWorklet> &worklet,
+          const std::shared_ptr<Serializable> &worklet,
           const jsi_utils::DefaultArgument<std::shared_ptr<SerializableArray>, nullptr> &arguments,
           [[maybe_unused]] const jsi_utils::OptionalArgument<std::string> &scheduleStackArgument) {
+        validateCallableSerializable(rt, worklet);
         const auto workletRuntime = runtimeManager->getRuntime(runtimeId);
         if (!workletRuntime && !runtimeManager->getAbortedRuntimeName(runtimeId)) {
           throw jsi::JSError(
@@ -612,14 +634,14 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 #ifndef NDEBUG
         const auto scheduleStack = scheduleStackArgument.toOptional(rt);
 #endif // NDEBUG
-        auto serializedResult = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
+        auto result = invokeWithErrorRedirect(rt, *workletRuntime, [&]() {
 #ifndef NDEBUG
           return runSerializableWorkletSync(workletRuntime, worklet, arguments.value(), scheduleStack);
 #else
           return runSerializableWorkletSync(workletRuntime, worklet, arguments.value());
 #endif // NDEBUG
         });
-        return serializedResult->toJSValue(rt);
+        return syncReturnValueToJSValue(rt, result);
       });
 
   methods.addMethod(
@@ -814,7 +836,9 @@ jsi::Object JSIWorkletsModuleProxy::toOptimizedObject(jsi::Runtime &rt) const {
 
 #ifndef NDEBUG
   methods.addMethod(
-      "forwardModuleUpdate", [runtimeManager = runtimeManager_](const std::string &code, const std::string &sourceUrl) {
+      "forwardModuleUpdate",
+      [runtimeManager = runtimeManager_](jsi::Runtime &rt, const std::string &code, const std::string &sourceUrl) {
+        clearBundleCodeCacheEntries(rt);
         runtimeManager->forwardModuleUpdate(code, sourceUrl);
       });
 #endif // NDEBUG
