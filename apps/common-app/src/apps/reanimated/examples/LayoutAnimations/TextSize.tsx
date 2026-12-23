@@ -10,7 +10,10 @@ const DURATION = 800;
 const SMALL = 24;
 const BIG = 32;
 
-function fontSizeTransition(from: number, to: number): LayoutAnimationFunction {
+// The animation can interrupt a running one, so it starts at the font size on
+// screen. The width gives that size only for a one-line text without padding, in
+// a box that hugs it, when the text itself does not change.
+function fontSizeTransition(to: number): LayoutAnimationFunction {
   return (values) => {
     'worklet';
     return {
@@ -19,7 +22,7 @@ function fontSizeTransition(from: number, to: number): LayoutAnimationFunction {
         originY: values.currentOriginY,
         width: values.currentWidth,
         height: values.currentHeight,
-        fontSize: from,
+        fontSize: (to * values.currentWidth) / values.targetWidth,
       },
       animations: {
         originX: withTiming(values.targetOriginX, { duration: DURATION }),
@@ -32,8 +35,8 @@ function fontSizeTransition(from: number, to: number): LayoutAnimationFunction {
   };
 }
 
-const grow = fontSizeTransition(SMALL, BIG);
-const shrink = fontSizeTransition(BIG, SMALL);
+const grow = fontSizeTransition(BIG);
+const shrink = fontSizeTransition(SMALL);
 
 export default function TextSizeExample() {
   const [big, setBig] = useState(false);
