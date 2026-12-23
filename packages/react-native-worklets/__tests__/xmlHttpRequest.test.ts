@@ -472,6 +472,45 @@ describe('XMLHttpRequest.abort', () => {
   });
 });
 
+describe('XMLHttpRequest event handlers', () => {
+  test('runs request and upload handlers in registration order', () => {
+    const xhr = new XMLHttpRequest();
+    const calls: string[] = [];
+    for (const target of [xhr, xhr.upload]) {
+      target.addEventListener('loadstart', () => calls.push('first'));
+      target.onloadstart = () => calls.push('old');
+      target.addEventListener('loadstart', () => calls.push('last'));
+      target.onloadstart = () => {
+        calls.push('new');
+        target.addEventListener('loadstart', () => calls.push('late'));
+      };
+    }
+
+    xhr.open('POST', 'https://example.com/');
+    xhr.send('body');
+
+    expect(calls).toEqual(['first', 'new', 'last', 'first', 'new', 'last']);
+  });
+
+  test('skips handlers and listeners removed before their turn', () => {
+    const xhr = new XMLHttpRequest();
+    const removed = jest.fn();
+    for (const target of [xhr, xhr.upload]) {
+      target.addEventListener('loadstart', () => {
+        target.onloadstart = null;
+        target.removeEventListener('loadstart', removed);
+      });
+      target.onloadstart = removed;
+      target.addEventListener('loadstart', removed);
+    }
+
+    xhr.open('POST', 'https://example.com/');
+    xhr.send('body');
+
+    expect(removed).not.toHaveBeenCalled();
+  });
+});
+
 describe('XMLHttpRequest upload', () => {
   test('fires progress, load and loadend with the body length', () => {
     const xhr = new XMLHttpRequest();
