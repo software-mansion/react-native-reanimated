@@ -3,6 +3,7 @@
 #import <React/RCTBackedTextInputViewProtocol.h>
 #import <React/RCTComponentViewRegistry.h>
 #import <React/RCTMountingManager.h>
+#import <React/RCTParagraphComponentView.h>
 #import <React/RCTScheduler.h>
 #import <React/RCTSurfacePresenter.h>
 #import <React/RCTViewComponentView.h>
@@ -199,6 +200,17 @@ RCT_EXPORT_MODULE()
         @(t.m31), @(t.m32), @(t.m33), @(t.m34), @(t.m41), @(t.m42), @(t.m43), @(t.m44)
       ]
     });
+  });
+}
+
+- (void)observeFontSize:(NSInteger)tag resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIView *view = [self.surfacePresenter.mountingManager.componentViewRegistry findComponentViewWithTag:tag];
+    NSAttributedString *text =
+        [view isKindOfClass:RCTParagraphComponentView.class] ? ((RCTParagraphComponentView *)view).attributedText : nil;
+    UIFont *font = text.length > 0 ? [text attribute:NSFontAttributeName atIndex:0 effectiveRange:nil] : nil;
+    resolve(font ? @(font.pointSize) : (id)kCFNull);
   });
 }
 
