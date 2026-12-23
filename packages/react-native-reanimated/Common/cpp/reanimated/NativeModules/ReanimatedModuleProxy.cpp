@@ -751,6 +751,15 @@ void ReanimatedModuleProxy::unregisterPseudoStyles(jsi::Runtime &, Tag viewTag) 
   pseudoStylesRegistry_->remove(viewTag);
 }
 
+jsi::Value ReanimatedModuleProxy::getAnimatedProps(jsi::Runtime &rt, const Tag viewTag) const {
+  folly::dynamic props;
+  {
+    auto lock = updatesRegistryManager_->lock();
+    props = animatedPropsRegistry_->get(viewTag);
+  }
+  return jsi::valueFromDynamic(rt, props);
+}
+
 jsi::Value ReanimatedModuleProxy::getSettledUpdates(jsi::Runtime &rt, const jsi::Function &isViewRegistered) {
   react_native_assert(
       StaticFeatureFlags::getFlag("FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS") &&
@@ -1694,6 +1703,10 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
 
   methods.addMethod("unregisterCSSTransition", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
     self.unregisterCSSTransition(rt, viewTag);
+  });
+
+  methods.addMethod("getAnimatedProps", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
+    return self.getAnimatedProps(rt, viewTag);
   });
 
   methods.addMethod(

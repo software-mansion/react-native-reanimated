@@ -9,6 +9,7 @@ export interface ViewDescriptorsSet {
   add: (item: Descriptor, updaterContainer?: StyleUpdaterContainer) => void;
   remove: (viewTag: number) => void;
   has: (viewTag: number) => boolean;
+  getFirstTag: () => number | undefined;
 }
 
 export function makeViewDescriptorsSet(): ViewDescriptorsSet {
@@ -58,6 +59,8 @@ export function makeViewDescriptorsSet(): ViewDescriptorsSet {
     },
 
     has: (viewTag: number) => viewTags.has(viewTag),
+
+    getFirstTag: () => viewTags.values().next().value,
   };
 
   return data;

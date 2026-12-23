@@ -102,6 +102,8 @@ export interface ReanimatedModuleProxy {
 
   unregisterCSSTransition(viewTag: number): void;
 
+  getAnimatedProps(viewTag: number): StyleProps | null;
+
   getSettledUpdates(
     isViewRegistered: (viewTag: number) => boolean
   ): SettledUpdate[];

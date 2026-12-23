@@ -58,6 +58,7 @@ export function defineAnimation<
     globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative &&
     IN_STYLE_UPDATER.current
   ) {
+    IN_STYLE_UPDATER.hasAnimation = true;
     return starting as unknown as T;
   }
   const create = () => {

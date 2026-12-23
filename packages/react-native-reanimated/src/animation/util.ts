@@ -31,6 +31,7 @@ export function defineAnimation<
 >(starting: AnimationToDecoration<T, U>, factory: () => T): T {
   'worklet';
   if (IN_STYLE_UPDATER.current) {
+    IN_STYLE_UPDATER.hasAnimation = true;
     return starting as unknown as T;
   }
   const create = () => {
