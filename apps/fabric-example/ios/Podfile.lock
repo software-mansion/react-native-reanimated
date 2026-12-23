@@ -2185,7 +2185,7 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets (>= 0.8.0)
     - Yoga
-  - RNReanimated (4.9.0-main):
+  - RNReanimated (4.9.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2208,37 +2208,12 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNReanimated/apple (= 4.9.0-main)
-    - RNReanimated/common (= 4.9.0-main)
-    - RNReanimated/view (= 4.9.0-main)
+    - RNReanimated/apple (= 4.9.0)
+    - RNReanimated/common (= 4.9.0)
+    - RNReanimated/view (= 4.9.0)
     - RNWorklets
     - Yoga
-  - RNReanimated/apple (4.9.0-main):
-    - hermes-engine
-    - RCTRequired
-    - RCTTypeSafety
-    - React-bridging
-    - React-Core
-    - React-Core-prebuilt
-    - React-cxxstableapi
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-hermes
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/core
-    - ReactNativeDependencies
-    - RNWorklets
-    - Yoga
-  - RNReanimated/common (4.9.0-main):
+  - RNReanimated/apple (4.9.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2263,7 +2238,32 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNReanimated/view (4.9.0-main):
+  - RNReanimated/common (4.9.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-hermes
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNWorklets
+    - Yoga
+  - RNReanimated/view (4.9.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2853,7 +2853,7 @@ SPEC CHECKSUMS:
   RNCClipboard: f9431aff11c3a0f6b4fb92d57ea719385594ddb3
   RNCMaskedView: 3c083fa3b863ec66f3b4ac1f55d8b1104c5514f7
   RNGestureHandler: c26e2ffd53347ac214a9d6e8eef38572b7826b5c
-  RNReanimated: 6de82580e5df52ef81356b06c7995aeaec4b86d8
+  RNReanimated: b87b115f29604e39fa9f661f82dfcf2697064a4a
   RNScreens: 2a2dc4a9812d59b4427a830b6f93dc025fc35907
   RNSVG: ac4b01d92ed3f87daea3b4041738a9269d1a96cc
   RNWorklets: 3f3e33475049a461724f01a808528ab6935fde74
