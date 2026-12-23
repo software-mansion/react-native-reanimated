@@ -167,11 +167,11 @@ export class PropsFilter implements IPropsFilter {
 }
 
 function getInitialStyle(handle: AnimatedStyleHandle): StyleProps {
-  const style = {
+  const style = initialUpdaterRun(handle.initial.updater) as StyleProps;
+  return {
     ...handle.initial.value,
-    ...initialUpdaterRun(handle.initial.updater),
+    ...(IN_STYLE_UPDATER.hasAnimation
+      ? getDisplayedStyle(style, handle.viewDescriptors)
+      : style),
   } as StyleProps;
-  return IN_STYLE_UPDATER.hasAnimation
-    ? getDisplayedStyle(style, handle.viewDescriptors)
-    : style;
 }

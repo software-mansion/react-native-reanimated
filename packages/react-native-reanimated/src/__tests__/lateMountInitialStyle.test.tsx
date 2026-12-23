@@ -1,6 +1,7 @@
 'use strict';
 
 import { render } from '@testing-library/react-native';
+import { useRef } from 'react';
 
 import Animated, { useAnimatedStyle, withTiming } from '..';
 import { ReanimatedModule } from '../ReanimatedModule';
@@ -9,16 +10,24 @@ import type { ViewDescriptorsSet } from '../ViewDescriptorsSet';
 const RED = 0xffff0000 | 0;
 const INITIAL_SHADOW = '0 0 4px blue';
 
+function LateViewWithRemovedKey() {
+  const isFirstRun = useRef(true);
+  const style = useAnimatedStyle(() => {
+    const removed = isFirstRun.current ? { opacity: 1 } : {};
+    isFirstRun.current = false;
+    return { width: withTiming(200), ...removed };
+  });
+  simulateOtherMountedView(style);
+  return <Animated.View testID="view" style={style} />;
+}
+
 function LateView({ animated }: { animated: boolean }) {
   const style = useAnimatedStyle(() => ({
     width: animated ? withTiming(200) : 200,
     backgroundColor: 'blue',
     boxShadow: INITIAL_SHADOW,
   }));
-  const { viewDescriptors } = style as unknown as {
-    viewDescriptors: ViewDescriptorsSet;
-  };
-  viewDescriptors.getFirstTag = () => 1;
+  simulateOtherMountedView(style);
   return <Animated.View testID="view" style={style} />;
 }
 
@@ -45,3 +54,18 @@ test.each([
     ]);
   }
 );
+
+test('a late view keeps its own value of a key that the updater no longer returns', () => {
+  jest
+    .spyOn(ReanimatedModule, 'getAnimatedProps')
+    .mockReturnValue({ width: 120, opacity: 0.3 });
+
+  const { getByTestId } = render(<LateViewWithRemovedKey />);
+
+  expect(getByTestId('view').props.style).toEqual([{ width: 120, opacity: 1 }]);
+});
+
+function simulateOtherMountedView(style: object) {
+  const { viewDescriptors } = style as { viewDescriptors: ViewDescriptorsSet };
+  viewDescriptors.getFirstTag = () => 1;
+}
