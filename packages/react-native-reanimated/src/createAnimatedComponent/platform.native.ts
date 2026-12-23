@@ -24,7 +24,7 @@ export function getDisplayedStyle(
   }
   const style = { ...initialStyle };
   for (const key in style) {
-    if (style[key] !== undefined) {
+    if (style[key] != null) {
       style[key] = toReactValue(key, displayedProps[key]) ?? style[key];
     }
   }
