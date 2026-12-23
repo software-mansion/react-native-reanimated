@@ -41,12 +41,10 @@ export type ExtrapolationType =
   | ExtrapolationAsString
   | undefined;
 
-function getVal(
+function extrapolate(
   type: Extrapolation,
-  coef: number,
   val: number,
-  leftEdgeOutput: number,
-  rightEdgeOutput: number,
+  edgeOutput: number,
   x: number
 ): number {
   'worklet';
@@ -55,10 +53,7 @@ function getVal(
     case Extrapolation.IDENTITY:
       return x;
     case Extrapolation.CLAMP:
-      if (coef * val < coef * leftEdgeOutput) {
-        return leftEdgeOutput;
-      }
-      return rightEdgeOutput;
+      return edgeOutput;
     case Extrapolation.EXTEND:
     default:
       return val;
@@ -137,23 +132,19 @@ function internalInterpolate(
   }
   const progress = (x - leftEdgeInput) / (rightEdgeInput - leftEdgeInput);
   const val = leftEdgeOutput + progress * (rightEdgeOutput - leftEdgeOutput);
-  const coef = rightEdgeOutput >= leftEdgeOutput ? 1 : -1;
 
-  if (coef * val < coef * leftEdgeOutput) {
-    return getVal(
+  const increasing = leftEdgeInput < rightEdgeInput;
+  if (increasing ? x < leftEdgeInput : x > leftEdgeInput) {
+    return extrapolate(
       extrapolationConfig.extrapolateLeft,
-      coef,
       val,
       leftEdgeOutput,
-      rightEdgeOutput,
       x
     );
-  } else if (coef * val > coef * rightEdgeOutput) {
-    return getVal(
+  } else if (increasing ? x > rightEdgeInput : x < rightEdgeInput) {
+    return extrapolate(
       extrapolationConfig.extrapolateRight,
-      coef,
       val,
-      leftEdgeOutput,
       rightEdgeOutput,
       x
     );
