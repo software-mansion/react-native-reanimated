@@ -7,27 +7,6 @@ const darkCodeTheme = require('./src/theme/CodeBlock/highlighting-dark.js');
 const webpack = require('webpack');
 const path = require('path');
 
-const {
-  topbarBannerReservationScript,
-} = require('@swmansion/t-rex-ui/topbar-banner');
-// @ts-expect-error -- .ts extension is intentional; not type-checked by tsc here.
-const { TOP_BAR_BANNER } = require('./src/components/topbarBanner.config.ts');
-
-const firstBannerZone = TOP_BAR_BANNER.zones[0];
-const bannerReservationHeadTags = firstBannerZone
-  ? [
-      {
-        tagName: 'script',
-        attributes: { type: 'text/javascript' },
-        innerHTML: topbarBannerReservationScript(
-          firstBannerZone.zoneId,
-          firstBannerZone.contentId,
-          TOP_BAR_BANNER.hiddenPaths
-        ),
-      },
-    ]
-  : [];
-
 const ORGANIZATION_ID = 'https://swmansion.com/#organization';
 
 // same @id as swmansion.com, so engines read one company across both domains
@@ -83,7 +62,7 @@ const config = {
   organizationName: 'software-mansion', // Usually your GitHub org/user name.
   projectName: 'react-native-worklets', // Usually your repo name.
 
-  headTags: [...bannerReservationHeadTags, structuredDataHeadTag],
+  headTags: [structuredDataHeadTag],
 
   scripts: [],
 
@@ -144,7 +123,13 @@ const config = {
         theme: { customCss: require.resolve('./src/css/index.css') },
       }),
     ],
-    [require.resolve('./plugins/preset'), { collapsibleSidebar: true }],
+    [
+      require.resolve('./plugins/preset'),
+      {
+        collapsibleSidebar: true,
+        bannercms: { site: 'react-native-worklets', product: 'worklets' },
+      },
+    ],
   ],
   themeConfig:
     /** @type {import('@docusaurus/preset-classic').ThemeConfig} */

@@ -9276,15 +9276,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@swmansion/t-rex-ui@npm:1.3.13":
-  version: 1.3.13
-  resolution: "@swmansion/t-rex-ui@npm:1.3.13"
+"@swmansion/t-rex-ui@npm:1.3.17":
+  version: 1.3.17
+  resolution: "@swmansion/t-rex-ui@npm:1.3.17"
   dependencies:
     "@docusaurus/core": "npm:3.9.2"
     "@docusaurus/module-type-aliases": "npm:3.9.2"
     "@docusaurus/plugin-debug": "npm:3.9.2"
     "@docusaurus/preset-classic": "npm:3.9.2"
     "@docusaurus/theme-search-algolia": "npm:3.9.2"
+    dompurify: "npm:3.5.0"
     fs-extra: "npm:^11.3.3"
     gray-matter: "npm:^4.0.3"
     remark-mdx: "npm:^3.0.0"
@@ -9304,7 +9305,7 @@ __metadata:
     react: "*"
     react-dom: "*"
     react-icons: "*"
-  checksum: 10/5da0c5f7b5164621eefc0ffab18f2f2403b97a710002611400bdf9c48e8a424160ce9f4be57b824379bf14f89aa2dc4bdf9b7f173706e1d3eeab481c9229ba0a
+  checksum: 10/fc5370d9751501c8fe4cb3af3b2777f2025d334b7bd420a8c5ff906fe00bb641875ca4ec5432eadc77035d63b09c65ad3ca1f2d4e27aad2b0a7b2e6d13aaa5b5
   languageName: node
   linkType: hard
 
@@ -15709,7 +15710,7 @@ __metadata:
     "@mui/material": "npm:7.1.0"
     "@react-native/assets-registry": "npm:0.83.0"
     "@shopify/flash-list": "npm:2.1.0"
-    "@swmansion/t-rex-ui": "npm:1.3.13"
+    "@swmansion/t-rex-ui": "npm:1.3.17"
     "@types/raf": "npm:3.4.3"
     "@types/react": "npm:19.2.2"
     "@vercel/og": "npm:0.6.2"
@@ -15777,7 +15778,7 @@ __metadata:
     "@mui/material": "npm:7.1.0"
     "@react-native/assets-registry": "npm:0.83.0"
     "@shopify/flash-list": "npm:2.1.0"
-    "@swmansion/t-rex-ui": "npm:1.3.13"
+    "@swmansion/t-rex-ui": "npm:1.3.17"
     "@types/raf": "npm:3.4.3"
     "@types/react": "npm:19.2.2"
     "@vercel/og": "npm:0.6.2"
@@ -15908,15 +15909,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dompurify@npm:^3.4.12":
-  version: 3.4.16
-  resolution: "dompurify@npm:3.4.16"
+"dompurify@npm:3.5.0, dompurify@npm:^3.4.12":
+  version: 3.5.0
+  resolution: "dompurify@npm:3.5.0"
   dependencies:
     "@types/trusted-types": "npm:^2.0.7"
   dependenciesMeta:
     "@types/trusted-types":
       optional: true
-  checksum: 10/a571d0e2bede4f739666afd640398a86854abd27c71ce0724910249e2fd2ca7ddb8098a9ab579d3a5b39058419af694421f8fe859a81fd6d8acda16019a8ab9d
+  checksum: 10/958811c76d518c10683b78c06701552f3dd5fbc3b2de0070de5ebaa14bfd7587e1e6953e8c60852b87e02ae8e84174666f165849f6940b48efc913379e856423
   languageName: node
   linkType: hard
 
