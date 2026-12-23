@@ -404,26 +404,68 @@ function flushUIQueue(): void {
     runOnUIQueue = [];
     const jobWorklets: SerializableRef[] = [];
     const jobArguments: SerializableRef<unknown[]>[] = [];
-    for (const [workletFunction, workletArgs, resolve, reject] of queue) {
-      if (resolve === undefined) {
-        jobWorklets.push(createSerializable(workletFunction));
-        jobArguments.push(createSerializable(workletArgs));
-      } else {
-        serializableRunAsyncUIJob ??= createSerializable(runAsyncUIJob);
-        jobWorklets.push(serializableRunAsyncUIJob);
-        jobArguments.push(
-          createSerializable([workletFunction, workletArgs, resolve, reject!])
-        );
+    const scheduleStacks: (string | undefined)[] | undefined =
+      SHOULD_CAPTURE_SCHEDULE_STACK ? [] : undefined;
+    const pendingRejects: ((reason: unknown) => void)[] = [];
+
+    for (const [
+      workletFunction,
+      workletArgs,
+      resolve,
+      reject,
+      scheduleStack,
+    ] of queue) {
+      try {
+        let serializedWorklet: SerializableRef;
+        let serializedArgs: SerializableRef<unknown[]>;
+        if (resolve === undefined) {
+          serializedWorklet = createSerializable(workletFunction);
+          serializedArgs = createSerializable(workletArgs);
+        } else {
+          serializableRunAsyncUIJob ??= createSerializable(runAsyncUIJob);
+          serializedWorklet = serializableRunAsyncUIJob;
+          serializedArgs = createSerializable([
+            workletFunction,
+            workletArgs,
+            resolve,
+            reject!,
+          ]);
+        }
+        jobWorklets.push(serializedWorklet);
+        jobArguments.push(serializedArgs);
+        scheduleStacks?.push(scheduleStack);
+        if (reject !== undefined) {
+          pendingRejects.push(reject);
+        }
+      } catch (error) {
+        if (reject !== undefined) {
+          reject(error);
+        } else {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
       }
     }
-    const scheduleStacks = SHOULD_CAPTURE_SCHEDULE_STACK
-      ? (queue.map(([, , , , scheduleStack]) => scheduleStack) as string[])
-      : undefined;
-    WorkletsModule.scheduleOnUI(
-      WorkletsModule.createSerializableArray(jobWorklets),
-      WorkletsModule.createSerializableArray(jobArguments),
-      scheduleStacks
-    );
+
+    if (jobWorklets.length === 0) {
+      return;
+    }
+
+    try {
+      WorkletsModule.scheduleOnUI(
+        WorkletsModule.createSerializableArray(jobWorklets),
+        WorkletsModule.createSerializableArray(jobArguments),
+        scheduleStacks as string[] | undefined
+      );
+    } catch (error) {
+      for (const reject of pendingRejects) {
+        reject(error);
+      }
+      if (jobWorklets.length > pendingRejects.length) {
+        throw error;
+      }
+    }
   });
 }
 
