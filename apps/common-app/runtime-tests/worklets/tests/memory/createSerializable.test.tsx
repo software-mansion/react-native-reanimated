@@ -5,9 +5,12 @@
 import { TurboModuleRegistry } from 'react-native';
 import {
   createSerializable,
+  createSerializableMap,
+  createSerializableSet,
   scheduleOnRN,
   scheduleOnRuntime,
   scheduleOnUI,
+  setSerializableMapping,
 } from 'react-native-worklets';
 
 import {
@@ -662,10 +665,113 @@ describe('Test createSerializable', () => {
         cyclicArray.push(1);
         cyclicArray.push(cyclicArray);
 
-        await expect(() => {
-          createSerializable(cyclicArray);
-        }).toThrow('Trying to convert a cyclic object');
+        if (!globalThis.__workletsModuleProxy.createSerializableGraph) {
+          await expect(() => {
+            createSerializable(cyclicArray);
+          }).toThrow('Trying to convert a cyclic object');
+          return;
+        }
+
+        createSerializable({ cyclicArray });
+        scheduleOnTarget(() => {
+          'worklet';
+          scheduleOnRN(callbackPass, cyclicArray[1] === cyclicArray);
+        });
+        await waitForNotification(PASS_NOTIFICATION);
+        expect(result).toBe(true);
       });
+
+      if (globalThis.__workletsModuleProxy.createSerializableGraph) {
+        test('ignores overridden Map and Set iterators', async () => {
+          const map = new Map([[1, 2]]);
+          const set = new Set([3]);
+          const nested = { map: new Map([[4, 5]]), set: new Set([6]) };
+          for (const collection of [map, set, nested.map, nested.set]) {
+            Object.defineProperty(collection, Symbol.iterator, {
+              get() {
+                throw new Error('Unexpected iterator lookup');
+              },
+            });
+          }
+          createSerializableMap(map);
+          createSerializableSet(set);
+          scheduleOnTarget(() => {
+            'worklet';
+            scheduleOnRN(
+              callbackPass,
+              map.get(1) === 2 &&
+                set.has(3) &&
+                nested.map.get(4) === 5 &&
+                nested.set.has(6)
+            );
+          });
+          await waitForNotification(PASS_NOTIFICATION);
+          expect(result).toBe(true);
+        });
+
+        test('clones a cycle with a mapped value and a callback in one pass', async () => {
+          const flag = { current: false };
+          setSerializableMapping(flag, { current: true });
+          let reads = 0;
+          const graph = {
+            get value() {
+              return ++reads;
+            },
+            flag,
+            alias: flag,
+            callback: callbackPass,
+            self: undefined as unknown,
+          };
+          graph.self = graph;
+          scheduleOnTarget(() => {
+            'worklet';
+            scheduleOnRN(
+              graph.callback,
+              graph.flag.current &&
+                graph.flag === graph.alias &&
+                graph.value === 1 &&
+                graph.self === graph
+            );
+          });
+          await waitForNotification(PASS_NOTIFICATION);
+          expect(result).toBe(true);
+          expect(reads).toBe(1);
+        });
+
+        test('preserves aliases, backing buffers and nested native state', async () => {
+          const ref = createSerializable({ alive: true });
+          const marker =
+            globalThis.__workletsModuleProxy.makeWeakSerializableRef(ref);
+          const bytes = new Uint8Array([3, 5, 7]);
+          const graph = {
+            marker,
+            map: new Map([[marker, new Set([marker])]]),
+            bytes,
+            view: new DataView(bytes.buffer, 1),
+          };
+          scheduleOnTarget(() => {
+            'worklet';
+            const restored =
+              globalThis.__workletsModuleProxy.derefWeakSerializableRef(
+                graph.marker
+              );
+            const ok =
+              restored !== undefined &&
+              graph.map.get(graph.marker)?.has(graph.marker) === true &&
+              graph.view.buffer === graph.bytes.buffer &&
+              graph.view.getUint8(0) === 5;
+            scheduleOnRN(callbackPass, ok);
+          });
+          await waitForNotification(PASS_NOTIFICATION);
+          expect(
+            globalThis.__workletsModuleProxy.derefWeakSerializableRef(
+              marker
+            ) !== undefined
+          ).toBe(true);
+          expect(ref.__serializableRef).toBe(true);
+          expect(result).toBe(true);
+        });
+      }
 
       test('createSerializableRemoteNamedFunctionSyncCall', async () => {
         function fooFunction() {}
@@ -729,6 +835,26 @@ if (__DEV__) {
         createSerializable(proxy);
       }).toThrow('Cannot copy value of type');
     });
+
+    if (globalThis.__workletsModuleProxy.createSerializableGraph) {
+      test('does not read overridden entries when locating unsupported values', async () => {
+        class Clazz {}
+        const set = new Set([new Clazz()]);
+        const map = new Map([[0, set]]);
+        for (const collection of [map, set]) {
+          Object.defineProperty(collection, 'entries', {
+            get() {
+              throw new Error('Unexpected entries lookup');
+            },
+          });
+        }
+        await expect(() => {
+          createSerializable(map);
+        }).toThrow(
+          'Cannot copy value of type `Clazz`. It was located at `.values()[0].values()[0]`.'
+        );
+      });
+    }
 
     test('warns when passing an unserializable value to a worklet', async () => {
       class Clazz {}
@@ -830,5 +956,8 @@ if (__DEV__) {
 
 declare global {
   var __reanimatedModuleProxy: Record<string, unknown>;
-  var __workletsModuleProxy: Record<string, unknown>;
+  var __workletsModuleProxy: Record<string, unknown> & {
+    makeWeakSerializableRef(ref: object): object;
+    derefWeakSerializableRef(marker: object): object | undefined;
+  };
 }

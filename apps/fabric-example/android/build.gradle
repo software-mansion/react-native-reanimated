@@ -19,3 +19,24 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+def boundHermes = new groovy.json.JsonSlurper().parseText(providers.exec {
+    commandLine("node", file("../scripts/bound-hermes.cjs"), "android", file(".gradle/hermes"))
+}.standardOutput.asText.get())
+ext.workletsBoundHermes = true
+
+allprojects {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri(boundHermes.repository) } }
+            filter { includeModule("com.facebook.hermes", "hermes-android") }
+        }
+    }
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.name == "hermes-android" && details.requested.group in ["com.facebook.react", "com.facebook.hermes"]) {
+                details.useTarget("com.facebook.hermes:hermes-android:${boundHermes.version}")
+            }
+        }
+    }
+}

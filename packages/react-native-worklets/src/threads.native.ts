@@ -404,21 +404,42 @@ function flushUIQueue(): void {
     runOnUIQueue = [];
     const jobWorklets: SerializableRef[] = [];
     const jobArguments: SerializableRef<unknown[]>[] = [];
-    for (const [workletFunction, workletArgs, resolve, reject] of queue) {
-      if (resolve === undefined) {
-        jobWorklets.push(createSerializable(workletFunction));
-        jobArguments.push(createSerializable(workletArgs));
-      } else {
-        serializableRunAsyncUIJob ??= createSerializable(runAsyncUIJob);
-        jobWorklets.push(serializableRunAsyncUIJob);
-        jobArguments.push(
-          createSerializable([workletFunction, workletArgs, resolve, reject!])
+    const scheduleStacks: string[] | undefined = SHOULD_CAPTURE_SCHEDULE_STACK
+      ? []
+      : undefined;
+    for (const [
+      workletFunction,
+      workletArgs,
+      resolve,
+      reject,
+      stack,
+    ] of queue) {
+      try {
+        const job =
+          resolve === undefined
+            ? createSerializable(workletFunction)
+            : (serializableRunAsyncUIJob ??= createSerializable(runAsyncUIJob));
+        const args = createSerializable(
+          resolve === undefined
+            ? workletArgs
+            : [workletFunction, workletArgs, resolve, reject!]
         );
+        jobWorklets.push(job);
+        jobArguments.push(args);
+        scheduleStacks?.push(stack!);
+      } catch (error) {
+        if (reject) {
+          reject(error);
+        } else {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
       }
     }
-    const scheduleStacks = SHOULD_CAPTURE_SCHEDULE_STACK
-      ? (queue.map(([, , , , scheduleStack]) => scheduleStack) as string[])
-      : undefined;
+    if (jobWorklets.length === 0) {
+      return;
+    }
     WorkletsModule.scheduleOnUI(
       WorkletsModule.createSerializableArray(jobWorklets),
       WorkletsModule.createSerializableArray(jobArguments),

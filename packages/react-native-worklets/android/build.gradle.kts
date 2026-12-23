@@ -209,6 +209,7 @@ extensions.configure<LibraryExtension> {
                     "-DANDROID_TOOLCHAIN=clang",
                     "-DREACT_NATIVE_DIR=${toPlatformFileString(reactNativeRootDir.path)}",
                     "-DIS_REANIMATED_EXAMPLE_APP=$IS_REANIMATED_EXAMPLE_APP",
+                    "-DWORKLETS_BOUND_HERMES=${safeExtGet("workletsBoundHermes", false)}",
                     "-DWORKLETS_PROFILING=$WORKLETS_PROFILING",
                     "-DWORKLETS_VERSION=$WORKLETS_VERSION",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
