@@ -274,6 +274,31 @@ describe('FormData', () => {
 });
 
 describe('AbortController', () => {
+  test('runs onabort in registration order when the handler changes', () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const calls: string[] = [];
+    signal.addEventListener('abort', () => calls.push('first'));
+    signal.onabort = () => calls.push('old');
+    signal.addEventListener('abort', () => calls.push('last'));
+    signal.onabort = () => calls.push('new');
+
+    controller.abort();
+
+    expect(calls).toEqual(['first', 'new', 'last']);
+  });
+
+  test('does not call listeners added by onabort during dispatch', () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const late = jest.fn();
+    signal.onabort = () => signal.addEventListener('abort', late);
+
+    controller.abort();
+
+    expect(late).not.toHaveBeenCalled();
+  });
+
   test('aborts its signal once', () => {
     const controller = new AbortController();
     const listener = jest.fn();
