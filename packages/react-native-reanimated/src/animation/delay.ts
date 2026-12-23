@@ -95,13 +95,13 @@ export const withDelay = function <T extends AnimationObject>(
         previousAnimation: Animation<any> | null
       ): void {
         animation.startTime = now;
-        animation.previousAnimationLag = 0;
         animation.started = false;
         animation.current = value;
         if (previousAnimation === animation) {
           animation.previousAnimation = previousAnimation.previousAnimation;
         } else {
           animation.previousAnimation = previousAnimation;
+          animation.previousAnimationLag = 0;
         }
 
         // child animations inherit the setting, unless they already have it defined
