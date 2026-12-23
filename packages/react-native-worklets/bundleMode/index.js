@@ -20,7 +20,7 @@ const workletsLibEntryPath = path.posix.join(
   'index.js'
 );
 const workletsNetworkingRegex =
-  /react-native-worklets\/(src|lib\/module)\/networking\/install\.(ts|js)$/;
+  /\/react-native-worklets\/(src|lib\/module)\/networking\/install\.(ts|js)$/;
 
 const inlineModuleFrameRegex =
   /^(?:virtual:)?(.+?)(?:\.inline-[0-9a-f]{16})+(\.[^./\\?]+)(?:\?virtual=true)?$/;

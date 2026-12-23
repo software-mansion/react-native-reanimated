@@ -150,9 +150,22 @@ Apply `getBundleModeMetroConfig` **after** merging your Metro settings.
 
 If you don't use the [networking API](../bundleModeFeatures/networking.mdx) on Worklet Runtimes, pass `disableNetworking` to `getBundleModeMetroConfig` to make the release bundle smaller:
 
-```javascript
-config = getBundleModeMetroConfig(config, { disableNetworking: true });
-```
+<Tabs groupId="development-framework">
+  <TabItem value="expo" label="Expo">
+    ```javascript
+    config = getBundleModeMetroConfig(config, { disableNetworking: true });
+    ```
+  </TabItem>
+
+  <TabItem value="rnc-cli" label="React Native Community">
+    ```javascript
+    module.exports = getBundleModeMetroConfig(
+      mergeConfig(getDefaultConfig(__dirname), config),
+      { disableNetworking: true }
+    );
+    ```
+  </TabItem>
+</Tabs>
 
 `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals are then not available on any Worklet Runtime in release builds. The RN Runtime is not affected.
 

@@ -81,10 +81,10 @@ describe('disableNetworking', () => {
     expect(resolve(filePath, true)).toEqual({ type: 'sourceFile', filePath });
   });
 
-  test('keeps other modules', () => {
-    const filePath =
-      '/app/node_modules/react-native/Libraries/Network/XMLHttpRequest.js';
-
+  test.each([
+    '/app/node_modules/react-native/Libraries/Network/XMLHttpRequest.js',
+    '/app/node_modules/my-react-native-worklets/src/networking/install.ts',
+  ])('keeps %s', (filePath) => {
     expect(resolve(filePath)).toEqual({ type: 'sourceFile', filePath });
   });
 
