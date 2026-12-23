@@ -49,27 +49,31 @@ describe('bundle mode customizeFrame', () => {
   });
 });
 
-describe('disableXMLHttpRequest', () => {
+describe('disableNetworking', () => {
   const resolve = (filePath: string) => {
     const config = getBundleModeMetroConfig(
       { serializer: {}, resolver: {} },
-      { disableXMLHttpRequest: true }
+      { disableNetworking: true }
     );
     const context = {
       resolveRequest: () => ({ type: 'sourceFile', filePath }),
     };
-    return config.resolver.resolveRequest(context, './XMLHttpRequest', 'ios');
+    return config.resolver.resolveRequest(
+      context,
+      '../networking/install',
+      'ios'
+    );
   };
 
   test.each([
-    '/app/node_modules/react-native-worklets/src/networking/XMLHttpRequest.ts',
-    '/app/node_modules/react-native-worklets/lib/module/networking/XMLHttpRequest.js',
-    'C:\\app\\node_modules\\react-native-worklets\\src\\networking\\XMLHttpRequest.ts',
+    '/app/node_modules/react-native-worklets/src/networking/install.ts',
+    '/app/node_modules/react-native-worklets/lib/module/networking/install.js',
+    'C:\\app\\node_modules\\react-native-worklets\\src\\networking\\install.ts',
   ])('resolves %s to an empty module', (filePath) => {
     expect(resolve(filePath)).toEqual({ type: 'empty' });
   });
 
-  test('keeps the React Native XMLHttpRequest', () => {
+  test('keeps other modules', () => {
     const filePath =
       '/app/node_modules/react-native/Libraries/Network/XMLHttpRequest.js';
 
@@ -87,7 +91,7 @@ describe('disableXMLHttpRequest', () => {
     const resolveRequest = jest.fn(() => resolution);
     const config = getBundleModeMetroConfig(
       { serializer: {}, resolver: { resolveRequest } },
-      { disableXMLHttpRequest: true }
+      { disableNetworking: true }
     );
 
     expect(config.resolver.resolveRequest({}, 'custom', 'ios')).toBe(

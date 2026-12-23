@@ -33,11 +33,12 @@ declare module 'react-native-worklets/bundleMode' {
        */
       maxCachedBundleRevisions?: number;
       /**
-       * Leave the Worklets `XMLHttpRequest` out of the bundle. `XMLHttpRequest`
-       * and `fetch` are then not installed on Worklet Runtimes. The RN Runtime
-       * is not affected. Defaults to `false`.
+       * Leave the Worklets networking module out of the bundle. `fetch`,
+       * `XMLHttpRequest`, `WebSocket` and their supporting globals are then not
+       * installed on any Worklet Runtime. The RN Runtime is not affected.
+       * Defaults to `false`.
        */
-      disableXMLHttpRequest?: boolean;
+      disableNetworking?: boolean;
     }
   ): any;
 }

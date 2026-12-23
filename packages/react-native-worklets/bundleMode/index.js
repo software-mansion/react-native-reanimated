@@ -19,8 +19,8 @@ const workletsLibEntryPath = path.posix.join(
   'module',
   'index.js'
 );
-const workletsXMLHttpRequestRegex =
-  /react-native-worklets\/(src|lib\/module)\/networking\/XMLHttpRequest\.(ts|js)$/;
+const workletsNetworkingRegex =
+  /react-native-worklets\/(src|lib\/module)\/networking\/install\.(ts|js)$/;
 
 const inlineModuleFrameRegex =
   /^(?:virtual:)?(.+?)(?:\.inline-[0-9a-f]{16})+(\.[^./\\?]+)(?:\?virtual=true)?$/;
@@ -72,11 +72,7 @@ function createLegacyConfig(base = {}) {
 /** Apply to your Metro config, in React Native Community and Expo projects. */
 function getBundleModeMetroConfig(
   /** @type {any} */ config,
-  {
-    devBytecode = false,
-    disableXMLHttpRequest = false,
-    ...bytecodeOptions
-  } = {}
+  { devBytecode = false, disableNetworking = false, ...bytecodeOptions } = {}
 ) {
   config.serializer.createModuleIdFactory = bundleModeCreateModuleIdFactory;
   config.serializer.polyfillModuleNames = [
@@ -101,7 +97,7 @@ function getBundleModeMetroConfig(
   config.resolver ??= {};
   config.resolver.unstable_allowVirtualModules = true;
 
-  if (disableXMLHttpRequest) {
+  if (disableNetworking) {
     const currentResolveRequest = config.resolver.resolveRequest;
     config.resolver.resolveRequest = (context, moduleName, platform) => {
       const resolution = (currentResolveRequest ?? context.resolveRequest)(
@@ -110,9 +106,7 @@ function getBundleModeMetroConfig(
         platform
       );
       return resolution.type === 'sourceFile' &&
-        workletsXMLHttpRequestRegex.test(
-          resolution.filePath.replace(/\\/g, '/')
-        )
+        workletsNetworkingRegex.test(resolution.filePath.replace(/\\/g, '/'))
         ? { type: 'empty' }
         : resolution;
     };

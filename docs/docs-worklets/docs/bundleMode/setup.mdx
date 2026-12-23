@@ -146,15 +146,15 @@ Metro needs special configuration to work seamlessly with Bundle Mode. Modify yo
 
 Apply `getBundleModeMetroConfig` **after** merging your Metro settings.
 
-### Leave `XMLHttpRequest` out of the bundle
+### Leave networking out of the bundle
 
-If you don't make HTTP requests on Worklet Runtimes, pass `disableXMLHttpRequest` to `getBundleModeMetroConfig` to make the bundle smaller:
+If you don't use the [networking API](../bundleModeFeatures/networking.mdx) on Worklet Runtimes, pass `disableNetworking` to `getBundleModeMetroConfig` to make the bundle smaller:
 
 ```javascript
-config = getBundleModeMetroConfig(config, { disableXMLHttpRequest: true });
+config = getBundleModeMetroConfig(config, { disableNetworking: true });
 ```
 
-`XMLHttpRequest` and `fetch` are then not available on Worklet Runtimes. `WebSocket` and the RN Runtime are not affected.
+`fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals are then not available on any Worklet Runtime. The RN Runtime is not affected.
 
 ## Final steps
 

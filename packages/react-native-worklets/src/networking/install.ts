@@ -35,9 +35,5 @@ export function installNetworking() {
   global.AbortSignal ??= AbortSignal;
   global.WebSocket ??= WebSocket;
 
-  // `XMLHttpRequest` is an empty module when `disableXMLHttpRequest` is set in
-  // the Metro config, and `whatwg-fetch` can't work without it.
-  if (global.XMLHttpRequest !== undefined) {
-    require('whatwg-fetch');
-  }
+  require('whatwg-fetch');
 }

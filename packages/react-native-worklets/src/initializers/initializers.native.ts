@@ -186,7 +186,8 @@ function initializeWorkletRuntime() {
       silenceHMRWarnings();
     }
 
-    installNetworking();
+    // An empty module when `disableNetworking` is set in the Metro config.
+    installNetworking?.();
 
     if (__DEV__) {
       installLazyBundleLoader();
