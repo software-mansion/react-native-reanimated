@@ -156,7 +156,7 @@ config = getBundleModeMetroConfig(config, { disableNetworking: true });
 
 `fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals are then not available on any Worklet Runtime in release builds. The RN Runtime is not affected.
 
-Development bundles keep networking, because [lazy chunks](../bundleModeFeatures/lazy-chunks.mdx) need it. Code that uses networking on a Worklet Runtime works in development and fails in release builds, so test a release build after you turn this option on.
+Development bundles keep networking, because [lazy chunks](../bundleModeFeatures/lazy-chunks.mdx) need it. Code that uses networking on a Worklet Runtime works in development and fails in release builds. The failure can be silent: an `await fetch()` without error handling stops the worklet, but the app doesn't crash or show an error. Test a release build after you turn this option on.
 
 ## Final steps
 
