@@ -68,7 +68,9 @@ export class FileReader {
       }
       this.readyState = DONE;
       invoke(failed ? this.onerror : this.onload);
-      invoke(this.onloadend);
+      if (this.readyState === DONE) {
+        invoke(this.onloadend);
+      }
     });
   }
 }
