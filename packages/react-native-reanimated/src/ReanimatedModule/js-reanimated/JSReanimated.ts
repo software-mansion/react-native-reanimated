@@ -6,6 +6,7 @@ import type {
   InternalHostInstance,
   SensorValue,
   SettledUpdate,
+  ShadowNodeFamilyHandle,
   ShadowNodeWrapper,
   StyleProps,
 } from '../../commonTypes';
@@ -280,7 +281,17 @@ class JSReanimated implements IReanimatedModule {
     return shadowNodeWrapper;
   }
 
-  markNodeAsRemovable(_shadowNodeWrapper: ShadowNodeWrapper): void {
+  createShadowNodeFamilyHandle(
+    _shadowNodeWrapper: ShadowNodeWrapper
+  ): ShadowNodeFamilyHandle {
+    throw new Error(
+      '[Reanimated] createShadowNodeFamilyHandle is not available in JSReanimated.'
+    );
+  }
+
+  markNodeAsRemovable(
+    _shadowNodeOrFamilyHandle: ShadowNodeWrapper | ShadowNodeFamilyHandle
+  ): void {
     throw new Error(
       '[Reanimated] markNodeAsRemovable is not available in JSReanimated.'
     );
