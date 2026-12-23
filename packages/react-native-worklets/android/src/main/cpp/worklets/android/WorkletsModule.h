@@ -14,6 +14,7 @@
 #include <worklets/android/networking/AndroidNetworkingBackend.h>
 
 #include <memory>
+#include <mutex>
 #include <string>
 
 namespace worklets {
@@ -67,7 +68,7 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
       const jni::global_ref<jhybridobject> &javaPart,
       jni::global_ref<JNetworking::javaobject> networking);
 
-  BundleModeConfig loadBundleModeConfig();
+  static BundleModeConfig loadBundleModeConfig(const jni::global_ref<jhybridobject> &javaPart);
 
   static RuntimeBindings::RequestAnimationFrame getRequestAnimationFrame(
       const jni::global_ref<jhybridobject> &javaPart);
@@ -75,6 +76,7 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
   std::function<bool()> getIsOnJSQueueThread();
 
   friend HybridBase;
+  std::mutex stateMutex_;
   jni::global_ref<WorkletsModule::javaobject> javaPart_;
   jsi::Runtime *rnRuntime_;
   std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
