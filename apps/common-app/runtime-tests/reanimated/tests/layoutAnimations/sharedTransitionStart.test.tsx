@@ -439,22 +439,27 @@ async function openSheet(animated: boolean, builder: SharedTransition) {
   const sourceY = await screenY(sourceTag);
   const { starts, stop } = await recordSharedTransitionStarts();
   try {
+    await RuntimeTestObserver!.startFrameRecording([sourceTag]);
     await renderSheet('sheet');
     const flightY: number[] = [];
     for (let sample = 0; sample < FLIGHT_SAMPLES; sample++) {
       flightY.push(await screenY(sourceTag));
       await waitForFrames(1);
     }
-    const targetTag = getTestComponent('sheetTarget').getTag();
-    await RuntimeTestObserver!.startFrameRecording([sourceTag, targetTag]);
     await waitForNotification(forwardFinished);
     await waitForFrames(10);
-    const frames = (await RuntimeTestObserver!.takeFrameRecording()) ?? [];
-    const flightEnd = frames
+    const sourceFrames =
+      (await RuntimeTestObserver!.takeFrameRecording()) ?? [];
+    const flightEnd = sourceFrames
       .map(([source]) => source)
       .filter((source) => source && source.opacity > 0.01)
       .pop();
-    const settled = frames[frames.length - 1]?.[1];
+    const targetTag = getTestComponent('sheetTarget').getTag();
+    await RuntimeTestObserver!.startFrameRecording([targetTag]);
+    await waitForFrames(10);
+    const targetFrames =
+      (await RuntimeTestObserver!.takeFrameRecording()) ?? [];
+    const settled = targetFrames[targetFrames.length - 1]?.[0];
     return { starts: starts.value, sourceY, flightY, flightEnd, settled };
   } finally {
     try {
