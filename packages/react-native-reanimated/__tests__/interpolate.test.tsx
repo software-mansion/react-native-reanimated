@@ -1,6 +1,18 @@
 import { Extrapolation, interpolate } from '../src/interpolation';
 
 describe('Test `interpolate` function', () => {
+  test.each(['extend', 'clamp', 'identity'] as const)(
+    'returns the exact output at each endpoint with %s',
+    (mode) => {
+      expect(interpolate(1, [0, 1], [0.9, -1], mode)).toBe(-1);
+      expect(interpolate(1, [0, 1], [1e20, 1], mode)).toBe(1);
+      expect(interpolate(0, [0, 1], [-1e308, 1e308], mode)).toBe(-1e308);
+      expect(interpolate(0, [1, 0], [-1, 0.9], mode)).toBe(0.9);
+      expect(interpolate(4, [4, 2, 0], [0.9, -1, 5], mode)).toBe(0.9);
+      expect(interpolate(2, [4, 2, 0], [0.9, -1, 5], mode)).toBe(-1);
+    }
+  );
+
   describe('The provided range is ordered ([0,1] - ordered, [1,0] - unordered)', () => {
     describe('Interpolation within input range', () => {
       const BIG_NUM = 123456789.12345678;
