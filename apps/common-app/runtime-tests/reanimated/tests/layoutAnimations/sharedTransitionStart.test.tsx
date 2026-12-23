@@ -157,6 +157,17 @@ const sheetTargetTransition = SharedTransition.duration(DURATION).easing(
 
 let sheetTestId = 0;
 
+function SheetTarget() {
+  return (
+    <Animated.View
+      ref={useTestRef('sheetTarget')}
+      sharedTransitionTag="newScreen"
+      sharedTransitionStyle={sheetTargetTransition}
+      style={styles.sheetTarget}
+    />
+  );
+}
+
 function StackWithSheet({
   animated,
   transition,
@@ -203,11 +214,7 @@ function StackWithSheet({
             sheetAllowedDetents={[0.72, 1]}>
             <SharedTransitionBoundary isActive>
               <View collapsable={false} style={styles.content}>
-                <Animated.View
-                  sharedTransitionTag="newScreen"
-                  sharedTransitionStyle={sheetTargetTransition}
-                  style={styles.sheetTarget}
-                />
+                <SheetTarget />
               </View>
             </SharedTransitionBoundary>
           </Screen>
@@ -368,32 +375,38 @@ describe('Shared transition to a new native stack screen', () => {
 
 if (Platform.OS === 'ios') {
   describe('Shared transition to a native sheet', () => {
+    // UIKit can scale or move a sheet that does not fill the height of the screen.
     test.each([true, false])(
-      'does not start a custom animation toward the sheet placeholder (animated: %p)',
+      'lands a custom animation where the sheet settles (animated: %p)',
       async (animated) => {
-        const { starts } = await openSheet(
+        const { starts, flightEnd, settled } = await openSheet(
           animated,
           SharedTransition.custom(customSheetAnimation)
         );
         expect(starts.length).toBe(1);
-        expect(starts[0].targetY).toBeWithinRange(starts[0].sourceY + 1, 10000);
+        for (const key of ['x', 'y', 'width', 'height'] as const) {
+          const end = settled?.[key] ?? NaN;
+          expect(flightEnd?.[key] ?? NaN).toBeWithinRange(end - 2, end + 2);
+        }
       }
     );
 
-    // The placeholder of the sheet is above the source, and the sheet is below it.
+    // The placeholder of the sheet is above the source and the sheet.
     test.each([true, false])(
       'does not move a built-in animation toward the sheet placeholder (animated: %p)',
       async (animated) => {
-        const { starts, sourceY, flightY } = await openSheet(
+        const { starts, sourceY, flightY, settled } = await openSheet(
           animated,
           SharedTransition.duration(DURATION).easing(Easing.linear)
         );
         expect(starts.length).toBe(1);
         expect(Math.min(...flightY)).toBeWithinRange(
-          sourceY - PLACEHOLDER_DRIFT,
+          Math.min(sourceY, settled?.y ?? NaN) - PLACEHOLDER_DRIFT,
           10000
         );
-        expect(Math.max(...flightY)).toBeWithinRange(sourceY + 1, 10000);
+        expect(
+          Math.max(...flightY.map((y) => Math.abs(y - sourceY)))
+        ).toBeWithinRange(1, 10000);
       }
     );
   });
@@ -432,9 +445,17 @@ async function openSheet(animated: boolean, builder: SharedTransition) {
       flightY.push(await screenY(sourceTag));
       await waitForFrames(1);
     }
+    const targetTag = getTestComponent('sheetTarget').getTag();
+    await RuntimeTestObserver!.startFrameRecording([sourceTag, targetTag]);
     await waitForNotification(forwardFinished);
     await waitForFrames(10);
-    return { starts: starts.value, sourceY, flightY };
+    const frames = (await RuntimeTestObserver!.takeFrameRecording()) ?? [];
+    const flightEnd = frames
+      .map(([source]) => source)
+      .filter((source) => source && source.opacity > 0.01)
+      .pop();
+    const settled = frames[frames.length - 1]?.[1];
+    return { starts: starts.value, sourceY, flightY, flightEnd, settled };
   } finally {
     try {
       await stop();
