@@ -1,0 +1,41 @@
+'use strict';
+
+import { render } from '@testing-library/react-native';
+
+import Animated, { useAnimatedStyle, withTiming } from '..';
+import { ReanimatedModule } from '../ReanimatedModule';
+import type { ViewDescriptorsSet } from '../ViewDescriptorsSet';
+
+const RED = 0xffff0000 | 0;
+
+function LateView({ animated }: { animated: boolean }) {
+  const style = useAnimatedStyle(() => ({
+    width: animated ? withTiming(200) : 200,
+    backgroundColor: 'blue',
+  }));
+  const { viewDescriptors } = style as unknown as {
+    viewDescriptors: ViewDescriptorsSet;
+  };
+  viewDescriptors.getFirstTag = () => 1;
+  return <Animated.View testID="view" style={style} />;
+}
+
+test.each([
+  ['a color', true, { backgroundColor: RED }, 'rgba(255,0,0,1)'],
+  ['a color reset', true, { backgroundColor: null }, 'blue'],
+  ['a raw shadow', true, { boxShadow: [{ color: '#ff0000' }] }, 'blue'],
+  ['no animation', false, { backgroundColor: RED }, 'blue'],
+])(
+  'initial style of a late view with %s',
+  (_, animated, displayedProps, backgroundColor) => {
+    jest
+      .spyOn(ReanimatedModule, 'getAnimatedProps')
+      .mockReturnValue({ width: 120, ...displayedProps } as object);
+
+    const { getByTestId } = render(<LateView animated={animated} />);
+
+    expect(getByTestId('view').props.style).toEqual([
+      { width: animated ? 120 : 200, backgroundColor },
+    ]);
+  }
+);

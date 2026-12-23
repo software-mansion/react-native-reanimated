@@ -343,6 +343,10 @@ class JSReanimated implements IReanimatedModule {
     );
   }
 
+  getAnimatedProps(): StyleProps | null {
+    return null;
+  }
+
   getSettledUpdates(): SettledUpdate[] {
     throw new Error(
       '[Reanimated] `getSettledUpdates` is not available in JSReanimated.'

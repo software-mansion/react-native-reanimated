@@ -3,6 +3,7 @@
 import { Text } from 'react-native';
 
 import { initialUpdaterRun } from '../animation';
+import { IN_STYLE_UPDATER } from '../animation/utilCommon';
 import { IS_WEB } from '../common';
 import type { StyleProps } from '../commonTypes';
 import { getStaticFeatureFlag } from '../featureFlags';
@@ -17,7 +18,7 @@ import type {
   IPropsFilter,
 } from './commonTypes';
 import { getInlineStyle, hasInlineStyles } from './InlinePropManager';
-import { svgHitTestResponder } from './platform';
+import { getDisplayedStyle, svgHitTestResponder } from './platform';
 import {
   assignRenderedValues,
   flattenArray,
@@ -66,10 +67,7 @@ export class PropsFilter implements IPropsFilter {
             const handle = style as AnimatedStyleHandle;
 
             if (component._isFirstRender) {
-              this._initialPropsMap.set(handle, {
-                ...handle.initial.value,
-                ...initialUpdaterRun(handle.initial.updater),
-              } as StyleProps);
+              this._initialPropsMap.set(handle, getInitialStyle(handle));
             }
 
             return this._initialPropsMap.get(handle) ?? {};
@@ -166,4 +164,14 @@ export class PropsFilter implements IPropsFilter {
 
     return props;
   }
+}
+
+function getInitialStyle(handle: AnimatedStyleHandle): StyleProps {
+  const style = {
+    ...handle.initial.value,
+    ...initialUpdaterRun(handle.initial.updater),
+  } as StyleProps;
+  return IN_STYLE_UPDATER.hasAnimation
+    ? getDisplayedStyle(style, handle.viewDescriptors)
+    : style;
 }

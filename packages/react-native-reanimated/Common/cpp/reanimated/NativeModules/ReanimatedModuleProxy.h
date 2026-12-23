@@ -155,6 +155,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   void registerPseudoStyles(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper, const jsi::Object &config);
   void unregisterPseudoStyles(jsi::Runtime &rt, Tag viewTag);
 
+  jsi::Value getAnimatedProps(jsi::Runtime &rt, Tag viewTag) const;
   jsi::Value getSettledUpdates(jsi::Runtime &rt, const jsi::Function &isViewRegistered);
   bool hasPendingSettledUpdates(jsi::Runtime &rt, const jsi::Function &isViewRegistered);
 

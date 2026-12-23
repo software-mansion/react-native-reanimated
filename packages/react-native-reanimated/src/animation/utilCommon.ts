@@ -33,7 +33,7 @@ import {
  * worklets if it's a primitive value. We also have to bind it to a separate
  * object to prevent from freezing it in development.
  */
-export const IN_STYLE_UPDATER = { current: false };
+export const IN_STYLE_UPDATER = { current: false, hasAnimation: false };
 
 const LAYOUT_ANIMATION_SUPPORTED_PROPS = {
   originX: true,
@@ -73,6 +73,7 @@ if (__DEV__ && ReducedMotionManager.jsValue) {
 
 export function initialUpdaterRun<T>(updater: () => T) {
   IN_STYLE_UPDATER.current = true;
+  IN_STYLE_UPDATER.hasAnimation = false;
   try {
     return updater();
   } finally {

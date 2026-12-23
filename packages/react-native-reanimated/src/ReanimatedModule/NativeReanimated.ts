@@ -251,6 +251,10 @@ See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooti
     this.#reanimatedModuleProxy.unregisterCSSTransition(viewTag);
   }
 
+  getAnimatedProps(viewTag: number) {
+    return this.#reanimatedModuleProxy.getAnimatedProps(viewTag);
+  }
+
   getSettledUpdates(
     isViewRegistered: (viewTag: number) => boolean
   ): SettledUpdate[] {

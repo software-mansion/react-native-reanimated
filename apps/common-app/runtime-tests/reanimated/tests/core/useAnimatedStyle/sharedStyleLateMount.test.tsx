@@ -52,9 +52,10 @@ const TIMING_CONFIG = { duration: 300 };
 // Also the frames a view that stays mounted is watched for after a render.
 const RECORDED_FRAMES = 5;
 
+const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 const isSettledPropsSyncEnabled =
   getStaticFeatureFlag('FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS') &&
-  !getStaticFeatureFlag('USE_ANIMATION_BACKEND');
+  !USE_ANIMATION_BACKEND;
 // No CI build turns the settled sync off.
 const syncBackTest = isSettledPropsSyncEnabled ? test : test.skip;
 
@@ -327,8 +328,6 @@ function expectWatchedWidths(names: string[], width: number) {
   }
 }
 
-// While the width animates, a view mounts with `animationTarget` from
-// initialUpdaterRun and gets the animated width on the next frame.
 async function expectFirstFramesAt(
   refs: string[],
   width: number,
@@ -470,7 +469,12 @@ describe('animated style shared by views that mount at different times', () => {
     expect(midWidth).toBeWithinRange(INITIAL_WIDTH + 1, FIRST_WIDTH - 1);
 
     const lateMount = { ...initial, toggled: true, counter: 1, stored: 1 };
-    await renderAndExpectWidths(lateMount, midWidth, initial, FIRST_WIDTH);
+    await renderAndExpectWidths(
+      lateMount,
+      midWidth,
+      initial,
+      USE_ANIMATION_BACKEND ? FIRST_WIDTH : undefined
+    );
 
     // An animation restarted by the mount would not be over yet.
     await advanceAnimationTimer(TIMING_CONFIG.duration / 2);
