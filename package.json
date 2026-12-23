@@ -89,6 +89,7 @@
   },
   "resolutions": {
     "metro": "0.88.2",
-    "metro-runtime": "0.88.2"
+    "metro-runtime": "0.88.2",
+    "react-native-worklets@npm:0.15.0": "patch:react-native-worklets@npm%3A0.15.0#~/.yarn/patches/react-native-worklets-npm-0.15.0.patch"
   }
 }
