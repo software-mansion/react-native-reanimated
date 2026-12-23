@@ -74,3 +74,37 @@ describe('bundle mode customizeFrame', () => {
     );
   });
 });
+
+describe('disableXMLHttpRequest', () => {
+  const resolve = (filePath: string, options?: object) => {
+    const config = getBundleModeMetroConfig(
+      { serializer: {}, resolver: {} },
+      options
+    );
+    const context = {
+      resolveRequest: () => ({ type: 'sourceFile', filePath }),
+    };
+    return config.resolver.resolveRequest(context, './XMLHttpRequest', 'ios');
+  };
+
+  test.each([
+    '/app/node_modules/react-native-worklets/src/networking/XMLHttpRequest.ts',
+    '/app/node_modules/react-native-worklets/lib/module/networking/XMLHttpRequest.js',
+    'C:\\app\\node_modules\\react-native-worklets\\src\\networking\\XMLHttpRequest.ts',
+  ])('resolves %s to an empty module only when set', (filePath) => {
+    expect(resolve(filePath, { disableXMLHttpRequest: true })).toEqual({
+      type: 'empty',
+    });
+    expect(resolve(filePath)).toEqual({ type: 'sourceFile', filePath });
+  });
+
+  test('keeps the React Native XMLHttpRequest', () => {
+    const filePath =
+      '/app/node_modules/react-native/Libraries/Network/XMLHttpRequest.js';
+
+    expect(resolve(filePath, { disableXMLHttpRequest: true })).toEqual({
+      type: 'sourceFile',
+      filePath,
+    });
+  });
+});

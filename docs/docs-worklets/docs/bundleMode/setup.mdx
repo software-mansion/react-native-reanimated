@@ -124,6 +124,16 @@ module.exports = getBundleModeMetroConfig(
 );
 ```
 
+### Leave `XMLHttpRequest` out of the bundle
+
+If you don't make HTTP requests on Worklet Runtimes, pass `disableXMLHttpRequest` to `getBundleModeMetroConfig` to make the bundle smaller:
+
+```javascript
+config = getBundleModeMetroConfig(config, { disableXMLHttpRequest: true });
+```
+
+`XMLHttpRequest` and `fetch` are then not available on Worklet Runtimes. `WebSocket` and the RN Runtime are not affected.
+
 ## Enable seamless Metro bundling
 
 _This step is optional but highly recommended._

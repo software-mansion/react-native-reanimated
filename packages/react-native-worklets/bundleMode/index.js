@@ -21,22 +21,33 @@ const workletsLibEntryPath = path.posix.join(
   'module',
   'index.js'
 );
+const workletsXMLHttpRequestRegex =
+  /react-native-worklets\/(src|lib\/module)\/networking\/XMLHttpRequest\.(ts|js)$/;
 
 function bundleModeResolveRequest(
   /** @type {any} */ context,
   /** @type {string} */ moduleName,
   /** @type {any} */ platform,
-  /** @type {any} */ userConfigResolveRequest
+  /** @type {any} */ userConfigResolveRequest,
+  /** @type {boolean} */ disableXMLHttpRequest
 ) {
   if (moduleName.startsWith(workletsDirPath)) {
     const fullModuleName = path.join(workletsPackageParentDir, moduleName);
     return { type: 'sourceFile', filePath: fullModuleName };
   }
-  return (userConfigResolveRequest || context.resolveRequest)(
+  const resolution = (userConfigResolveRequest || context.resolveRequest)(
     context,
     moduleName,
     platform
   );
+  if (
+    disableXMLHttpRequest &&
+    resolution.type === 'sourceFile' &&
+    workletsXMLHttpRequestRegex.test(resolution.filePath.replace(/\\/g, '/'))
+  ) {
+    return { type: 'empty' };
+  }
+  return resolution;
 }
 
 const workletSourceMapCommentRegex = /^\/\/# workletSourceMap=(\S+)$/m;
@@ -91,7 +102,12 @@ const bundleModeMetroConfig = {
 
 // eslint-disable-next-line jsdoc/require-param, jsdoc/require-returns
 /** Use in Expo projects. */
-function getBundleModeMetroConfig(/** @type {any} */ config) {
+function getBundleModeMetroConfig(
+  /** @type {any} */ config,
+  /** @type {{ disableXMLHttpRequest?: boolean }} */ {
+    disableXMLHttpRequest = false,
+  } = {}
+) {
   config.serializer.createModuleIdFactory = bundleModeCreateModuleIdFactory;
   config.serializer.polyfillModuleNames = [
     ...(config.serializer.polyfillModuleNames ?? []),
@@ -117,7 +133,8 @@ function getBundleModeMetroConfig(/** @type {any} */ config) {
       context,
       moduleName,
       platform,
-      currentResolveRequest
+      currentResolveRequest,
+      disableXMLHttpRequest
     );
 
   return config;
