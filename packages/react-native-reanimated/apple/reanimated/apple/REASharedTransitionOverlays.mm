@@ -94,7 +94,7 @@ static UIPresentationController *runningPresentationControllerShowing(UIView *vi
 
 // The origin of the view in the space of the presented view, with the transforms between them but not its own. A sheet
 // that floats above the screen edges keeps a 2D transform after its presentation, and the settled frame of the
-// presented view does not include it. The half turns of a flip are 3D, so UIView.transform does not have them.
+// presented view does not include it. UIView.transform does not have the half turns of a flip.
 static CGPoint originInPresentedView(UIView *view, UIView *presentedView)
 {
   if (view == presentedView) {

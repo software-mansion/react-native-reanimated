@@ -464,6 +464,7 @@ async function openSheet(animated: boolean, builder: SharedTransition) {
   } finally {
     try {
       await stop();
+      await RuntimeTestObserver!.takeFrameRecording();
       await renderSheet('closed');
       await waitForNotification(dismissed);
     } finally {
