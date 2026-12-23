@@ -48,3 +48,63 @@ describe('bundle mode customizeFrame', () => {
     ]);
   });
 });
+
+describe('disableNetworking', () => {
+  const resolve = (filePath: string, dev = false) => {
+    const config = getBundleModeMetroConfig(
+      { serializer: {}, resolver: {} },
+      { disableNetworking: true }
+    );
+    const context = {
+      dev,
+      resolveRequest: () => ({ type: 'sourceFile', filePath }),
+    };
+    return config.resolver.resolveRequest(
+      context,
+      '../networking/install',
+      'ios'
+    );
+  };
+
+  test.each([
+    '/app/node_modules/react-native-worklets/src/networking/install.ts',
+    '/app/node_modules/react-native-worklets/lib/module/networking/install.js',
+    'C:\\app\\node_modules\\react-native-worklets\\src\\networking\\install.ts',
+  ])('resolves %s to an empty module', (filePath) => {
+    expect(resolve(filePath)).toEqual({ type: 'empty' });
+  });
+
+  test('keeps networking in dev bundles', () => {
+    const filePath =
+      '/app/node_modules/react-native-worklets/src/networking/install.ts';
+
+    expect(resolve(filePath, true)).toEqual({ type: 'sourceFile', filePath });
+  });
+
+  test.each([
+    '/app/node_modules/react-native/Libraries/Network/XMLHttpRequest.js',
+    '/app/node_modules/my-react-native-worklets/src/networking/install.ts',
+  ])('keeps %s', (filePath) => {
+    expect(resolve(filePath)).toEqual({ type: 'sourceFile', filePath });
+  });
+
+  test('does not override resolveRequest by default', () => {
+    const config = getBundleModeMetroConfig({ serializer: {}, resolver: {} });
+
+    expect(config.resolver).not.toHaveProperty('resolveRequest');
+  });
+
+  test('calls an existing resolveRequest', () => {
+    const resolution = { type: 'sourceFile', filePath: '/app/custom.js' };
+    const resolveRequest = jest.fn(() => resolution);
+    const config = getBundleModeMetroConfig(
+      { serializer: {}, resolver: { resolveRequest } },
+      { disableNetworking: true }
+    );
+
+    expect(config.resolver.resolveRequest({}, 'custom', 'ios')).toBe(
+      resolution
+    );
+    expect(resolveRequest).toHaveBeenCalledWith({}, 'custom', 'ios');
+  });
+});

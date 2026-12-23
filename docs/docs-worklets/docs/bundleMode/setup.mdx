@@ -146,6 +146,31 @@ Metro needs special configuration to work seamlessly with Bundle Mode. Modify yo
 
 Apply `getBundleModeMetroConfig` **after** merging your Metro settings.
 
+### Leave networking out of the release bundle
+
+If you don't use the [networking API](../bundleModeFeatures/networking.mdx) on Worklet Runtimes, pass `disableNetworking` to `getBundleModeMetroConfig` to make the release bundle smaller:
+
+<Tabs groupId="development-framework">
+  <TabItem value="expo" label="Expo">
+    ```javascript
+    config = getBundleModeMetroConfig(config, { disableNetworking: true });
+    ```
+  </TabItem>
+
+  <TabItem value="rnc-cli" label="React Native Community">
+    ```javascript
+    module.exports = getBundleModeMetroConfig(
+      mergeConfig(getDefaultConfig(__dirname), config),
+      { disableNetworking: true }
+    );
+    ```
+  </TabItem>
+</Tabs>
+
+`fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals are then not available on any Worklet Runtime in release builds. The RN Runtime is not affected.
+
+Development bundles keep networking, because [lazy chunks](../bundleModeFeatures/lazy-chunks.mdx) need it. Code that uses networking on a Worklet Runtime works in development and fails in release builds. The failure can be silent: an `await fetch()` without error handling stops the worklet, but the app doesn't crash or show an error. Test a release build after you turn this option on.
+
 ## Final steps
 
 Make sure to clear your Metro bundler's cache to ensure that all the changes are applied correctly.
