@@ -190,37 +190,27 @@ export function interpolate(
 
   const extrapolationConfig = validateType(type);
   const length = inputRange.length;
-  let narrowedInput: InterpolationNarrowedInput;
+  const last = inputRange[length - 1];
+  const decreasing = inputRange[0] > last;
+  const pastEnd = decreasing ? value < last : value > last;
+  let left = pastEnd ? length - 1 : 1;
+  let right = length - 1;
 
-  if (value > inputRange[length - 1]) {
-    narrowedInput = {
-      leftEdgeInput: inputRange[length - 2],
-      rightEdgeInput: inputRange[length - 1],
-      leftEdgeOutput: outputRange[length - 2],
-      rightEdgeOutput: outputRange[length - 1],
-    };
-  } else {
-    let left = 1;
-    let right = length - 1;
-
-    while (left < right) {
-      const mid = Math.floor((left + right) / 2);
-      if (value <= inputRange[mid]) {
-        right = mid;
-      } else {
-        left = mid + 1;
-      }
+  while (left < right) {
+    const mid = Math.floor((left + right) / 2);
+    if (decreasing ? value >= inputRange[mid] : value <= inputRange[mid]) {
+      right = mid;
+    } else {
+      left = mid + 1;
     }
-
-    const segmentIndex = left;
-    narrowedInput = {
-      leftEdgeInput: inputRange[segmentIndex - 1],
-      rightEdgeInput: inputRange[segmentIndex],
-      leftEdgeOutput: outputRange[segmentIndex - 1],
-      rightEdgeOutput: outputRange[segmentIndex],
-    };
   }
 
+  const narrowedInput = {
+    leftEdgeInput: inputRange[left - 1],
+    rightEdgeInput: inputRange[left],
+    leftEdgeOutput: outputRange[left - 1],
+    rightEdgeOutput: outputRange[left],
+  };
   return internalInterpolate(value, narrowedInput, extrapolationConfig);
 }
 
