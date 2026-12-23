@@ -1,5 +1,5 @@
-#include <react/renderer/core/DynamicPropsUtilities.h>
 #ifdef ANDROID
+#include <react/renderer/core/DynamicPropsUtilities.h>
 #include <reanimated/Compat/ReactNativeCallInvoker.h>
 #include <reanimated/Compat/ReactNativeFeatureFlagsCompat.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
@@ -872,17 +872,17 @@ bool shouldAbsorbCompletedEntering(const CompletedLayoutAnimation &completed) {
 #endif
 }
 
+#ifdef ANDROID
 folly::dynamic changedPropsForEnteringUpdate(const ShadowView &previousView, const ShadowView &updatedView) {
   if (previousView.props == nullptr || updatedView.props == nullptr) {
     return folly::dynamic::object();
   }
-#ifdef ANDROID
   if (!ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid()) {
     return updatedView.props->rawProps;
   }
-#endif
   return diffDynamicProps(previousView.props->rawProps, updatedView.props->rawProps);
 }
+#endif
 } // namespace
 
 bool LayoutAnimationsProxy::updateEnteringAnimationTarget(
@@ -893,12 +893,16 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto mergeAbsorbedProps = [&](const ShadowView &storedTarget) {
     auto merged = finalView;
+#ifdef ANDROID
     if (previousView.props == updatedView.props) {
       merged.props = storedTarget.props;
       return merged;
     }
     const auto changedProps = changedPropsForEnteringUpdate(previousView, updatedView);
     merged.props = changedProps.empty() ? storedTarget.props : mergeSynchronousProps(storedTarget, changedProps);
+#else
+    (void)storedTarget;
+#endif
     return merged;
   };
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
@@ -909,7 +913,7 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(
     react_native_assert(operationIndex < layoutAnimationOperations_.size());
     if (auto *start = std::get_if<ManagedLayoutAnimationStart>(&layoutAnimationOperations_[operationIndex])) {
       start->after = mergeAbsorbedProps(start->after);
-      start->opacity = getViewProps(finalView).opacity;
+      start->opacity = getViewProps(start->after).opacity;
       return true;
     }
     react_native_assert(false && "Pending managed layout animation not found");
@@ -928,7 +932,7 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(
     enteringAnimation->finalView = mergeAbsorbedProps(enteringAnimation->finalView);
     enteringAnimation->absorbedUpdate = true;
     if (enteringAnimation->opacity) {
-      enteringAnimation->opacity = getViewProps(finalView).opacity;
+      enteringAnimation->opacity = getViewProps(enteringAnimation->finalView).opacity;
     }
     return true;
   }
