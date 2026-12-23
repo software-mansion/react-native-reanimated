@@ -56,9 +56,13 @@ describe('Worklet and callback cycle', () => {
     for (let i = 0; i < CYCLES; i++) {
       await runOnRuntimeAsyncWithId(UIRuntimeId, makeWorklet());
     }
-    await collectBothRuntimes();
 
-    const alive = sentinels.filter((ref) => ref.deref() !== undefined).length;
+    // A collection can miss objects that were released just before it.
+    let alive = CYCLES;
+    for (let attempt = 0; attempt < 5 && alive > 0; attempt++) {
+      await collectBothRuntimes();
+      alive = sentinels.filter((ref) => ref.deref() !== undefined).length;
+    }
     expect(alive).toBe(0);
   });
 

@@ -48,19 +48,24 @@ import {
 import { runOnUIBlocking } from '../../ReJest/utils/runOnUIBlocking';
 import { Snapshots } from './TestsOfTestingFramework.snapshot';
 
+const WIDTH_ANIMATED = 'WIDTH_ANIMATED';
+
 const AnimatedComponent = () => {
   const widthSV = useSharedValue(0);
   const ref = useTestRef('BrownComponent');
   const ref2 = useTestRef('GreenComponent');
 
+  const trackCall = callTrackerFn('withTimingTracker');
+
   const animatedStyle1 = useAnimatedStyle(() => {
     callTracker('useAnimatedStyleTracker');
     return {
-      width: withTiming(
-        widthSV.value,
-        { duration: 500 },
-        callTrackerFn('withTimingTracker')
-      ),
+      width: withTiming(widthSV.value, { duration: 500 }, (finished) => {
+        trackCall();
+        if (finished && widthSV.value === 100) {
+          notify(WIDTH_ANIMATED);
+        }
+      }),
     };
   });
 
@@ -323,7 +328,7 @@ describe('Tests of Test Framework', () => {
   test.failing('withTiming - ❌', async () => {
     await render(<AnimatedComponent />);
     const component = getTestComponent('BrownComponent');
-    await wait(600);
+    await waitForNotification(WIDTH_ANIMATED);
     expect(await component.getAnimatedStyle('width')).toBe(
       123,
       ComparisonMode.NUMBER
@@ -333,21 +338,21 @@ describe('Tests of Test Framework', () => {
   test.failing('withTiming - ❌', async () => {
     await render(<AnimatedComponent />);
     const component = getTestComponent('BrownComponent');
-    await wait(600);
+    await waitForNotification(WIDTH_ANIMATED);
     expect(await component.getAnimatedStyle('width')).not.toBe(100);
   });
 
   test('withTiming - ✅', async () => {
     await render(<AnimatedComponent />);
     const component = getTestComponent('BrownComponent');
-    await wait(600);
+    await waitForNotification(WIDTH_ANIMATED);
     expect(await component.getAnimatedStyle('width')).not.toBe(123);
   });
 
   test('withTiming - ✅', async () => {
     await render(<AnimatedComponent />);
     const component = getTestComponent('BrownComponent');
-    await wait(600);
+    await waitForNotification(WIDTH_ANIMATED);
     expect(await component.getAnimatedStyle('width')).toBe(100);
   });
 
