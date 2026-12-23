@@ -11,7 +11,6 @@ import Animated, {
   useAnimatedStyle,
   useFrameCallback,
   useSharedValue,
-  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
@@ -24,7 +23,7 @@ import {
   registerValue,
   render,
   test,
-  wait,
+  waitForNotification,
   waitForNotifications,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
@@ -51,6 +50,16 @@ describe('Test measuring component before and after animation of the component a
   const FINAL_MEASURE = 'FINAL_MEASURE';
   const INITIAL_MEASURED = 'INITIAL_MEASURED';
   const FINAL_MEASURED = 'FINAL_MEASURED';
+  const readMeasurement = async (name: string) => {
+    const measured = (await getSharedValue(
+      name
+    )) as unknown as MeasuredDimensions | null;
+    if (measured === null) {
+      throw new Error(`measure returned null for ${name}`);
+    }
+    return measured;
+  };
+
   const MeasuredComponent = ({
     initialStyle,
     finalStyle,
@@ -77,30 +86,31 @@ describe('Test measuring component before and after animation of the component a
     });
 
     useEffect(() => {
-      setTimeout(() => {
-        scheduleOnUI(() => {
-          measuredInitial.value = measure(ref);
-          notify(INITIAL_MEASURED);
+      scheduleOnUI(() => {
+        measuredInitial.value = measure(ref);
+        notify(INITIAL_MEASURED);
 
-          // The animations start here, after the initial measurement, so a
-          // late timer cannot measure a view that is already animating.
-          styleSV.value = withDelay(
-            400,
-            withTiming(finalStyle, { duration: 300 }, () => {
-              // The callback runs before the last frame of the animation is
-              // committed, so the final layout is there one frame later.
-              requestAnimationFrame(() => {
-                measuredFinal.value = measure(ref);
-                notify(FINAL_MEASURED);
-              });
-            })
-          );
-          parentMarginSV.value = withDelay(
-            400,
-            withTiming(finalParentMargin, { duration: 200 }, () => {})
-          );
+        // The animations start here, after the initial measurement, so the
+        // initial measurement cannot see a view that is already animating.
+        styleSV.value = withTiming(
+          finalStyle,
+          { duration: 300 },
+          (finished) => {
+            if (!finished) {
+              return;
+            }
+            // The callback runs before the last frame of the animation is
+            // committed, so the final layout is there one frame later.
+            requestAnimationFrame(() => {
+              measuredFinal.value = measure(ref);
+              notify(FINAL_MEASURED);
+            });
+          }
+        );
+        parentMarginSV.value = withTiming(finalParentMargin, {
+          duration: 200,
         });
-      }, 50);
+      });
     });
 
     return (
@@ -178,14 +188,9 @@ describe('Test measuring component before and after animation of the component a
 
       await waitForNotifications([INITIAL_MEASURED, FINAL_MEASURED]);
 
-      const measuredInitial = (await getSharedValue(
-        INITIAL_MEASURE
-      )) as unknown as MeasuredDimensions;
-      const measuredFinal = (await getSharedValue(
-        FINAL_MEASURE
-      )) as unknown as MeasuredDimensions;
+      const measuredInitial = await readMeasurement(INITIAL_MEASURE);
+      const measuredFinal = await readMeasurement(FINAL_MEASURE);
 
-      // Check the distance from the top
       const finalStyleFull = { ...DEFAULT_STYLE, ...finalStyle };
       const initialStyleFull = { ...DEFAULT_STYLE, ...initialStyle };
 
@@ -229,24 +234,28 @@ describe('Test measuring component before and after animation of the component a
         ComparisonMode.PIXEL
       );
 
-      // Unfortunately we can't directly verify the distance from the top - it relies on top bar width
-      // Therefore we will check that the differences between initial and final values are valid
-      // And the differences between absolute and relative views -as well
-      const expectedTopDiffRelative =
-        finalStyleFull.top +
-        finalStyleFull.margin -
-        initialStyleFull.top -
-        initialStyleFull.margin;
-      const expectedTopDiffAbsolute =
-        expectedTopDiffRelative + finalParentMargin - initialParentMargin;
+      const expectedFinalDistanceFromTop =
+        PARENT_BORDER + finalStyleFull.margin + finalStyleFull.top;
+      const expectedInitialDistanceFromTop =
+        PARENT_BORDER + initialStyleFull.margin + initialStyleFull.top;
 
-      expect(measuredFinal.y - measuredInitial.y).toBe(
-        expectedTopDiffRelative,
+      expect(measuredFinal.y).toBe(
+        expectedFinalDistanceFromTop,
+        ComparisonMode.PIXEL
+      );
+      expect(measuredInitial.y).toBe(
+        expectedInitialDistanceFromTop,
         ComparisonMode.PIXEL
       );
 
+      // `pageY` includes everything above the test component (the safe area
+      // and the status of the test runner), which differs between devices, so
+      // only the change between the two measurements is checked.
       expect(measuredFinal.pageY - measuredInitial.pageY).toBe(
-        expectedTopDiffAbsolute,
+        expectedFinalDistanceFromTop -
+          expectedInitialDistanceFromTop +
+          finalParentMargin -
+          initialParentMargin,
         ComparisonMode.PIXEL
       );
     }
@@ -257,9 +266,16 @@ describe('Test measuring component during the animation', () => {
   const DURATION = 500;
   const FINAL_WIDTH = 300;
   const OBSERVED_WIDTHS_REF = 'OBSERVED_WIDTHS_REF';
+  const SAMPLED_AFTER_END = 'SAMPLED_AFTER_END';
+  // A margin past `DURATION` so that the sample is taken after the frame in
+  // which the animation finished, whatever frame it started in.
+  const AFTER_END = DURATION + 50;
   const TestComponent = () => {
     const width = useSharedValue(0);
-    const observedWidths = useSharedValue<Array<[number, number]>>([]);
+    // Each sample is [measured width, time of the previous frame]. `measure`
+    // in a frame callback returns the layout committed in the previous frame.
+    const observedWidths = useSharedValue<Array<[number | null, number]>>([]);
+    const notified = useSharedValue(false);
     registerValue(OBSERVED_WIDTHS_REF, observedWidths);
     const ref = useAnimatedRef();
 
@@ -270,14 +286,17 @@ describe('Test measuring component during the animation', () => {
           duration: DURATION,
         });
       } else if (timeSinceFirstFrame !== timeSincePreviousFrame) {
-        const observedWidth = measure(ref)?.width;
+        const observedWidth = measure(ref)?.width ?? null;
+        const previousFrameTime =
+          timeSinceFirstFrame - (timeSincePreviousFrame || 0);
         observedWidths.value = [
           ...observedWidths.value,
-          [
-            observedWidth || 0,
-            timeSinceFirstFrame - (timeSincePreviousFrame || 0),
-          ],
+          [observedWidth, previousFrameTime],
         ];
+        if (previousFrameTime >= AFTER_END && !notified.value) {
+          notified.value = true;
+          notify(SAMPLED_AFTER_END);
+        }
       }
     });
 
@@ -294,15 +313,22 @@ describe('Test measuring component during the animation', () => {
 
   test('Test that measurements of withTiming match the expectations', async () => {
     await render(<TestComponent />);
-    await wait(650);
+    await waitForNotification(SAMPLED_AFTER_END);
     const observedWidths =
-      await getSharedValue<Array<[number, number]>>(OBSERVED_WIDTHS_REF);
-    // Without a sample the loop below checks nothing.
-    expect(observedWidths.length > 0).toBe(true);
-    observedWidths.forEach(([width, timeSinceFirstFrame]) => {
+      await getSharedValue<Array<[number | null, number]>>(OBSERVED_WIDTHS_REF);
+    // The last sample was taken after the end of the animation.
+    expect(observedWidths[observedWidths.length - 1][0]).toBe(
+      FINAL_WIDTH,
+      ComparisonMode.PIXEL
+    );
+    observedWidths.forEach(([width, previousFrameTime]) => {
+      expect(width).not.toBeNullable();
+      if (width === null) {
+        return;
+      }
       const expectedWidth = Math.min(
         FINAL_WIDTH,
-        (timeSinceFirstFrame * FINAL_WIDTH) / DURATION
+        (previousFrameTime * FINAL_WIDTH) / DURATION
       );
       expect(width).toBe(expectedWidth, ComparisonMode.PIXEL);
     });
