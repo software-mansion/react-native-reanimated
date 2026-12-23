@@ -33,6 +33,7 @@ const originalGlobals = {
   maybeFlushUIUpdatesQueue: globalThis._maybeFlushUIUpdatesQueue,
   notifyAboutEnd: globalThis._notifyAboutEnd,
   notifyAboutProgress: globalThis._notifyAboutProgress,
+  performance: globalThis.performance,
   requestAnimationFrameFinalizer: globalThis.requestAnimationFrameFinalizer,
 };
 
@@ -82,12 +83,20 @@ function makePendingConfig(callback: jest.Mock) {
 describe('LayoutAnimationsManager', () => {
   let frameFinalizers: Array<() => void>;
   let getAnimationTimestamp: jest.Mock;
+  let performanceNow: jest.Mock;
+
+  function setClocks(animationTimestamp: number, now = animationTimestamp) {
+    getAnimationTimestamp.mockReturnValue(animationTimestamp);
+    performanceNow.mockReturnValue(now);
+  }
 
   beforeEach(() => {
     frameFinalizers = [];
     getAnimationTimestamp = jest.fn();
+    performanceNow = jest.fn(() => 0);
     globalThis.__frameTimestamp = undefined;
     globalThis._getAnimationTimestamp = getAnimationTimestamp;
+    globalThis.performance = { now: performanceNow } as unknown as Performance;
     globalThis.requestAnimationFrameFinalizer = (callback) => {
       frameFinalizers.push(callback);
     };
@@ -100,6 +109,7 @@ describe('LayoutAnimationsManager', () => {
     frameFinalizers.splice(0).forEach((finalizer) => finalizer());
     globalThis.__frameTimestamp = originalGlobals.frameTimestamp;
     globalThis._getAnimationTimestamp = originalGlobals.getAnimationTimestamp;
+    globalThis.performance = originalGlobals.performance;
     globalThis.requestAnimationFrameFinalizer =
       originalGlobals.requestAnimationFrameFinalizer;
     globalThis._notifyAboutProgress = originalGlobals.notifyAboutProgress;
@@ -144,6 +154,7 @@ describe('LayoutAnimationsManager', () => {
 
     expect(startTimestamps).toEqual([300, 300]);
     expect(getAnimationTimestamp).not.toHaveBeenCalled();
+    expect(performanceNow).not.toHaveBeenCalled();
     expect(globalThis.__frameTimestamp).toBe(300);
   });
 
@@ -245,12 +256,12 @@ describe('LayoutAnimationsManager', () => {
       enteringAnimation: LayoutAnimation,
       type = LayoutAnimationType.ENTERING
     ) {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(tag, type, {}, () => enteringAnimation);
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(116);
+      setClocks(116);
       frames.splice(0).forEach((frame) => frame(116));
-      getAnimationTimestamp.mockReturnValue(140);
+      setClocks(140);
       frames.splice(0).forEach((frame) => frame(140));
     }
 
@@ -260,13 +271,13 @@ describe('LayoutAnimationsManager', () => {
 
     // Starts an opacity timing at 100 ms in a mount that blocks until 700 ms.
     function startBlocked(tag: number) {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(tag, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: { opacity: linear(1) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
     }
 
     test('restarts an animation whose first frame comes after a blocked mount', () => {
@@ -286,7 +297,7 @@ describe('LayoutAnimationsManager', () => {
     });
 
     test('measures the block once for all animations that start together', () => {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       for (const tag of [21, 22]) {
         manager.start(tag, LayoutAnimationType.ENTERING, {}, () => ({
           initialValues: { opacity: 0 },
@@ -295,6 +306,7 @@ describe('LayoutAnimationsManager', () => {
       }
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
       getAnimationTimestamp.mockReturnValueOnce(700).mockReturnValue(900);
+      performanceNow.mockReturnValueOnce(700).mockReturnValue(100);
       frames.splice(0).forEach((frame) => frame(750));
       frames.splice(0).forEach((frame) => frame(800));
 
@@ -308,7 +320,7 @@ describe('LayoutAnimationsManager', () => {
     });
 
     test('moves a retained property with a retarget in the same blocked mount', () => {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(29, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: { opacity: linear(1) },
@@ -318,7 +330,7 @@ describe('LayoutAnimationsManager', () => {
         animations: { width: linear(50) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
       frames.splice(0).forEach((frame) => frame(100));
       frames.splice(0).forEach((frame) => frame(750));
 
@@ -330,15 +342,15 @@ describe('LayoutAnimationsManager', () => {
     });
 
     test('resumes a retained property from its progress when a retarget mount blocks', () => {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(30, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: { opacity: linear(1) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(116);
+      setClocks(116);
       frames.splice(0).forEach((frame) => frame(116));
-      getAnimationTimestamp.mockReturnValue(500);
+      setClocks(500);
       frames.splice(0).forEach((frame) => frame(500));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
       manager.start(30, LayoutAnimationType.LAYOUT, {}, () => ({
@@ -346,7 +358,7 @@ describe('LayoutAnimationsManager', () => {
         animations: { width: linear(50) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(1100);
+      setClocks(1100);
       frames.splice(0).forEach((frame) => frame(500));
       frames.splice(0).forEach((frame) => frame(1150));
 
@@ -358,7 +370,7 @@ describe('LayoutAnimationsManager', () => {
     });
 
     test('keeps the values that finished at the start of a restarted animation', () => {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(27, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0, zIndex: 0, width: 0 },
         animations: {
@@ -368,7 +380,7 @@ describe('LayoutAnimationsManager', () => {
         },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
       frames.splice(0).forEach((frame) => frame(100));
       frames.splice(0).forEach((frame) => frame(750));
 
@@ -382,7 +394,7 @@ describe('LayoutAnimationsManager', () => {
 
     test('calls back once for a sequence step that finished at the start of a restarted animation', () => {
       const firstStepCallback = jest.fn();
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(28, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: {
@@ -393,7 +405,7 @@ describe('LayoutAnimationsManager', () => {
         },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
       frames.splice(0).forEach((frame) => frame(100));
       frames.splice(0).forEach((frame) => frame(750));
 
@@ -407,15 +419,15 @@ describe('LayoutAnimationsManager', () => {
     test('keeps the progress of the animation a moved delay waits on', () => {
       const fade = (toValue: number) =>
         withTiming(toValue, { duration: 300, easing: Easing.linear });
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(32, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: { opacity: fade(1) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(116);
+      setClocks(116);
       frames.splice(0).forEach((frame) => frame(116));
-      getAnimationTimestamp.mockReturnValue(250);
+      setClocks(250);
       frames.splice(0).forEach((frame) => frame(250));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
       manager.start(32, LayoutAnimationType.LAYOUT, {}, () => ({
@@ -423,7 +435,7 @@ describe('LayoutAnimationsManager', () => {
         animations: { opacity: withDelay(100, fade(0)) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(850);
+      setClocks(850);
       frames.splice(0).forEach((frame) => frame(850));
 
       expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(32, {
@@ -441,15 +453,15 @@ describe('LayoutAnimationsManager', () => {
     test('continues a retained timing after a moved delay without counting the block again', () => {
       const linearWidth = () =>
         withTiming(400, { duration: 300, easing: Easing.linear });
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(35, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { width: 100 },
         animations: { width: linearWidth() },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(116);
+      setClocks(116);
       frames.splice(0).forEach((frame) => frame(116));
-      getAnimationTimestamp.mockReturnValue(250);
+      setClocks(250);
       frames.splice(0).forEach((frame) => frame(250));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
       manager.start(35, LayoutAnimationType.LAYOUT, {}, () => ({
@@ -457,7 +469,7 @@ describe('LayoutAnimationsManager', () => {
         animations: { width: withDelay(100, linearWidth()) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(290);
+      setClocks(290);
       frames.splice(0).forEach((frame) => frame(290));
       frames.splice(0).forEach((frame) => frame(386));
 
@@ -491,7 +503,7 @@ describe('LayoutAnimationsManager', () => {
 
     test('moves the start of a custom animation without setStartTime', () => {
       const width = makeMutable(0);
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(33, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: { opacity: linearCustom(1) as unknown as number },
@@ -503,7 +515,7 @@ describe('LayoutAnimationsManager', () => {
         },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
       frames.splice(0).forEach((frame) => frame(116));
       frames.splice(0).forEach((frame) => frame(716));
 
@@ -521,7 +533,7 @@ describe('LayoutAnimationsManager', () => {
     });
 
     test('restarts a repeated custom animation on time after its start moved', () => {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(34, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: {
@@ -529,7 +541,7 @@ describe('LayoutAnimationsManager', () => {
         },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
       frames.splice(0).forEach((frame) => frame(116));
       frames.splice(0).forEach((frame) => frame(1000));
       frames.splice(0).forEach((frame) => frame(1016));
@@ -541,19 +553,94 @@ describe('LayoutAnimationsManager', () => {
     });
 
     test('does not restart an animation whose first frame is on time', () => {
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(23, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: { opacity: linear(1) },
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(130);
+      setClocks(130);
       frames.splice(0).forEach((frame) => frame(130));
 
       expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(23, {
         opacity: expect.closeTo(0.03),
       });
       manager.stop(23);
+    });
+
+    describe('when slow animations scale the animation clock by 10', () => {
+      const tags = [36, 37];
+
+      // Starts opacity timings at 100 ms in a mount that blocks for `blockedTime`.
+      function startBlockedFor(blockedTime: number) {
+        setClocks(100, 5000);
+        for (const tag of tags) {
+          manager.start(tag, LayoutAnimationType.LAYOUT, {}, () => ({
+            initialValues: { opacity: 0 },
+            animations: { opacity: linear(1) },
+          }));
+        }
+        frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+        setClocks(100 + blockedTime / 10, 5000 + blockedTime);
+      }
+
+      function expectOpacity(opacity: number) {
+        for (const tag of tags) {
+          expect(globalThis._notifyAboutProgress).toHaveBeenCalledWith(tag, {
+            opacity: expect.closeTo(opacity, 5),
+          });
+        }
+      }
+
+      afterEach(() => {
+        tags.forEach((tag) => manager.stop(tag));
+      });
+
+      test('restarts all animations of a mount that blocks for 100 ms', () => {
+        startBlockedFor(100);
+        frames.splice(0).forEach((frame) => frame(100));
+        setClocks(150, 5500);
+        frames.splice(0).forEach((frame) => frame(150));
+
+        expectOpacity((150 - 110) / 1000);
+        expect(performanceNow).toHaveBeenCalledTimes(2);
+        expect(getAnimationTimestamp).toHaveBeenCalledTimes(2);
+      });
+
+      test.each([
+        { blockedTime: 32, startTimestamp: 100, animationClockReads: 1 },
+        { blockedTime: 33, startTimestamp: 103.3, animationClockReads: 2 },
+      ])(
+        'starts at $startTimestamp ms after a block of $blockedTime ms',
+        ({ blockedTime, startTimestamp, animationClockReads }) => {
+          startBlockedFor(blockedTime);
+          frames.splice(0).forEach((frame) => frame(100));
+          setClocks(150, 5500);
+          frames.splice(0).forEach((frame) => frame(150));
+
+          expectOpacity((150 - startTimestamp) / 1000);
+          expect(performanceNow).toHaveBeenCalledTimes(2);
+          expect(getAnimationTimestamp).toHaveBeenCalledTimes(
+            animationClockReads
+          );
+        }
+      );
+    });
+
+    test('does not restart an animation whose clock jumps in a short mount', () => {
+      setClocks(100);
+      manager.start(38, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      setClocks(700, 110);
+      frames.splice(0).forEach((frame) => frame(700));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(38, {
+        opacity: expect.closeTo(0.6),
+      });
+      manager.stop(38);
     });
 
     test('does not restart an animation that starts inside a frame', () => {
@@ -563,7 +650,7 @@ describe('LayoutAnimationsManager', () => {
         animations: { opacity: linear(1) },
       }));
       globalThis.__frameTimestamp = undefined;
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
       frames.splice(0).forEach((frame) => frame(700));
 
       expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(24, {
@@ -574,18 +661,18 @@ describe('LayoutAnimationsManager', () => {
 
     test('lets a later retarget continue the restarted timing', () => {
       const callbackTimestamps: Array<number | undefined> = [];
-      getAnimationTimestamp.mockReturnValue(100);
+      setClocks(100);
       manager.start(25, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { opacity: 0 },
         animations: { opacity: linear(1) },
         callback: () => callbackTimestamps.push(globalThis.__frameTimestamp),
       }));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(700);
+      setClocks(700);
       frames.splice(0).forEach((frame) => frame(100));
       frames.splice(0).forEach((frame) => frame(750));
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
-      getAnimationTimestamp.mockReturnValue(760);
+      setClocks(760);
       manager.start(25, LayoutAnimationType.LAYOUT, {}, () => ({
         initialValues: { width: 0 },
         animations: { width: linear(50) },
@@ -597,7 +684,7 @@ describe('LayoutAnimationsManager', () => {
         width: 0,
       });
 
-      getAnimationTimestamp.mockReturnValue(776);
+      setClocks(776);
       frames.splice(0).forEach((frame) => frame(776));
 
       expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(25, {

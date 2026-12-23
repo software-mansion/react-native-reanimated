@@ -64,6 +64,12 @@ std::shared_ptr<RuntimeBindings> WorkletsModule::getRuntimeBindings(
     jni::global_ref<JNetworking::javaobject> networking) {
   return std::make_shared<RuntimeBindings>(RuntimeBindings{
       .requestAnimationFrame = getRequestAnimationFrame(javaPart),
+      .getAnimationTimestamp =
+          [javaPart] {
+            static const auto jGetAnimationTimestamp =
+                javaPart->getClass()->getMethod<jdouble()>("getAnimationTimestamp");
+            return jGetAnimationTimestamp(javaPart.get());
+          },
       .nativeLoggingHook = makeNativeLoggingHook(),
       .networkingBackend = std::make_shared<AndroidNetworkingBackend>(std::move(networking))});
 }

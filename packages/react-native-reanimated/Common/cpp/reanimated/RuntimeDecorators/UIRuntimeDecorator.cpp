@@ -19,7 +19,6 @@ void UIRuntimeDecorator::decorate(
   jsi_utils::installJsiFunction(uiRuntime, "_updateProps", updateProps);
   jsi_utils::installJsiFunction(uiRuntime, "_dispatchCommand", dispatchCommand);
   jsi_utils::installJsiFunction(uiRuntime, "_measure", measure);
-  jsi_utils::installJsiFunction(uiRuntime, "_getAnimationTimestamp", getAnimationTimestamp);
   jsi_utils::installJsiFunction(uiRuntime, "_notifyAboutProgress", progressLayoutAnimation);
   jsi_utils::installJsiFunction(uiRuntime, "_notifyAboutEnd", endLayoutAnimation);
   jsi_utils::installJsiFunction(uiRuntime, "_setGestureState", setGestureState);
@@ -27,6 +26,9 @@ void UIRuntimeDecorator::decorate(
   jsi_utils::installJsiFunction(uiRuntime, "_maybeFlushUIUpdatesQueue", maybeFlushUIUpdatesQueue);
   if (requestAnimationFrame.has_value()) {
     worklets::installRequestAnimationFrame(uiRuntime, *requestAnimationFrame);
+  }
+  if (requestAnimationFrame.has_value() || !uiRuntime.global().hasProperty(uiRuntime, "_getAnimationTimestamp")) {
+    jsi_utils::installJsiFunction(uiRuntime, "_getAnimationTimestamp", getAnimationTimestamp);
   }
 }
 

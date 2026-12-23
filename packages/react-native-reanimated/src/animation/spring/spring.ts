@@ -107,7 +107,7 @@ export const withSpring = ((
       const { lastTimestamp, velocity } = animation;
 
       const deltaTime = Math.min(Math.max(now - lastTimestamp, 0), 64);
-      animation.lastTimestamp = now;
+      animation.lastTimestamp = Math.max(now, lastTimestamp);
 
       const t = deltaTime / 1000;
       const v0 = velocity as number;

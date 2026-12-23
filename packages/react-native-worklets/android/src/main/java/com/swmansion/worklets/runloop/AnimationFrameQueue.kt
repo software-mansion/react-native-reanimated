@@ -9,10 +9,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AnimationFrameQueue(
     reactApplicationContext: ReactApplicationContext,
 ) {
-    private var mFirstUptime = SystemClock.uptimeMillis()
-    private var mSlowAnimationsEnabled = false
+    @Volatile
+    private var mClockAnchor: ClockAnchor? = null
     private var lastFrameTimeMs = 0.0
-    private var mAnimationsDragFactor = 1
 
     // ReactChoreographer is
     // [thread safe](https://github.com/facebook/react-native/blob/main/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/core/ReactChoreographer.kt#L21).
@@ -66,15 +65,19 @@ class AnimationFrameQueue(
         scheduleQueueExecution()
     }
 
+    fun getAnimationTimestamp(): Double = calculateTimestamp(SystemClock.uptimeMillis().toDouble())
+
     fun enableSlowAnimations(
         slowAnimationsEnabled: Boolean,
         animationsDragFactor: Int,
     ) {
-        mSlowAnimationsEnabled = slowAnimationsEnabled
-        mAnimationsDragFactor = animationsDragFactor
-        if (slowAnimationsEnabled) {
-            mFirstUptime = SystemClock.uptimeMillis()
-        }
+        val uptimeMs = SystemClock.uptimeMillis().toDouble()
+        mClockAnchor =
+            ClockAnchor(
+                uptimeMs = uptimeMs,
+                timestampMs = calculateTimestamp(uptimeMs),
+                dragFactor = if (slowAnimationsEnabled) animationsDragFactor else 1,
+            )
     }
 
     private fun scheduleQueueExecution() {
@@ -101,7 +104,8 @@ class AnimationFrameQueue(
     }
 
     private fun executeQueue(frameTimeNanos: Long) {
-        val currentFrameTimeMs = calculateTimestamp(frameTimeNanos)
+        val nanosecondsInMilliseconds = 1000000.0
+        val currentFrameTimeMs = calculateTimestamp(frameTimeNanos / nanosecondsInMilliseconds)
         if (currentFrameTimeMs <= lastFrameTimeMs) {
             // It is possible for ChoreographerCallback to be executed twice within the same frame
             // due to frame drops. If this occurs, the additional callback execution should be ignored.
@@ -135,13 +139,16 @@ class AnimationFrameQueue(
         }
     }
 
-    private fun calculateTimestamp(frameTimeNanos: Long): Double {
-        val nanosecondsInMilliseconds = 1000000.0
-        var currentFrameTimeMs = frameTimeNanos / nanosecondsInMilliseconds
-        if (mSlowAnimationsEnabled) {
-            currentFrameTimeMs =
-                mFirstUptime + (currentFrameTimeMs - mFirstUptime) / mAnimationsDragFactor
-        }
-        return currentFrameTimeMs
+    private fun calculateTimestamp(uptimeMs: Double): Double {
+        val anchor = mClockAnchor ?: return uptimeMs
+        // The vsync time of a pending frame can be earlier than the anchor.
+        val elapsedMs = maxOf(uptimeMs - anchor.uptimeMs, 0.0)
+        return anchor.timestampMs + elapsedMs / anchor.dragFactor
     }
+
+    private class ClockAnchor(
+        val uptimeMs: Double,
+        val timestampMs: Double,
+        val dragFactor: Int,
+    )
 }

@@ -33,6 +33,7 @@ const SUITES: RuntimeTestSuite[] = [
       });
       describe('*****withSpring*****', () => {
         require('./tests/animations/withSpring/variousConfig.test');
+        require('./tests/animations/withSpring/slowAnimations.test');
       });
       describe('*****withDecay*****', () => {
         require('./tests/animations/withDecay/basic.test');
