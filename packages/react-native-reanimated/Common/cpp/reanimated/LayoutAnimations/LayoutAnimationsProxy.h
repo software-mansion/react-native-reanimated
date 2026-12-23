@@ -1169,7 +1169,11 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       std::optional<ContentOpacityRange> contentOpacity = std::nullopt,
       std::optional<AncestorClipRange> clip = std::nullopt) const;
   std::shared_ptr<Serializable> getRetargetLayoutAnimationConfig(Tag tag) const;
-  bool updateEnteringAnimationTarget(Tag tag, const ShadowView &finalView) const;
+  bool updateEnteringAnimationTarget(
+      Tag tag,
+      const ShadowView &finalView,
+      const ShadowView &previousView,
+      const ShadowView &updatedView) const;
   std::optional<ShadowView> takeCompletedLayoutAnimationView(Tag tag) const;
   std::optional<ShadowView> layoutAnimationViewOnScreen(Tag tag) const;
   const ShadowView *queuedLayoutStartView(Tag tag) const;

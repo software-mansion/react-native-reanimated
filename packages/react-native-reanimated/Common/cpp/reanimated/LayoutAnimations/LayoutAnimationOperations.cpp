@@ -1,5 +1,5 @@
-#ifdef ANDROID
 #include <react/renderer/core/DynamicPropsUtilities.h>
+#ifdef ANDROID
 #include <reanimated/Compat/ReactNativeCallInvoker.h>
 #include <reanimated/Compat/ReactNativeFeatureFlagsCompat.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
@@ -861,8 +861,50 @@ std::shared_ptr<Serializable> LayoutAnimationsProxy::getRetargetLayoutAnimationC
   return nullptr;
 }
 
-bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const ShadowView &finalView) const {
+namespace {
+bool shouldAbsorbCompletedEntering(const CompletedLayoutAnimation &completed) {
+  if (completed.shouldRemove || completed.animation.type != LayoutAnimationType::ENTERING) {
+    return false;
+  }
+  if (completed.animation.opacity) {
+    return true;
+  }
+#ifdef ANDROID
+  return completed.animation.absorbedUpdate;
+#else
+  return false;
+#endif
+}
+
+folly::dynamic changedPropsForEnteringUpdate(const ShadowView &previousView, const ShadowView &updatedView) {
+  if (previousView.props == nullptr || updatedView.props == nullptr) {
+    return folly::dynamic::object();
+  }
+#ifdef ANDROID
+  if (!ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid()) {
+    return updatedView.props->rawProps;
+  }
+#endif
+  return diffDynamicProps(previousView.props->rawProps, updatedView.props->rawProps);
+}
+} // namespace
+
+bool LayoutAnimationsProxy::updateEnteringAnimationTarget(
+    const Tag tag,
+    const ShadowView &finalView,
+    const ShadowView &previousView,
+    const ShadowView &updatedView) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
+  const auto mergeAbsorbedProps = [&](const ShadowView &storedTarget) {
+    auto merged = finalView;
+    if (previousView.props == updatedView.props) {
+      merged.props = storedTarget.props;
+      return merged;
+    }
+    const auto changedProps = changedPropsForEnteringUpdate(previousView, updatedView);
+    merged.props = changedProps.empty() ? storedTarget.props : mergeSynchronousProps(storedTarget, changedProps);
+    return merged;
+  };
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
     if (pendingIt->second.type != LayoutAnimationType::ENTERING) {
       return false;
@@ -870,7 +912,7 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const S
     const auto operationIndex = pendingIt->second.operationIndex;
     react_native_assert(operationIndex < layoutAnimationOperations_.size());
     if (auto *start = std::get_if<ManagedLayoutAnimationStart>(&layoutAnimationOperations_[operationIndex])) {
-      start->after = finalView;
+      start->after = mergeAbsorbedProps(start->after);
       start->opacity = getViewProps(finalView).opacity;
       return true;
     }
@@ -880,15 +922,14 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const S
   if (const auto animationIt = layoutAnimations_.find(tag);
       animationIt != layoutAnimations_.end() && animationIt->second.type == LayoutAnimationType::ENTERING) {
     enteringAnimation = &animationIt->second;
-  } else if (const auto completedIt = completedAnimations_.find(tag); completedIt != completedAnimations_.end() &&
-             !completedIt->second.shouldRemove && completedIt->second.animation.type == LayoutAnimationType::ENTERING &&
-             (completedIt->second.animation.opacity || completedIt->second.animation.absorbedUpdate)) {
+  } else if (const auto completedIt = completedAnimations_.find(tag);
+             completedIt != completedAnimations_.end() && shouldAbsorbCompletedEntering(completedIt->second)) {
     // A completed entering animation that still holds the view's opacity or absorbed an Update has not restored
     // the view yet. Keep its record so that cleanup applies the absorbed target.
     enteringAnimation = &completedIt->second.animation;
   }
   if (enteringAnimation != nullptr) {
-    enteringAnimation->finalView = finalView;
+    enteringAnimation->finalView = mergeAbsorbedProps(enteringAnimation->finalView);
     enteringAnimation->absorbedUpdate = true;
     if (enteringAnimation->opacity) {
       enteringAnimation->opacity = getViewProps(finalView).opacity;
