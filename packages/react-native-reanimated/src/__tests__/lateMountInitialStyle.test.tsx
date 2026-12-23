@@ -7,11 +7,13 @@ import { ReanimatedModule } from '../ReanimatedModule';
 import type { ViewDescriptorsSet } from '../ViewDescriptorsSet';
 
 const RED = 0xffff0000 | 0;
+const INITIAL_SHADOW = '0 0 4px blue';
 
 function LateView({ animated }: { animated: boolean }) {
   const style = useAnimatedStyle(() => ({
     width: animated ? withTiming(200) : 200,
     backgroundColor: 'blue',
+    boxShadow: INITIAL_SHADOW,
   }));
   const { viewDescriptors } = style as unknown as {
     viewDescriptors: ViewDescriptorsSet;
@@ -35,7 +37,11 @@ test.each([
     const { getByTestId } = render(<LateView animated={animated} />);
 
     expect(getByTestId('view').props.style).toEqual([
-      { width: animated ? 120 : 200, backgroundColor },
+      {
+        width: animated ? 120 : 200,
+        backgroundColor,
+        boxShadow: INITIAL_SHADOW,
+      },
     ]);
   }
 );
