@@ -139,6 +139,21 @@ export function createAnimationWithInitialValues(
     assignTransformRules(transformStyle, transformWithPx);
   }
 
+  // Flat values take precedence over the deprecated transform array, as on native.
+  for (const property of transformStyle.keys()) {
+    const value = rest[property];
+    if (typeof value === 'number' || typeof value === 'string') {
+      transformStyle.set(
+        property,
+        typeof value === 'number' &&
+          (property.includes('translate') || property === 'perspective')
+          ? `${value}px`
+          : value
+      );
+      delete rest[property];
+    }
+  }
+
   if (originX !== undefined) {
     transformStyle.set('translateX', maybeAddSuffix(originX, 'px'));
   }
