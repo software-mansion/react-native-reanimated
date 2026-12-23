@@ -105,7 +105,10 @@ function getBundleModeMetroConfig(
         moduleName,
         platform
       );
-      return resolution.type === 'sourceFile' &&
+      // Dev bundles keep networking, because `import()` of a lazy chunk on a
+      // Worklet Runtime needs `fetch`.
+      return !context.dev &&
+        resolution.type === 'sourceFile' &&
         workletsNetworkingRegex.test(resolution.filePath.replace(/\\/g, '/'))
         ? { type: 'empty' }
         : resolution;

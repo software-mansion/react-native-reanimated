@@ -146,15 +146,17 @@ Metro needs special configuration to work seamlessly with Bundle Mode. Modify yo
 
 Apply `getBundleModeMetroConfig` **after** merging your Metro settings.
 
-### Leave networking out of the bundle
+### Leave networking out of the release bundle
 
-If you don't use the [networking API](../bundleModeFeatures/networking.mdx) on Worklet Runtimes, pass `disableNetworking` to `getBundleModeMetroConfig` to make the bundle smaller:
+If you don't use the [networking API](../bundleModeFeatures/networking.mdx) on Worklet Runtimes, pass `disableNetworking` to `getBundleModeMetroConfig` to make the release bundle smaller:
 
 ```javascript
 config = getBundleModeMetroConfig(config, { disableNetworking: true });
 ```
 
-`fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals are then not available on any Worklet Runtime. The RN Runtime is not affected.
+`fetch`, `XMLHttpRequest`, `WebSocket` and their supporting globals are then not available on any Worklet Runtime in release builds. The RN Runtime is not affected.
+
+Development bundles keep networking, because [lazy chunks](../bundleModeFeatures/lazy-chunks.mdx) need it. Code that uses networking on a Worklet Runtime works in development and fails in release builds, so test a release build after you turn this option on.
 
 ## Final steps
 

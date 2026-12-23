@@ -50,12 +50,13 @@ describe('bundle mode customizeFrame', () => {
 });
 
 describe('disableNetworking', () => {
-  const resolve = (filePath: string) => {
+  const resolve = (filePath: string, dev = false) => {
     const config = getBundleModeMetroConfig(
       { serializer: {}, resolver: {} },
       { disableNetworking: true }
     );
     const context = {
+      dev,
       resolveRequest: () => ({ type: 'sourceFile', filePath }),
     };
     return config.resolver.resolveRequest(
@@ -71,6 +72,13 @@ describe('disableNetworking', () => {
     'C:\\app\\node_modules\\react-native-worklets\\src\\networking\\install.ts',
   ])('resolves %s to an empty module', (filePath) => {
     expect(resolve(filePath)).toEqual({ type: 'empty' });
+  });
+
+  test('keeps networking in dev bundles', () => {
+    const filePath =
+      '/app/node_modules/react-native-worklets/src/networking/install.ts';
+
+    expect(resolve(filePath, true)).toEqual({ type: 'sourceFile', filePath });
   });
 
   test('keeps other modules', () => {

@@ -33,9 +33,10 @@ declare module 'react-native-worklets/bundleMode' {
        */
       maxCachedBundleRevisions?: number;
       /**
-       * Leave the Worklets networking module out of the bundle. `fetch`,
+       * Leave the Worklets networking module out of release bundles. `fetch`,
        * `XMLHttpRequest`, `WebSocket` and their supporting globals are then not
        * installed on any Worklet Runtime. The RN Runtime is not affected.
+       * Development bundles keep networking, because lazy chunks need it.
        * Defaults to `false`.
        */
       disableNetworking?: boolean;

@@ -186,7 +186,8 @@ function initializeWorkletRuntime() {
       silenceHMRWarnings();
     }
 
-    // An empty module when `disableNetworking` is set in the Metro config.
+    // An empty module in release bundles when `disableNetworking` is set in
+    // the Metro config.
     installNetworking?.();
 
     if (__DEV__) {
