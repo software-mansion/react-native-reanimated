@@ -30,6 +30,10 @@ class SerializableArrayBuffer : public Serializable {
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
 
+  size_t externalMemorySize() const noexcept {
+    return data_.size();
+  }
+
  protected:
   std::optional<ArrayBufferMetadata> metadata_;
   std::vector<uint8_t> data_;

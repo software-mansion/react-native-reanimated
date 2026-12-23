@@ -135,4 +135,19 @@ std::shared_ptr<Serializable> Serializable::undefined() {
 
 SerializableJSRef::~SerializableJSRef() = default;
 
+size_t getSerializableExternalMemorySize(const Serializable &value) noexcept {
+  switch (value.valueType()) {
+    case Serializable::ValueType::ArrayBufferType:
+      return static_cast<const SerializableArrayBuffer &>(value).externalMemorySize();
+    case Serializable::ValueType::StringType:
+      return static_cast<const SerializableString &>(value).externalMemorySize();
+    case Serializable::ValueType::ArrayType:
+      return static_cast<const SerializableArray &>(value).externalMemorySize();
+    case Serializable::ValueType::ObjectType:
+      return static_cast<const SerializableObject &>(value).externalMemorySize();
+    default:
+      return 0;
+  }
+}
+
 } // namespace worklets

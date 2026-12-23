@@ -3,6 +3,7 @@
 #include <jsi/jsi.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 
+#include <cstddef>
 #include <string>
 
 namespace worklets {
@@ -12,6 +13,10 @@ class SerializableString : public Serializable {
   explicit SerializableString(const std::string &string) : Serializable(ValueType::StringType), data_(string) {}
 
   facebook::jsi::Value toJSValue(facebook::jsi::Runtime &rt) override;
+
+  size_t externalMemorySize() const noexcept {
+    return data_.size();
+  }
 
  protected:
   const std::string data_;
