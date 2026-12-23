@@ -508,7 +508,7 @@ if (Platform.OS === 'ios') {
         let closed = false;
         try {
           await show('open');
-          const forward = await sampleFlight(sourceTag);
+          const forward = await sampleFlight(sourceTag, FLIGHT_SAMPLING_MS);
           await waitForNotification(forwardFinished);
           await waitForFrames(10);
           const targetTag = getTestComponent('fullScreenTarget').getTag();
@@ -672,7 +672,7 @@ if (Platform.OS === 'ios') {
         let closed = false;
         try {
           await show('open');
-          const forward = await sampleFlight(sourceTag);
+          const forward = await sampleFlight(sourceTag, FLIGHT_SAMPLING_MS);
           await waitForNotification(forwardFinished);
           await waitForFrames(10);
           const targetTag = getTestComponent('flipTarget').getTag();
@@ -698,7 +698,7 @@ if (Platform.OS === 'ios') {
 
           await show('closed');
           closed = true;
-          const reverse = await sampleFlight(targetTag);
+          const reverse = await sampleFlight(targetTag, DISMISSAL_SAMPLING_MS);
           await waitForNotification(reverseFinished);
           await waitForNotification(dismissed);
           expectFlightBetween(reverse, source, target);
@@ -722,25 +722,31 @@ if (Platform.OS === 'ios') {
   });
 }
 
-// About 0.65 s of a flight of DURATION. The flip takes about 0.6 s.
-const MODAL_FLIGHT_SAMPLES = 40;
+// Less than DURATION, because the view leaves the window when it lands.
+const FLIGHT_SAMPLING_MS = 650;
+// The target also leaves the window when its modal is gone, after about 0.6 s.
+const DISMISSAL_SAMPLING_MS = 450;
 // The target of the flip is to the right of the source.
 const FLIP_MIN_PROGRESS = 20;
 
 type Flight = { x: number[]; y: number[]; scaleX: number[] };
 type ScreenPoint = { x: number; y: number };
 
-async function sampleFlight(tag: number): Promise<Flight> {
+async function sampleFlight(tag: number, duration: number): Promise<Flight> {
   const flight: Flight = { x: [], y: [], scaleX: [] };
-  for (let sample = 0; sample < MODAL_FLIGHT_SAMPLES; sample++) {
+  const end = performance.now() + duration;
+  for (;;) {
     const location = await RuntimeTestObserver!.observeLocationOnScreen(tag);
+    const transform = await RuntimeTestObserver!.observeTransform(tag);
+    // A stall can delay the reads past the end.
+    if (performance.now() > end) {
+      return flight;
+    }
     flight.x.push(location?.x ?? NaN);
     flight.y.push(location?.y ?? NaN);
-    const transform = await RuntimeTestObserver!.observeTransform(tag);
     flight.scaleX.push(transform?.matrix[0] ?? NaN);
     await waitForFrames(1);
   }
-  return flight;
 }
 
 function expectFlightBetween(
