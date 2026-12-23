@@ -330,6 +330,7 @@ function createWorkDir() {
     'android-device.mts',
     'runtime-tests-suites.mts',
     'android-process-diagnostics.mts',
+    'runtime-tests-metro.mts',
   ]) {
     fs.copyFileSync(
       path.join(SCRIPTS, script),
