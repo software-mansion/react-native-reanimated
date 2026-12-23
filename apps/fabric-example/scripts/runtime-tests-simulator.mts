@@ -9,7 +9,7 @@ export interface SimctlDeviceList {
 }
 
 // Tests compare positions on the screen, so each run needs the same model.
-export const SIMULATOR_NAME = 'iPhone 17 Pro';
+export const SIMULATOR_NAME = 'iPhone 18 Pro';
 
 export function availableSimulators({ devices }: SimctlDeviceList) {
   return Object.entries(devices).flatMap(([runtime, runtimeDevices]) =>

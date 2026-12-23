@@ -27,7 +27,7 @@
 //                                                                    [--connect-timeout <secs>] [--idle-timeout <secs>]
 //
 // `pick` prints the UDID of the remote simulator to use (an explicit --udid
-// passes through; otherwise the iPhone 17 Pro with the newest iOS);
+// passes through; otherwise the iPhone 18 Pro with the newest iOS);
 // `install` boots the sim and uploads the app (once per job);
 // `run` executes one library's suites (once per workflow step, like --launch).
 

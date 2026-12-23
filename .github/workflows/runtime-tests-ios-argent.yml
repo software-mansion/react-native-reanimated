@@ -38,7 +38,7 @@ on:
         type: string
         default: ReleaseRuntimeTests
       udid:
-        description: Remote simulator UUID (blank = the iPhone 17 Pro with the newest iOS)
+        description: Remote simulator UUID (blank = the iPhone 18 Pro with the newest iOS)
         required: false
         type: string
         default: ''
