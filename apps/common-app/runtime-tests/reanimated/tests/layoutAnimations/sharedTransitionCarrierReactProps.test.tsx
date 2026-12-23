@@ -69,10 +69,12 @@ function Screens({
   active,
   transition,
   sourceColor = START_COLOR,
+  sourceTag = 'react-props',
 }: {
   active: boolean;
   transition: SharedTransition;
   sourceColor?: string;
+  sourceTag?: string;
 }) {
   const source = useTestRef('source');
   const target = useTestRef('target');
@@ -81,7 +83,7 @@ function Screens({
       <SharedTransitionBoundary isActive={!active}>
         <Animated.View
           ref={source}
-          sharedTransitionTag="react-props"
+          sharedTransitionTag={sourceTag}
           sharedTransitionStyle={transition}
           style={[styles.source, { backgroundColor: sourceColor }]}
         />
@@ -178,6 +180,39 @@ describe('Shared transition shows React props of the moving view', () => {
     const carrier = await carrierProps(carrierTag);
     expect(carrier?.width).toBe(120, ComparisonMode.PIXEL);
     expect(carrier?.backgroundColor).toBe(NEW_COLOR, ComparisonMode.COLOR);
+
+    await advanceAnimationTimer(DURATION / 3);
+    await waitForNotification('react-props-finished');
+    await expectEventually(
+      async () =>
+        (await getTestComponent('target').getMountedViewProps())?.opacity
+    ).toBe(1);
+    expect(
+      (await getTestComponent('source').getMountedViewProps())?.backgroundColor
+    ).toBe(NEW_COLOR, ComparisonMode.COLOR);
+  });
+
+  test('keeps the look of the shared element when the moving view takes another shared tag', async () => {
+    const carrierTag = await startHalfway(geometryTransition);
+
+    await render(
+      <Screens
+        active
+        transition={geometryTransition}
+        sourceColor={NEW_COLOR}
+        sourceTag="other-react-props"
+      />
+    );
+    await waitForFrames(3);
+    expect((await carrierProps(carrierTag))?.backgroundColor).toBe(
+      START_COLOR,
+      ComparisonMode.COLOR
+    );
+
+    await advanceAnimationTimer(DURATION / 6);
+    const carrier = await carrierProps(carrierTag);
+    expect(carrier?.width).toBe(120, ComparisonMode.PIXEL);
+    expect(carrier?.backgroundColor).toBe(START_COLOR, ComparisonMode.COLOR);
 
     await advanceAnimationTimer(DURATION / 3);
     await waitForNotification('react-props-finished');

@@ -684,8 +684,10 @@ void LayoutAnimationsProxy::updateLightTree(
         }
         // The shared transition owns the mounted frame of its carrier.
         if (node->isCarrier()) {
-          if (node->current.props != previousProps) {
-            showCarrierReactProps(*runOfCarrier(node), previousProps, filteredMutations, propsParserContext);
+          auto &run = *runOfCarrier(node);
+          const bool propsBelongToMovingElement = findSharedTag(node->current) == run.sharedTag;
+          if (propsBelongToMovingElement && node->current.props != previousProps) {
+            showCarrierReactProps(run, previousProps, filteredMutations, propsParserContext);
           }
           break;
         }
