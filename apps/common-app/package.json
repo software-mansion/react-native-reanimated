@@ -36,13 +36,13 @@
     "fuse.js": "7.5.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native-gesture-handler": "3.5.0",
+    "react-native-gesture-handler": "3.5.2",
     "react-native-mmkv": "4.3.2",
     "react-native-nitro-modules": "0.36.5",
     "react-native-reanimated": "workspace:*",
     "react-native-safe-area-context": "5.8.1",
     "react-native-svg": "15.16.1",
-    "react-native-worklets": "workspace:*",
+    "react-native-worklets": "0.15.0",
     "react-strict-dom": "0.0.55"
   },
   "devDependencies": {

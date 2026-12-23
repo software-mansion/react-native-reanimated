@@ -1,14 +1,13 @@
 diff --git a/package.json b/package.json
-index 22d196a55d..775eecb0a8 100644
+index 5a68a13..153769b 100644
 --- a/package.json
 +++ b/package.json
-@@ -89,5 +89,9 @@
-     "spacer": {
-       "spacer": "thanks to this spacer changes to dependencies won't require update of bundle mode toggling script patches"
+@@ -88,6 +88,8 @@
      }
-+  },
-+  "resolutions": {
+   },
+   "resolutions": {
 +    "metro": "0.88.2",
-+    "metro-runtime": "0.88.2"
++    "metro-runtime": "0.88.2",
+     "react-native-worklets@npm:0.15.0": "patch:react-native-worklets@npm%3A0.15.0#~/.yarn/patches/react-native-worklets-npm-0.15.0.patch"
    }
  }

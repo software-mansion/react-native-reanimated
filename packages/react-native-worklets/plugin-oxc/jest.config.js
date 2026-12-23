@@ -11,6 +11,7 @@ module.exports = {
   ],
   testNamePattern: '^(?!.*(?:bundleless|babel-only))',
   moduleNameMapper: {
+    ...require('../plugin/jest.config.js').moduleNameMapper,
     '^\\.\\./index$': path.join(__dirname, 'jest', 'mockPluginVersion.js'),
   },
 };
