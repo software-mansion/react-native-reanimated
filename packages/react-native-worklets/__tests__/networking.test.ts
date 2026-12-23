@@ -220,6 +220,46 @@ describe('FileReader', () => {
 });
 
 describe('FormData', () => {
+  test('set replaces the first entry in place and removes duplicates', () => {
+    const form = new FormData();
+    form.append('a', '1');
+    form.append('b', '2');
+    form.append('a', '3');
+    form.set('a', '4');
+    form.set('c', '5');
+
+    expect([...form]).toEqual([
+      ['a', '4'],
+      ['b', '2'],
+      ['c', '5'],
+    ]);
+  });
+
+  test('forEach sees changes to the remaining entries', () => {
+    const form = new FormData();
+    form.append('a', '1');
+    form.append('b', '2');
+    form.append('a', '3');
+    form.append('c', '4');
+    const visited: string[] = [];
+
+    form.forEach((value, name) => {
+      visited.push(value);
+      if (name === 'a') {
+        form.set('a', 'new');
+      }
+    });
+
+    expect(visited).toEqual(['1', '2', '4']);
+  });
+
+  test('set keeps the original entries if the value is invalid', () => {
+    const form = new FormData();
+    form.append('a', '1');
+    expect(() => form.set('a', {})).toThrow(TypeError);
+    expect([...form]).toEqual([['a', '1']]);
+  });
+
   test('implements the entry API', () => {
     const formData = new FormData();
     formData.append('a', '1');
