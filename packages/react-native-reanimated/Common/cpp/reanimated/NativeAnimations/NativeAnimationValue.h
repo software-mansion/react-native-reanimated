@@ -79,6 +79,12 @@ facebook::react::Transform matrixOf(const AnimationTransform &transform);
 /// `MATRIX_CELL_TOLERANCE`.
 bool isSameMatrix(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs);
 
+/// The matrix cell that `Transform::Perspective` of React Native sets.
+inline constexpr size_t PERSPECTIVE_CELL = 11;
+
+/// `isSameMatrix` for all cells but `PERSPECTIVE_CELL`, so the end of `FlipIn*` matches the identity.
+bool isSameMatrixExceptPerspective(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs);
+
 /// The cells of a matrix that a 2D affine map changes: the linear part (0, 1, 4, 5) and the translation in x
 /// and y (12, 13).
 inline constexpr std::array<size_t, 6> AFFINE_2D_MATRIX_CELLS{0, 1, 4, 5, 12, 13};
@@ -90,7 +96,8 @@ bool isSameAffine2DMatrix(const facebook::react::Transform &lhs, const facebook:
 /// mount.
 bool hasSizeDependentTransform(const facebook::react::ViewProps &viewProps);
 
-/// No value matches the `Transform` target: its track has a timeline for each operation.
+/// No value matches `Position`, which only a sample reads, or `Transform`, whose track has a timeline for each
+/// operation.
 bool valueMatchesTarget(const AnimationValue &value, AnimationTarget target);
 bool isFinite(const AnimationValue &value);
 

@@ -23,7 +23,10 @@ using LeafValue = std::variant<double, facebook::react::Transform>;
 LeafValue leafValue(native_animation::AnimationTarget target, const facebook::react::ShadowView &view);
 
 /// True when the mount of `view` gives the model the end value of `track`.
-bool endsAtMountedValue(const native_animation::AnimationTrack &track, const facebook::react::ShadowView &view);
+bool endsAtMountedValue(
+    const native_animation::AnimationTrack &track,
+    const facebook::react::ShadowView &view,
+    const native_animation::NativeAnimationHost &host);
 
 /// Why layout cannot build the tracks. A refusal of a target or of a limit gives its clause.
 using NativeLayoutRefusal =

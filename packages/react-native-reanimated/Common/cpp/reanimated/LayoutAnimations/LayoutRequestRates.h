@@ -11,12 +11,12 @@ namespace reanimated {
 
 using namespace facebook::react;
 
-/// The layout requests of each view over the last second. A view with `RequestsPerSecond` or more requests in
-/// that second plays its layout changes frame-driven: the native route then costs more energy than the frame
-/// driver.
+/// The layout requests of each view over the last `WindowMs`. A view with `RequestsPerWindow` or more requests in
+/// that time plays its layout changes frame-driven.
 class LayoutRequestRates {
  public:
-  static constexpr size_t RequestsPerSecond = 20;
+  static constexpr size_t RequestsPerWindow = 5;
+  static constexpr double WindowMs = 250;
 
   enum class Route : uint8_t {
     Native,
@@ -31,7 +31,7 @@ class LayoutRequestRates {
 
  private:
   struct Requests {
-    std::array<double, RequestsPerSecond> timesMs{};
+    std::array<double, RequestsPerWindow> timesMs{};
     size_t next{0};
     size_t count{0};
     bool isOverRate{false};

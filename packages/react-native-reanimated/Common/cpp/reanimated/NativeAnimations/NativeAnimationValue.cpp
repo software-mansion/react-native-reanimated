@@ -107,6 +107,15 @@ bool isSameMatrix(const facebook::react::Transform &lhs, const facebook::react::
   return true;
 }
 
+bool isSameMatrixExceptPerspective(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs) {
+  for (size_t cell = 0; cell < lhs.matrix.size(); ++cell) {
+    if (cell != PERSPECTIVE_CELL && !isSameCell(lhs, rhs, cell)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool isSameAffine2DMatrix(const facebook::react::Transform &lhs, const facebook::react::Transform &rhs) {
   return std::ranges::all_of(AFFINE_2D_MATRIX_CELLS, [&](const size_t cell) { return isSameCell(lhs, rhs, cell); });
 }
@@ -121,8 +130,6 @@ bool hasSizeDependentTransform(const facebook::react::ViewProps &viewProps) {
 
 bool valueMatchesTarget(const AnimationValue &value, const AnimationTarget target) {
   switch (target) {
-    case AnimationTarget::Position:
-      return false;
     case AnimationTarget::Size:
     case AnimationTarget::ShadowOffset:
       return std::holds_alternative<AnimationSize>(value);
@@ -139,6 +146,7 @@ bool valueMatchesTarget(const AnimationValue &value, const AnimationTarget targe
     case AnimationTarget::ShadowOpacity:
     case AnimationTarget::ShadowRadius:
       return std::holds_alternative<double>(value);
+    case AnimationTarget::Position:
     case AnimationTarget::Transform:
       return false;
   }

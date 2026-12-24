@@ -218,20 +218,20 @@ An animation can play with Core Animation when all these conditions are true:
 - A `transform` has at most 4 operations from `translateX`, `translateY`, `scale`, `scaleX`, `scaleY`, `rotate`, `rotateZ`, `rotateX`, `rotateY`, and a `perspective` that does not change, with no percent values. `skewX`, `skewY`, `matrix`, and `translate` run on the loop. A transform animation plays only on a `View`, a `Text`, or an `Image`.
 - A view whose `opacity` the builder animates has no `opacity` filter.
 - A change of `width` or `height` happens on a plain `View` with no border, no outline, no shadow, no background image, no transform origin, one corner radius in points that is not more than half of the width or height at any time, and no filter other than `opacity`, and the size does not go below 0 during the animation. On other views a size change runs on the loop. If one of these styles, or a translation in percent, comes in a commit while Core Animation plays the size, the animation continues on the loop. A synchronous prop update does not move it to the loop: a translation in percent, a shadow, an outline, or a corner radius then uses the final size until the animation ends.
-- An entering or layout animation ends at the values of the mounted view. An entering view mounts in a window. A view that enters inside a new view of the same commit that is not a plain `View` (for example a `Modal` or a `ScrollView`), plays on the loop. So does a view whose nearest older ancestor, or a new ancestor of the same commit, has `removeClippedSubviews`.
+- An entering or layout animation ends at the values of the mounted view. A transform can also end with an added `perspective` that does not move the flat view, as in `FlipIn*`. An entering view mounts in a window. A view that enters inside a new view of the same commit that is not a plain `View` (for example a `Modal` or a `ScrollView`), plays on the loop. So does a view whose nearest older ancestor, or a new ancestor of the same commit, has `removeClippedSubviews`.
 - Each animated property of an exiting animation has a duration above 0, and the exiting animation has no `withSpring`.
 - No layout, entering, or exiting animation of the view runs on the loop when the animation starts.
 - Reduce motion is off for the animation (its `reduceMotion`, which follows the system setting by default). Otherwise the animation runs on the loop, with reduced motion.
 
 If the platform rejects a start at mount time, the view keeps its final values and the callback gets `false`. This can happen if the view is missing, if its mounted values differ from the expected end values, or if a custom view adds a layer that prevents a size animation.
 
-A view with 20 or more layout requests in the last second uses the animation loop for its layout changes until the rate drops. Entering and exiting animations do not use this rate check. An animation whose parts all have zero duration, with a delay on at least one part, also runs on the loop. An immediate zero-duration animation can still play natively.
+A view with 5 or more layout requests in 250 ms uses the animation loop for its layout changes until the rate drops. Entering and exiting animations do not use this rate check. An animation whose parts all have zero duration, with a delay on at least one part, also runs on the loop. An immediate zero-duration animation can still play natively.
 
 To keep a layout animation on the loop, add `.frameDriven()` to its builder or `Keyframe`. A custom animation function cannot have this modifier. `LightSpeed*` and `EntryExitTransition` always run on the loop, as if they had `.frameDriven()`.
 
 Before you use this modifier, update the native Reanimated library and compile your JavaScript with the matching Worklets plugin. An older native library can ignore the modifier. An older plugin can leave an inline `withCallback` function on the React Native runtime.
 
-Some examples of the built-in animations that run on the loop: `FlipIn*` and the rotating exit presets (`PinwheelOut`, `RollOut*`, `RotateOut*`, `ZoomOutRotate`) when they have a delay. Shared element transitions always run on the loop. The start of `FlipIn*` takes about 0.1 ms more of UI thread time for each view, because Reanimated first prepares it for Core Animation.
+Some examples of the built-in animations that run on the loop: the rotating exit presets (`PinwheelOut`, `RollOut*`, `RotateOut*`, `ZoomOutRotate`) when they have a delay. Shared element transitions always run on the loop.
 
 A later animation of the view (a layout animation, an exit, or a shared transition) gets the values that the earlier animation has at the time of the request as its current values. An initial value that the builder sets stays the start value. A layout animation that starts while Core Animation plays the same property also plays with Core Animation when it does not need the state of the earlier animation. It needs that state when it has a delay, a sequence, or a spring for that property, or when it has the same end value with another duration or easing. Then the whole later animation runs on the loop. A replacement `withTiming` with a duration above 0 that Core Animation plays for a property other than `transform`, and that starts from the value of the earlier animation, first moves linearly to the value that the earlier animation has one or two frames later, at the highest refresh rate of the screen. It can end, and call its callback, up to that much later.
 
@@ -274,14 +274,14 @@ The view has its final position and size from the first frame, so touches and ac
 
 #### Known costs of the two layout flags
 
-Reanimated measured these costs on its own test scenes. The 60 Hz and the 120 Hz numbers come from two different builds, so do not compare them with each other. Measure your app before you turn the flags on.
+Measure your app in a Release build before you turn on these flags. Check how soon the first change appears and how much energy the device uses when the target changes often.
 
-- Energy of frequent restarts: in Pixel 9a Release runs, the energy shift (flag on minus flag off) of 20 views whose layout changes every 100 ms was +0.409 J (95 % interval +0.315 to +0.613 J) at 60 Hz and +0.436 J (+0.323 to +0.556 J) at 120 Hz. 100 views used 0.384 J more (+0.229 to +0.601 J) at 60 Hz and 1.271 J less (-1.412 to -1.106 J) at 120 Hz.
-- Energy with rapid layout changes: a scene with 20 views and a layout change in each frame used 0.434 J more (+0.312 to +0.518 J) at 60 Hz and 0.420 J more (+0.096 to +0.647 J) at 120 Hz. In the 60 Hz run, the rate check sent the animations to the loop after 19 native starts per view.
-- Refused animations: with the native layout flag on, the first transaction that the UI thread takes after the first loop frame of an animation that stays on the loop can come later. 100 moving transforms about the X and Y axes: +1.547 ms (-2.359 to +4.413 ms) at 60 Hz and +2.897 ms (-0.979 to +6.558 ms) at 120 Hz. In the 60 Hz run, Reanimated called the builders of the transforms but made no native tracks.
-- Work in the commit frame: the start of many native layout animations in one commit adds work to the frame of that commit. On a Pixel 9a (Release build, 60 Hz), 100 views added 17.3 to 20.4 ms, more than one frame. The loop also misses that frame.
-- Android drawing: with 100 or more animated views, the render thread spends more time in its draw step on the native route, most of it in a wait for a buffer. In the measured scenes the main thread saved more time than that.
-- Bundle Mode: when Bundle Mode of `react-native-worklets` is off, Reanimated takes 1.7 to 2.6 times longer to fit an easing function at the start of an animation (Pixel 9a, Release build).
+These examples come from earlier Release builds. The ranges in parentheses are 95% intervals.
+
+- On a Pixel 9a in Android pull mode, 20 views changed target 20 times at 100 ms intervals. The build with native layout on used 509 mJ more per measurement window at 60 Hz (285 to 753 mJ) and 370 mJ more at 120 Hz (151 to 624 mJ). The two builds also differed in code. Both had native CSS transitions on.
+- On an iPhone 15 Pro, 100 views each started an animation with 64 segments. With native layout on, the app detected the first change about two frames later at 60 Hz (33.28 to 33.38 ms). At 120 Hz, the estimated delay was 0.02 ms (0.00 to 8.37 ms).
+
+Large batches can add more than one frame of work at the start. On Android, also check how long the render thread waits for a buffer. If you turn off Bundle Mode in `react-native-worklets`, check the cost of fitting easing functions on the first use.
 
 ### `TRACK_SYNCHRONOUS_PROPS_IN_LAYOUT_ANIMATIONS`
 

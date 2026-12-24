@@ -8,6 +8,7 @@ import Animated, {
   Easing,
   FadeIn,
   FadeOut,
+  FlipInXUp,
   Keyframe,
   LightSpeedInRight,
   LinearTransition,
@@ -579,6 +580,55 @@ describe('native layout route: platform transform rules', () => {
       await render(null);
     }
   );
+
+  test(`a FlipInXUp entering that ends with a perspective over the identity model ${PLAYS_3D_OPERATIONS ? 'starts natively' : 'stays frame-driven with UnsupportedTarget'}`, async () => {
+    await render(null);
+    await takeTrace();
+    callbacks.length = 0;
+    await render(
+      <EnteringScene
+        isMounted
+        entering={FlipInXUp.duration(DURATION).withCallback(
+          callbackOf('FlipInXUp')
+        )}
+      />
+    );
+    const tag = getTestComponent(BOX_REF).getTag();
+    expect(await waitForCallbacks(['FlipInXUp:true'])).toBe('');
+    expectStartRoute(
+      (await takeTraceOf(tag)).filter(isHostEvent),
+      buildRefusalUnless(PLAYS_3D_OPERATIONS)
+    );
+    await render(null);
+  });
+
+  if (!PLAYS_3D_OPERATIONS) {
+    return;
+  }
+  for (const [name, entering, mountedTransform] of [
+    ['rotateX(180deg)', rotateXEntering, [{ scaleY: -1 }]],
+    ['scaleY(-1)', scaleYEntering, [{ rotateX: '180deg' }]],
+  ] as const) {
+    test(`an entering ${name} over the other face of a hidden backface ${routeNameOf(ENDPOINT_REFUSAL)} and calls back with true`, async () => {
+      await render(null);
+      await takeTrace();
+      callbacks.length = 0;
+      await render(
+        <EnteringScene
+          isMounted
+          entering={entering}
+          style={{ backfaceVisibility: 'hidden', transform: mountedTransform }}
+        />
+      );
+      const tag = getTestComponent(BOX_REF).getTag();
+      expect(await waitForCallbacks([`${name}:true`])).toBe('');
+      expectStartRoute(
+        (await takeTraceOf(tag)).filter(isHostEvent),
+        ENDPOINT_REFUSAL
+      );
+      await render(null);
+    });
+  }
 });
 
 describe('native layout route: request rate and delayed jumps', () => {
@@ -597,8 +647,18 @@ describe('native layout route: request rate and delayed jumps', () => {
       await wait(RATE_LOOP_MS + DURATION + 200);
       const starts = (await takeTraceOf(tag)).filter(isLayoutStartOutcome);
       const firstRateRefusal = starts.findIndex(isRateRefusal);
-      expect(starts.length >= REQUESTS_PER_SECOND).toBe(true);
-      expect(firstRateRefusal).toBe(REQUESTS_PER_SECOND - 1);
+      const windowEndingAt = (index: number) =>
+        starts[index].monotonicTimeMs -
+        starts[index - REQUESTS_PER_WINDOW + 1].monotonicTimeMs;
+      expect(firstRateRefusal >= REQUESTS_PER_WINDOW - 1).toBe(true);
+      expect(windowEndingAt(firstRateRefusal) < RATE_WINDOW_MS + FRAME_MS).toBe(
+        true
+      );
+      if (firstRateRefusal > REQUESTS_PER_WINDOW - 1) {
+        expect(windowEndingAt(firstRateRefusal - 1) > RATE_WINDOW_MS / 2).toBe(
+          true
+        );
+      }
       expect(
         starts
           .slice(0, firstRateRefusal)
@@ -614,14 +674,14 @@ describe('native layout route: request rate and delayed jumps', () => {
 
   movingGeometryTest('ten layout changes per second stay native', async () => {
     const tag = await mountScene(<RateBox left={START_LEFT} />);
-    for (let step = 1; step <= 2 * REQUESTS_PER_SECOND; step++) {
+    for (let step = 1; step <= TEN_HZ_REQUESTS; step++) {
       await render(<RateBox left={step % 2 === 0 ? START_LEFT : END_LEFT} />);
       await wait(100);
     }
     await wait(DURATION + 200);
     const starts = (await takeTraceOf(tag)).filter(isLayoutStartOutcome);
     expect(starts.filter(({ event }) => event === 'Admitted').length).toBe(
-      2 * REQUESTS_PER_SECOND
+      TEN_HZ_REQUESTS
     );
     expect(starts.filter(isRateRefusal).length).toBe(0);
     await render(null);
@@ -707,8 +767,10 @@ const BUILD_REFUSAL = 'LayoutBuildFailed:UnsupportedTarget';
  */
 const SIZE_REFUSAL_BEFORE_BUILD = 'LayoutStartRefused:SizeBeyondOnePixel';
 const CONFIG_REFUSAL = 'LayoutStartRefused:FrameDrivenByConfig';
+const ENDPOINT_REFUSAL = 'LayoutBuildFailed:EndpointMismatch';
 type StartRefusal =
   | typeof BUILD_REFUSAL
+  | typeof ENDPOINT_REFUSAL
   | typeof SIZE_REFUSAL_BEFORE_BUILD
   | typeof CONFIG_REFUSAL;
 
@@ -753,7 +815,7 @@ async function samplesAtParts(tag: number, target: string, durationMs: number) {
 function EnteringScene({
   isMounted,
   ...box
-}: Pick<SizeBoxProps, 'entering' | 'exiting' | 'width'> & {
+}: Pick<SizeBoxProps, 'entering' | 'exiting' | 'width' | 'style'> & {
   isMounted: boolean;
 }) {
   return (
@@ -838,6 +900,32 @@ function immediateEntering(values: EntryAnimationsValues) {
   };
 }
 
+const onRotateXEnd = callbackOf('rotateX(180deg)');
+
+function rotateXEntering() {
+  'worklet';
+  return {
+    callback: onRotateXEnd,
+    initialValues: { transform: [{ rotateX: '0deg' }] },
+    animations: {
+      transform: [{ rotateX: withTiming('180deg', { duration: DURATION }) }],
+    },
+  };
+}
+
+const onScaleYEnd = callbackOf('scaleY(-1)');
+
+function scaleYEntering() {
+  'worklet';
+  return {
+    callback: onScaleYEnd,
+    initialValues: { transform: [{ scaleY: 1 }] },
+    animations: {
+      transform: [{ scaleY: withTiming(-1, { duration: DURATION }) }],
+    },
+  };
+}
+
 const ENTRY_CALLBACK_ERROR = 'An entry callback failed.';
 const onThrowingEnd = callbackOf('throwing');
 
@@ -897,7 +985,9 @@ async function expectAtModelWithNoPlayback(tag: number) {
   await expectShownAt(tag, (await sample(tag, 'PositionX')).model[0]);
 }
 
-const REQUESTS_PER_SECOND = 20;
+const REQUESTS_PER_WINDOW = 5;
+const RATE_WINDOW_MS = 250;
+const TEN_HZ_REQUESTS = 40;
 /** A CSS transition of `marginLeft` that asks for a layout change in each frame. */
 const RATE_LOOP_MS = 1000;
 const JUMP_DELAY_MS = 300;
