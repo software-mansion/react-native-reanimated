@@ -1873,8 +1873,8 @@ bool LayoutAnimationsProxy::startNativePlayback(ManagedLayoutAnimationStart &sta
 #endif
     return false;
   }
-  auto &[originTimestampMs, tracks] = std::get<NativeLayoutTracks>(build);
-  native_animation::AnimationRequest request{handle, originTimestampMs, std::move(tracks)};
+  auto &[originTimestampMs, frameLagMs, tracks] = std::get<NativeLayoutTracks>(build);
+  native_animation::AnimationRequest request{handle, originTimestampMs, std::move(tracks), frameLagMs};
 
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   auto &tracksWithoutFrameUpdate = nativeTracksWithoutFrameUpdate_[tag];

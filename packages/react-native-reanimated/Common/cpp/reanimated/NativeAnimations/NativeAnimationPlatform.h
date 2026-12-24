@@ -36,7 +36,7 @@ class MountedAnimation {
   virtual void start(const std::vector<TrackKey> &replacedTracks) = 0;
 
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
-  /// The time of the platform pass that writes the start values, where the platform has one.
+  /// The time on the timelines of the tracks whose values the platform pass writes, where the platform has one.
   virtual std::optional<double> passTimestampMs() const {
     return std::nullopt;
   }

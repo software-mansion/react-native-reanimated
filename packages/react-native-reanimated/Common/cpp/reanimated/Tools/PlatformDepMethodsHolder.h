@@ -39,6 +39,8 @@ using SynchronouslyUpdateUIPropsFunction = std::function<void(const int, const f
 #endif // ANDROID
 using PreserveMountedTagsFunction = std::function<std::optional<std::unique_ptr<int[]>>(std::vector<int> &)>;
 using GetAnimationTimestampFunction = std::function<double(void)>;
+// How far the running native layout tracks are behind the animation timestamp, in ms.
+using GetNativeLayoutFrameLagFunction = std::function<double(void)>;
 
 using ProgressLayoutAnimationFunction = std::function<void(jsi::Runtime &, int, jsi::Object)>;
 using EndLayoutAnimationFunction = std::function<void(int, bool)>;
@@ -101,6 +103,7 @@ struct PlatformDepMethodsHolder {
 #ifdef ANDROID
   PreserveMountedTagsFunction filterUnmountedTagsFunction;
   ReleaseViewTransitionsFunction releaseViewTransitionsFunction;
+  GetNativeLayoutFrameLagFunction getNativeLayoutFrameLag;
 #endif // ANDROID
 #ifdef __APPLE__
   ForceScreenSnapshotFunction forceScreenSnapshotFunction;

@@ -230,6 +230,21 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     return layoutAnimationStart;
   };
 
+  // Read the lag once too: a start can stop the native tracks that give it.
+  let nativeFrameLag: number | undefined;
+  const getNativeFrameLag = () => {
+    if (global._getNativeLayoutFrameLag === undefined) {
+      return 0;
+    }
+    if (nativeFrameLag === undefined) {
+      nativeFrameLag = global._getNativeLayoutFrameLag();
+      globalThis.requestAnimationFrameFinalizer(() => {
+        nativeFrameLag = undefined;
+      });
+    }
+    return nativeFrameLag;
+  };
+
   // Flush layout-animation progress once per frame via the frame finalizer
   // (after all `requestAnimationFrame` callbacks), reusing the same
   // `_maybeFlushUIUpdatesQueue` path as animated-prop updates.
@@ -296,6 +311,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       liveLeaves: LiveLayoutLeaf[]
     ): LayoutAnimationBuildSummary | undefined {
       const originMs = getStartTimestamp();
+      const nativeFrameLagMs = getNativeFrameLag();
       let built: LayoutAnimation;
       try {
         built = config(yogaValues);
@@ -326,6 +342,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         refusedTarget: LayoutAnimationBuildSummary['refusedTarget'] = null
       ): LayoutAnimationBuildSummary => ({
         originMs,
+        nativeFrameLagMs,
         exceededLimit,
         refusedTarget,
         hasInitialOnlyKeys: false,
@@ -409,6 +426,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       }
       return {
         originMs,
+        nativeFrameLagMs,
         exceededLimit: null,
         refusedTarget: null,
         hasInitialOnlyKeys: Object.keys(initialValues).some(
@@ -599,7 +617,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   }
 
   function getStartTimestamp(): number {
-    return global.__frameTimestamp ?? getLayoutAnimationStart().timestamp;
+    return (
+      global.__frameTimestamp ??
+      getLayoutAnimationStart().timestamp - getNativeFrameLag()
+    );
   }
 
   function failStart(tag: number, error: unknown) {

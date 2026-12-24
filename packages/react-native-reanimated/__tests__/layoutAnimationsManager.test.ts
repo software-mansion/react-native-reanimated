@@ -3497,6 +3497,138 @@ describe('LayoutAnimationsManager', () => {
       expect(manager.captureLiveLeaves([X])).toEqual({ originX: 25 });
     });
 
+    describe('while the native tracks play 20 ms behind the clock', () => {
+      const getNativeLayoutFrameLag = jest.fn();
+
+      beforeEach(() => {
+        getNativeLayoutFrameLag.mockReset().mockReturnValue(20);
+        globalThis._getNativeLayoutFrameLag = getNativeLayoutFrameLag;
+      });
+
+      afterEach(() => {
+        globalThis._getNativeLayoutFrameLag = undefined;
+      });
+
+      test('each capture and build of a batch uses the time that the native tracks show', () => {
+        expect(manager.captureLiveLeaves([X])).toEqual({ originX: 20 });
+        getNativeLayoutFrameLag.mockReturnValue(0);
+        const originOf = (buildId: number) => {
+          const summary = manager.build(
+            buildId,
+            {},
+            configOf({ originX: 20 }, { originX: timing(50, 400) }),
+            LIMITS,
+            PLATFORM_RULES,
+            [X]
+          );
+          manager.releaseBuilt(buildId);
+          return summary!.originMs;
+        };
+        expect([originOf(22), originOf(23)]).toEqual([1080, 1080]);
+        expect(getNativeLayoutFrameLag).toHaveBeenCalledTimes(1);
+      });
+
+      test('the next batch reads the lag again', () => {
+        manager.captureLiveLeaves([X]);
+        getNativeLayoutFrameLag.mockReturnValue(0);
+        startBatchAt(1100);
+        expect(manager.captureLiveLeaves([X])).toEqual({ originX: 25 });
+      });
+
+      test('a frame-driven start continues the live leaf from the value that it shows', () => {
+        manager.build(
+          22,
+          {},
+          configOf({ originY: 0 }, { originY: timing(40, 100) }),
+          LIMITS,
+          PLATFORM_RULES,
+          [X]
+        );
+        manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 22, [X]);
+        expect(lastProgress()).toEqual({ originX: 20, originY: 0 });
+        runFrame(1100);
+        expect(lastProgress()).toEqual({ originX: 25, originY: 8 });
+      });
+
+      test('a batch in a frame callback uses the frame timestamp with no lag', () => {
+        globalThis.__frameTimestamp = 1100;
+        expect(manager.captureLiveLeaves([X])).toEqual({ originX: 25 });
+        expect(getNativeLayoutFrameLag).not.toHaveBeenCalled();
+      });
+
+      test('the lag does not count as the time of a blocked mount', () => {
+        manager.start(
+          TAG,
+          LayoutAnimationType.LAYOUT,
+          {},
+          configOf({ originY: 0 }, { originY: timing(40, 100) })
+        );
+        getAnimationTimestamp.mockReturnValue(1116);
+        runFrame(1100);
+        expect(lastProgress()).toEqual({ originY: 8 });
+      });
+
+      test('a first frame after a blocked mount moves the start to its clock time', () => {
+        manager.start(
+          TAG,
+          LayoutAnimationType.LAYOUT,
+          {},
+          configOf({ originY: 0 }, { originY: timing(40, 100) })
+        );
+        getAnimationTimestamp.mockReturnValue(1133);
+        runFrame(1113);
+        expect(lastProgress()).toEqual({ originY: 0 });
+        runFrame(1158);
+        expect(lastProgress()).toEqual({ originY: 10 });
+      });
+
+      describe('a native start carries the lag to its mount', () => {
+        const startTimesOf = (buildId: number) => {
+          const summary = manager.build(
+            buildId,
+            {},
+            configOf({ originX: 25 }, { originX: timing(50, 400) }),
+            LIMITS,
+            PLATFORM_RULES,
+            [X]
+          );
+          manager.releaseBuilt(buildId);
+          return {
+            originMs: summary!.originMs,
+            nativeFrameLagMs: summary!.nativeFrameLagMs,
+          };
+        };
+
+        test('also when the track that gave the lag stops in the batch', () => {
+          manager.captureLiveLeaves([X]);
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          const startTimes = { originMs: 1080, nativeFrameLagMs: 20 };
+          expect([startTimesOf(22), startTimesOf(23)]).toEqual([
+            startTimes,
+            startTimes,
+          ]);
+        });
+
+        test('also from a frame callback, whose timestamp has the lag already', () => {
+          globalThis.__frameTimestamp = 1100;
+          const startTimes = { originMs: 1100, nativeFrameLagMs: 20 };
+          expect([startTimesOf(22), startTimesOf(23)]).toEqual([
+            startTimes,
+            startTimes,
+          ]);
+          expect(getNativeLayoutFrameLag).toHaveBeenCalledTimes(1);
+        });
+
+        test('and carries 0 on a platform with no lag', () => {
+          globalThis._getNativeLayoutFrameLag = undefined;
+          expect(startTimesOf(22)).toEqual({
+            originMs: 1100,
+            nativeFrameLagMs: 0,
+          });
+        });
+      });
+    });
+
     test('a new leaf with another end value replaces the live leaf', () => {
       const summary = manager.build(
         22,

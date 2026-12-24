@@ -1,11 +1,14 @@
 package com.swmansion.reanimated.nativeAnimations
 
 /**
- * The values of the C++ enums that the platform puts in the track buffers: `AnimationTarget`, `EndpointPolicy`,
- * `TransformOperationKind`, `AnimationTimingKind`, `TrackStopMode`, `AnimationResultReason`, `EncodedStart`, and
- * `EncodedBinding`. The static asserts of AndroidNativeAnimationPlatform.cpp check them.
+ * The values of the C++ enums that the platform puts in the track keys and buffers: `AnimationOwner`,
+ * `AnimationTarget`, `EndpointPolicy`, `TransformOperationKind`, `AnimationTimingKind`, `TrackStopMode`,
+ * `AnimationResultReason`, `EncodedStart`, and `EncodedBinding`. The static asserts of
+ * AndroidNativeAnimationPlatform.cpp check them.
  */
 internal object TrackEncoding {
+    const val OWNER_LAYOUT = 0
+
     const val TARGET_OPACITY = 0
     const val TARGET_POSITION = 1
     const val TARGET_POSITION_X = 2

@@ -98,6 +98,8 @@ declare global {
   var __mapperRun: (() => void) | undefined;
   var __requestMapperRunFinalizer: (finalizer: () => void) => void;
   var _maybeFlushUIUpdatesQueue: () => void;
+  /** Android with the native layout route. */
+  var _getNativeLayoutFrameLag: (() => number) | undefined;
   var __UI_WORKLET_RUNTIME_HOLDER: object | undefined;
   var __UI_SCHEDULER_HOLDER: object | undefined;
   var __toggleSlowAnimationsOnUIRuntime: (() => bool) | undefined;

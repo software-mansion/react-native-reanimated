@@ -23,17 +23,6 @@ internal data class TrackKey(
     }
 }
 
-/** The animator of a track plays [animatedMs] of Reanimated's clock from [startTimestampMs]. */
-internal class AnimatorAlignment(
-    private val startTimestampMs: Double,
-    private val animatedMs: Double,
-    private val animationTimestampOf: (Long) -> Long,
-) {
-    fun fractionAt(timestampMs: Double): Float = ((timestampMs - startTimestampMs) / animatedMs).toFloat().coerceIn(0f, 1f)
-
-    fun fractionAtAnimationTime(animationTimeMs: Long): Float = fractionAt(animationTimestampOf(animationTimeMs).toDouble())
-}
-
 /** One track on its view. Its animator plays linearly, and the timeline gives the value at each frame. */
 internal class TrackPlayback(
     val key: TrackKey,
@@ -50,6 +39,8 @@ internal class TrackPlayback(
     private val writesStartValue: Boolean,
     /** Puts the animator start on the track timeline at the first animator frame, or null for a track of no time. */
     private val alignment: AnimatorAlignment?,
+    /** Null for a track that is not of a layout animation. */
+    private val frameLag: AnimatorFrameLag?,
     onEnd: (TrackPlayback) -> Unit,
 ) {
     val view = WeakReference(view)
@@ -72,8 +63,7 @@ internal class TrackPlayback(
     var endAnimationTimeMs = Double.NaN
         private set
 
-    /** Not null from the return of `animator.start()` until the first animator frame. */
-    private var pendingAlignment: AnimatorAlignment? = null
+    private var phase = Phase.STARTS
 
     val animator: ValueAnimator =
         ValueAnimator.ofFloat(0f, 1f).apply {
@@ -87,11 +77,18 @@ internal class TrackPlayback(
             )
         }
 
+    /** How far the frames of the running animator are behind the animation clock, in ms. */
+    val runningFrameLagMs: Long
+        get() = if (animator.isRunning) frameLagMs else 0L
+
+    private val frameLagMs: Long
+        get() = frameLag?.ms ?: 0L
+
     fun start() {
         if (writesStartValue) apply()
         seekFraction?.let(animator::setCurrentFraction)
         animator.start()
-        pendingAlignment = alignment
+        phase = if (alignment == null) Phase.PLAYS else Phase.WAITS_FOR_FIRST_FRAME
     }
 
     fun reassert() {
@@ -101,18 +98,32 @@ internal class TrackPlayback(
     }
 
     private fun onAnimatorUpdate(animation: ValueAnimator) {
-        val firstFrameAlignment = pendingAlignment
-        if (firstFrameAlignment == null) {
-            if (animation.animatedFraction >= 1f) endAnimationTimeMs = AnimationUtils.currentAnimationTimeMillis().toDouble()
-            showValueAt(animation.animatedFraction)
-            return
+        when (phase) {
+            Phase.STARTS -> showValueAt(animation.animatedFraction)
+            Phase.WAITS_FOR_FIRST_FRAME -> alignment?.let { playFirstFrame(animation, it) }
+            Phase.MOVES_ANIMATOR_START -> Unit
+            Phase.PLAYS -> {
+                frameLag?.readFrom(animation, isFirstFrame = false)
+                showValueAt(animation.animatedFraction)
+            }
         }
-        pendingAlignment = null
-        val frameTimeMs = AnimationUtils.currentAnimationTimeMillis()
-        animation.setCurrentFraction(firstFrameAlignment.fractionAtAnimationTime(frameTimeMs))
+    }
+
+    private fun playFirstFrame(
+        animation: ValueAnimator,
+        alignment: AnimatorAlignment,
+    ) {
+        frameLag?.readFrom(animation, isFirstFrame = true)
+        val animationTimeMs = AnimationUtils.currentAnimationTimeMillis()
+        val firstFrame = alignment.firstFrameAt(animationTimeMs, frameLagMs, seekFraction ?: 0f)
+        phase = Phase.MOVES_ANIMATOR_START
+        animation.setCurrentFraction(firstFrame.animatorFraction)
+        phase = Phase.PLAYS
+        showValueAt(firstFrame.shownFraction)
     }
 
     private fun showValueAt(fraction: Float) {
+        if (fraction >= 1f) endAnimationTimeMs = AnimationUtils.currentAnimationTimeMillis().toDouble()
         if (!ownsProperty) return
         timeline.fill(fraction, value)
         if (endsAtModel && fraction >= 1f) {
@@ -126,6 +137,15 @@ internal class TrackPlayback(
     private fun apply() {
         binding.apply(view.get() ?: return, value)
         hasApplied = true
+    }
+
+    private enum class Phase {
+        STARTS,
+        WAITS_FOR_FIRST_FRAME,
+
+        /** `setCurrentFraction` calls the update listener again. */
+        MOVES_ANIMATOR_START,
+        PLAYS,
     }
 
     private companion object {

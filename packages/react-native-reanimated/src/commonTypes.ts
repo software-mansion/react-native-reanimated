@@ -189,6 +189,11 @@ export type LayoutAnimationBuildSummary = {
   /** The start time of the animation. All starts of one batch share it. */
   originMs: number;
   /**
+   * How far the frames of the native tracks are behind the clock at the start,
+   * in ms. `originMs` has it already.
+   */
+  nativeFrameLagMs: number;
+  /**
    * The limit of the caller that the builder exceeds with its animations,
    * operations, or segments. The caller does not route the animation.
    */

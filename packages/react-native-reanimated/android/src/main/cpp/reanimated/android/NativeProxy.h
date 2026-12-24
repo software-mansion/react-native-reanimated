@@ -65,6 +65,7 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
       const std::shared_ptr<native_animation::NativeAnimationHost> &nativeAnimationHost);
 
   double getAnimationTimestamp();
+  double getNativeLayoutFrameLag();
   bool isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag);
   void performOperations();
   bool performNonLayoutOperations();

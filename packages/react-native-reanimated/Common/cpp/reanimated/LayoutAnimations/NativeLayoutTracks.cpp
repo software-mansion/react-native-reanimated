@@ -424,7 +424,10 @@ std::variant<NativeLayoutTracks, NativeLayoutRefusal> makeNativeLayoutTracks(
   const auto leafCount = leaves.size(rt);
   const SummaryFields fields(rt);
 
-  NativeLayoutTracks result{buildSummary.getProperty(rt, "originMs").asNumber(), {}};
+  NativeLayoutTracks result{
+      buildSummary.getProperty(rt, "originMs").asNumber(),
+      buildSummary.getProperty(rt, "nativeFrameLagMs").asNumber(),
+      {}};
   result.tracks.reserve(leafCount);
   for (size_t index = 0; index < leafCount; ++index) {
     const auto leaf = leaves.getValueAtIndex(rt, index).asObject(rt);

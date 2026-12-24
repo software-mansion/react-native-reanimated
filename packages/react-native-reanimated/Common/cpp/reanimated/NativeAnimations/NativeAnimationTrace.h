@@ -68,8 +68,8 @@ struct TraceEvent {
   std::optional<int64_t> transactionNumber;
   /// The origin of the timelines of the request of a received command.
   std::optional<double> originTimestampMs;
-  /// Of a track start: the time of the platform pass that writes the start value, where the platform gives it
-  /// (Android).
+  /// Of a track start: the time on the timeline of the track whose value the platform pass writes, where the
+  /// platform gives it (Android). It is the time of the pass minus `AnimationRequest::frameLagMs`.
   std::optional<double> passTimestampMs;
   /// Of a track start: the duration of the track, after its delay.
   std::optional<double> durationMs;

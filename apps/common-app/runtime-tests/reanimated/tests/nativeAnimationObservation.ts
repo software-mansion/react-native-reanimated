@@ -50,8 +50,9 @@ export type TraceEvent = {
   /** Of a `Received` event: the start of the timelines on the animation clock. */
   originTimestampMs?: number;
   /**
-   * Android, of a `TrackStarted` event: the time of the start pass on the
-   * animation clock. A start writes the value of that time.
+   * Android, of a `TrackStarted` event: the time on the animation clock whose
+   * value the start pass writes. In the buffer stuffing recovery of Android 17
+   * it is one frame before the pass.
    */
   passTimestampMs?: number;
   /** Of a `TrackStarted` event: the duration of the track, after its delay. */

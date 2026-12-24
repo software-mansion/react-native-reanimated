@@ -435,6 +435,13 @@ void ReanimatedModuleProxy::init(const PlatformDepMethodsHolder &platformDepMeth
       platformDepMethodsHolder.maybeFlushUIUpdatesQueueFunction,
       requestAnimationFrame);
 
+#ifdef ANDROID
+  if constexpr (hasNativeLayoutRouteFlag()) {
+    jsi_utils::installJsiFunction(
+        uiRuntime, "_getNativeLayoutFrameLag", platformDepMethodsHolder.getNativeLayoutFrameLag);
+  }
+#endif // ANDROID
+
   if constexpr (StaticFeatureFlags::getFlag("RUNTIME_TEST_FLAG")) {
     jsi_utils::installJsiFunction(
         uiRuntime,

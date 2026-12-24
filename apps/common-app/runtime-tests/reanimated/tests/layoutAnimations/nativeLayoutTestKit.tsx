@@ -849,8 +849,9 @@ type TimedTrack = {
   /** From the start to the end of the track in the trace, on the sample clock. */
   played: Band;
   /**
-   * Android: the time of the start pass on the sample clock. A start writes the
-   * value of that time.
+   * Android: the time on the sample clock whose value the start pass writes. In
+   * the buffer stuffing recovery of Android 17 it is one frame before the
+   * pass.
    */
   startPassMs?: number;
   /**
@@ -1049,9 +1050,9 @@ const hasStartPass = (
   track.replaced !== undefined && track.startPassMs !== undefined;
 
 /**
- * Android: the pass time of a track that replaced a track, for a read after its
- * `TrackStarted` that shows a frame before it. The read shows the value of that
- * time.
+ * Android: the `startPassMs` of a track that replaced a track, for a read after
+ * its `TrackStarted` that shows a frame before it. The read shows the value of
+ * that time.
  */
 function shownPassMsAt(readTimeMs: number, tracks: NativeTrack[]) {
   const passesMs = tracks
@@ -1141,9 +1142,7 @@ export function readResidualOf(
     ),
     ...tracks
       .filter(hasStartPass)
-      .filter(({ startPassMs }) =>
-        showsFirstFrameAfter(readTimeMs, startPassMs)
-      )
+      .filter(({ played }) => showsFirstFrameAfter(readTimeMs, played.from))
       .map(({ startPassMs }) => ({ from: startPassMs, to: startPassMs })),
   ];
   const fromStartPass = startPassBands

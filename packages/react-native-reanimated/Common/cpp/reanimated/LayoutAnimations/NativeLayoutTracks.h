@@ -41,6 +41,7 @@ std::optional<NativeLayoutRefusal> nativeLayoutSummaryRefusal(
 
 struct NativeLayoutTracks {
   double originTimestampMs;
+  double frameLagMs;
   std::vector<native_animation::AnimationTrack> tracks;
 };
 

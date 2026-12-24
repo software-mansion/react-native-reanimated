@@ -19,6 +19,7 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
+import kotlin.math.roundToLong
 
 /**
  * Plays the tracks of the native animation host: one `ValueAnimator` per track, which writes the view
@@ -137,6 +138,7 @@ internal class NativeAnimationExecutor(
         generation: Long,
         passTimestampMs: Double,
         originTimestampMs: Double,
+        frameLagMs: Double,
         interruptedTargets: IntArray,
         trackInts: IntArray,
         trackDoubles: DoubleArray,
@@ -156,7 +158,7 @@ internal class NativeAnimationExecutor(
             starts.add(TrackStart(spec, binding, startValue))
         }
 
-        val start = StartTime(passTimestampMs, originTimestampMs, leadMsAt(originTimestampMs))
+        val start = StartTime(passTimestampMs, originTimestampMs, leadMsAt(originTimestampMs), frameLagMs)
         val tracks = ArrayList<TrackPlayback>(starts.size)
         try {
             for (trackStart in starts) {
@@ -218,6 +220,13 @@ internal class NativeAnimationExecutor(
         fabricWroteSinceLastDraw = true
     }
 
+    /** How far the running layout tracks are behind the animation clock, in ms of Reanimated's clock. */
+    fun layoutFrameLagMs(): Double {
+        UiThreadUtil.assertOnUiThread()
+        val lagMs = playbacks.values.maxOfOrNull(TrackPlayback::runningFrameLagMs) ?: 0L
+        return lagMs / slowAnimationsDragFactor
+    }
+
     fun enableSlowAnimations(
         slowAnimationsEnabled: Boolean,
         animationsDragFactor: Int,
@@ -274,6 +283,7 @@ internal class NativeAnimationExecutor(
         val passTimestampMs: Double,
         val originTimestampMs: Double,
         val leadMs: Double,
+        val frameLagMs: Double,
     ) {
         val elapsedMs: Double
             get() = passTimestampMs - originTimestampMs
@@ -400,6 +410,12 @@ internal class NativeAnimationExecutor(
             seekFraction = alignment?.fractionAt(start.passTimestampMs)?.takeIf { it > 0f },
             writesStartValue = start.elapsedMs < totalMs,
             alignment = alignment,
+            frameLag =
+                if (key.owner == TrackEncoding.OWNER_LAYOUT) {
+                    AnimatorFrameLag((start.frameLagMs * slowAnimationsDragFactor).roundToLong())
+                } else {
+                    null
+                },
             onEnd = ::onAnimationEnd,
         )
     }
