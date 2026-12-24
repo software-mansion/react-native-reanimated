@@ -36,6 +36,7 @@ function describeWith(
 
 const timing = ({ Easing, withTiming }: typeof Reanimated) =>
   withTiming(10, { duration: 200, easing: Easing.linear });
+const spring = ({ withSpring }: typeof Reanimated) => withSpring(10);
 
 describe('native timing description on Android', () => {
   test('the Android native layout flag gives a description', () => {
@@ -61,9 +62,18 @@ describe('native timing description on Android', () => {
     expect(factory).not.toHaveBeenCalled();
   });
 
-  test('the iOS native layout flag gives no description', () => {
+  test('the Android native layout flag gives a spring a description', () => {
+    expect(describeWith('ANDROID_NATIVE_LAYOUT_ANIMATIONS', spring)).toEqual({
+      phases: [expect.objectContaining({ kind: 'spring', toValue: 10 })],
+    });
+  });
+
+  test.each([
+    ['a timing', timing],
+    ['a spring', spring],
+  ])('the iOS native layout flag gives %s no description', (_, create) => {
     expect(
-      describeWith('IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION', timing)
+      describeWith('IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION', create)
     ).toBeUndefined();
   });
 });
