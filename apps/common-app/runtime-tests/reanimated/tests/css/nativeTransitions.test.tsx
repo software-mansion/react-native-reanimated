@@ -23,45 +23,36 @@ import {
   test,
   useTestRef,
   wait,
+  waitForFrames,
 } from '../../../ReJest/RuntimeTestsApi';
+import {
+  entryExitOf,
+  hasNativeLayoutRoute,
+  layoutOf,
+} from '../layoutAnimations/nativeLayoutTestKit';
+import type { TraceEvent } from '../nativeAnimationObservation';
+import { sample, takeTrace } from '../nativeAnimationObservation';
 
-type TraceEvent = {
-  event: string;
-  tag: number;
-  generation: number;
-  monotonicTimeMs: number;
-  target?: string;
-  endpointPolicy?: string;
-  finished?: boolean;
-  outcome?: string;
-  reason?: string;
-};
-
-type TraceSource = {
-  takeNativeAnimationTrace?: (callback: (events: TraceEvent[]) => void) => void;
-};
-
-const traceSource = (
-  globalThis as unknown as { __reanimatedModuleProxy: TraceSource }
-).__reanimatedModuleProxy;
-
-// The trace exists only in development builds of the native code, and the host only with the flag.
 const hasNativeTransitions =
-  Platform.OS === 'ios' &&
-  getStaticFeatureFlag('IOS_CSS_CORE_ANIMATION') &&
-  traceSource.takeNativeAnimationTrace !== undefined;
+  Platform.OS === 'ios' && getStaticFeatureFlag('IOS_CSS_CORE_ANIMATION');
 
 const BOX_REF = 'CSSNativeTransitionBox';
 const DURATION = 400;
 const FOCUSED_OPACITY = 0.4;
 
-const AnimatedTextInput = createAnimatedComponent(TextInput);
+const LONG_DURATION = 5 * DURATION;
+const LONG_TRANSITION: CSSTransitionProperties = {
+  transitionProperty: 'opacity',
+  transitionDuration: LONG_DURATION,
+};
+const FADE_IN = entryExitOf({
+  opacity: { initial: 0, to: 1, duration: 2 * DURATION },
+});
+const FADING_MOVE = layoutOf({
+  opacity: { initial: 1, to: 0.2, duration: DURATION },
+});
 
-function takeTrace(): Promise<TraceEvent[]> {
-  return new Promise((resolve) => {
-    traceSource.takeNativeAnimationTrace?.(resolve);
-  });
-}
+const AnimatedTextInput = createAnimatedComponent(TextInput);
 
 async function takeTraceOf(tag: number) {
   return (await takeTrace()).filter((event) => event.tag === tag);
@@ -77,22 +68,66 @@ function summarize(events: TraceEvent[]) {
     .join(' > ');
 }
 
+/** Reads the opacity on screen about one time in each frame. */
+async function readShownOpacities(tag: number, durationMs: number) {
+  const opacities: number[] = [];
+  const endMs = performance.now() + durationMs;
+  while (performance.now() < endMs) {
+    opacities.push((await sample(tag, 'Opacity')).presentation[0]);
+    await waitForFrames(1);
+  }
+  return opacities;
+}
+
+/**
+ * Checks a run of `LONG_TRANSITION` from 1 to 0.2 that the host ended. The
+ * layout track on the opacity ends before the first read.
+ */
+async function expectRunContinuesOnLoop(expectedTrace: string) {
+  const tag = getTestComponent(BOX_REF).getTag();
+  const takeRunTrace = async () =>
+    (await takeTraceOf(tag)).filter(({ owner }) => owner === 'CSSTransition');
+
+  await wait(LONG_DURATION / 2);
+  const halfway = await sample(tag, 'Opacity');
+  const run = await takeRunTrace();
+  expect(summarize(run)).toBe(expectedTrace);
+  const elapsedMs = halfway.monotonicTimeMs - (run[0]?.monotonicTimeMs ?? NaN);
+  const expectedOpacity = 1 - 0.8 * (elapsedMs / LONG_DURATION);
+  expect(halfway.playbacks.length).toBe(0);
+  expect(halfway.presentation[0]).toBeWithinRange(
+    expectedOpacity - 0.1,
+    expectedOpacity + 0.1
+  );
+
+  await wait(LONG_DURATION * 0.75);
+  const end = await sample(tag, 'Opacity');
+  expect(end.playbacks.length).toBe(0);
+  expect(end.presentation[0]).toBeWithinRange(0.19, 0.21);
+  expect(summarize(await takeRunTrace())).toBe('');
+}
+
 function Box({
   opacity,
+  marginLeft = 0,
   transition = { transitionProperty: 'opacity' },
+  ...layoutAnimations
 }: {
   opacity: number;
+  marginLeft?: number;
   transition?: CSSTransitionProperties;
-}) {
+} & Pick<React.ComponentProps<typeof Animated.View>, 'entering' | 'layout'>) {
   const ref = useTestRef(BOX_REF);
   return (
     <View>
       <Animated.View
         ref={ref}
+        {...layoutAnimations}
         style={[
           styles.box,
           {
             opacity,
+            marginLeft,
             transitionDuration: DURATION,
             transitionTimingFunction: 'linear',
           },
@@ -121,6 +156,15 @@ function ClippedBox({ opacity }: { opacity: number }) {
           },
         ]}
       />
+      <View style={styles.scrollFiller} />
+    </ScrollView>
+  );
+}
+
+function ClippedInput({ opacity }: { opacity: number }) {
+  return (
+    <ScrollView ref={scrollRef} removeClippedSubviews style={styles.scroll}>
+      <FocusableInput opacity={opacity} />
       <View style={styles.scrollFiller} />
     </ScrollView>
   );
@@ -234,8 +278,13 @@ describe('CSS transitions on the shared native animation host', () => {
       transitionDuration: 0,
       transitionDelay: DURATION / 2,
     });
-    await wait(DURATION);
+    const opacities = await readShownOpacities(tag, DURATION);
     expect(summarize(await takeTraceOf(tag))).toBe('');
+    expect(opacities.some((opacity) => opacity > 0.99)).toBe(true);
+    expect(
+      opacities.filter((opacity) => opacity > 0.21 && opacity < 0.99).join()
+    ).toBe('');
+    expect(opacities[opacities.length - 1]).toBeWithinRange(0.19, 0.21);
     const box = getTestComponent(BOX_REF);
     expect(Number(await box.getAnimatedStyle('opacity'))).toBe(0.2);
   });
@@ -299,6 +348,72 @@ describe('CSS transitions on the shared native animation host', () => {
     );
   });
 
+  test('a clip of a focused input ends its focus and its held track, and the input shows its base opacity', async () => {
+    await render(<ClippedInput opacity={1} />);
+    await wait(50);
+    await render(<ClippedInput opacity={0.9} />);
+    await wait(DURATION * 1.5);
+    await takeTrace();
+    const tag = findNodeHandle(inputRef.current) ?? -1;
+
+    inputRef.current?.focus();
+    await wait(DURATION * 2);
+    const hold = await takeTraceOf(tag);
+    expect(summarize(hold)).toBe(
+      'Received > TrackStarted > Admitted > TrackEnded:true'
+    );
+    expect(hold[1]?.endpointPolicy).toBe('HoldWithoutCommit');
+    const held = await sample(tag, 'Opacity');
+    expect(held.playbacks.length).toBe(1);
+    expect(held.presentation[0]).toBeWithinRange(
+      FOCUSED_OPACITY - 0.01,
+      FOCUSED_OPACITY + 0.01
+    );
+
+    scrollRef.current?.scrollTo({ y: 1500, animated: false });
+    await wait(DURATION / 4);
+    expect(inputRef.current?.isFocused()).toBe(false);
+
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    await wait(DURATION * 1.5);
+    const released = await sample(tag, 'Opacity');
+    expect(released.playbacks.length).toBe(0);
+    expect(released.presentation[0]).toBeWithinRange(0.89, 0.91);
+    const endsOfHold = (await takeTraceOf(tag)).filter(
+      ({ event, generation }) =>
+        event === 'Ended' && generation === hold[0]?.generation
+    );
+    expect(endsOfHold.length).toBe(1);
+  });
+
+  test('a run that the host rejects for an entering animation plays on the loop', async () => {
+    if (!hasNativeLayoutRoute) {
+      return;
+    }
+    const box = { entering: FADE_IN, transition: LONG_TRANSITION };
+    await render(<Box {...box} opacity={1} />);
+    await wait(50);
+    await takeTrace();
+    await render(<Box {...box} opacity={0.2} />);
+    await expectRunContinuesOnLoop('Received > Ended:Rejected:OwnershipDenied');
+  });
+
+  test('a run that a layout animation interrupts continues on the loop', async () => {
+    if (!hasNativeLayoutRoute) {
+      return;
+    }
+    const box = { layout: FADING_MOVE, transition: LONG_TRANSITION };
+    await render(<Box {...box} opacity={1} />);
+    await wait(50);
+    await takeTrace();
+    await render(<Box {...box} opacity={0.2} />);
+    await wait(LONG_DURATION / 8);
+    await render(<Box {...box} opacity={0.2} marginLeft={100} />);
+    await expectRunContinuesOnLoop(
+      'Received > TrackStarted > Admitted > TrackEnded:false > Ended:Interrupted:None'
+    );
+  });
+
   test('the host rejects a run on a tag with no native view', async () => {
     await render(<NestedText opacity={1} />);
     await wait(50);
@@ -320,6 +435,9 @@ describe('CSS transitions on the shared native animation host', () => {
     const box = getTestComponent(BOX_REF);
     await wait(DURATION / 4);
     expect(Number(await box.getAnimatedStyle('opacity'))).toBe(0.2);
+    expect(
+      (await sample(box.getTag(), 'Opacity')).presentation[0]
+    ).toBeWithinRange(0.21, 0.99);
     await takeTrace();
 
     scrollRef.current?.scrollTo({ y: 1500, animated: false });
@@ -332,6 +450,12 @@ describe('CSS transitions on the shared native animation host', () => {
     await wait(DURATION);
     expect(Number(await box.getAnimatedStyle('opacity'))).toBe(0.2);
     expect(summarize(await takeTraceOf(box.getTag()))).toBe('');
+
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    await wait(50);
+    expect(
+      (await sample(box.getTag(), 'Opacity')).presentation[0]
+    ).toBeWithinRange(0.19, 0.21);
   });
 });
 

@@ -93,7 +93,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
       jsi::Function callback);
 
   jsi::Value getStaticFeatureFlag(jsi::Runtime &rt, const std::string &name);
-#ifndef NDEBUG
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   /// Gives the callback the native animation trace events recorded since the last call.
   void takeNativeAnimationTrace(jsi::Runtime &rt, jsi::Function callback);
   void sampleNativeAnimationTarget(jsi::Runtime &rt, Tag tag, const std::string &targetName, jsi::Function callback);
