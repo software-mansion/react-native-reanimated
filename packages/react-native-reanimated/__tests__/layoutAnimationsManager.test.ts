@@ -3506,6 +3506,7 @@ describe('LayoutAnimationsManager', () => {
       });
 
       afterEach(() => {
+        runFrame(1100);
         globalThis._getNativeLayoutFrameLag = undefined;
       });
 
@@ -3531,6 +3532,7 @@ describe('LayoutAnimationsManager', () => {
       test('the next batch reads the lag again', () => {
         manager.captureLiveLeaves([X]);
         getNativeLayoutFrameLag.mockReturnValue(0);
+        runFrame(1100);
         startBatchAt(1100);
         expect(manager.captureLiveLeaves([X])).toEqual({ originX: 25 });
       });
@@ -3617,6 +3619,57 @@ describe('LayoutAnimationsManager', () => {
             startTimes,
           ]);
           expect(getNativeLayoutFrameLag).toHaveBeenCalledTimes(1);
+        });
+
+        test('also after a build in a callback of a start in the batch', () => {
+          const startTimes = { originMs: 1080, nativeFrameLagMs: 20 };
+          const nestedStartTimes: unknown[] = [];
+          const startY = (toValue: number, callback?: () => void) =>
+            manager.start(
+              TAG,
+              LayoutAnimationType.LAYOUT,
+              {},
+              configOf(
+                { originY: 0 },
+                { originY: timing(toValue, 100) },
+                callback
+              )
+            );
+          startY(40, () => nestedStartTimes.push(startTimesOf(22)));
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          startY(80);
+          expect(nestedStartTimes).toEqual([startTimes]);
+          expect(startTimesOf(23)).toEqual(startTimes);
+          expect(getNativeLayoutFrameLag).toHaveBeenCalledTimes(1);
+        });
+
+        // An error in a finalizer keeps the finalizers after it for the next frame.
+        test('and reads the clock and the lag again after a frame whose finalizers did not run', () => {
+          expect(startTimesOf(22)).toEqual({
+            originMs: 1080,
+            nativeFrameLagMs: 20,
+          });
+          runFrame(1100);
+          getAnimationTimestamp.mockReturnValue(1117);
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          expect(startTimesOf(23)).toEqual({
+            originMs: 1117,
+            nativeFrameLagMs: 0,
+          });
+        });
+
+        test('and reads the lag again in the next frame callback when the finalizers did not run', () => {
+          globalThis.__frameTimestamp = 1100;
+          expect(startTimesOf(22)).toEqual({
+            originMs: 1100,
+            nativeFrameLagMs: 20,
+          });
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          globalThis.__frameTimestamp = 1117;
+          expect(startTimesOf(23)).toEqual({
+            originMs: 1117,
+            nativeFrameLagMs: 0,
+          });
         });
 
         test('and carries 0 on a platform with no lag', () => {

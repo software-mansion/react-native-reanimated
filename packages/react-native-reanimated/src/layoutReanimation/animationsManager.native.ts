@@ -46,8 +46,12 @@ const TAG_OFFSET = 1e9;
 // (at 60 Hz) late.
 const MIN_BLOCKED_TIME = 33;
 
-type LayoutAnimationStart = {
+type LayoutBatch = {
   timestamp: Timestamp;
+  nativeFrameLagMs?: number;
+};
+
+type LayoutAnimationStart = LayoutBatch & {
   firstFrameTimestamp?: Timestamp;
 };
 
@@ -220,29 +224,47 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
 
   // Read the clock once for all layout starts before the next frame.
   let layoutAnimationStart: LayoutAnimationStart | undefined;
+  let frameBatch: LayoutBatch | undefined;
   const getLayoutAnimationStart = () => {
     if (layoutAnimationStart === undefined) {
       layoutAnimationStart = { timestamp: global._getAnimationTimestamp() };
-      globalThis.requestAnimationFrameFinalizer(() => {
+      frameBatch = undefined;
+      // Worklets can defer a finalizer after an error. Frame callbacks still run.
+      const requestReset =
+        global._getNativeLayoutFrameLag === undefined
+          ? globalThis.requestAnimationFrameFinalizer
+          : globalThis.requestAnimationFrame;
+      requestReset(() => {
         layoutAnimationStart = undefined;
       });
     }
     return layoutAnimationStart;
   };
 
-  // Read the lag once too: a start can stop the native tracks that give it.
-  let nativeFrameLag: number | undefined;
+  const getFrameBatch = (timestamp: Timestamp) => {
+    if (frameBatch?.timestamp !== timestamp) {
+      frameBatch = { timestamp };
+    }
+    return frameBatch;
+  };
+
+  // `startStyle` replaces `__frameTimestamp` while it starts an animation.
+  let startCaller: { frameTimestamp: Timestamp | undefined } | undefined;
+
+  // A start can stop the tracks that supply the lag for this batch.
   const getNativeFrameLag = () => {
     if (global._getNativeLayoutFrameLag === undefined) {
       return 0;
     }
-    if (nativeFrameLag === undefined) {
-      nativeFrameLag = global._getNativeLayoutFrameLag();
-      globalThis.requestAnimationFrameFinalizer(() => {
-        nativeFrameLag = undefined;
-      });
-    }
-    return nativeFrameLag;
+    const frameTimestamp = startCaller
+      ? startCaller.frameTimestamp
+      : global.__frameTimestamp;
+    const batch =
+      frameTimestamp === undefined
+        ? getLayoutAnimationStart()
+        : getFrameBatch(frameTimestamp);
+    batch.nativeFrameLagMs ??= global._getNativeLayoutFrameLag();
+    return batch.nativeFrameLagMs;
   };
 
   // Flush layout-animation progress once per frame via the frame finalizer
@@ -675,11 +697,16 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
 
     startObservingProgress(tag, value, scheduleFlush);
     const previousFrameTimestamp = global.__frameTimestamp;
+    const previousStartCaller = startCaller;
+    if (global._getNativeLayoutFrameLag !== undefined) {
+      startCaller ??= { frameTimestamp: previousFrameTimestamp };
+    }
     global.__frameTimestamp = startTimestamp;
     try {
       value.value = animation;
     } finally {
       global.__frameTimestamp = previousFrameTimestamp;
+      startCaller = previousStartCaller;
     }
     return animation;
   }
