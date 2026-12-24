@@ -96,6 +96,11 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
 #ifndef NDEBUG
   /// Gives the callback the native animation trace events recorded since the last call.
   void takeNativeAnimationTrace(jsi::Runtime &rt, jsi::Function callback);
+  /// The next `count` layout animation starts of the view go to the native host.
+  void armNativeLayoutStart(Tag tag, double durationMs, double delayMs, bool animatesOpacity, int count);
+  /// Cancels the last native layout command of the view.
+  void cancelNativeLayoutCommand(Tag tag);
+  void sampleNativeAnimationTarget(jsi::Runtime &rt, Tag tag, const std::string &targetName, jsi::Function callback);
 #endif
   jsi::Value setDynamicFeatureFlag(jsi::Runtime &rt, const std::string &name, bool value);
 
@@ -115,6 +120,8 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   bool hasPendingEventUpdates();
   bool hasSynchronousWritesTracker() const;
   void rewriteSynchronousProps();
+  /// The platform reports that a transaction of the surface is on the host views. UI thread only.
+  void surfaceDidMount(SurfaceId surfaceId);
   void flushLayoutAnimationOperations();
   void executeLayoutAnimationsRequests();
 
