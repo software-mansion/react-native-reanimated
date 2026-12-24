@@ -351,6 +351,11 @@ double NativeProxy::getAnimationTimestamp() {
   return static_cast<double>(output);
 }
 
+double NativeProxy::getNativeLayoutFrameLag() {
+  static const auto method = getJniMethod<jdouble()>("getNativeLayoutFrameLag");
+  return method(javaPart_.get());
+}
+
 void NativeProxy::handleEvent(
     jni::alias_ref<JString> eventName,
     jint emitterReactTag,
@@ -420,6 +425,8 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods(
 
   auto releaseViewTransitionsFunction = bindThis(&NativeProxy::releaseViewTransitions);
 
+  auto getNativeLayoutFrameLag = bindThis(&NativeProxy::getNativeLayoutFrameLag);
+
   auto synchronouslyUpdateUIPropsFunction = bindThis(&NativeProxy::synchronouslyUpdateUIProps);
 
   auto isSensorAvailableFunction = bindThis(&NativeProxy::isSensorAvailable);
@@ -446,6 +453,7 @@ PlatformDepMethodsHolder NativeProxy::getPlatformDependentMethods(
       requestRender,
       preserveMountedTags,
       releaseViewTransitionsFunction,
+      getNativeLayoutFrameLag,
       synchronouslyUpdateUIPropsFunction,
       getAnimationTimestamp,
       isSensorAvailableFunction,

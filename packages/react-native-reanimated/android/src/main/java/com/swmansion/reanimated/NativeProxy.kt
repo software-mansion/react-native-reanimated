@@ -503,6 +503,9 @@ open class NativeProxy {
     @DoNotStrip
     fun getAnimationTimestamp(): Long = animationTimestampOf(SystemClock.uptimeMillis())
 
+    @DoNotStrip
+    fun getNativeLayoutFrameLag(): Double = nativeAnimationExecutor.layoutFrameLagMs()
+
     /** Reanimated's clock at the time [uptimeMs] of `SystemClock.uptimeMillis()`. */
     private fun animationTimestampOf(uptimeMs: Long): Long =
         if (slowAnimationsEnabled) {

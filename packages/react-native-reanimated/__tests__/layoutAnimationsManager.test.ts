@@ -3497,6 +3497,191 @@ describe('LayoutAnimationsManager', () => {
       expect(manager.captureLiveLeaves([X])).toEqual({ originX: 25 });
     });
 
+    describe('while the native tracks play 20 ms behind the clock', () => {
+      const getNativeLayoutFrameLag = jest.fn();
+
+      beforeEach(() => {
+        getNativeLayoutFrameLag.mockReset().mockReturnValue(20);
+        globalThis._getNativeLayoutFrameLag = getNativeLayoutFrameLag;
+      });
+
+      afterEach(() => {
+        runFrame(1100);
+        globalThis._getNativeLayoutFrameLag = undefined;
+      });
+
+      test('each capture and build of a batch uses the time that the native tracks show', () => {
+        expect(manager.captureLiveLeaves([X])).toEqual({ originX: 20 });
+        getNativeLayoutFrameLag.mockReturnValue(0);
+        const originOf = (buildId: number) => {
+          const summary = manager.build(
+            buildId,
+            {},
+            configOf({ originX: 20 }, { originX: timing(50, 400) }),
+            LIMITS,
+            PLATFORM_RULES,
+            [X]
+          );
+          manager.releaseBuilt(buildId);
+          return summary!.originMs;
+        };
+        expect([originOf(22), originOf(23)]).toEqual([1080, 1080]);
+        expect(getNativeLayoutFrameLag).toHaveBeenCalledTimes(1);
+      });
+
+      test('the next batch reads the lag again', () => {
+        manager.captureLiveLeaves([X]);
+        getNativeLayoutFrameLag.mockReturnValue(0);
+        runFrame(1100);
+        startBatchAt(1100);
+        expect(manager.captureLiveLeaves([X])).toEqual({ originX: 25 });
+      });
+
+      test('a frame-driven start continues the live leaf from the value that it shows', () => {
+        manager.build(
+          22,
+          {},
+          configOf({ originY: 0 }, { originY: timing(40, 100) }),
+          LIMITS,
+          PLATFORM_RULES,
+          [X]
+        );
+        manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 22, [X]);
+        expect(lastProgress()).toEqual({ originX: 20, originY: 0 });
+        runFrame(1100);
+        expect(lastProgress()).toEqual({ originX: 25, originY: 8 });
+      });
+
+      test('a batch in a frame callback uses the frame timestamp with no lag', () => {
+        globalThis.__frameTimestamp = 1100;
+        expect(manager.captureLiveLeaves([X])).toEqual({ originX: 25 });
+        expect(getNativeLayoutFrameLag).not.toHaveBeenCalled();
+      });
+
+      test('the lag does not count as the time of a blocked mount', () => {
+        manager.start(
+          TAG,
+          LayoutAnimationType.LAYOUT,
+          {},
+          configOf({ originY: 0 }, { originY: timing(40, 100) })
+        );
+        getAnimationTimestamp.mockReturnValue(1116);
+        runFrame(1100);
+        expect(lastProgress()).toEqual({ originY: 8 });
+      });
+
+      test('a first frame after a blocked mount moves the start to its clock time', () => {
+        manager.start(
+          TAG,
+          LayoutAnimationType.LAYOUT,
+          {},
+          configOf({ originY: 0 }, { originY: timing(40, 100) })
+        );
+        getAnimationTimestamp.mockReturnValue(1133);
+        runFrame(1113);
+        expect(lastProgress()).toEqual({ originY: 0 });
+        runFrame(1158);
+        expect(lastProgress()).toEqual({ originY: 10 });
+      });
+
+      describe('a native start carries the lag to its mount', () => {
+        const startTimesOf = (buildId: number) => {
+          const summary = manager.build(
+            buildId,
+            {},
+            configOf({ originX: 25 }, { originX: timing(50, 400) }),
+            LIMITS,
+            PLATFORM_RULES,
+            [X]
+          );
+          manager.releaseBuilt(buildId);
+          return {
+            originMs: summary!.originMs,
+            nativeFrameLagMs: summary!.nativeFrameLagMs,
+          };
+        };
+
+        test('also when the track that gave the lag stops in the batch', () => {
+          manager.captureLiveLeaves([X]);
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          const startTimes = { originMs: 1080, nativeFrameLagMs: 20 };
+          expect([startTimesOf(22), startTimesOf(23)]).toEqual([
+            startTimes,
+            startTimes,
+          ]);
+        });
+
+        test('also from a frame callback, whose timestamp has the lag already', () => {
+          globalThis.__frameTimestamp = 1100;
+          const startTimes = { originMs: 1100, nativeFrameLagMs: 20 };
+          expect([startTimesOf(22), startTimesOf(23)]).toEqual([
+            startTimes,
+            startTimes,
+          ]);
+          expect(getNativeLayoutFrameLag).toHaveBeenCalledTimes(1);
+        });
+
+        test('also after a build in a callback of a start in the batch', () => {
+          const startTimes = { originMs: 1080, nativeFrameLagMs: 20 };
+          const nestedStartTimes: unknown[] = [];
+          const startY = (toValue: number, callback?: () => void) =>
+            manager.start(
+              TAG,
+              LayoutAnimationType.LAYOUT,
+              {},
+              configOf(
+                { originY: 0 },
+                { originY: timing(toValue, 100) },
+                callback
+              )
+            );
+          startY(40, () => nestedStartTimes.push(startTimesOf(22)));
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          startY(80);
+          expect(nestedStartTimes).toEqual([startTimes]);
+          expect(startTimesOf(23)).toEqual(startTimes);
+          expect(getNativeLayoutFrameLag).toHaveBeenCalledTimes(1);
+        });
+
+        // An error in a finalizer keeps the finalizers after it for the next frame.
+        test('and reads the clock and the lag again after a frame whose finalizers did not run', () => {
+          expect(startTimesOf(22)).toEqual({
+            originMs: 1080,
+            nativeFrameLagMs: 20,
+          });
+          runFrame(1100);
+          getAnimationTimestamp.mockReturnValue(1117);
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          expect(startTimesOf(23)).toEqual({
+            originMs: 1117,
+            nativeFrameLagMs: 0,
+          });
+        });
+
+        test('and reads the lag again in the next frame callback when the finalizers did not run', () => {
+          globalThis.__frameTimestamp = 1100;
+          expect(startTimesOf(22)).toEqual({
+            originMs: 1100,
+            nativeFrameLagMs: 20,
+          });
+          getNativeLayoutFrameLag.mockReturnValue(0);
+          globalThis.__frameTimestamp = 1117;
+          expect(startTimesOf(23)).toEqual({
+            originMs: 1117,
+            nativeFrameLagMs: 0,
+          });
+        });
+
+        test('and carries 0 on a platform with no lag', () => {
+          globalThis._getNativeLayoutFrameLag = undefined;
+          expect(startTimesOf(22)).toEqual({
+            originMs: 1100,
+            nativeFrameLagMs: 0,
+          });
+        });
+      });
+    });
+
     test('a new leaf with another end value replaces the live leaf', () => {
       const summary = manager.build(
         22,
@@ -3703,6 +3888,87 @@ describe('LayoutAnimationsManager', () => {
       expect(callback.mock.calls).toEqual([[true]]);
     });
 
+    test.each([
+      [
+        'an exit that keeps the live leaf',
+        LayoutAnimationType.EXITING,
+        () => configOf({ opacity: 1 }, { opacity: timing(0, 100) }),
+        [85, 97.5, 110, 122.5, 160],
+      ],
+      [
+        'an exit that replaces the live leaf',
+        LayoutAnimationType.EXITING,
+        () => configOf({ originX: 85 }, { originX: timing(-100, 200) }),
+        [85, 38.75, -7.5, -53.75, -100],
+      ],
+      [
+        'a layout animation that replaces the live leaf after a delay',
+        LayoutAnimationType.LAYOUT,
+        () =>
+          configOf(
+            { originX: 85 },
+            {
+              originX: onUIRuntime(() =>
+                withDelay(100, timing(0, 100) as unknown as number)
+              ),
+            }
+          ),
+        [85, 97.5, 97.5, 48.75, 0],
+      ],
+    ])(
+      '%s starts on the frame driver at the place on screen after a move to a new parent',
+      (_, type, makeNextConfig, shownOrigins) => {
+        const movedX = { ...X, offset: 60 };
+        manager.build(22, {}, makeNextConfig(), LIMITS, PLATFORM_RULES, [
+          movedX,
+        ]);
+        manager.startBuilt(TAG, type, 22, [movedX]);
+        const origins = [lastProgress().originX];
+        for (const timestamp of [1150, 1200, 1250, 1400]) {
+          runFrame(timestamp);
+          origins.push(lastProgress().originX);
+        }
+        expect(origins).toEqual(shownOrigins);
+      }
+    );
+
+    test.each([
+      ['keeps an ended leaf', [], { originX: 50, opacity: 0.5 }],
+      [
+        'leaves out an ended leaf that a later write replaced',
+        ['opacity'],
+        { originX: 50 },
+      ],
+    ])('a hand-over %s', (_, overwrittenKeys, progress) => {
+      const callback = jest.fn();
+      manager.build(
+        22,
+        {},
+        configOf(
+          { originX: 0, opacity: 1 },
+          { originX: timing(100, 400), opacity: timing(0.5, 50) },
+          callback
+        ),
+        LIMITS,
+        PLATFORM_RULES,
+        []
+      );
+      startBatchAt(1200);
+      manager.startBuilt(
+        TAG,
+        LayoutAnimationType.LAYOUT,
+        22,
+        [],
+        true,
+        overwrittenKeys
+      );
+      runFrame(1300);
+      expect(lastProgress()).toEqual(progress);
+      runFrame(1500);
+      expect(lastProgress()).toEqual({ ...progress, originX: 100 });
+      expect(callback.mock.calls).toEqual([[true]]);
+    });
+
     test('a frame-driven start that continues a live leaf after a blocked mount keeps the timeline of the build', () => {
       manager.build(
         22,
@@ -3830,6 +4096,29 @@ describe('LayoutAnimationsManager', () => {
           runFrame(frameTime);
           return lastProgress().originX as number;
         });
+
+      test('a second spring does not change the replay of a spring with a callback', () => {
+        const sample = (id: number, together: boolean) => {
+          startBatchAt(ORIGIN);
+          const config = { stiffness: 49, damping: 14, mass: 1 };
+          const originX = onUIRuntime(() => withSpring(200, config, jest.fn()));
+          const style = together
+            ? configOf(
+                { originX: 0, originY: 0 },
+                { originX, originY: onUIRuntime(() => withSpring(200, config)) }
+              )
+            : configOf({ originX: 0 }, { originX });
+          manager.build(id, {}, style, LIMITS, PLATFORM_RULES, []);
+          startBatchAt(ORIGIN + 442.5);
+          manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, id, []);
+          const values = valuesAt(framesFrom(27));
+          manager.stop(TAG);
+          return values;
+        };
+        const alone = sample(33, false);
+        expect(alone[0]).toBeGreaterThan(0);
+        expect(sample(34, true)).toEqual(alone);
+      });
 
       test.each([
         ['on a frame time', 26 * FRAME_MS],
@@ -4149,6 +4438,180 @@ describe('LayoutAnimationsManager', () => {
           ]);
         }
       );
+    });
+
+    describe('a frame-driven start of a build after its origin or beside live leaves', () => {
+      const LIVE = { buildId: 35, key: 'originX' };
+      const NEXT = 36;
+      const buildAt = (
+        timestamp: number,
+        buildId: number,
+        config: () => LayoutAnimation,
+        liveLeaves: (typeof LIVE)[] = [],
+        platformRules = PLATFORM_RULES
+      ) => {
+        startBatchAt(timestamp);
+        manager.build(buildId, {}, config, LIMITS, platformRules, liveLeaves);
+      };
+      const startNextAt = (
+        timestamp: number,
+        liveLeaves: (typeof LIVE)[] = []
+      ) => {
+        startBatchAt(timestamp);
+        manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, NEXT, liveLeaves);
+      };
+
+      afterEach(() => {
+        manager.releaseBuilt(LIVE.buildId);
+      });
+
+      describe('in the replacement lead of a live leaf', () => {
+        // The lead ends at 1132, where the replaced leaf is at 33.
+        const liveValueAt = (timestamp: number, duration: number) =>
+          expect.closeTo(33 * (1 - Math.max(0, timestamp - 1132) / duration));
+
+        beforeEach(() => {
+          buildAt(
+            1100,
+            LIVE.buildId,
+            configOf({ originX: 25 }, { originX: timing(0, 200) }),
+            [X],
+            { ...PLATFORM_RULES, replacementLeadRefreshMs: 16 }
+          );
+        });
+
+        test.each([
+          ['on time', 1110, [1126, 1150]],
+          ['in the lead', 1120, [1126, 1150]],
+          ['after the lead', 1300, [1310]],
+        ])(
+          'a start %s keeps the start of the live leaf',
+          (_, startTime, frameTimes) => {
+            const shownAt = (timestamp: number) => ({
+              originX: liveValueAt(timestamp, 200),
+              originY: expect.closeTo((40 * (timestamp - 1110)) / 400),
+            });
+            buildAt(
+              1110,
+              NEXT,
+              configOf({ originY: 0 }, { originY: timing(40, 400) }),
+              [LIVE]
+            );
+            startNextAt(startTime, [LIVE]);
+            expect(lastProgress()).toEqual(shownAt(startTime));
+            for (const frameTime of frameTimes) {
+              runFrame(frameTime);
+              expect(lastProgress()).toEqual(shownAt(frameTime));
+            }
+          }
+        );
+
+        test('a new leaf with the same end value and another duration keeps the start of the live leaf', () => {
+          buildAt(
+            1110,
+            NEXT,
+            configOf({ originX: 33 }, { originX: timing(0, 400) }),
+            [LIVE]
+          );
+          startNextAt(1110, [LIVE]);
+          for (const frameTime of [1126, 1150]) {
+            runFrame(frameTime);
+            expect(lastProgress()).toEqual({
+              originX: liveValueAt(frameTime, 400),
+            });
+          }
+        });
+      });
+
+      test('a late start plays the parts of a live sequence that the build does not replace', () => {
+        const sequence = onUIRuntime(() =>
+          withSequence(
+            timing(100, 200) as unknown as number,
+            timing(40, 200) as unknown as number
+          )
+        );
+        buildAt(
+          2000,
+          LIVE.buildId,
+          configOf({ originX: 0 }, { originX: sequence })
+        );
+        buildAt(
+          2100,
+          NEXT,
+          configOf({ originY: 0 }, { originY: timing(40, 400) }),
+          [LIVE]
+        );
+        startNextAt(2400, [LIVE]);
+        expect(lastProgress()).toEqual({ originX: 70, originY: 30 });
+      });
+
+      test('a late start continues a live spring that the build does not replace', () => {
+        const spring = onUIRuntime(() =>
+          withSpring(200, { stiffness: 49, damping: 14, mass: 1 })
+        );
+        // The closed form of this critically damped spring from 0.
+        const springValueAt = (timestamp: number) => {
+          const phase = (7 * (timestamp - 2000)) / 1000;
+          return 200 * (1 - (1 + phase) * Math.exp(-phase));
+        };
+        const shownAt = (timestamp: number) => ({
+          originX: expect.closeTo(springValueAt(timestamp), 9),
+          originY: expect.closeTo((40 * (timestamp - 2100)) / 800, 9),
+        });
+        buildAt(
+          2000,
+          LIVE.buildId,
+          configOf({ originX: 0 }, { originX: spring })
+        );
+        buildAt(
+          2100,
+          NEXT,
+          configOf({ originY: 0 }, { originY: timing(40, 800) }),
+          [LIVE]
+        );
+        startNextAt(2400, [LIVE]);
+        expect(lastProgress()).toEqual(shownAt(2400));
+        for (const frameTime of [2416, 2470, 2530, 2590]) {
+          runFrame(frameTime);
+          expect(lastProgress()).toEqual(shownAt(frameTime));
+        }
+      });
+
+      test('a late start ends each part of a sequence that ends at one time', () => {
+        const sequence = onUIRuntime(() =>
+          withSequence(
+            timing(100, 100) as unknown as number,
+            timing(60, 0) as unknown as number,
+            timing(0, 100) as unknown as number
+          )
+        );
+        buildAt(2000, NEXT, configOf({ originX: 0 }, { originX: sequence }));
+        startNextAt(2150);
+        expect(lastProgress()).toEqual({ originX: 30 });
+      });
+
+      test('a late start gives a repeat one frame beside a spring of the same transform', () => {
+        const callback = jest.fn();
+        const spring = onUIRuntime(() => withSpring(200));
+        const repeat = onUIRuntime(() =>
+          withRepeat(
+            withTiming(10, { duration: 100, easing: Easing.linear }, callback),
+            3
+          )
+        );
+        buildAt(2000, NEXT, () => ({
+          initialValues: { transform: [{ translateX: 0 }, { translateY: 0 }] },
+          animations: {
+            transform: [{ translateX: spring }, { translateY: repeat }],
+          },
+        }));
+        startNextAt(2400);
+        expect(callback.mock.calls).toEqual([[true, 10]]);
+        expect(lastProgress().transform[1]).toEqual({ translateY: 10 });
+        runFrame(2410);
+        expect(callback.mock.calls).toEqual([[true, 10]]);
+        expect(lastProgress().transform[1]).toEqual({ translateY: 1 });
+      });
     });
 
     test('an easing with mutable state: the track is the fit of the build, a later build has the same fit, and the frame driver reads the state in each frame', () => {
@@ -4725,6 +5188,64 @@ describe('LayoutAnimationsManager', () => {
           buildLive(DEGREES);
           expect(manager.captureLiveLeaves([T])).toEqual({
             transform: [{ rotate: '22.5deg' }, { translateX: 25 }],
+          });
+        });
+
+        test('a later builder call that changes the returned initial values does not move the live leaves', () => {
+          const rotation = { rotate: 0 };
+          const pose = {
+            opacity: 0,
+            transform: [rotation, { translateX: 0 }],
+          };
+          const liveLeaves = [T, { buildId: T.buildId, key: 'opacity' }];
+          startBatchAt(1000);
+          manager.build(
+            T.buildId,
+            {},
+            () =>
+              ({
+                initialValues: pose,
+                animations: {
+                  opacity: move(1),
+                  transform: [{ rotate: move(2) }, { translateX: move(100) }],
+                },
+              }) as unknown as LayoutAnimation,
+            LIMITS,
+            PLATFORM_RULES,
+            []
+          );
+          startBatchAt(1100);
+          manager.build(
+            34,
+            {},
+            () => {
+              pose.opacity = 0.5;
+              rotation.rotate = 1;
+              pose.transform[1] = { translateX: 50 };
+              return configOf({ originY: 0 }, { originY: move(40, 100) })();
+            },
+            LIMITS,
+            PLATFORM_RULES,
+            liveLeaves
+          );
+          const shown = {
+            opacity: 0.25,
+            transform: [{ rotate: 0.5 }, { translateX: 25 }],
+          };
+          expect(manager.captureLiveLeaves(liveLeaves)).toEqual(shown);
+
+          manager.startBuilt(
+            FRAME_TAG,
+            LayoutAnimationType.LAYOUT,
+            34,
+            liveLeaves
+          );
+          expect(lastProgress()).toEqual({ ...shown, originY: 0 });
+          runFrame(1200);
+          expect(lastProgress()).toEqual({
+            opacity: 0.5,
+            transform: [{ rotate: 1 }, { translateX: 50 }],
+            originY: 40,
           });
         });
 

@@ -46,6 +46,8 @@ class NativeAnimationHost final : public std::enable_shared_from_this<NativeAnim
   static std::shared_ptr<NativeAnimationHost> create(std::shared_ptr<NativeAnimationPlatform> platform);
 
   void start(AnimationRequest request, std::weak_ptr<NativeAnimationClient> client);
+  /// `NativeAnimationPlatform::viewsDidMount`. UI thread only, after each mount and before `runAfterMount`.
+  void viewsDidMount();
   /// UI thread only, after a mount of the surface of the operations. A start needs a platform pass. Runs each
   /// operation before it returns, in order, so in the platform report of the mount the mounted state, each stop,
   /// and each playback reach the screen together. It does not wait for the queued operations and reads no

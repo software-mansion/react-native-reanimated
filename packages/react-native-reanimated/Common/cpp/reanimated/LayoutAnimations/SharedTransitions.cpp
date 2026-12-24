@@ -248,10 +248,12 @@ void LayoutAnimationsProxy::collectSharedElement(
     ancestorOpacity[indexNum] = 1;
     clip[indexNum] = carrierClipOnScreen(*carried);
   } else {
-    copy = useViewsOnScreen ? shownView(node) : node->current;
-    absolutePositions = getAbsolutePositionsForRootPathView(node, useViewsOnScreen);
+    auto *capturedValues = &transaction.liveLeafValuesBefore;
+    copy = useViewsOnScreen ? shownView(node, capturedValues) : node->current;
+    absolutePositions =
+        getAbsolutePositionsForRootPathView(node, useViewsOnScreen, ScrollOffsets::APPLIED, capturedValues);
     copy.layoutMetrics.frame.origin = absolutePositions[0];
-    ancestors = collectAncestors(node, useViewsOnScreen);
+    ancestors = collectAncestors(node, useViewsOnScreen, ScrollOffsets::APPLIED, capturedValues);
     newTransform = parseParentTransforms(ancestors, absolutePositions);
     parseAncestorOpacityAndClip(ancestors, absolutePositions, ancestorOpacity[indexNum], clip[indexNum]);
   }
@@ -3401,14 +3403,27 @@ const ShadowView &LayoutAnimationsProxy::viewOnScreen(const std::shared_ptr<Ligh
   return node->current;
 }
 
-ShadowView LayoutAnimationsProxy::shownView(const std::shared_ptr<LightNode> &node) const {
-  return viewWithLiveLeafValues(viewOnScreen(node));
+ShadowView LayoutAnimationsProxy::shownView(const std::shared_ptr<LightNode> &node, LiveLeafValuesByTag *capturedValues)
+    const {
+  return viewWithLiveLeafValues(viewOnScreen(node), capturedValues);
 }
 
-ShadowView LayoutAnimationsProxy::viewWithLiveLeafValues(const ShadowView &mounted) const {
-  return nativeLayoutGroups_ && worklets::isOnUIThread(uiScheduler_)
-      ? viewWithLiveLeafValues(mounted, liveLayoutLeaves(nativeLayoutGroups_->members(mounted.tag)))
-      : mounted;
+ShadowView LayoutAnimationsProxy::viewWithLiveLeafValues(const ShadowView &mounted, LiveLeafValuesByTag *capturedValues)
+    const {
+  if (!nativeLayoutGroups_ || !worklets::isOnUIThread(uiScheduler_)) {
+    return mounted;
+  }
+  const auto capture = [&] {
+    return captureLiveLeafValues(liveLayoutLeaves(nativeLayoutGroups_->members(mounted.tag)));
+  };
+  if (!capturedValues) {
+    return viewWithLeafValues(mounted, capture());
+  }
+  auto valuesIt = capturedValues->find(mounted.tag);
+  if (valuesIt == capturedValues->end()) {
+    valuesIt = capturedValues->emplace(mounted.tag, capture()).first;
+  }
+  return viewWithLeafValues(mounted, valuesIt->second);
 }
 
 // A detached ancestor is at the root, so the path from a view to the root ends at it on screen.
@@ -3422,11 +3437,12 @@ bool LayoutAnimationsProxy::endsPathOnScreen(
 ShadowView LayoutAnimationsProxy::pathView(
     const std::shared_ptr<LightNode> &pathNode,
     const std::shared_ptr<LightNode> &node,
-    const bool useViewsOnScreen) const {
+    const bool useViewsOnScreen,
+    LiveLeafValuesByTag *capturedValues) const {
   if (const auto *carried = endsPathOnScreen(pathNode, node, useViewsOnScreen) ? runOfCarrier(pathNode) : nullptr) {
     return carrierViewOnScreen(*carried);
   }
-  return useViewsOnScreen ? shownView(pathNode) : pathNode->current;
+  return useViewsOnScreen ? shownView(pathNode, capturedValues) : pathNode->current;
 }
 
 // The offset of a scroll view moves the views in it, not the scroll view.
@@ -3445,7 +3461,8 @@ static react::Point scrollPosition(
 std::vector<react::Point> LayoutAnimationsProxy::getAbsolutePositionsForRootPathView(
     const std::shared_ptr<LightNode> &node,
     const bool useViewsOnScreen,
-    const ScrollOffsets scrollOffsets) const {
+    const ScrollOffsets scrollOffsets,
+    LiveLeafValuesByTag *capturedValues) const {
   std::vector<react::Point> viewsAbsolutePositions;
   auto currentNode = node;
   while (currentNode) {
@@ -3453,13 +3470,13 @@ std::vector<react::Point> LayoutAnimationsProxy::getAbsolutePositionsForRootPath
     const auto &componentName = currentNode->current.componentName;
     react_native_assert(componentName && "Component name is nullptr");
     react::Point viewPosition = scrollPosition(currentNode, node, scrollOffsets);
-    const auto &view = pathView(currentNode, node, useViewsOnScreen);
+    const auto &view = pathView(currentNode, node, useViewsOnScreen, capturedValues);
     const auto parent = currentNode->parent.lock();
     auto origin = view.layoutMetrics.frame.origin;
     // A screen below a header ends at the bottom of its stack. On Android, the frame of a new screen
     // can also start below the header until React Native Screens sends the native frame.
     if (parent && !strcmp(componentName, "RNSScreen") && currentNode->children.size() >= 2) {
-      const auto parentView = useViewsOnScreen ? shownView(parent) : parent->current;
+      const auto parentView = useViewsOnScreen ? shownView(parent, capturedValues) : parent->current;
       origin.y = parentView.layoutMetrics.frame.size.height - view.layoutMetrics.frame.size.height;
     }
     viewPosition += origin;
@@ -3871,13 +3888,14 @@ void LayoutAnimationsProxy::followProgressTargets(const PropsParserContext &prop
 std::vector<Ancestor> LayoutAnimationsProxy::collectAncestors(
     const std::shared_ptr<LightNode> &node,
     const bool useViewsOnScreen,
-    const ScrollOffsets scrollOffsets) const {
+    const ScrollOffsets scrollOffsets,
+    LiveLeafValuesByTag *capturedValues) const {
   std::vector<Ancestor> ancestors;
   auto currentNode = node;
   while (currentNode) {
     resolveLightNodeProps(currentNode);
     const bool endsPath = endsPathOnScreen(currentNode, node, useViewsOnScreen);
-    const auto &view = pathView(currentNode, node, useViewsOnScreen);
+    const auto &view = pathView(currentNode, node, useViewsOnScreen, capturedValues);
     const auto &props = getViewProps(view);
     auto origin = props.transformOrigin;
     const auto &viewSize = view.layoutMetrics.frame.size;

@@ -11,6 +11,7 @@
 #include <react/renderer/mounting/ShadowView.h>
 
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -41,11 +42,18 @@ std::optional<NativeLayoutRefusal> nativeLayoutSummaryRefusal(
 
 struct NativeLayoutTracks {
   double originTimestampMs;
+  double frameLagMs;
   std::vector<native_animation::AnimationTrack> tracks;
 };
 
 /// The leaves whose tracks are `tracks`.
 LiveLayoutLeaves liveLayoutLeaves(const std::vector<native_animation::TrackKey> &tracks);
+
+/// The keys of the ended `tracks` whose end value `view` does not have any more, because of a later write.
+std::vector<std::string> overwrittenLeafKeys(
+    const std::vector<native_animation::AnimationTrack> &tracks,
+    const facebook::react::ShadowView &view,
+    const native_animation::NativeAnimationHost &host);
 
 /// The values that the live leaves of a view have. A key with no live leaf has no value.
 struct LiveLeafValues {

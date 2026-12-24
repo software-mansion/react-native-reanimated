@@ -9,6 +9,7 @@
 #include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
+#include <reanimated/LayoutAnimations/NativeLayoutTracks.h>
 #include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 #include <reanimated/LayoutAnimations/SharedTransitionValuesFactory.h>
 
@@ -515,7 +516,8 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
     const Tag parentTag,
     const std::optional<double> opacity,
     const LayoutAnimationType type,
-    const RegisteredLayoutAnimation &registration) const {
+    const RegisteredLayoutAnimation &registration,
+    const react::Point frameOffset) const {
   auto currentView = before;
   AnimatedLayoutKeys frameWrittenKeys;
   const auto activeAnimationIt = layoutAnimations_.find(tag);
@@ -552,6 +554,7 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
           .opacity = opacity,
           .type = type,
           .registration = registration,
+          .frameOffset = frameOffset,
           .frameWrittenKeys = frameWrittenKeys,
       });
   return currentView;
@@ -584,7 +587,8 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         managedStart->parentTag,
         managedStart->opacity,
         managedStart->type,
-        managedStart->registration);
+        managedStart->registration,
+        managedStart->frameOffset);
     return PreparedLayoutAnimationStart{
         .start = std::move(*managedStart),
         .window = window_,
@@ -608,7 +612,8 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         progressStart->parentTag,
         std::nullopt,
         LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS,
-        {.config = progressStart->config});
+        {.config = progressStart->config},
+        {});
     return std::monostate{};
   }
   const auto cancellation = std::get<LayoutAnimationCancellation>(operation);
@@ -667,15 +672,20 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
       layoutAnimationsManager_->cancelLayoutAnimation(uiRuntime_, start.tag);
     }
 
-    const bool started = start.buildId
-        ? layoutAnimationsManager_->startBuiltLayoutAnimation(
-              uiRuntime_, start.tag, start.type, *start.buildId, start.liveLeaves, start.isNativeHandover)
-        : layoutAnimationsManager_->startLayoutAnimation(
-              uiRuntime_,
-              start.tag,
-              start.type,
-              layoutAnimationValues(start, start.before, window),
-              start.registration.config);
+    const bool started = start.buildId ? layoutAnimationsManager_->startBuiltLayoutAnimation(
+                                             uiRuntime_,
+                                             start.tag,
+                                             start.type,
+                                             *start.buildId,
+                                             start.liveLeaves,
+                                             start.isNativeHandover,
+                                             overwrittenLeafKeys(start.endedTracks, start.after, *nativeAnimationHost_))
+                                       : layoutAnimationsManager_->startLayoutAnimation(
+                                             uiRuntime_,
+                                             start.tag,
+                                             start.type,
+                                             layoutAnimationValues(start, start.before, window),
+                                             start.registration.config);
     if (!started) {
       endLayoutAnimation(start.tag, start.type == LayoutAnimationType::EXITING);
       hasFailedStart = true;
@@ -1121,6 +1131,9 @@ std::optional<ShadowView> LayoutAnimationsProxy::reparentPendingLayoutAnimations
     }
     start->parentTag = parentTag;
     start->before.layoutMetrics.frame.origin += offset;
+    if (start->buildId) {
+      start->frameOffset += offset;
+    }
     start->after = newView;
     currentView = start->before;
   }

@@ -58,6 +58,7 @@ import {
   startRefusalsOf,
   layoutRefusalOf,
   summarize,
+  builderCalls,
   callbacks,
   layoutOf,
   Scene,
@@ -114,6 +115,7 @@ describe('native layout starts after the mount of the final state', () => {
       const tag = await renderBox();
       await render(<Scene left={END_LEFT} />);
       await wait(DURATION / 2);
+      expect(builderCalls).toBe(1);
 
       const trace = await takeTrace();
       const events = trace.filter((event) => event.tag === tag);

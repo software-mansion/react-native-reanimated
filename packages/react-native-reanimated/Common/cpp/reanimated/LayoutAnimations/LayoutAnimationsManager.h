@@ -144,14 +144,16 @@ class LayoutAnimationsManager {
       const NativeLayoutLimits &limits,
       const NativeLayoutPlatformRules &platformRules,
       const LiveLayoutLeaves &liveLeaves);
-  /// Starts the frame-driven animation of the build. It continues the `liveLeaves` of the view.
+  /// Starts the frame-driven animation of the build. It continues the `liveLeaves` of the view and leaves out the
+  /// leaves of the build with `overwrittenKeys`.
   bool startBuiltLayoutAnimation(
       jsi::Runtime &rt,
       int tag,
       LayoutAnimationType type,
       uint64_t buildId,
       const LiveLayoutLeaves &liveLeaves,
-      bool isNativeHandover);
+      bool isNativeHandover,
+      const std::vector<std::string> &overwrittenKeys);
   /// Gives the result to the callback of a build that plays natively.
   void finishBuiltLayoutAnimation(jsi::Runtime &rt, uint64_t buildId, bool finished);
   void releaseBuiltLayoutAnimation(jsi::Runtime &rt, uint64_t buildId);
@@ -177,6 +179,7 @@ class LayoutAnimationsManager {
   static jsi::Object toJSValue(jsi::Runtime &rt, const NativeLayoutLimits &limits);
   static jsi::Object toJSValue(jsi::Runtime &rt, const NativeLayoutPlatformRules &platformRules);
   static jsi::Array toJSValue(jsi::Runtime &rt, const LiveLayoutLeaves &liveLeaves);
+  static jsi::Array toJSValue(jsi::Runtime &rt, const std::vector<std::string> &keys);
 
   std::shared_ptr<SharedTransitionManager> sharedTransitionManager_;
   std::unordered_map<int, RegisteredLayoutAnimation> enteringAnimationsForNativeID_;

@@ -137,6 +137,7 @@ struct JNativeAnimationExecutor : JavaClass<JNativeAnimationExecutor> {
       const jlong generation,
       const jdouble passTimestampMs,
       const jdouble originTimestampMs,
+      const jdouble frameLagMs,
       const alias_ref<JArrayInt> &interruptedTargets,
       const alias_ref<JArrayInt> &trackInts,
       const alias_ref<JArrayDouble> &trackDoubles) const {
@@ -147,6 +148,7 @@ struct JNativeAnimationExecutor : JavaClass<JNativeAnimationExecutor> {
                                        jint,
                                        jint,
                                        jlong,
+                                       jdouble,
                                        jdouble,
                                        jdouble,
                                        alias_ref<JArrayInt>,
@@ -161,6 +163,7 @@ struct JNativeAnimationExecutor : JavaClass<JNativeAnimationExecutor> {
         generation,
         passTimestampMs,
         originTimestampMs,
+        frameLagMs,
         interruptedTargets,
         trackInts,
         trackDoubles);

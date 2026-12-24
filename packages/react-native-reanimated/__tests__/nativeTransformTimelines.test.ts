@@ -19,7 +19,7 @@ import {
   advanceNativeLeaf,
   currentOfNativeLeaf,
   relateToLiveLeaf,
-  replayTimesOfLeaves,
+  replayTimesOf,
   summarizeNativeLeaf,
 } from '../src/layoutReanimation/nativeLeaves';
 
@@ -657,11 +657,14 @@ describe('a live leaf whose operations have two timelines', () => {
     );
   });
 
-  test('the replay times of a leaf are the phase ends of each operation', () => {
+  test('the replay times of each operation are its own phase ends', () => {
     const leaf = onUIRuntime(() => [
       { rotate: withDelay(300, timing(1, 500)) },
       { translateY: withSequence(timing(-40, 200), timing(0, 300)) },
     ]) as unknown as TransformOperationLeaf[];
-    expect(replayTimesOfLeaves([leaf], 0, 1000)).toEqual([200, 300]);
+    const replayTimes = leaf.map((operation) =>
+      replayTimesOf(Object.values(operation)[0].__nativeTiming, 0, 1000)
+    );
+    expect(replayTimes).toEqual([[300], [200]]);
   });
 });

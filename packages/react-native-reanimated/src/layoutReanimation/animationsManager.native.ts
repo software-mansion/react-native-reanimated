@@ -18,6 +18,7 @@ import type {
   NativeLayoutLimits,
   NativeLayoutPlatformRules,
   NativeLeafTrack,
+  NestedObjectValues,
   Mutable,
   SharedValue,
   Timestamp,
@@ -35,7 +36,7 @@ import {
   leverOf,
   relateToLiveLeaf,
   REPLACEMENT_LEAD_SEGMENT_COUNT,
-  replayTimesOfLeaves,
+  replayTimesOf,
   segmentCountOf,
   summarizeNativeLeaf,
   withReplacementLead,
@@ -46,8 +47,12 @@ const TAG_OFFSET = 1e9;
 // (at 60 Hz) late.
 const MIN_BLOCKED_TIME = 33;
 
-type LayoutAnimationStart = {
+type LayoutBatch = {
   timestamp: Timestamp;
+  nativeFrameLagMs?: number;
+};
+
+type LayoutAnimationStart = LayoutBatch & {
   firstFrameTimestamp?: Timestamp;
 };
 
@@ -137,6 +142,19 @@ type LayoutAnimationBuild = {
   hasCallbackResult?: boolean;
 };
 
+/** A builder can change the initial values that it returned before. */
+function snapshotInitialValues(
+  initialValues: LayoutAnimation['initialValues']
+): Record<string, unknown> {
+  'worklet';
+  const snapshot: Record<string, unknown> = { ...initialValues };
+  const { transform } = snapshot;
+  if (Array.isArray(transform)) {
+    snapshot.transform = transform.map((operation) => ({ ...operation }));
+  }
+  return snapshot;
+}
+
 /**
  * An estimate, from 60 fps videos of an iPhone: the screen shows the first
  * frame of a new native track this many refreshes after the refresh at or after
@@ -211,6 +229,28 @@ function callLayoutCallback(
   }
 }
 
+function withoutLeaves(
+  build: LayoutAnimationBuild,
+  keys: string[]
+): LayoutAnimationBuild {
+  'worklet';
+  if (!build.style || keys.length === 0) {
+    return build;
+  }
+  const isKept = ([key]: [string, unknown]) => !keys.includes(key);
+  const { initialValues, animations } = build.style;
+  return {
+    ...build,
+    style: {
+      ...build.style,
+      initialValues: Object.fromEntries(
+        Object.entries(initialValues).filter(isKept)
+      ),
+      animations: Object.fromEntries(Object.entries(animations).filter(isKept)),
+    },
+  };
+}
+
 function createLayoutAnimationManager(): LayoutAnimationsManager {
   'worklet';
   const currentAnimationForTag = new Map();
@@ -220,14 +260,47 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
 
   // Read the clock once for all layout starts before the next frame.
   let layoutAnimationStart: LayoutAnimationStart | undefined;
+  let frameBatch: LayoutBatch | undefined;
   const getLayoutAnimationStart = () => {
     if (layoutAnimationStart === undefined) {
       layoutAnimationStart = { timestamp: global._getAnimationTimestamp() };
-      globalThis.requestAnimationFrameFinalizer(() => {
+      frameBatch = undefined;
+      // Worklets can defer a finalizer after an error. Frame callbacks still run.
+      const requestReset =
+        global._getNativeLayoutFrameLag === undefined
+          ? globalThis.requestAnimationFrameFinalizer
+          : globalThis.requestAnimationFrame;
+      requestReset(() => {
         layoutAnimationStart = undefined;
       });
     }
     return layoutAnimationStart;
+  };
+
+  const getFrameBatch = (timestamp: Timestamp) => {
+    if (frameBatch?.timestamp !== timestamp) {
+      frameBatch = { timestamp };
+    }
+    return frameBatch;
+  };
+
+  // `startStyle` replaces `__frameTimestamp` while it starts an animation.
+  let startCaller: { frameTimestamp: Timestamp | undefined } | undefined;
+
+  // A start can stop the tracks that supply the lag for this batch.
+  const getNativeFrameLag = () => {
+    if (global._getNativeLayoutFrameLag === undefined) {
+      return 0;
+    }
+    const frameTimestamp = startCaller
+      ? startCaller.frameTimestamp
+      : global.__frameTimestamp;
+    const batch =
+      frameTimestamp === undefined
+        ? getLayoutAnimationStart()
+        : getFrameBatch(frameTimestamp);
+    batch.nativeFrameLagMs ??= global._getNativeLayoutFrameLag();
+    return batch.nativeFrameLagMs;
   };
 
   // Flush layout-animation progress once per frame via the frame finalizer
@@ -296,6 +369,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       liveLeaves: LiveLayoutLeaf[]
     ): LayoutAnimationBuildSummary | undefined {
       const originMs = getStartTimestamp();
+      const nativeFrameLagMs = getNativeFrameLag();
       let built: LayoutAnimation;
       try {
         built = config(yogaValues);
@@ -303,9 +377,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         builds.set(buildId, { error, originMs });
         return undefined;
       }
+      const initialValues = snapshotInitialValues(built.initialValues);
       const animations: Record<string, unknown> = { ...built.animations };
       const style: LayoutAnimation = {
-        initialValues: built.initialValues,
+        initialValues,
         animations,
         callback: (finished) => built.callback?.(finished),
       };
@@ -315,10 +390,6 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         mountStart: getMountStart(),
       };
       builds.set(buildId, build);
-      const initialValues = (style.initialValues ?? {}) as Record<
-        string,
-        unknown
-      >;
       const keys = Object.keys(animations);
       const { transform } = animations;
       const refusalOf = (
@@ -326,6 +397,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         refusedTarget: LayoutAnimationBuildSummary['refusedTarget'] = null
       ): LayoutAnimationBuildSummary => ({
         originMs,
+        nativeFrameLagMs,
         exceededLimit,
         refusedTarget,
         hasInitialOnlyKeys: false,
@@ -409,6 +481,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       }
       return {
         originMs,
+        nativeFrameLagMs,
         exceededLimit: null,
         refusedTarget: null,
         hasInitialOnlyKeys: Object.keys(initialValues).some(
@@ -437,9 +510,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       type: LayoutAnimationType,
       buildId: number,
       liveLeaves: LiveLayoutLeaf[],
-      isNativeHandover = false
+      isNativeHandover = false,
+      overwrittenKeys: string[] = []
     ): boolean {
-      const build = builds.get(buildId)!;
+      const build = withoutLeaves(builds.get(buildId)!, overwrittenKeys);
       builds.delete(buildId);
       try {
         const mountStart = isNativeHandover
@@ -452,8 +526,8 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           return failStart(tag, build.error);
         }
         const animation = startStyle(tag, type, build.style, build.originMs);
-        replayToStart(tag, build.style, build.originMs);
-        showStart(tag, build.originMs);
+        keepReplacementLeads(tag, liveLeaves, build.originMs);
+        showStart(tag, animation, build.originMs);
         if (mountStart) {
           startAtLateFirstFrame(animation, mountStart);
         }
@@ -532,6 +606,9 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     const values: Record<string, unknown> = {};
     for (const liveLeaf of liveLeaves) {
       const leaf = advanceLiveLeaf(liveLeaf, now);
+      if (liveLeaf.offset) {
+        showAtOffset(leaf as AnimationObject, liveLeaf.offset);
+      }
       animations[liveLeaf.key] = leaf;
       values[liveLeaf.key] = currentOfNativeLeaf(leaf);
     }
@@ -542,27 +619,66 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   }
 
   /**
-   * A start after the origin of its build gets the frames that the frame driver
-   * needs to reach the start on the timeline of the build: a delay starts its
-   * animation in the frame of its end, and a spring moves no more than 64 ms in
-   * one frame.
+   * Makes `current` of a scalar leaf its own value plus `offset`. Each start
+   * and each frame of the leaf runs on its own value. A start can replace
+   * `onFrame`.
    */
-  function replayToStart(
+  function showAtOffset(leaf: AnimationObject, offset: number) {
+    const { onStart, onFrame } = leaf;
+    const moveCurrent = (distance: number) => {
+      leaf.current = (leaf.current as number) + distance;
+    };
+    const showFramesAtOffset = () => {
+      const { onFrame: onOwnFrame } = leaf;
+      leaf.onFrame = (self: AnimationObject, timestamp) => {
+        moveCurrent(-offset);
+        const finished = onOwnFrame(self, timestamp);
+        moveCurrent(offset);
+        return finished;
+      };
+    };
+    leaf.onStart = (
+      self: AnimationObject,
+      value: number,
+      timestamp,
+      previousAnimation
+    ) => {
+      moveCurrent(-offset);
+      leaf.onFrame = onFrame;
+      onStart(self, value - offset, timestamp, previousAnimation);
+      moveCurrent(offset);
+      showFramesAtOffset();
+    };
+    moveCurrent(offset);
+    showFramesAtOffset();
+  }
+
+  /**
+   * The first frame of a start runs at the origin of its build and moves a
+   * later start of a timing to that origin. A timing that continues a live leaf
+   * in its replacement lead gets the start of that leaf again, and shows its
+   * start value until then.
+   */
+  function keepReplacementLeads(
     tag: number,
-    style: LayoutAnimation,
+    liveLeaves: LiveLayoutLeaf[],
     originMs: number
   ) {
-    const animation = mutableValuesForTag.get(tag)?._animation;
-    if (!animation) {
-      return;
-    }
-    const leaves = Object.values(style.animations) as NativeLeaf[];
-    for (const replayTime of replayTimesOfLeaves(
-      leaves,
-      originMs,
-      getStartTimestamp()
-    )) {
-      animation.onFrame(animation, replayTime);
+    for (const { buildId, key } of liveLeaves) {
+      const start = builds.get(buildId)!.starts?.[key];
+      const leaf: AnimationObject | undefined =
+        currentAnimationForTag.get(tag)?.[key];
+      if (!start || !leaf || leaf.finished || !(leaf.elapsedAtStart < 0)) {
+        continue;
+      }
+      leaf.setStartTime?.(leaf, originMs);
+      const { onFrame } = leaf;
+      leaf.onFrame = (self: AnimationObject, timestamp) => {
+        if (timestamp >= start.originMs) {
+          self.onFrame = onFrame;
+        }
+        return onFrame(self, Math.max(timestamp, start.originMs));
+      };
     }
   }
 
@@ -570,15 +686,50 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
    * The first frame of a start shows the origin of its build. A start after
    * that origin shows its own time.
    */
-  function showStart(tag: number, originMs: number) {
+  function showStart(
+    tag: number,
+    animation: MovableStyleLayoutAnimation,
+    originMs: number
+  ) {
     const value = mutableValuesForTag.get(tag);
-    const animation = value?._animation;
     const now = getStartTimestamp();
-    if (!value || !animation || now <= originMs) {
+    if (value?._animation !== animation || now <= originMs) {
       return;
     }
+    replayBeforeNextFrame(animation.styleAnimations, originMs, now);
     animation.onFrame(animation, now);
     value._value = animation.current;
+  }
+
+  /**
+   * The next frame of each leaf first plays the frames that the leaf needs to
+   * reach `now` on the timeline of the build: a delay starts its animation in
+   * the frame of its end, and a spring moves no more than 64 ms in one frame.
+   */
+  function replayBeforeNextFrame(
+    entry: NestedObjectValues<AnimationObject>,
+    originMs: number,
+    now: number
+  ) {
+    if (Array.isArray(entry) || entry.onFrame === undefined) {
+      for (const child of Object.values(entry)) {
+        replayBeforeNextFrame(child, originMs, now);
+      }
+      return;
+    }
+    const leaf = entry as AnimationObject;
+    if (leaf.finished) {
+      return;
+    }
+    const replayTimes = replayTimesOf(leaf.__nativeTiming, originMs, now);
+    const { onFrame } = leaf;
+    leaf.onFrame = (self: AnimationObject, timestamp) => {
+      self.onFrame = onFrame;
+      return (
+        replayTimes.some((replayTime) => onFrame(self, replayTime)) ||
+        onFrame(self, timestamp)
+      );
+    };
   }
 
   function mountStartOfNewBuild(
@@ -599,7 +750,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   }
 
   function getStartTimestamp(): number {
-    return global.__frameTimestamp ?? getLayoutAnimationStart().timestamp;
+    return (
+      global.__frameTimestamp ??
+      getLayoutAnimationStart().timestamp - getNativeFrameLag()
+    );
   }
 
   function failStart(tag: number, error: unknown) {
@@ -654,11 +808,16 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
 
     startObservingProgress(tag, value, scheduleFlush);
     const previousFrameTimestamp = global.__frameTimestamp;
+    const previousStartCaller = startCaller;
+    if (global._getNativeLayoutFrameLag !== undefined) {
+      startCaller ??= { frameTimestamp: previousFrameTimestamp };
+    }
     global.__frameTimestamp = startTimestamp;
     try {
       value.value = animation;
     } finally {
       global.__frameTimestamp = previousFrameTimestamp;
+      startCaller = previousStartCaller;
     }
     return animation;
   }

@@ -849,8 +849,9 @@ type TimedTrack = {
   /** From the start to the end of the track in the trace, on the sample clock. */
   played: Band;
   /**
-   * Android: the time of the start pass on the sample clock. A start writes the
-   * value of that time.
+   * Android: the time on the sample clock whose value the start pass writes. In
+   * the buffer stuffing recovery of Android 17 it is one frame before the
+   * pass.
    */
   startPassMs?: number;
   /**
@@ -1049,9 +1050,9 @@ const hasStartPass = (
   track.replaced !== undefined && track.startPassMs !== undefined;
 
 /**
- * Android: the pass time of a track that replaced a track, for a read after its
- * `TrackStarted` that shows a frame before it. The read shows the value of that
- * time.
+ * Android: the `startPassMs` of a track that replaced a track, for a read after
+ * its `TrackStarted` that shows a frame before it. The read shows the value of
+ * that time.
  */
 function shownPassMsAt(readTimeMs: number, tracks: NativeTrack[]) {
   const passesMs = tracks
@@ -1141,9 +1142,7 @@ export function readResidualOf(
     ),
     ...tracks
       .filter(hasStartPass)
-      .filter(({ startPassMs }) =>
-        showsFirstFrameAfter(readTimeMs, startPassMs)
-      )
+      .filter(({ played }) => showsFirstFrameAfter(readTimeMs, played.from))
       .map(({ startPassMs }) => ({ from: startPassMs, to: startPassMs })),
   ];
   const fromStartPass = startPassBands
@@ -2401,7 +2400,7 @@ export function expectFrameTimeline(
     offTimeline.length === 0
       ? ''
       : [
-          `${describeLeaf(record)} of ${record.box}: start call at ${record.start?.timeMs} ms, adopted start at ${record.adoptedStart?.timeMs} ms, computed phase starts at ${starts.join()} ms, first frames at ${record.frames
+          `${describeLeaf(record)} of ${record.box}: start call at ${record.start?.timeMs} ms, adopted start at ${record.adoptedStart?.timeMs} ms, start shifts [${record.startShifts.map(describeShift).join()}], computed phase starts at ${starts.join()} ms, first frames at ${record.frames
             .slice(0, 3)
             .map(({ timeMs }) => timeMs)
             .join()} ms`,
@@ -2415,6 +2414,9 @@ export function expectFrameTimeline(
   };
 }
 
+const describeShift = ({ frame, startMs }: StartShift) =>
+  `to ${startMs} ms before frame ${frame}`;
+
 function startsLateOf(starts: number[], timeline: Timeline) {
   const declaredStarts = declaredStartsOf(timeline);
   return starts.map(
@@ -2423,7 +2425,7 @@ function startsLateOf(starts: number[], timeline: Timeline) {
 }
 
 function replayOf({ record, timeline, replaced }: FrameCheck): FrameReplay {
-  const { box, start, adoptedStart, frames } = record;
+  const { box, start, adoptedStart, startShifts, frames } = record;
   const startMs = (adoptedStart ?? start)?.timeMs;
   if (startMs === undefined) {
     throw new Error(
@@ -2434,6 +2436,7 @@ function replayOf({ record, timeline, replaced }: FrameCheck): FrameReplay {
     timeline,
     startMs,
     frames.map(({ timeMs }) => timeMs),
+    startShifts,
     replaced && replayedValueOf(replaced)
   );
 }
@@ -2475,27 +2478,46 @@ type FrameReplay = { values: number[]; starts: number[] };
  * one gets its first frame after that frame (`sequence` of `withSequence`); a
  * delay before the first move runs the animation that its animation replaced,
  * and the move starts at the value of the frame before it (`delay` of
- * `withDelay`). `replacedValueAt` is the value of the replaced animation after
- * its frame of a time.
+ * `withDelay`). A shift moves the start of the phase that runs and of the
+ * delays directly before it, and a delay that it moves gives the replaced
+ * animation frame times that are earlier by the length of the shift
+ * (`setStartTime` of each animation). `replacedValueAt` is the value of the
+ * replaced animation after its frame of a time.
  */
 export function replayFrames(
   { from, phases }: Timeline,
   startMs: number,
   frameTimes: number[],
+  startShifts: StartShift[],
   replacedValueAt?: (timeMs: number) => number
 ): FrameReplay {
   const starts = [startMs];
   let value = from;
   let moveStart = from;
   let hasMoved = false;
-  const values = frameTimes.map((timeMs) => {
+  let replacedLagMs = 0;
+  const shiftStart = (shiftedMs: number) => {
+    const phase = starts.length - 1;
+    if (!phases[phase].move) {
+      replacedLagMs += shiftedMs - starts[phase];
+    }
+    let first = phase;
+    while (first > 0 && !phases[first - 1].move) {
+      first--;
+    }
+    starts.fill(shiftedMs, first);
+  };
+  const values = frameTimes.map((timeMs, frame) => {
+    startShifts
+      .filter((shift) => shift.frame === frame)
+      .forEach((shift) => shiftStart(shift.startMs));
     while (starts.length <= phases.length) {
       const phase = starts.length - 1;
       const { durationMs, move } = phases[phase];
       if (!move) {
         if (timeMs - starts[phase] < durationMs) {
           if (replacedValueAt && !hasMoved) {
-            value = moveStart = replacedValueAt(timeMs);
+            value = moveStart = replacedValueAt(timeMs - replacedLagMs);
           }
           break;
         }
@@ -2742,6 +2764,7 @@ type FrameAnimation = {
     previous: unknown
   ) => void;
   onFrame: (animation: FrameAnimation, now: number) => boolean;
+  setStartTime?: (animation: FrameAnimation, now: number) => void;
 };
 
 /**
@@ -3307,6 +3330,18 @@ function planOf<TValue extends LeafValue>(
 }
 
 /**
+ * A call of `setStartTime` of a leaf that started. The layout animations
+ * manager makes it before the first scheduled frame when that frame is late
+ * (`startAtLateFirstFrame`).
+ */
+export type StartShift = {
+  /** The index of the first frame after the call. */
+  frame: number;
+  /** The start time of the leaf after the call. */
+  startMs: number;
+};
+
+/**
  * What the frame driver did with one leaf of one build of an animation of
  * `frameRecordedOf`. The times are on the animation clock. A value has the unit
  * that the frame driver wrote.
@@ -3328,6 +3363,8 @@ export type FrameRecord = {
    * it replaced, which had its end value (`onStart` of `withTiming`).
    */
   adoptedStart?: { timeMs: number; value: number | string };
+  /** The shifts since the start call, in the order of the calls. */
+  startShifts: StartShift[];
   /**
    * Each frame that the leaf got, with the value that it wrote and the time of
    * the animation clock when its frame function ran.
@@ -3386,7 +3423,7 @@ const START_CALL_TIME = '__nativeLayoutStartCallTimeMs';
 export function frameRecordedOf(box: string, animation: AnimationSource) {
   return withPreparedLeaves(animation, (leaf, place, values) => {
     'worklet';
-    const { onStart } = leaf;
+    const { onStart, setStartTime } = leaf;
     if (!onStart || !leaf.onFrame) {
       return;
     }
@@ -3396,7 +3433,13 @@ export function frameRecordedOf(box: string, animation: AnimationSource) {
         layoutValues[name] = value;
       }
     }
-    const record: FrameRecord = { box, ...place, frames: [], layoutValues };
+    const record: FrameRecord = {
+      box,
+      ...place,
+      startShifts: [],
+      frames: [],
+      layoutValues,
+    };
     const replaced = [...frameRecords.value]
       .reverse()
       .find((each) => each.box === box && isSameLeaf(each, place));
@@ -3418,6 +3461,7 @@ export function frameRecordedOf(box: string, animation: AnimationSource) {
         value,
         replacedFrames: replaced?.frames.length ?? 0,
       };
+      record.startShifts = [];
       (globalThis as Record<string, unknown>)[START_CALL_TIME] = now;
       if (self.startTime !== undefined && self.startTime !== now) {
         record.adoptedStart = {
@@ -3443,6 +3487,15 @@ export function frameRecordedOf(box: string, animation: AnimationSource) {
         self.onFrame = recordedOnFrame;
       }
     };
+    if (setStartTime) {
+      leaf.setStartTime = (self, now) => {
+        setStartTime(self, now);
+        record.startShifts.push({
+          frame: record.frames.length,
+          startMs: self.startTime ?? now,
+        });
+      };
+    }
   });
 }
 

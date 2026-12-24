@@ -10,6 +10,8 @@ namespace reanimated {
 struct LiveLayoutLeaf {
   uint64_t buildId;
   std::string key;
+  /// How far the origin of the view moved to a new parent on the axis of the leaf since the build.
+  double offset = 0;
 };
 
 using LiveLayoutLeaves = std::vector<LiveLayoutLeaf>;

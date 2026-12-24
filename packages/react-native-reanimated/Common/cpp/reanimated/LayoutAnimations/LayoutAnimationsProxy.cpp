@@ -869,6 +869,8 @@ void LayoutAnimationsProxy::updateLightTree(
     }
   }
 
+  // The starts of native groups run after this loop.
+  const bool mayHaveNativeGroups = nativeLayoutGroups_ && nativeLayoutGroups_->hasGroups();
   for (auto &mutation : mutations) {
     maybeUpdateWindowDimensions(mutation);
     switch (mutation.type) {
@@ -881,7 +883,7 @@ void LayoutAnimationsProxy::updateLightTree(
         const auto tag = mutation.newChildShadowView.tag;
         // Checked per mutation, as an Insert can transfer a config.
         const bool mayAnimate = !node->isCarrier() &&
-            (hasLayoutAnimationRecords() || (nativeLayoutGroups_ && nativeLayoutGroups_->hasGroups()) ||
+            (hasLayoutAnimationRecords() || mayHaveNativeGroups ||
              layoutAnimationsManager_->hasLayoutAnimationConfigs(LAYOUT));
         const bool hasNewProps = mutation.oldChildShadowView.props != mutation.newChildShadowView.props;
         RegisteredLayoutAnimation animation;
@@ -1015,6 +1017,7 @@ void LayoutAnimationsProxy::updateLightTree(
           }
           const auto finalView =
               node->placement() == CarrierPlacement::NESTED ? movedCarrierTarget(tag, offset) : node->current;
+          auto mountedOffset = offset;
           if (const auto currentView = reparentLayoutAnimation(tag, mutation.parentTag, finalView, offset)) {
             filteredMutations.push_back(
                 ShadowViewMutation::InsertMutation(mutation.parentTag, *currentView, hostIndex));
@@ -1031,7 +1034,13 @@ void LayoutAnimationsProxy::updateLightTree(
             if (!propsChanged) {
               view.props = propsOfMountedView(view);
             }
+            mountedOffset = updatedViewIt == updatedViews.end()
+                ? react::Point{}
+                : view.layoutMetrics.frame.origin - updatedViewIt->second.layoutMetrics.frame.origin;
             filteredMutations.push_back(ShadowViewMutation::InsertMutation(mutation.parentTag, view, hostIndex));
+          }
+          if (nativeLayoutGroups_) {
+            nativeLayoutGroups_->moveOrigin(tag, mountedOffset);
           }
         } else if (entering.config) {
           transaction.entering.push_back({node, entering});
@@ -1873,8 +1882,8 @@ bool LayoutAnimationsProxy::startNativePlayback(ManagedLayoutAnimationStart &sta
 #endif
     return false;
   }
-  auto &[originTimestampMs, tracks] = std::get<NativeLayoutTracks>(build);
-  native_animation::AnimationRequest request{handle, originTimestampMs, std::move(tracks)};
+  auto &[originTimestampMs, frameLagMs, tracks] = std::get<NativeLayoutTracks>(build);
+  native_animation::AnimationRequest request{handle, originTimestampMs, std::move(tracks), frameLagMs};
 
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   auto &tracksWithoutFrameUpdate = nativeTracksWithoutFrameUpdate_[tag];
@@ -1890,6 +1899,8 @@ bool LayoutAnimationsProxy::startNativePlayback(ManagedLayoutAnimationStart &sta
        .transactionNumber = currentPull_.transactionNumber,
        .layoutAnimationType = toString(start.type)});
 #endif
+  nativeLayoutGroups_->moveOrigin(
+      tag, start.after.layoutMetrics.frame.origin - start.before.layoutMetrics.frame.origin);
   if (const auto oldGroupEnd = nativeLayoutGroups_->start(request, start.type, start.registration.config)) {
     pendingNativeBuildEnds_.push_back(*oldGroupEnd);
   }
@@ -1902,11 +1913,21 @@ jsi::Value LayoutAnimationsProxy::buildLayoutAnimation(ManagedLayoutAnimationSta
   start.buildId = makeBuildId();
   const auto liveTracks = nativeLayoutGroups_->members(start.tag);
   start.liveLeaves = liveLayoutLeaves(liveTracks);
+  if (!start.liveLeaves.empty()) {
+    const auto originOffset = nativeLayoutGroups_->originOffset(start.tag);
+    for (auto &leaf : start.liveLeaves) {
+      if (leaf.key == "originX") {
+        leaf.offset = originOffset.x;
+      } else if (leaf.key == "originY") {
+        leaf.offset = originOffset.y;
+      }
+    }
+  }
   if (start.type == LayoutAnimationType::EXITING) {
     std::ranges::move(
-        liveLayoutLeaves(nativeLayoutGroups_->endedMembers(start.tag)), std::back_inserter(start.liveLeaves));
+        liveLayoutLeaves(nativeLayoutGroups_->endedMembers(start.before)), std::back_inserter(start.liveLeaves));
   }
-  const auto capturedView = viewWithLiveLeafValues(start.before, start.liveLeaves);
+  const auto capturedView = viewWithLeafValues(start.before, captureLiveLeafValues(start.liveLeaves));
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   for (const auto &track : liveTracks) {
     const auto capturedValue = leafValue(track.target, capturedView);
@@ -1931,13 +1952,14 @@ jsi::Value LayoutAnimationsProxy::buildLayoutAnimation(ManagedLayoutAnimationSta
       start.liveLeaves);
 }
 
-ShadowView LayoutAnimationsProxy::viewWithLiveLeafValues(const ShadowView &mounted, const LiveLayoutLeaves &liveLeaves)
-    const {
+LiveLeafValues LayoutAnimationsProxy::captureLiveLeafValues(const LiveLayoutLeaves &liveLeaves) const {
   if (liveLeaves.empty()) {
-    return mounted;
+    return {};
   }
-  const auto values =
-      liveLeafValues(uiRuntime_, layoutAnimationsManager_->captureLiveLayoutLeaves(uiRuntime_, liveLeaves));
+  return liveLeafValues(uiRuntime_, layoutAnimationsManager_->captureLiveLayoutLeaves(uiRuntime_, liveLeaves));
+}
+
+ShadowView LayoutAnimationsProxy::viewWithLeafValues(const ShadowView &mounted, const LiveLeafValues &values) const {
   folly::dynamic liveProps = folly::dynamic::object;
   if (values.opacity) {
     liveProps["opacity"] = *values.opacity;
@@ -1949,8 +1971,13 @@ ShadowView LayoutAnimationsProxy::viewWithLiveLeafValues(const ShadowView &mount
       ? mounted
       : cloneViewWithProps(mounted, std::move(liveProps), PropsParserContext{surfaceId_, *contextContainer_});
   auto &frame = shown.layoutMetrics.frame;
-  frame.origin.x = static_cast<react::Float>(values.originX.value_or(frame.origin.x));
-  frame.origin.y = static_cast<react::Float>(values.originY.value_or(frame.origin.y));
+  const auto originOffset = nativeLayoutGroups_->originOffset(mounted.tag);
+  if (values.originX) {
+    frame.origin.x = static_cast<react::Float>(*values.originX) + originOffset.x;
+  }
+  if (values.originY) {
+    frame.origin.y = static_cast<react::Float>(*values.originY) + originOffset.y;
+  }
   frame.size.width = static_cast<react::Float>(values.width.value_or(frame.size.width));
   frame.size.height = static_cast<react::Float>(values.height.value_or(frame.size.height));
   return shown;
@@ -2079,17 +2106,20 @@ bool LayoutAnimationsProxy::transferToFrameDriver(const NativeLayoutBuildEnd &bu
   }
   const auto parent = node->parent.lock();
   react_native_assert(parent && "Parent node is nullptr");
-  enqueueLayoutAnimation(ManagedLayoutAnimationStart{
-      .tag = handover.tag,
-      .type = handover.type,
-      .before = node->current,
-      .after = node->current,
-      .parentTag = parent->current.tag,
-      .registration = {.config = handover.config},
-      .buildId = buildEnd.buildId,
-      .liveLeaves = liveLayoutLeaves(handover.joinedTracks),
-      .isNativeHandover = true,
-  });
+  enqueueLayoutAnimation(
+      ManagedLayoutAnimationStart{
+          .tag = handover.tag,
+          .type = handover.type,
+          .before = node->current,
+          .after = node->current,
+          .parentTag = parent->current.tag,
+          .registration = {.config = handover.config},
+          .buildId = buildEnd.buildId,
+          .liveLeaves = liveLayoutLeaves(handover.joinedTracks),
+          .endedTracks = handover.endedTracks,
+          .isNativeHandover = true,
+          .frameOffset = handover.originOffset,
+      });
   return true;
 }
 

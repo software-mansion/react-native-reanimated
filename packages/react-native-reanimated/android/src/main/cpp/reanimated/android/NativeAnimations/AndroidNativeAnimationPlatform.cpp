@@ -38,6 +38,7 @@ enum class EncodedBinding : std::uint8_t {
 constexpr jint kNoOperation = -1;
 
 /// The values of the C++ enums that `TrackEncoding.kt` repeats.
+static_assert(static_cast<int>(AnimationOwner::Layout) == 0);
 static_assert(static_cast<int>(AnimationTarget::Opacity) == 0);
 static_assert(static_cast<int>(AnimationTarget::Position) == 1);
 static_assert(static_cast<int>(AnimationTarget::PositionX) == 2);
@@ -418,6 +419,7 @@ class AndroidMountedAnimation final : public MountedAnimation {
         static_cast<jlong>(handle.generation),
         passTimestampMs_,
         request_.originTimestampMs,
+        request_.frameLagMs,
         toJavaTargets(interruptedTargets),
         toJavaInts(buffers.ints),
         toJavaDoubles(buffers.doubles));
@@ -622,7 +624,8 @@ MountedAnimationResolution AndroidNativeAnimationPlatform::resolve(const Animati
   if (!std::ranges::all_of(request.tracks, endsAtModel)) {
     return AnimationResultReason::EndpointMismatch;
   }
-  return std::make_unique<AndroidMountedAnimation>(executor_, make_global(view), request, *passTimestampMs_);
+  return std::make_unique<AndroidMountedAnimation>(
+      executor_, make_global(view), request, *passTimestampMs_ - request.frameLagMs);
 }
 
 void AndroidNativeAnimationPlatform::stop(const TrackKey &track, const TrackStopMode mode) {

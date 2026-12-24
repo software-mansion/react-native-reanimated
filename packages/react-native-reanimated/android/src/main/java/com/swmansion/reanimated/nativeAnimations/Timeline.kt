@@ -34,6 +34,11 @@ internal class Timeline(
     }
 
     fun release(timingCache: TimingCache) = components.forEach { it.release(timingCache) }
+
+    companion object {
+        /** The timeline of a track whose value does not change: the value keeps its start. */
+        val CONSTANT = Timeline(emptyList(), 0f)
+    }
 }
 
 /** Writes the value of one slot of the track value from its own segments. */

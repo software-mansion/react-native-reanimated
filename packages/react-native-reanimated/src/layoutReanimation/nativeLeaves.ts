@@ -302,9 +302,10 @@ function stepTimesOf(
  * which a phase ends, so the replay has each phase end before `now`. A spring
  * moves no more than `LARGEST_SPRING_STEP_MS` in one frame, so a spring that
  * started before `now` has steps of that size and a step at `now`: the next
- * frame continues from `now`.
+ * frame continues from `now`. Phases that end at one time each have that time,
+ * because a sequence ends no more than one phase in one frame.
  */
-function replayTimesOf(
+export function replayTimesOf(
   description: NativeTimingDescription | undefined,
   originMs: number,
   now: number
@@ -1061,28 +1062,6 @@ export function advanceNativeLeaf(
       now
     );
   });
-}
-
-/**
- * The times at which the replay of the leaves from `originMs` to a start at
- * `now` calls `onFrame`: the union of the replay times of each leaf of
- * `advanceNativeLeaf`. The earliest time is first.
- */
-export function replayTimesOfLeaves(
-  leaves: NativeLeaf[],
-  originMs: number,
-  now: number
-): number[] {
-  'worklet';
-  const animations = leaves.flatMap((leaf) =>
-    Array.isArray(leaf)
-      ? leaf.map((operation) => operation[kindOf(operation)])
-      : [leaf]
-  );
-  const replayTimes = animations.flatMap((animation) =>
-    replayTimesOf(animation.__nativeTiming, originMs, now)
-  );
-  return [...new Set(replayTimes)].sort((first, second) => first - second);
 }
 
 /** The value on screen of a leaf that `advanceNativeLeaf` brought to a time. */

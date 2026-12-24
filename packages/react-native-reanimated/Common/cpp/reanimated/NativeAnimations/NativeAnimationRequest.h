@@ -13,6 +13,9 @@ struct AnimationRequest {
   /// The time at which the tracks start, on the Reanimated animation clock. It can lie in the past.
   double originTimestampMs;
   std::vector<AnimationTrack> tracks;
+  /// How far the frames of the platform animators are behind the animation clock, in ms. `originTimestampMs` has it
+  /// already, so the platform subtracts it from the time of the pass that starts the tracks.
+  double frameLagMs{0};
 };
 
 enum class AnimationOutcome : uint8_t {

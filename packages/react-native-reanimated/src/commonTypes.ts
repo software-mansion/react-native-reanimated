@@ -189,6 +189,11 @@ export type LayoutAnimationBuildSummary = {
   /** The start time of the animation. All starts of one batch share it. */
   originMs: number;
   /**
+   * How far the frames of the native tracks are behind the clock at the start,
+   * in ms. `originMs` has it already.
+   */
+  nativeFrameLagMs: number;
+  /**
    * The limit of the caller that the builder exceeds with its animations,
    * operations, or segments. The caller does not route the animation.
    */
@@ -234,6 +239,12 @@ export type LayoutAnimationBuildSummary = {
 export type LiveLayoutLeaf = {
   buildId: number;
   key: string;
+  /**
+   * How far the origin of the view moved to a new parent on the axis of the
+   * leaf since the build. `startBuilt` shows the leaf at this offset. `build`
+   * and `captureLiveLeaves` use the values of the leaf without it.
+   */
+  offset?: number;
 };
 
 export type LayoutAnimationsManager = {
@@ -256,15 +267,18 @@ export type LayoutAnimationsManager = {
   /**
    * Starts the frame-driven animation of a build and releases the build. The
    * animation continues the live leaves from their state at the start time of
-   * the build. Returns `false` when the animation cannot start, after it
-   * reports the error on the React Native runtime.
+   * the build. It leaves out the leaves of the build with `overwrittenKeys`: a
+   * later write replaced their end values on the view. Returns `false` when the
+   * animation cannot start, after it reports the error on the React Native
+   * runtime.
    */
   startBuilt: (
     tag: number,
     type: LayoutAnimationType,
     buildId: number,
     liveLeaves: LiveLayoutLeaf[],
-    isNativeHandover?: boolean
+    isNativeHandover?: boolean,
+    overwrittenKeys?: string[]
   ) => boolean;
   /**
    * Calls the callback of a build that plays natively. A second call does

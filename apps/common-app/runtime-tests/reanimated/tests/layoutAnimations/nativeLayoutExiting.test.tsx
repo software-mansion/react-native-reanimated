@@ -1,10 +1,11 @@
 /*
  * Method: a test that reads an exit in flight has statement A of `nativeLayoutReferencePlay.tsx` for the reads
  * of the native box (`expectOnTimeline`: each read is on the declared timeline of its key at its own sample
- * time from the origin of its command; a read with no check is a `READ-UNCHECKED` row, and each target has
- * a `TIMELINE` row) and statement B for the frame records of the twin (`expectFramesOnTimeline`). The reads
- * go on to the time at which the view leaves. A callback set has a wait on the callbacks. Each other
- * statement is a state check or a trace check at a planned time.
+ * time from the origin of its command; a read with no check is a `READ-UNCHECKED` row, reads that are off
+ * the timeline have one `OFF-TIMELINE` row, and each target has a `TIMELINE` row) and statement B for the
+ * frame records of the twin (`expectFramesOnTimeline`). The reads go on to the time at which the view
+ * leaves. A callback set has a wait on the callbacks. Each other statement is a state check or a trace
+ * check at a planned time.
  *
  * Not proved: the distance of the two boxes at one instant, the lag of the frame driver, one common start
  * of the two boxes, how late an end report, a callback, or the removal of a view comes, the last read
@@ -60,6 +61,7 @@ import type {
   AnimationSource,
   Band,
   Leaf,
+  NativeRead,
   PlayedTrack,
   TraceEvent,
   Track,
@@ -472,12 +474,49 @@ function expectOnTimeline(
   tracks: PlayedTrack[],
   reads: PlannedRead[]
 ) {
-  const checked = expectNativeReadRows(
+  const checkedRows = expectNativeReadRows(
     reads.map(({ samples }) => samples),
     tracks,
     MATRIX_TOLERANCE
-  ).flat();
-  expectTimelineRows(name, tracks, reads, checked);
+  );
+  const offReads = checkedRows.flatMap((ofRow, index) =>
+    ofRow
+      .filter(isOffTimeline)
+      .map((read) => describeOffRead(read, reads[index], reads[index - 1]))
+  );
+  if (offReads.length > 0) {
+    console.log(
+      [
+        'OFF-TIMELINE',
+        name,
+        `${offReads.length} reads off the timeline`,
+        ...offReads.slice(0, DESCRIBED_OFF_READS),
+      ].join(' | ')
+    );
+  }
+  expectTimelineRows(name, tracks, reads, checkedRows.flat());
+}
+
+const DESCRIBED_OFF_READS = 3;
+
+const isOffTimeline = ({ isChecked, residual, afterGap }: NativeRead) =>
+  isChecked && !residual.isOnTimeline && !afterGap?.isHeld;
+
+/** What the read before it says about a read that is off the timeline. */
+function describeOffRead(
+  { target, timeMs, tracks: [{ origin }] }: NativeRead,
+  { samples, opensCycle }: PlannedRead,
+  before: PlannedRead | undefined
+) {
+  const place = `${target} at ${(timeMs - middleOf(origin)).toFixed(2)} ms from the origin of the track`;
+  if (!before) {
+    return `${place}: the first read`;
+  }
+  const { monotonicTimeMs, presentation } = before.samples[target];
+  const hasNewValue = samples[target].presentation.some(
+    (value, cell) => value !== presentation[cell]
+  );
+  return `${place}: ${(timeMs - monotonicTimeMs).toFixed(2)} ms after the read before, ${hasNewValue ? 'a new value' : 'the same value'}, ${opensCycle ? 'opens' : 'does not open'} a sampling cycle`;
 }
 
 /**
@@ -705,7 +744,6 @@ describeWithClock('native layout exiting', () => {
       const builtKeys = builtKeysOf(exitingCase);
       const targets = targetsOf(builtKeys);
       const exited = await exit(pairOf());
-      const untilRemoved = readWhileMounted(exited.nativeTag, targets);
       const reads = await readsUntil(exited.nativeTag, targets, exited, 100);
       const started = await takeTraceOfPair(exited);
       const hostEvents = started.native.filter(isHostEvent);
@@ -730,6 +768,7 @@ describeWithClock('native layout exiting', () => {
         ))
       );
       expect(callbacks.length).toBe(0);
+      const untilRemoved = readWhileMounted(exited.nativeTag, targets);
       reads.push(
         ...(await readsUntilRemoved(
           exited.nativeTag,

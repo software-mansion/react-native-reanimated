@@ -193,7 +193,8 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(installTurboModule)
   const auto &uiManager = scheduler.uiManager;
   react_native_assert(uiManager.get() != nil);
   _reanimatedModuleProxy->initializeFabric(uiManager);
-  if (_reanimatedModuleProxy->hasSynchronousWritesTracker() || hasNativeLayoutRouteFlag()) {
+  if (_reanimatedModuleProxy->hasSynchronousWritesTracker() || hasNativeLayoutRouteFlag() ||
+      StaticFeatureFlags::getFlag("IOS_CSS_CORE_ANIMATION")) {
     _mountObserver = [[REAMountObserver alloc] initWithSurfacePresenter:_surfacePresenter
                                                   reanimatedModuleProxy:_reanimatedModuleProxy];
   }

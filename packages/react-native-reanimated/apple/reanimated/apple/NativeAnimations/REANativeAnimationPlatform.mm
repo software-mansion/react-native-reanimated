@@ -265,7 +265,8 @@ bool modelMatchesEndpoint(CALayer *layer, const AnimationTrack &track)
 bool hasOpacityFilter(const facebook::react::ViewProps &viewProps)
 {
   return std::ranges::any_of(viewProps.filter, [](const facebook::react::FilterFunction &filter) {
-    return filter.type == facebook::react::FilterType::Opacity;
+    return filter.type == facebook::react::FilterType::Opacity &&
+        std::get<facebook::react::Float>(filter.parameters) != 1;
   });
 }
 
@@ -802,6 +803,26 @@ std::vector<TrackMember> makeTransformMembers(const TransformTimelines &body, co
   return members;
 }
 
+std::optional<double> stillValueOf(const AnimationTrack &track)
+{
+  const auto *timeline = std::get_if<ValueTimeline>(&track.body);
+  const bool isScalarGeometry = track.target == AnimationTarget::PositionX ||
+      track.target == AnimationTarget::PositionY || isSizeTarget(track.target);
+  if (timeline == nullptr || !isScalarGeometry || track.durationMs <= 0 ||
+      track.endpointPolicy != EndpointPolicy::MountedModelMustMatchEndpoint || timeline->segments.size() != 1) {
+    return std::nullopt;
+  }
+  const auto *start = std::get_if<AnimationValue>(&timeline->start);
+  const auto *startValue = start == nullptr ? nullptr : std::get_if<double>(start);
+  const auto &segment = timeline->segments.front();
+  const auto *endValue = std::get_if<double>(&segment.endValue);
+  if (startValue == nullptr || endValue == nullptr || *endValue != *startValue ||
+      !std::holds_alternative<LinearTiming>(segment.timingFromPrevious)) {
+    return std::nullopt;
+  }
+  return *startValue;
+}
+
 class CoreAnimationPlatform;
 
 class CoreAnimationMountedAnimation final : public MountedAnimation {
@@ -839,6 +860,7 @@ class CoreAnimationMountedAnimation final : public MountedAnimation {
   };
 
   CAAnimation *makeAnimation(const AnimationTrack &track, id startValue) const;
+  CABasicAnimation *makeStillAnimation(const AnimationTrack &track) const;
   std::vector<TrackMember> makeMembers(const AnimationTrack &track, id startValue) const;
   std::vector<TrackMember> makeValueMembers(AnimationTarget target, const TrackMember &member) const;
 
@@ -968,14 +990,30 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       if (track.endpointPolicy != EndpointPolicy::MountedModelMustMatchEndpoint) {
         continue;
       }
-      if (!modelMatchesEndpoint(layer, track)) {
-        return AnimationResultReason::EndpointMismatch;
-      }
       if (track.target == AnimationTarget::Opacity && hasOpacityFilter(view)) {
         return AnimationResultReason::UnsupportedRealization;
       }
+      if (!modelMatchesEndpoint(layer, track)) {
+        return AnimationResultReason::EndpointMismatch;
+      }
     }
     return std::make_unique<CoreAnimationMountedAnimation>(*this, layer, request);
+  }
+
+  /// React Native can give the layer of a removed view to a new view in the same mount, before the owner of the
+  /// tracks stops them.
+  void viewsDidMount() override
+  {
+    RCTAssertMainQueue();
+    Tracks tracksOnLostLayers;
+    for (const auto &[track, layer] : tracks_) {
+      if (mountedLayer(track.handle.tag) != layer) {
+        tracksOnLostLayers.emplace(track, layer);
+      }
+    }
+    for (const auto &[track, layer] : tracksOnLostLayers) {
+      [layer removeAnimationForKey:animationKeyForTrack(track)];
+    }
   }
 
   /// The layer keeps the model value during a track.
@@ -1027,12 +1065,8 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   ContainerSizes containerSizes() override
   {
     RCTAssertMainQueue();
-    NSMutableSet<CALayer *> *layers = [NSMutableSet set];
-    for (const auto &[_, layer] : tracks_) {
-      [layers addObject:layer];
-    }
     std::size_t animationKeys = 0;
-    for (CALayer *layer in layers) {
+    for (CALayer *layer in observedLayers_) {
       animationKeys += reanimatedAnimationKeyCount(layer);
     }
     return {{"tracks", tracks_.size()}, { "animationKeys", animationKeys }};
@@ -1075,6 +1109,9 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       }
     }];
     tracks_.emplace(track, layer);
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
+    [observedLayers_ addObject:layer];
+#endif
     if (track.target == AnimationTarget::Transform) {
       layer.allowsEdgeAntialiasing = edgeAntialiasing.duringTrack;
     }
@@ -1090,13 +1127,24 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   /// for its model transform.
   CALayer *release(const Tracks::iterator trackIt)
   {
+    const TrackKey track = trackIt->first;
     CALayer *layer = trackIt->second;
-    const bool hasTransformTarget = trackIt->first.target == AnimationTarget::Transform;
     tracks_.erase(trackIt);
-    if (hasTransformTarget) {
+    if (track.target == AnimationTarget::Transform && !playsTransformOfNewView(layer, track.handle.tag)) {
       layer.allowsEdgeAntialiasing = hasEdgeAntialiasingInReactNative(layer.transform);
     }
     return layer;
+  }
+
+  /// True when the layer left the view of `formerTag` and has a `Transform` track of another view.
+  bool playsTransformOfNewView(CALayer *layer, const Tag formerTag) const
+  {
+    if (mountedLayer(formerTag) == layer) {
+      return false;
+    }
+    return std::ranges::any_of(tracks_, [layer](const auto &entry) {
+      return entry.first.target == AnimationTarget::Transform && entry.second == layer;
+    });
   }
 
   REAUIView<RCTComponentViewProtocol> *mountedView(const Tag tag) const
@@ -1145,6 +1193,9 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   __weak RCTSurfacePresenter *surfacePresenter_;
   TrackEndListener trackEndListener_;
   Tracks tracks_;
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
+  NSHashTable<CALayer *> *observedLayers_ = [NSHashTable weakObjectsHashTable];
+#endif
   std::uint64_t pullCount_{0};
 };
 
@@ -1202,22 +1253,46 @@ CAAnimation *CoreAnimationMountedAnimation::makeAnimation(const AnimationTrack &
   const CFTimeInterval duration =
       holdsStartValue ? delay : calculateMediaDurationFromSlowAnimationsDuration(track.durationMs / 1000.0);
 
-  NSMutableArray<CAAnimation *> *members = [NSMutableArray array];
-  for (const auto &member : makeMembers(track, startValue)) {
-    CAPropertyAnimation *memberAnimation = makePropertyAnimation(member, duration);
-    memberAnimation.fillMode = kCAFillModeBoth;
-    [members addObject:memberAnimation];
-  }
-  CAAnimation *animation = members.firstObject;
-  if (members.count > 1) {
-    CAAnimationGroup *group = [CAAnimationGroup animation];
-    group.animations = members;
-    animation = group;
+  CAAnimation *animation = makeStillAnimation(track);
+  if (animation == nil) {
+    NSMutableArray<CAAnimation *> *members = [NSMutableArray array];
+    for (const auto &member : makeMembers(track, startValue)) {
+      CAPropertyAnimation *memberAnimation = makePropertyAnimation(member, duration);
+      memberAnimation.fillMode = kCAFillModeBoth;
+      [members addObject:memberAnimation];
+    }
+    animation = members.firstObject;
+    if (members.count > 1) {
+      CAAnimationGroup *group = [CAAnimationGroup animation];
+      group.animations = members;
+      animation = group;
+    }
   }
   animation.duration = duration;
   animation.beginTime = holdsStartValue ? layerOrigin : layerOrigin + delay;
   animation.fillMode = holdsEndValue ? kCAFillModeBoth : kCAFillModeBackwards;
   animation.removedOnCompletion = !holdsEndValue;
+  return animation;
+}
+
+/// Nil unless a layout track keeps its value, and a size track keeps the mounted size. A size then needs no
+/// position offset. A position keeps its offset from the model.
+CABasicAnimation *CoreAnimationMountedAnimation::makeStillAnimation(const AnimationTrack &track) const
+{
+  const auto value = stillValueOf(track);
+  if (!value || request_.handle.owner != AnimationOwner::Layout) {
+    return nil;
+  }
+  NSString *keyPath = keyPathForTarget(track.target);
+  const double model = [[layer_ valueForKeyPath:keyPath] doubleValue];
+  const bool isSize = isSizeTarget(track.target);
+  if (isSize && *value != model) {
+    return nil;
+  }
+  CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:keyPath];
+  animation.fromValue = @(isSize ? *value : *value - model);
+  animation.toValue = animation.fromValue;
+  animation.additive = !isSize;
   return animation;
 }
 
