@@ -60,6 +60,35 @@ struct KindVisitor {
   }
 };
 
+std::pair<double, double> bezierRange(const CubicBezierTiming &curve) {
+  const double y1 = curve.y1;
+  const double y2 = curve.y2;
+  if (isUnitInterval(y1) && isUnitInterval(y2)) {
+    return {0.0, 1.0};
+  }
+  // The derivative of the progress is 3 * (a * t * t + 2 * b * t + y1).
+  const double a = 1 + 3 * (y1 - y2);
+  const double b = y2 - 2 * y1;
+  const double discriminant = b * b - a * y1;
+  if (!std::isfinite(discriminant)) {
+    return {std::min({0.0, y1, y2}), std::max({1.0, y1, y2})};
+  }
+  if (discriminant <= 0) {
+    return {0.0, 1.0};
+  }
+  const auto progress = [y1, y2](const double t) {
+    if (t <= 0 || t >= 1) {
+      return 0.0;
+    }
+    const double s = 1 - t;
+    return t * (3 * s * (s * y1 + t * y2) + t * t);
+  };
+  const double q = -b - std::copysign(std::sqrt(discriminant), b);
+  const double first = progress(y1 / q);
+  const double second = a == 0 ? 0.0 : progress(q / a);
+  return {std::min({0.0, first, second}), std::max({1.0, first, second})};
+}
+
 /// The largest `|y(t)|` of a spring (`SpringTiming`). With no initial velocity the spring does not pass its
 /// start, so the bound is 1.
 double springDisplacementBoundOf(const SpringTiming &spring) {
@@ -84,6 +113,9 @@ AnimationTimingKind kindOf(const AnimationTiming &timing) {
 }
 
 std::pair<double, double> narrowProgressRangeOf(const AnimationTiming &timing) {
+  if (const auto *bezier = std::get_if<CubicBezierTiming>(&timing)) {
+    return bezierRange(*bezier);
+  }
   const auto *spring = std::get_if<SpringTiming>(&timing);
   if (spring == nullptr || spring->initialVelocity != 0) {
     return progressRangeOf(timing);

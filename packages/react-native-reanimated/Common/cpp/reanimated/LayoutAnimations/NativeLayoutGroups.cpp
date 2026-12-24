@@ -114,7 +114,7 @@ bool NativeLayoutGroups::canContinueOn(
   const std::lock_guard<std::mutex> lock(mutex_);
   const auto groupIt = groups_.find(view.tag);
   return groupIt == groups_.end() || std::ranges::all_of(groupIt->second.members, [&](const Member &member) {
-           return replacesTarget(replacements, member.key) || host_->canRealize(member.track, view);
+           return replacesTarget(replacements, member.key) || !host_->unsupportedTargetCause(member.track, view);
          });
 }
 

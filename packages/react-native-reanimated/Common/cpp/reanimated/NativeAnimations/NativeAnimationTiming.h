@@ -58,8 +58,8 @@ AnimationTimingKind kindOf(const AnimationTiming &timing);
 /// gives the envelope of its closed form, so its range can be wider than the values that it shows.
 std::pair<double, double> progressRangeOf(const AnimationTiming &timing);
 
-/// `progressRangeOf`, but exact for a spring with no initial velocity: such a spring does not go back past its
-/// start, and its largest progress is its first overshoot.
+/// `progressRangeOf`, but with the extrema of a cubic Bezier and the first overshoot of a spring with no
+/// initial velocity.
 std::pair<double, double> narrowProgressRangeOf(const AnimationTiming &timing);
 
 } // namespace reanimated::native_animation

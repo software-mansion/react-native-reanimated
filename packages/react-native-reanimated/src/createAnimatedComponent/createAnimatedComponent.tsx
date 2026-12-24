@@ -25,6 +25,7 @@ import type {
   InitialComponentProps,
   Options,
 } from './commonTypes';
+import { useRemovalReportRef } from './platform';
 
 type AnimatedComponentRef<TInstance> =
   | Ref<ExtractElementRef<TInstance>>
@@ -154,23 +155,27 @@ export function createAnimatedComponent<
     }
   }
 
-  const animatedComponent = (
+  const AnimatedComponentWrapper = (
     props: Omit<AnimatedProps<ComponentProps<TInstance>>, 'ref'> & {
       ref?: AnimatedComponentRef<TInstance> | undefined;
     }
-  ) => (
-    <AnimatedComponent
-      // TODO - fix broken reanimated types and remove type duplicates
-      {...(props as AnimatedComponentProps<InitialComponentProps>)}
-      // Needed to prevent react from signing AnimatedComponent to the ref
-      // (we want to handle the ref assignment in the AnimatedComponent)
-      ref={null}
-      {...(props.ref === null ? null : { forwardedRef: props.ref })}
-    />
-  );
+  ) => {
+    const removalReportRef = useRemovalReportRef();
+    return (
+      <AnimatedComponent
+        // TODO - fix broken reanimated types and remove type duplicates
+        {...(props as Omit<
+          AnimatedComponentProps<InitialComponentProps>,
+          'ref'
+        >)}
+        ref={removalReportRef}
+        {...(props.ref === null ? null : { forwardedRef: props.ref })}
+      />
+    );
+  };
 
-  animatedComponent.displayName =
+  AnimatedComponentWrapper.displayName =
     Component.displayName || Component.name || 'Component';
 
-  return animatedComponent;
+  return AnimatedComponentWrapper;
 }

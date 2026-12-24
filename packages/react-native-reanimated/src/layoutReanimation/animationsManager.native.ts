@@ -9,12 +9,15 @@ import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
 import type {
+  AnimationObject,
   LayoutAnimation,
   LayoutAnimationBuildSummary,
   LayoutAnimationsManager,
   LayoutAnimationValues,
   LiveLayoutLeaf,
   NativeLayoutLimits,
+  NativeLayoutPlatformRules,
+  NativeLeafTrack,
   Mutable,
   SharedValue,
   Timestamp,
@@ -27,11 +30,15 @@ import {
   advanceNativeLeaf,
   animatePlainLeaves,
   currentOfNativeLeaf,
+  hasMovingNonPlanarTransform,
+  isTimingWithDuration,
   leverOf,
   relateToLiveLeaf,
+  REPLACEMENT_LEAD_SEGMENT_COUNT,
   replayTimesOfLeaves,
   segmentCountOf,
   summarizeNativeLeaf,
+  withReplacementLead,
 } from './nativeLeaves';
 
 const TAG_OFFSET = 1e9;
@@ -122,8 +129,53 @@ type LayoutAnimationBuild = {
   error?: unknown;
   originMs: number;
   mountStart?: LayoutAnimationStart | undefined;
+  /**
+   * The start of each leaf that starts at the captured value of the leaf that
+   * it replaces: the replaced value at a later time (`replacementLeadMsOf`).
+   */
+  starts?: Record<string, { value: number; originMs: number }>;
   hasCallbackResult?: boolean;
 };
+
+/**
+ * An estimate, from 60 fps videos of an iPhone: the screen shows the first
+ * frame of a new native track this many refreshes after the refresh at or after
+ * its command.
+ */
+const REPLACEMENT_LEAD_REFRESHES = 1;
+
+/**
+ * The proxy gives the builder the captured frame values as 32-bit floats
+ * (`viewWithLiveLeafValues`).
+ */
+function startsAtCapturedValue(initialValue: unknown, liveValue: unknown) {
+  'worklet';
+  return (
+    typeof initialValue === 'number' &&
+    typeof liveValue === 'number' &&
+    Math.fround(initialValue) === Math.fround(liveValue)
+  );
+}
+
+/** Out of a frame callback the next refresh can be one period away. */
+function replacementLeadMsOf({
+  replacementLeadRefreshMs,
+}: NativeLayoutPlatformRules): number {
+  'worklet';
+  const refreshes =
+    REPLACEMENT_LEAD_REFRESHES +
+    (global.__frameTimestamp === undefined ? 1 : 0);
+  return refreshes * replacementLeadRefreshMs;
+}
+
+function jumpsAfterDelay(tracks: (NativeLeafTrack | undefined)[]): boolean {
+  'worklet';
+  return (
+    tracks.length > 0 &&
+    tracks.every((track) => track?.durationMs === 0) &&
+    tracks.some((track) => (track?.delayMs ?? 0) > 0)
+  );
+}
 
 function reportLayoutError(error: unknown) {
   'worklet';
@@ -240,6 +292,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       yogaValues: Partial<LayoutAnimationValues>,
       config: (arg: Partial<LayoutAnimationValues>) => LayoutAnimation,
       limits: NativeLayoutLimits,
+      platformRules: NativeLayoutPlatformRules,
       liveLeaves: LiveLayoutLeaf[]
     ): LayoutAnimationBuildSummary | undefined {
       const originMs = getStartTimestamp();
@@ -256,68 +309,117 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         animations,
         callback: (finished) => built.callback?.(finished),
       };
-      builds.set(buildId, { style, originMs, mountStart: getMountStart() });
+      const build: LayoutAnimationBuild = {
+        style,
+        originMs,
+        mountStart: getMountStart(),
+      };
+      builds.set(buildId, build);
       const initialValues = (style.initialValues ?? {}) as Record<
         string,
         unknown
       >;
       const keys = Object.keys(animations);
       const { transform } = animations;
-      const refusal: LayoutAnimationBuildSummary = {
+      const refusalOf = (
+        exceededLimit: keyof NativeLayoutLimits | null,
+        refusedTarget: LayoutAnimationBuildSummary['refusedTarget'] = null
+      ): LayoutAnimationBuildSummary => ({
         originMs,
-        exceedsLimit: true,
+        exceededLimit,
+        refusedTarget,
         hasInitialOnlyKeys: false,
+        jumpsAfterDelay: false,
         needsFrameDriver: false,
         replacesLiveLeaf: false,
         leaves: [],
-      };
-      const hasTooManyLeaves =
-        keys.length > limits.leaves ||
-        (Array.isArray(transform) &&
-          transform.length > limits.transformOperations);
-      if (hasTooManyLeaves) {
-        return refusal;
+      });
+      if (keys.length > limits.leaves) {
+        return refusalOf('leaves');
+      }
+      if (
+        Array.isArray(transform) &&
+        transform.length > limits.transformOperations
+      ) {
+        return refusalOf('transformOperations');
+      }
+      if (
+        platformRules.movesOnlyPlanarTransforms &&
+        hasMovingNonPlanarTransform(initialValues.transform, transform)
+      ) {
+        return refusalOf(null, 'NonPlanarTransform');
       }
       animatePlainLeaves(animations);
-      const fitting = { fits: easingCurveFits, lever: leverOf(yogaValues) };
-      const summaries = [];
-      let segmentsLeft = limits.segments;
-      for (const key of keys) {
-        const summary = summarizeNativeLeaf(
-          key,
-          initialValues[key],
-          animations[key],
-          fitting,
-          segmentsLeft
-        );
-        const segmentCount = summary.track ? segmentCountOf(summary.track) : 0;
-        if (summary.exceedsSegmentBudget || segmentCount > segmentsLeft) {
-          return refusal;
-        }
-        segmentsLeft -= segmentCount;
-        summaries.push({ key, ...summary });
-      }
       const relations: Record<string, LiveLeafRelation> = {};
+      const liveValues: Record<string, unknown> = {};
       for (const liveLeaf of liveLeaves) {
+        const live = advanceLiveLeaf(liveLeaf, originMs);
         relations[liveLeaf.key] = relateToLiveLeaf(
-          advanceLiveLeaf(liveLeaf, originMs),
+          live,
           animations[liveLeaf.key] as NativeLeaf | undefined
         );
+        liveValues[liveLeaf.key] = currentOfNativeLeaf(live);
+      }
+      const needsFrameDriver = Object.values(relations).includes('frameDriver');
+      const leadMs = needsFrameDriver ? 0 : replacementLeadMsOf(platformRules);
+      build.starts = {};
+      for (const liveLeaf of leadMs > 0 ? liveLeaves : []) {
+        const { key } = liveLeaf;
+        if (
+          relations[key] === 'replaces' &&
+          startsAtCapturedValue(initialValues[key], liveValues[key]) &&
+          isTimingWithDuration(animations[key] as NativeLeaf)
+        ) {
+          const startMs = originMs + leadMs;
+          build.starts[key] = {
+            value: replacedValueAt(liveLeaf, startMs),
+            originMs: startMs,
+          };
+        }
+      }
+      const fitting = { fits: easingCurveFits, lever: leverOf(yogaValues) };
+      const summaries: LayoutAnimationBuildSummary['leaves'] = [];
+      let segmentsLeft = limits.segments;
+      for (const key of keys) {
+        const start = build.starts?.[key];
+        let summary = summarizeNativeLeaf(
+          key,
+          start ? start.value : initialValues[key],
+          animations[key],
+          fitting,
+          start ? segmentsLeft - REPLACEMENT_LEAD_SEGMENT_COUNT : segmentsLeft
+        );
+        if (start) {
+          summary = withReplacementLead(
+            summary,
+            initialValues[key] as number,
+            leadMs
+          );
+        }
+        const segmentCount = summary.track ? segmentCountOf(summary.track) : 0;
+        if (summary.exceedsSegmentBudget || segmentCount > segmentsLeft) {
+          return refusalOf('segments');
+        }
+        segmentsLeft -= segmentCount;
+        summaries.push({
+          key,
+          ...summary,
+          continuesLiveLeaf: relations[key] === 'continues',
+        });
       }
       return {
         originMs,
-        exceedsLimit: false,
+        exceededLimit: null,
+        refusedTarget: null,
         hasInitialOnlyKeys: Object.keys(initialValues).some(
           (key) => !(key in animations)
         ),
-        needsFrameDriver: Object.values(relations).includes('frameDriver'),
+        jumpsAfterDelay: jumpsAfterDelay(summaries.map(({ track }) => track)),
+        needsFrameDriver,
         replacesLiveLeaf: liveLeaves.some(
           ({ key }) => key in animations && relations[key] !== 'continues'
         ),
-        leaves: summaries.map((summary) => ({
-          ...summary,
-          continuesLiveLeaf: relations[summary.key] === 'continues',
-        })),
+        leaves: summaries,
       };
     },
     captureLiveLeaves(liveLeaves: LiveLayoutLeaf[]): Record<string, unknown> {
@@ -378,16 +480,43 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     stop,
   };
 
-  /** Gives the leaf in the state that the frame driver gives it at `now`. */
+  /**
+   * Gives the leaf in the state that the frame driver gives it at `now`. A leaf
+   * with a later start has its start value before that start.
+   */
   function advanceLiveLeaf(
     { buildId, key }: LiveLayoutLeaf,
     now: number
   ): NativeLeaf {
-    const { style, originMs } = builds.get(buildId)!;
+    const { style, originMs, starts } = builds.get(buildId)!;
     const leaf = (style!.animations as Record<string, NativeLeaf>)[key];
-    const initialValue = (style!.initialValues as Record<string, unknown>)[key];
-    advanceNativeLeaf(leaf, initialValue, originMs, now);
+    const start = starts?.[key];
+    if (start) {
+      advanceNativeLeaf(
+        leaf,
+        start.value,
+        start.originMs,
+        Math.max(now, start.originMs)
+      );
+    } else {
+      const initialValue = (style!.initialValues as Record<string, unknown>)[
+        key
+      ];
+      advanceNativeLeaf(leaf, initialValue, originMs, now);
+    }
     return leaf;
+  }
+
+  /**
+   * The value of a scalar live leaf at `timeMs`. Each advance starts the leaf
+   * again, so only its `finished` flag stays from this read; the read clears
+   * it.
+   */
+  function replacedValueAt(liveLeaf: LiveLayoutLeaf, timeMs: number): number {
+    const leaf = advanceLiveLeaf(liveLeaf, timeMs) as AnimationObject;
+    const value = leaf.current as number;
+    leaf.finished = false;
+    return value;
   }
 
   /**

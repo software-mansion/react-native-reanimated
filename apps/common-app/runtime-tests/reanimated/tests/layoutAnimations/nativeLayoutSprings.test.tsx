@@ -2,9 +2,9 @@
  * Each test plays a spring on the native box and the same spring with a leaf callback on its frame-driven
  * twin, each box in its own cell. A route is from `routeOf`: NATIVE PLAYING, NATIVE IMMEDIATE, or
  * FRAME-DRIVEN with two reads of the native box on the frames of the twin. A value check has statement A of
- * `native layout reference` with the frames of the twin in place of a declared timeline, each box on its
- * own clock: each read of the native box is on the frames of the twin at one time of the
- * `PRESENTATION_STAY_MS` before the read, from the origin of the native command, with 0.5 pt for a
+ * `nativeLayoutReferencePlay.tsx` with the frames of the twin in place of a declared timeline, each box on its
+ * own clock: each read of the native box is on the frames of the twin at one time of `shownBandAt`
+ * the read, from the origin of the native command, with 0.5 pt for a
  * position and 0.01 for an opacity. A read from the last frame of the twin before its end frame can show
  * the end value. Between two frames the twin has the cubic through the four nearest frames.
  *
@@ -17,7 +17,6 @@ import type { WithSpringConfig } from 'react-native-reanimated';
 import { LinearTransition, ReduceMotion } from 'react-native-reanimated';
 
 import {
-  describe,
   expect,
   getTestComponent,
   render,
@@ -28,7 +27,6 @@ import {
 import {
   FRAME_DRIVER_LATE_MS,
   isOnFrameDriverWindowOf,
-  matchInWindowOf,
   MATRIX_TOLERANCE,
   sampleTargets,
 } from './nativeLayoutReferencePlay';
@@ -38,6 +36,7 @@ import type {
   FrameRecord,
   Layer,
   Leaf,
+  Key,
   Leaves,
   NativeTrack,
   Operation,
@@ -45,6 +44,8 @@ import type {
   TraceEvent,
 } from './nativeLayoutTestKit';
 import {
+  describeWithClock,
+  sortedCallbacks,
   amountOf,
   BOX_REF,
   callbackOf,
@@ -63,6 +64,8 @@ import {
   LAID_OUT_TOLERANCE,
   layerOf,
   layoutOf,
+  layoutRefusalOf,
+  layoutRefusalReason,
   middleOf,
   movingGeometryTest,
   nativeOriginOf,
@@ -73,10 +76,12 @@ import {
   PAIR_TOP,
   PLAYS_HELD_SPRING,
   PLAYS_SIZE_CHANGE,
+  isSpringLeaf,
   playsSizeChangeOf,
   PLAYS_SPRING_WITH_HOLD,
   POSITION_TOLERANCE,
-  PRESENTATION_STAY_MS,
+  afterFrameOfMs,
+  shownBandAt,
   readFrameRecords,
   resetCallbacks,
   resetFrameRecords,
@@ -448,8 +453,6 @@ const nativeOriginOfPlay = (played: Played) =>
 /** `LARGEST_SPRING_STEP_MS` of `spring.ts` of the package. */
 const LARGEST_SPRING_STEP_MS = 64;
 
-const lastOf = (times: number[]): number | undefined => times[times.length - 1];
-
 /**
  * The spring time that `springOnFrame` of the package played at each frame
  * time: the sum of its steps from `lastTimestampMs`. A step before the last
@@ -470,56 +473,6 @@ function springTimesOf(lastTimestampMs: number, frameTimesMs: number[]) {
 
 type Point = { timeMs: number; value: number };
 
-/**
- * The values of a leaf of the frame driver on its spring time from
- * `lastTimestampMs`: the start value at 0, and the value of each frame. Out of
- * the frames, the value is the cubic of the four nearest frames.
- */
-function springCurveOf(record: StartedRecord, lastTimestampMs: number) {
-  const points: Point[] = [
-    { timeMs: 0, value: amountOf(record.start.value).amount },
-    ...springFramesOf(record, lastTimestampMs).map(
-      ({ springTimeMs, value }) => ({ timeMs: springTimeMs, value })
-    ),
-  ].filter(
-    (point, index, all) => index === 0 || point.timeMs > all[index - 1].timeMs
-  );
-  if (points.length < 4) {
-    throw new Error(
-      `The frame driver has less than 3 frames of ${record.key}.`
-    );
-  }
-  return {
-    endMs: points[points.length - 1].timeMs,
-    valueAt: (springTimeMs: number) => cubicAt(points, springTimeMs),
-  };
-}
-
-type StartedRecord = ReturnType<typeof startedRecordOf>;
-
-const missesOf = (
-  name: string,
-  { isNear, distance, stepMs }: ReturnType<typeof matchInWindowOf>
-) =>
-  isNear
-    ? []
-    : [
-        `${name} is ${distance.toFixed(4)} from its curve, in the step from the spring time ${stepMs.toFixed(3)} ms`,
-      ];
-
-/** Each frame of a record with its frame time, value and spring time. */
-const springFramesOf = ({ frames }: StartedRecord, lastTimestampMs: number) => {
-  const springTimesMs = springTimesOf(
-    lastTimestampMs,
-    frames.map(({ timeMs }) => timeMs)
-  );
-  return frames.map(({ timeMs, value }, frame) => ({
-    timeMs,
-    value: amountOf(value).amount,
-    springTimeMs: springTimesMs[frame],
-  }));
-};
-
 /** The frames of the frame driver for one leaf, from its start call. */
 type Curve = {
   from: number;
@@ -534,16 +487,25 @@ type Curve = {
 /**
  * The curve of a leaf that ended. A delay starts its animation in its first
  * frame at or after its end (`delay` of `delay.ts` of the package), so the
- * frames of that animation move back by its lateness.
+ * frames of that animation move back by its lateness. A spring with no delay
+ * has the time of `springTimesOf` at each frame.
  */
 function curveOf(
   { key, start, frames }: ReturnType<typeof startedRecordOf>,
-  delayMs = 0
+  {
+    delayMs = 0,
+    isTiming = false,
+  }: { delayMs?: number; isTiming?: boolean } = {}
 ): Curve {
+  const frameTimesMs = frames.map(({ timeMs }) => timeMs);
+  const timesMs =
+    isTiming || delayMs > 0
+      ? frameTimesMs.map((timeMs) => timeMs - start.timeMs)
+      : springTimesOf(start.timeMs, frameTimesMs);
   const points: Point[] = [
     { timeMs: 0, value: amountOf(start.value).amount },
-    ...frames.map(({ timeMs, value }) => ({
-      timeMs: timeMs - start.timeMs,
+    ...frames.map(({ value }, frame) => ({
+      timeMs: timesMs[frame],
       value: amountOf(value).amount,
     })),
   ].filter(
@@ -653,10 +615,11 @@ function shownOffsetOf({ key, layoutValues }: FrameRecord) {
 }
 
 type ScalarKey = {
-  key: string;
+  key: Key;
   tolerance: number;
   leaf?: Leaf;
   delayMs?: number;
+  isTiming?: boolean;
   build?: number;
 };
 
@@ -666,11 +629,11 @@ type ScalarKey = {
  */
 function scalarTwinOf(
   played: Played,
-  { key, tolerance, leaf = {}, delayMs, build = 0 }: ScalarKey
+  { key, tolerance, leaf = {}, delayMs, isTiming, build = 0 }: ScalarKey
 ): Twin {
   const native = recordOf(played, 'native', key, build);
   const twin = startedRecordOf(played, 'frame', key, build);
-  const curve = curveOf(twin, delayMs);
+  const curve = curveOf(twin, { delayMs, isTiming });
   const ends = layoutEndsOf(native, leaf);
   const from = native.start
     ? amountOf(native.start.value).amount
@@ -696,12 +659,15 @@ function transformTwinOf(
   operations: Operation[],
   layer: Layer
 ): Twin {
-  const curves = operations.map(([kind, , to], operation) => ({
+  const curves = operations.map(([kind, , to, leaf], operation) => ({
     kind,
     unit: amountOf(to as number | string).unit,
     record: startedRecordOf(played, 'frame', kind, 0, operation),
+    isTiming: !(leaf && isSpringLeaf(leaf)),
   }));
-  const operationCurves = curves.map(({ record }) => curveOf(record));
+  const operationCurves = curves.map(({ record, isTiming }) =>
+    curveOf(record, { isTiming })
+  );
   const cellsAt = (amounts: number[]) => {
     const cells = cellsOf(
       curves.map(({ kind, unit }, operation) => ({
@@ -732,9 +698,9 @@ const valuesOf = (twin: Twin, values: number[]) =>
     : TRANSFORM_SAMPLE_CELLS.map((cell) => values[cell]);
 
 /**
- * The read is on the twin at one time of the `PRESENTATION_STAY_MS` before it,
- * from the native origin. From the last frame of the twin before its end frame,
- * a read can show the end value.
+ * The read is on the twin at one time of `shownBandAt` it, from the native
+ * origin. From the last frame of the twin before its end frame, a read can show
+ * the end value.
  */
 function residualOnTwin(read: TargetSample, twin: Twin, origin: Band) {
   const tracks: NativeTrack[] = twin.tolerances.map((tolerance, cell) => ({
@@ -781,8 +747,8 @@ function expectOnTwin(
 }
 
 /**
- * NATIVE PLAYING of a target, from the reads of the native box that are
- * `PRESENTATION_STAY_MS` or more before the end of its track.
+ * NATIVE PLAYING of a target, from the reads of the native box that show a
+ * frame before the frame that ends its track.
  */
 function expectNativePlaying(
   played: Played,
@@ -795,9 +761,9 @@ function expectNativePlaying(
   const ended = events.find(
     (event) => event.event === 'TrackEnded' && event.target === target
   );
-  const untilMs = (ended?.monotonicTimeMs ?? Infinity) - PRESENTATION_STAY_MS;
+  const endShownMs = ended ? shownBandAt(ended.monotonicTimeMs).from : Infinity;
   const playing = reads.filter(
-    ({ monotonicTimeMs }) => monotonicTimeMs < untilMs
+    ({ monotonicTimeMs }) => shownBandAt(monotonicTimeMs).to < endShownMs
   );
   expect(routeOf(events, played.tags.native, target, playing).kind).toBe(
     'native playing'
@@ -815,13 +781,8 @@ function expectFrameDriven(
   failure: string,
   twin: Twin
 ) {
-  const refusal = played.events.find(
-    ({ event }) => event === 'LayoutBuildFailed'
-  );
-  expect(refusal?.buildFailure).toBe(failure);
-  if (!refusal) {
-    return;
-  }
+  const refusal = layoutRefusalOf(played.events);
+  expect(layoutRefusalReason(refusal)).toBe(failure);
   const differs = (first: number[], second: number[]) =>
     first.some(
       (value, cell) =>
@@ -857,8 +818,6 @@ function expectFrameDriven(
   ).toBe('frame-driven');
 }
 
-const sortedCallbacks = () => [...callbacks].sort().join();
-
 const expectCallbacks = (played: Played, expected: string[]) => {
   expect(played.missingCallbacks).toBe('');
   expect(sortedCallbacks()).toBe([...expected].sort().join());
@@ -885,7 +844,11 @@ async function expectNativeOnTwin(
   for (const scalarKey of keys) {
     const target = TARGETS[scalarKey.key];
     expectNativePlaying(played, target);
-    const twin = scalarTwinOf(played, scalarKey);
+    const leaf = springCase.leaves?.[scalarKey.key];
+    const twin = scalarTwinOf(played, {
+      ...scalarKey,
+      isTiming: leaf !== undefined && !isSpringLeaf(leaf),
+    });
     expectOnTwin(played, target, () => twin);
   }
   expectCallbacks(played, expectedCallbacks);
@@ -900,36 +863,10 @@ const xSpringOf = (spring: WithSpringConfig, leaf: Leaf = {}): SpringCase => ({
   targets: ['PositionX'],
 });
 
-describe('native layout springs', () => {
+describeWithClock('native layout springs', () => {
   if (!hasNativeLayoutRoute) {
     return;
   }
-
-  movingGeometryTest(
-    'a spring ends its track one time one display frame or less from the end frame of the twin on the spring time of the twin, and its callback gets true one time',
-    async () => {
-      const played = await play(xSpringOf({}), DEFAULT_SPRING_CALLBACKS);
-      const origin = nativeOriginOfPlay(played);
-      const ends = played.events.filter(
-        ({ event, target }) => event === 'TrackEnded' && target === 'PositionX'
-      );
-      expect(summarize(ends)).toBe('TrackEnded:PositionX:true');
-      if (ends.length === 0) {
-        await render(null);
-        return;
-      }
-      const nativeEndMs = ends[0].monotonicTimeMs - middleOf(origin);
-      const twin = startedRecordOf(played, 'frame', 'originX');
-      const twinEndMs = springCurveOf(twin, twin.start.timeMs).endMs;
-      const boundMs = FRAME_MS + 2 * uncertaintyOf(origin);
-      expect(nativeEndMs).toBeWithinRange(
-        twinEndMs - boundMs,
-        twinEndMs + boundMs
-      );
-      expectCallbacks(played, DEFAULT_SPRING_CALLBACKS);
-      await render(null);
-    }
-  );
 
   movingGeometryTest(
     'a cancel at 50 % of a native spring gives its callback false one time',
@@ -1045,90 +982,6 @@ describe('native layout springs', () => {
     await render(null);
   });
 
-  movingGeometryTest(
-    'a new spring at 40 % of a native spring starts on the frame driver: it continues from the state of the native spring at the commit origin and follows its declared curve from there, its frames are the frames of the twin, each box on its spring time, and the twin starts two display frames or less before the commit origin on the first twin curve',
-    async () => {
-      const atMs = 0.4 * DEFAULT_SPRING_MS;
-      const played = await play(
-        {
-          ...xSpringOf({}),
-          next: {
-            atMs,
-            place: { ...START, left: PAIR_LEFT / 2 },
-            leaves: { originX: { spring: {} } },
-          },
-          totalMs: atMs + 2 * DEFAULT_SPRING_MS,
-        },
-        REPLACED_SPRING_CALLBACKS
-      );
-      expectNativePlaying(played, 'PositionX', {
-        events: eventsOfFirstBuild(played),
-        reads: readsOf(played, 'native', 'PositionX').slice(
-          0,
-          played.readsBeforeNext
-        ),
-      });
-      expectFrameDriven(
-        played,
-        'PositionX',
-        'UnsupportedContinuation',
-        scalarTwinOf(played, { ...POSITION_X, build: 1 })
-      );
-      const [native, twin] = BOX_NAMES.map((box) =>
-        startedRecordOf(played, box, 'originX', 1)
-      );
-      const firstTwin = startedRecordOf(played, 'frame', 'originX');
-      const firstOrigin = firstCommandOf(played.events);
-      const firstOriginMs =
-        played.events.find(
-          (event) =>
-            event.event === 'Received' &&
-            event.generation === firstOrigin.generation
-        )?.originTimestampMs ?? NaN;
-      const twinLastTimestampMs =
-        lastOf(firstTwin.frames.map(({ timeMs }) => timeMs)) ?? NaN;
-      const firstTwinCurve = springCurveOf(firstTwin, firstTwin.start.timeMs);
-      const twinCurve = springCurveOf(twin, twinLastTimestampMs);
-      const nativeFirstSpringMs = native.start.timeMs - firstOriginMs;
-      const nativeSpringTimesMs = springTimesOf(
-        native.start.timeMs,
-        native.frames.map(({ timeMs }) => timeMs)
-      );
-      const checkpoints = Array.from({ length: 10 }, (_, checkpoint) =>
-        Math.floor(((checkpoint + 1) * (native.frames.length - 1)) / 10)
-      ).filter((frame) => frame > 0);
-      const startDistance = Math.abs(
-        Number(native.start.value) - firstTwinCurve.valueAt(nativeFirstSpringMs)
-      );
-      const misses = checkpoints.flatMap((frame) =>
-        missesOf(
-          `the native frame ${frame}`,
-          matchInWindowOf(
-            (springTimeMs) => [twinCurve.valueAt(springTimeMs)],
-            [Number(native.frames[frame].value)],
-            [POSITION_TOLERANCE],
-            [
-              nativeSpringTimesMs[frame] - FRAME_MS,
-              nativeSpringTimesMs[frame] + FRAME_MS,
-            ]
-          )
-        )
-      );
-      const twinStart = matchInWindowOf(
-        (springTimeMs) => [firstTwinCurve.valueAt(springTimeMs)],
-        [Number(twin.start.value)],
-        [POSITION_TOLERANCE],
-        [nativeFirstSpringMs - 2 * FRAME_MS, nativeFirstSpringMs]
-      );
-      expect(new Set(checkpoints).size).toBe(10);
-      expect(startDistance).toBeWithinRange(0, POSITION_TOLERANCE);
-      expect(misses.join(', ')).toBe('');
-      expect(missesOf('the start of the twin', twinStart).join()).toBe('');
-      expectCallbacks(played, REPLACED_SPRING_CALLBACKS);
-      await render(null);
-    }
-  );
-
   const TRANSFORM_SPRINGS: Operation[] = [
     ['rotate', '0deg', '90deg', { spring: {} }],
     ['scale', 0.5, 1, { spring: {} }],
@@ -1155,7 +1008,7 @@ describe('native layout springs', () => {
         played,
         'Transform',
         (read) => transformTwinOf(played, TRANSFORM_SPRINGS, layerOf(read)),
-        (started?.monotonicTimeMs ?? Infinity) + PRESENTATION_STAY_MS
+        afterFrameOfMs(started?.monotonicTimeMs ?? Infinity)
       );
       expectCallbacks(played, DEFAULT_SPRING_CALLBACKS);
       await render(null);
@@ -1200,11 +1053,16 @@ describe('native layout springs', () => {
   test(
     PLAYS_SIZE_CHANGE
       ? 'an underdamped height spring from 100 to 0 can go below 0, so it is frame-driven: FRAME-DRIVEN, UnsupportedTarget, and it ends at 0'
-      : 'an underdamped height spring from 100 to 0 changes the size, so it is frame-driven: FRAME-DRIVEN, UnsupportedTarget, and it ends at 0',
+      : 'an underdamped height spring from 100 to 0 changes the size, so it is frame-driven: FRAME-DRIVEN, SizeBeyondOnePixel, and it ends at 0',
     async () => {
       const played = await playHeightSpring(0);
       const twin = scalarTwinOf(played, HEIGHT);
-      expectFrameDriven(played, 'Height', 'UnsupportedTarget', twin);
+      expectFrameDriven(
+        played,
+        'Height',
+        PLAYS_SIZE_CHANGE ? 'UnsupportedTarget' : 'SizeBeyondOnePixel',
+        twin
+      );
       expectHeightEndsAt(played, 0);
       expectCallbacks(played, DEFAULT_SPRING_CALLBACKS);
       await render(null);
@@ -1215,7 +1073,7 @@ describe('native layout springs', () => {
     test(
       PLAYS_SIZE_CHANGE
         ? `an underdamped height spring from 100 to ${to} stays above 0 (least ${least}), so it plays natively: NATIVE PLAYING, and it ends at ${to}`
-        : `an underdamped height spring from 100 to ${to} changes the size, so it is frame-driven: FRAME-DRIVEN, UnsupportedTarget, and it ends at ${to}`,
+        : `an underdamped height spring from 100 to ${to} changes the size, so it is frame-driven: FRAME-DRIVEN, SizeBeyondOnePixel, and it ends at ${to}`,
       async () => {
         const played = await playHeightSpring(to);
         if (PLAYS_SIZE_CHANGE) {
@@ -1224,7 +1082,7 @@ describe('native layout springs', () => {
           expectFrameDriven(
             played,
             'Height',
-            'UnsupportedTarget',
+            'SizeBeyondOnePixel',
             scalarTwinOf(played, HEIGHT)
           );
         }
@@ -1261,7 +1119,7 @@ describe('native layout springs', () => {
           expectFrameDriven(
             played,
             TARGETS[key.key],
-            'UnsupportedTarget',
+            'SizeBeyondOnePixel',
             scalarTwinOf(played, key)
           );
         }

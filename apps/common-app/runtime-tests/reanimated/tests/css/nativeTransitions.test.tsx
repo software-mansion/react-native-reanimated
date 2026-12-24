@@ -31,10 +31,14 @@ import {
   stopSecondSurface,
 } from '../../../ReJest/secondSurface';
 import {
+  describeWithClock,
+  endFaultOf,
   entryExitOf,
   hasNativeLayoutRoute,
   layoutOf,
+  narrowClockOffset,
   REMOVES_TRACKS_OUT_OF_WINDOW,
+  takeTraceUntil,
 } from '../layoutAnimations/nativeLayoutTestKit';
 import type { TraceEvent } from '../nativeAnimationObservation';
 import {
@@ -285,9 +289,11 @@ async function expectRunOnLoop(
   if (hasHost) {
     expect(summarize(await takeTraceOf(tag))).toBe('');
   }
-  expect(
-    Number(await getTestComponent(BOX_REF).getAnimatedStyle('opacity'))
-  ).toBeWithinRange(0.21, 0.99);
+  // With synchronous props the loop writes the view and not the shadow tree.
+  const shownOpacity = hasHost
+    ? (await sample(tag, 'Opacity')).presentation[0]
+    : Number(await getTestComponent(BOX_REF).getAnimatedStyle('opacity'));
+  expect(shownOpacity).toBeWithinRange(0.21, 0.99);
 }
 
 async function expectRunOnHost(
@@ -325,7 +331,7 @@ async function expectRouteOfTimingKind(
   }
 }
 
-describe('CSS transitions on the shared native animation host', () => {
+describeWithClock('CSS transitions on the shared native animation host', () => {
   if (!hasNativeCSSTransitions) {
     return;
   }
@@ -451,27 +457,43 @@ describe('CSS transitions on the shared native animation host', () => {
     const tag = findNodeHandle(inputRef.current) ?? -1;
 
     inputRef.current?.focus();
-    await wait(DURATION / 2);
-    const holdStart = await takeTraceOf(tag);
-    expect(summarize(holdStart)).toBe('Received > TrackStarted > Admitted');
-    expect(holdStart[1].endpointPolicy).toBe('HoldWithoutCommit');
-
-    await wait(DURATION);
-    expect(summarize(await takeTraceOf(tag))).toBe('TrackEnded:true');
+    const hold = (
+      await takeTraceUntil((events) =>
+        events.some(
+          (event) => event.tag === tag && event.event === 'TrackEnded'
+        )
+      )
+    ).filter((event) => event.tag === tag);
+    expect(summarize(hold)).toBe(
+      'Received > TrackStarted > Admitted > TrackEnded:true'
+    );
+    expect(hold[1]?.endpointPolicy).toBe('HoldWithoutCommit');
+    const clockOffset = await narrowClockOffset(tag);
+    const endFaultIn = (events: TraceEvent[], endIndex: number) =>
+      endFaultOf(
+        events[endIndex],
+        (events[0]?.originTimestampMs ?? NaN) + DURATION,
+        clockOffset
+      );
+    expect(endFaultIn(hold, 3)).toBe('');
 
     plainInputRef.current?.focus();
-    await wait(DURATION / 4);
-    const release = await takeTraceOf(tag);
+    const release = (
+      await takeTraceUntil((events) =>
+        events.some(
+          (event) =>
+            event.tag === tag &&
+            event.event === 'Ended' &&
+            event.outcome === 'Finished'
+        )
+      )
+    ).filter((event) => event.tag === tag);
     expect(summarize(release)).toBe(
-      'Received > Ended:Interrupted:None > TrackStarted > Admitted'
+      'Received > Ended:Interrupted:None > TrackStarted > Admitted > TrackEnded:true > Ended:Finished:None'
     );
-    expect(release[1].generation).toBe(holdStart[0].generation);
-    expect(release[2].endpointPolicy).toBe('ExecutorCommitsEndpoint');
-
-    await wait(DURATION);
-    expect(summarize(await takeTraceOf(tag))).toBe(
-      'TrackEnded:true > Ended:Finished:None'
-    );
+    expect(release[1]?.generation).toBe(hold[0]?.generation);
+    expect(release[2]?.endpointPolicy).toBe('ExecutorCommitsEndpoint');
+    expect(endFaultIn(release, 4)).toBe('');
     expect(inputRef.current?.isFocused()).toBe(false);
     expect(plainInputRef.current?.isFocused()).toBe(true);
   });

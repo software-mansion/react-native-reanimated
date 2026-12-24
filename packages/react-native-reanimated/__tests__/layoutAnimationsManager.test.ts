@@ -2,12 +2,14 @@ import {
   BounceIn,
   BounceInDown,
   BounceOut,
+  CurvedTransition,
   Easing,
   EntryExitTransition,
   FadeIn,
   FadingTransition,
   JumpingTransition,
   Keyframe,
+  LinearTransition,
   SequencedTransition,
   SlideInLeft,
   withDelay,
@@ -25,6 +27,8 @@ import type {
   EasingFunction,
   EntryAnimationsValues,
   LayoutAnimation,
+  LayoutAnimationValues,
+  NativeLayoutLimits,
   NativeLeafTrack,
   Timestamp,
 } from '../src/commonTypes';
@@ -110,7 +114,16 @@ function makePendingConfig(callback: jest.Mock) {
   });
 }
 
-const LIMITS = { leaves: 3, transformOperations: 4, segments: 8 };
+const NATIVE_LIMITS: NativeLayoutLimits = {
+  leaves: 6,
+  transformOperations: 4,
+  segments: 64,
+};
+const LIMITS = { ...NATIVE_LIMITS, leaves: 3, segments: 8 };
+const PLATFORM_RULES = {
+  movesOnlyPlanarTransforms: false,
+  replacementLeadRefreshMs: 0,
+};
 
 const linearPhase = (toValue: number | string, durationMs: number) => ({
   kind: 'timing',
@@ -671,7 +684,7 @@ describe('LayoutAnimationsManager', () => {
         animations: { opacity: linear(1) },
       });
       getAnimationTimestamp.mockReturnValue(100);
-      const summary = manager.build(90, {}, config, LIMITS, []);
+      const summary = manager.build(90, {}, config, LIMITS, PLATFORM_RULES, []);
       manager.start(91, LayoutAnimationType.LAYOUT, {}, config);
       manager.startBuilt(90, LayoutAnimationType.LAYOUT, 90, []);
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
@@ -698,7 +711,7 @@ describe('LayoutAnimationsManager', () => {
         animations: { opacity: withSpring(1) },
       });
       getAnimationTimestamp.mockReturnValue(100);
-      manager.build(93, {}, config, LIMITS, []);
+      manager.build(93, {}, config, LIMITS, PLATFORM_RULES, []);
       manager.startBuilt(93, LayoutAnimationType.LAYOUT, 93, []);
       manager.start(94, LayoutAnimationType.LAYOUT, {}, config);
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
@@ -727,6 +740,7 @@ describe('LayoutAnimationsManager', () => {
           animations: { opacity: linear(1) },
         }),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       frameFinalizers.splice(0).forEach((finalizer) => finalizer());
@@ -752,6 +766,7 @@ describe('LayoutAnimationsManager', () => {
           animations: { opacity: linear(1) },
         }),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       manager.startBuilt(98, LayoutAnimationType.LAYOUT, 98, [], true);
@@ -776,6 +791,7 @@ describe('LayoutAnimationsManager', () => {
           animations: { opacity: linear(1) },
         }),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       globalThis.__frameTimestamp = 100;
@@ -810,6 +826,7 @@ describe('LayoutAnimationsManager', () => {
           animations: { opacity: linear(1) },
         }),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       manager.startBuilt(97, LayoutAnimationType.LAYOUT, 97, []);
@@ -1109,9 +1126,123 @@ describe('LayoutAnimationsManager', () => {
     });
   });
 
+  describe('platform transform rules before native fitting', () => {
+    let buildId = 8100;
+    const summaryOf = (
+      kind: string,
+      initial: number | string,
+      target: number | string,
+      movesOnlyPlanarTransforms = true,
+      easing: EasingFunction = Easing.linear,
+      reduceMotion = ReduceMotion.Never
+    ) => {
+      const config = jest.fn(
+        () =>
+          ({
+            initialValues: { originX: 0, transform: [{ [kind]: initial }] },
+            animations: {
+              originX: withTiming(40, { duration: 300 }),
+              transform: [
+                {
+                  [kind]: withTiming(target, {
+                    duration: 300,
+                    easing,
+                    reduceMotion,
+                  }),
+                },
+              ],
+            },
+          }) as LayoutAnimation
+      );
+      const id = ++buildId;
+      const summary = manager.build(
+        id,
+        {},
+        () => onUIRuntime(config),
+        LIMITS,
+        { movesOnlyPlanarTransforms, replacementLeadRefreshMs: 0 },
+        []
+      )!;
+      manager.releaseBuilt(id);
+      return { summary, config };
+    };
+
+    test.each([
+      ['rotateX', '0deg', '45deg'],
+      ['rotateY', '0rad', '1rad'],
+      ['perspective', 500, 800],
+    ] as const)(
+      '%s refuses before the easing runs and calls the builder once',
+      (kind, initial, target) => {
+        const easing = jest.fn((t: number) => t * t);
+        const { summary, config } = summaryOf(
+          kind,
+          initial,
+          target,
+          true,
+          easing
+        );
+        expect(summary).toMatchObject({
+          exceededLimit: null,
+          refusedTarget: 'NonPlanarTransform',
+          leaves: [],
+        });
+        expect(easing).not.toHaveBeenCalled();
+        expect(config).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    test.each(['rotateX', 'rotateY', 'perspective'])(
+      'a constant %s next to a moving position keeps its tracks',
+      (kind) => {
+        const value = kind === 'perspective' ? 500 : '0deg';
+        const { summary } = summaryOf(kind, value, value);
+        expect(summary.refusedTarget).toBeNull();
+        expect(summary.leaves.map(({ track }) => track?.kind)).toEqual([
+          'scalar',
+          'transform',
+        ]);
+      }
+    );
+
+    test('a platform that plays 3D transforms keeps the moving track', () => {
+      const { summary } = summaryOf('rotateX', '0deg', '45deg', false);
+      expect(summary.refusedTarget).toBeNull();
+      expect(summary.leaves[1].track?.kind).toBe('transform');
+    });
+
+    test('a reduced-motion transform takes no early platform refusal', () => {
+      const { summary } = summaryOf(
+        'rotateX',
+        '0deg',
+        '45deg',
+        true,
+        Easing.linear,
+        ReduceMotion.Always
+      );
+      expect(summary.refusedTarget).toBeNull();
+    });
+
+    test('an angle with another unit keeps the late value check', () => {
+      const { summary } = summaryOf('rotateX', '0deg', '0rad');
+      expect(summary.refusedTarget).toBeNull();
+      expect(summary.leaves[1].track).toBeUndefined();
+    });
+
+    test('a perspective change below the native length tolerance takes no early refusal', () => {
+      const { summary } = summaryOf('perspective', 500, 500.005);
+      expect(summary.refusedTarget).toBeNull();
+    });
+
+    test('a change below the native operation tolerance takes no early refusal', () => {
+      const { summary } = summaryOf('rotateX', '0rad', '0.00005rad');
+      expect(summary.refusedTarget).toBeNull();
+    });
+  });
+
   describe('builds', () => {
     const summaryOf = (buildId: number, config: () => LayoutAnimation) =>
-      manager.build(buildId, {}, config, LIMITS, []);
+      manager.build(buildId, {}, config, LIMITS, PLATFORM_RULES, []);
 
     test('the builder runs one time for a build and its frame-driven start', () => {
       const startTimestamps: number[] = [];
@@ -1124,50 +1255,6 @@ describe('LayoutAnimationsManager', () => {
       expect(config).toHaveBeenCalledTimes(1);
       expect(summary?.originMs).toBe(100);
       expect(startTimestamps).toEqual([100]);
-    });
-
-    describe('an animation made before UI reduced motion turns on', () => {
-      const timing = (toValue: number, reduceMotion?: ReduceMotion) =>
-        withTiming(toValue, {
-          duration: 300,
-          easing: Easing.linear,
-          reduceMotion,
-        });
-
-      test.each([
-        ['an unset policy', () => timing(40), false, 40],
-        ['Never', () => timing(40, ReduceMotion.Never), true, 0],
-        ['System', () => timing(40, ReduceMotion.System), true, 0],
-        [
-          'an unset policy in a delay',
-          () => withDelay(100, timing(40)),
-          false,
-          40,
-        ],
-      ])(
-        'with %s, has a timing only when the frame driver animates',
-        (_, makeAnimation, hasTiming, firstValue) => {
-          getAnimationTimestamp.mockReturnValue(100);
-          const animation = onUIRuntime(makeAnimation);
-          const uiReducedMotion = ReducedMotionManager.uiValue.value;
-          try {
-            ReducedMotionManager.uiValue.value = true;
-            const summary = summaryOf(45, () => ({
-              initialValues: { originX: 0 },
-              animations: { originX: animation as unknown as number },
-            }));
-            manager.startBuilt(23, LayoutAnimationType.LAYOUT, 45, []);
-            const progress = jest.mocked(globalThis._notifyAboutProgress).mock
-              .calls[0][1];
-            manager.stop(23);
-
-            expect(summary?.leaves[0].track !== undefined).toBe(hasTiming);
-            expect(progress).toEqual({ originX: firstValue });
-          } finally {
-            ReducedMotionManager.uiValue.value = uiReducedMotion;
-          }
-        }
-      );
     });
 
     test.each([
@@ -1209,6 +1296,56 @@ describe('LayoutAnimationsManager', () => {
       }
     );
 
+    describe('an animation made before UI reduced motion turns on', () => {
+      const timing = (toValue: number, reduceMotion?: ReduceMotion) =>
+        withTiming(toValue, {
+          duration: 300,
+          easing: Easing.linear,
+          reduceMotion,
+        });
+
+      test.each([
+        ['an unset policy', () => timing(40), false, 40],
+        ['Never', () => timing(40, ReduceMotion.Never), true, 0],
+        ['System', () => timing(40, ReduceMotion.System), true, 0],
+        [
+          'an unset policy in a delay',
+          () => withDelay(100, timing(40)),
+          false,
+          40,
+        ],
+        [
+          'an unset policy in a sequence',
+          () => withSequence(timing(20), timing(40)),
+          false,
+          40,
+        ],
+      ])(
+        'with %s, has a track only when the frame driver animates',
+        (_, makeAnimation, hasTrack, firstValue) => {
+          getAnimationTimestamp.mockReturnValue(100);
+          const animation = onUIRuntime(makeAnimation);
+          const uiReducedMotion = ReducedMotionManager.uiValue.value;
+          try {
+            ReducedMotionManager.uiValue.value = true;
+            const summary = summaryOf(45, () => ({
+              initialValues: { originX: 0 },
+              animations: { originX: animation as unknown as number },
+            }));
+            manager.startBuilt(23, LayoutAnimationType.LAYOUT, 45, []);
+            const progress = jest.mocked(globalThis._notifyAboutProgress).mock
+              .calls[0][1];
+            manager.stop(23);
+
+            expect(summary?.leaves[0].track !== undefined).toBe(hasTrack);
+            expect(progress).toEqual({ originX: firstValue });
+          } finally {
+            ReducedMotionManager.uiValue.value = uiReducedMotion;
+          }
+        }
+      );
+    });
+
     test('the summary gives each leaf with its initial value', () => {
       const summary = summaryOf(2, () => ({
         initialValues: { originX: 5, opacity: 1 },
@@ -1231,7 +1368,7 @@ describe('LayoutAnimationsManager', () => {
       manager.releaseBuilt(2);
 
       expect(summary).toMatchObject({
-        exceedsLimit: false,
+        exceededLimit: null,
         hasInitialOnlyKeys: true,
         needsFrameDriver: false,
         leaves: [
@@ -1273,7 +1410,7 @@ describe('LayoutAnimationsManager', () => {
       }));
       manager.releaseBuilt(3);
 
-      expect(summary).toMatchObject({ exceedsLimit: true, leaves: [] });
+      expect(summary).toMatchObject({ exceededLimit: 'leaves', leaves: [] });
     });
 
     describe('errors in a frame-driven layout animation', () => {
@@ -1300,33 +1437,6 @@ describe('LayoutAnimationsManager', () => {
           false
         );
         await Promise.resolve();
-        expect(report).toHaveBeenCalledTimes(1);
-        expect(report).toHaveBeenCalledWith(error);
-      });
-
-      test('a builder error goes once to React Native from the frame-driven start, which fails', async () => {
-        const config = jest.fn(fail);
-
-        expect(summaryOf(4, config)).toBeUndefined();
-        const pending = manager.pendingBuildCount();
-        expect(manager.startBuilt(11, LayoutAnimationType.LAYOUT, 4, [])).toBe(
-          false
-        );
-        expect(manager.pendingBuildCount()).toBe(pending - 1);
-        summaryOf(5, () => ({
-          initialValues: { originX: 0 },
-          animations: { originX: 40 },
-        }));
-        const started = manager.startBuilt(
-          12,
-          LayoutAnimationType.LAYOUT,
-          5,
-          []
-        );
-        manager.stop(12);
-        await Promise.resolve();
-        expect(started).toBe(true);
-        expect(config).toHaveBeenCalledTimes(1);
         expect(report).toHaveBeenCalledTimes(1);
         expect(report).toHaveBeenCalledWith(error);
       });
@@ -1377,23 +1487,82 @@ describe('LayoutAnimationsManager', () => {
           expect(report).toHaveBeenCalledWith(error);
         }
       );
+    });
 
-      test('an error in the callback of a native build lets the next callbacks run', async () => {
-        const first = jest.fn(fail);
-        const second = jest.fn();
-        summaryOf(61, makePendingConfig(first));
-        summaryOf(62, makePendingConfig(second));
+    test('a builder error goes once to React Native from the frame-driven start, which fails and removes the build', async () => {
+      const error = new Error('[Reanimated] builder error');
+      const config = jest.fn(() => {
+        throw error;
+      });
+      const report = spyOnFatalErrors();
+      try {
+        const before = manager.pendingBuildCount();
+        expect(summaryOf(4, config)).toBeUndefined();
+        const afterBuild = manager.pendingBuildCount();
+        summaryOf(5, () => ({
+          initialValues: { originX: 0 },
+          animations: { originX: 40 },
+        }));
 
-        manager.finishBuilt(61, true);
-        manager.finishBuilt(62, true);
-        manager.releaseBuilt(61);
-        manager.releaseBuilt(62);
+        const failedStart = manager.startBuilt(
+          11,
+          LayoutAnimationType.LAYOUT,
+          4,
+          []
+        );
+        const start = manager.startBuilt(12, LayoutAnimationType.LAYOUT, 5, []);
+        manager.stop(12);
         await Promise.resolve();
-        expect(first.mock.calls).toEqual([[true]]);
-        expect(second.mock.calls).toEqual([[true]]);
+
+        expect(failedStart).toBe(false);
+        expect(start).toBe(true);
+        expect(config).toHaveBeenCalledTimes(1);
+        expect(afterBuild).toBe(before + 1);
+        expect(manager.pendingBuildCount()).toBe(before);
         expect(report).toHaveBeenCalledTimes(1);
         expect(report).toHaveBeenCalledWith(error);
-      });
+      } finally {
+        report.mockRestore();
+      }
+    });
+
+    test('an error on the first frame after a delayed start cancels the animation', async () => {
+      const report = spyOnFatalErrors();
+      const error = new Error('[Reanimated] Replay failed.');
+      const callback = jest.fn();
+      const onFrame = jest
+        .fn(() => false)
+        .mockImplementationOnce(() => false)
+        .mockImplementationOnce(() => {
+          throw error;
+        });
+      const originalFrame = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = jest.fn();
+      try {
+        globalThis.__frameTimestamp = 100;
+        summaryOf(44, () => ({
+          initialValues: { originX: 0 },
+          animations: {
+            originX: {
+              current: 0,
+              onStart: jest.fn(),
+              onFrame,
+            } as unknown as number,
+          },
+          callback,
+        }));
+        globalThis.__frameTimestamp = 200;
+        expect(manager.startBuilt(19, LayoutAnimationType.LAYOUT, 44, [])).toBe(
+          false
+        );
+        await Promise.resolve();
+        expect(report).toHaveBeenCalledWith(error);
+        expect(callback.mock.calls).toEqual([[false]]);
+      } finally {
+        manager.stop(19);
+        report.mockRestore();
+        globalThis.requestAnimationFrame = originalFrame;
+      }
     });
 
     test('the callback of a native build can be a method of the result of the builder', () => {
@@ -1447,6 +1616,41 @@ describe('LayoutAnimationsManager', () => {
         getAnimationTimestamp.mockReturnValue(100);
       });
 
+      test.each([0, 1])(
+        'an error in callback %i lets the other callbacks and releases run',
+        async (index) => {
+          const before = manager.pendingBuildCount();
+          const ids = [61, 62, 63];
+          const calls: number[] = [];
+          const error = new Error('[Reanimated] Test layout callback.');
+          const report = spyOnFatalErrors();
+          try {
+            for (const id of ids) {
+              const callback = jest.fn(() => {
+                calls.push(id);
+                if (id === ids[index]) {
+                  throw error;
+                }
+              });
+              summaryOf(id, makePendingConfig(callback));
+            }
+            for (const id of ids) {
+              manager.finishBuilt(id, true);
+            }
+            manager.finishBuilt(ids[index], false);
+            expect(manager.pendingBuildCount()).toBe(before + ids.length);
+            expect(calls).toEqual(ids);
+            await Promise.resolve();
+            expect(report).toHaveBeenCalledTimes(1);
+            expect(report).toHaveBeenCalledWith(error);
+          } finally {
+            ids.forEach((id) => manager.releaseBuilt(id));
+            report.mockRestore();
+          }
+          expect(manager.pendingBuildCount()).toBe(before);
+        }
+      );
+
       test('a frame-driven start removes the build', () => {
         const before = manager.pendingBuildCount();
         summaryOf(40, makeConfig([]));
@@ -1490,6 +1694,7 @@ describe('LayoutAnimationsManager', () => {
         VALUES,
         () => onUIRuntime(() => entering(VALUES)),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       manager.releaseBuilt(buildId);
@@ -1566,6 +1771,146 @@ describe('LayoutAnimationsManager', () => {
     });
   });
 
+  describe('builds of layout transitions', () => {
+    const GROW: LayoutAnimationValues = {
+      currentOriginX: 8,
+      currentOriginY: 60,
+      currentWidth: 40,
+      currentHeight: 8,
+      currentBorderRadius: 0,
+      currentGlobalOriginX: 8,
+      currentGlobalOriginY: 60,
+      targetOriginX: 72,
+      targetOriginY: 100,
+      targetWidth: 80,
+      targetHeight: 16,
+      targetBorderRadius: 0,
+      targetGlobalOriginX: 72,
+      targetGlobalOriginY: 100,
+      windowWidth: 400,
+      windowHeight: 800,
+    };
+    const MOVE_X = {
+      ...GROW,
+      targetOriginY: GROW.currentOriginY,
+      targetGlobalOriginY: GROW.currentGlobalOriginY,
+      targetWidth: GROW.currentWidth,
+      targetHeight: GROW.currentHeight,
+    };
+    let lastBuildId = 600;
+    const summaryOf = (
+      layout: (values: LayoutAnimationValues) => LayoutAnimation,
+      values = GROW,
+      limits = NATIVE_LIMITS
+    ) => {
+      const buildId = ++lastBuildId;
+      const summary = manager.build(
+        buildId,
+        values,
+        () => onUIRuntime(() => layout(values)),
+        limits,
+        PLATFORM_RULES,
+        []
+      )!;
+      manager.releaseBuilt(buildId);
+      return summary;
+    };
+    const startOf = (
+      summary: ReturnType<typeof summaryOf>,
+      key: 'width' | 'height'
+    ) => summary.leaves.find((leaf) => leaf.key === key)?.initialValue;
+    const delayedJump = (values: LayoutAnimationValues) => ({
+      initialValues: {
+        originX: values.currentOriginX,
+        originY: values.currentOriginY,
+      },
+      animations: {
+        originX: withDelay(
+          300,
+          withTiming(values.targetOriginX, { duration: 0 })
+        ),
+        originY: withDelay(
+          300,
+          withTiming(values.targetOriginY, { duration: 0 })
+        ),
+      },
+    });
+
+    // The Android size check before the build (`playsSizeChange`) refuses the
+    // same starts as the track check only when the size tracks start at the
+    // current size.
+    test.each([
+      ['LinearTransition', () => new LinearTransition().build()],
+      [
+        'LinearTransition.springify()',
+        () => LinearTransition.springify().build(),
+      ],
+      [
+        'LinearTransition.delay(300)',
+        () => LinearTransition.delay(300).build(),
+      ],
+      ['FadingTransition', () => new FadingTransition().build()],
+      ['JumpingTransition', () => new JumpingTransition().build()],
+      ['SequencedTransition', () => new SequencedTransition().build()],
+      [
+        'SequencedTransition.reverse()',
+        () => SequencedTransition.reverse().build(),
+      ],
+      ['CurvedTransition', () => new CurvedTransition().build()],
+      ['EntryExitTransition', () => new EntryExitTransition().build()],
+    ])(
+      '%s starts its width and height tracks at the current size',
+      (_, make) => {
+        const summary = summaryOf(make());
+
+        expect(startOf(summary, 'width')).toBe(GROW.currentWidth);
+        expect(startOf(summary, 'height')).toBe(GROW.currentHeight);
+      }
+    );
+
+    test.each([
+      ['a delayed jump on each leaf', () => delayedJump],
+      [
+        'LinearTransition.delay(300).duration(0)',
+        () => LinearTransition.delay(300).duration(0).build(),
+      ],
+    ])('%s jumps after its delay', (_, make) => {
+      expect(summaryOf(make(), MOVE_X).jumpsAfterDelay).toBe(true);
+    });
+
+    test.each([
+      ['FadingTransition', () => new FadingTransition().build()],
+      [
+        'LinearTransition.springify().delay(300) with an unchanged originY',
+        () => LinearTransition.springify().delay(300).build(),
+      ],
+      ['LinearTransition', () => new LinearTransition().build()],
+      [
+        'a jump on each leaf with no delay',
+        () => (values: LayoutAnimationValues) => ({
+          initialValues: { originX: values.currentOriginX },
+          animations: {
+            originX: withTiming(values.targetOriginX, { duration: 0 }),
+          },
+        }),
+      ],
+    ])('%s does not jump after a delay', (_, make) => {
+      expect(summaryOf(make(), MOVE_X).jumpsAfterDelay).toBe(false);
+    });
+
+    test('a refusal of a limit does not jump after a delay', () => {
+      const summary = summaryOf(delayedJump, MOVE_X, {
+        ...NATIVE_LIMITS,
+        leaves: 1,
+      });
+
+      expect(summary).toMatchObject({
+        exceededLimit: 'leaves',
+        jumpsAfterDelay: false,
+      });
+    });
+  });
+
   describe('builds of keyframes and of presets with sequences', () => {
     const VALUES = {
       targetOriginX: 30,
@@ -1595,6 +1940,7 @@ describe('LayoutAnimationsManager', () => {
         VALUES,
         () => onUIRuntime(() => animation(VALUES)),
         { leaves: 6, transformOperations: 8, segments: 64 },
+        PLATFORM_RULES,
         []
       );
       manager.releaseBuilt(buildId);
@@ -1801,6 +2147,7 @@ describe('LayoutAnimationsManager', () => {
             animations: { [key]: onUIRuntime(create) },
           }) as LayoutAnimation,
         limits,
+        PLATFORM_RULES,
         []
       );
       manager.releaseBuilt(buildId);
@@ -1957,15 +2304,15 @@ describe('LayoutAnimationsManager', () => {
       const withDefault = () => withTiming(1);
       const limitOf = (segments: number) => ({ ...LIMITS, segments });
       expect(summaryOf('opacity', 0, withDefault, limitOf(2))).toMatchObject({
-        exceedsLimit: false,
+        exceededLimit: null,
       });
       expect(summaryOf('opacity', 0, withDefault, limitOf(1))).toMatchObject({
-        exceedsLimit: true,
+        exceededLimit: 'segments',
         leaves: [],
       });
       expect(
         summaryOf('opacity', 0, () => withTiming(1, { easing: Easing.bounce }))
-      ).toMatchObject({ exceedsLimit: true, leaves: [] });
+      ).toMatchObject({ exceededLimit: 'segments', leaves: [] });
     });
 
     const timelinesOfLeaf = (
@@ -2145,6 +2492,7 @@ describe('LayoutAnimationsManager', () => {
             animations: { [key]: onUIRuntime(create) },
           }) as LayoutAnimation,
         limits,
+        PLATFORM_RULES,
         []
       );
       manager.releaseBuilt(buildId);
@@ -2152,148 +2500,6 @@ describe('LayoutAnimationsManager', () => {
     };
     const part = (toValue: number | string, duration: number) =>
       withTiming(toValue, { duration, easing: Easing.linear });
-
-    describe('the segment budget of a build', () => {
-      const LIMIT = LIMIT_OF_64.segments;
-      const REFUSED = { exceedsLimit: true, leaves: [] };
-      /**
-       * Changing phases of one segment each, with an easing that counts its
-       * calls.
-       */
-      const countedPhases = (count: number, durationMs = 10) => {
-        const calls: number[] = new Array(count).fill(0);
-        const phases = () =>
-          Array.from({ length: count }, (_, index) =>
-            withTiming((index + 1) % 2, {
-              duration: durationMs,
-              easing: (time: number) => {
-                calls[index]++;
-                return time;
-              },
-            })
-          );
-        return { calls, phases };
-      };
-      const sum = (calls: number[]) =>
-        calls.reduce((total, each) => total + each, 0);
-      const summaryOfLeaves = (
-        initialValues: Record<string, unknown>,
-        create: () => Record<string, unknown>
-      ) => {
-        const buildId = ++lastBuildId;
-        const summary = manager.build(
-          buildId,
-          {},
-          () =>
-            ({
-              initialValues,
-              animations: onUIRuntime(create),
-            }) as LayoutAnimation,
-          LIMIT_OF_64,
-          []
-        );
-        manager.releaseBuilt(buildId);
-        return summary!;
-      };
-
-      test.each([LIMIT + 1, 1000])(
-        'a sequence of %i changing phases fits no easing',
-        (count) => {
-          const { calls, phases } = countedPhases(count);
-          const builder = jest.fn(() => withSequence(...phases()));
-          expect(leafOf('opacity', 0, builder)).toMatchObject(REFUSED);
-          expect(builder).toHaveBeenCalledTimes(1);
-          expect(sum(calls)).toBe(0);
-        }
-      );
-
-      test('a sequence of 64 phases of one segment each keeps its track', () => {
-        const { calls, phases } = countedPhases(LIMIT);
-        const { exceedsLimit, track } = leafOf('opacity', 0, () =>
-          withSequence(...phases())
-        );
-        expect(exceedsLimit).toBe(false);
-        expect(track?.segments).toHaveLength(LIMIT);
-        expect(calls.every((each) => each > 0)).toBe(true);
-      });
-
-      test('a delay takes no segment and a later hold takes one', () => {
-        const delayed = countedPhases(LIMIT);
-        expect(
-          leafOf('opacity', 0, () =>
-            withDelay(100, withSequence(...delayed.phases()))
-          ).exceedsLimit
-        ).toBe(false);
-        const held = countedPhases(LIMIT);
-        expect(
-          leafOf('opacity', 0, () => {
-            const [first, ...rest] = held.phases();
-            return withSequence(
-              first,
-              withDelay(100, rest[0]),
-              ...rest.slice(1)
-            );
-          })
-        ).toMatchObject(REFUSED);
-        expect(sum(held.calls)).toBe(0);
-      });
-
-      test('a leaf after leaves that take the budget fits no easing', () => {
-        const first = countedPhases(LIMIT - 4);
-        const second = countedPhases(5);
-        expect(
-          summaryOfLeaves({ opacity: 0, originX: 0 }, () => ({
-            opacity: withSequence(...first.phases()),
-            originX: withSequence(...second.phases()),
-          }))
-        ).toMatchObject(REFUSED);
-        expect(sum(second.calls)).toBe(0);
-      });
-
-      test.each([1, 32])(
-        'a transform reserves all %i phases of its second operation before fitting the first',
-        (secondCount) => {
-          const fitsOf = (total: number) => {
-            const firstCount = total - secondCount;
-            const first = countedPhases(firstCount, secondCount * 10);
-            const second = countedPhases(secondCount, firstCount * 10);
-            const summary = leafOf(
-              'transform',
-              [{ translateX: 0 }, { translateY: 0 }],
-              () => [
-                { translateX: withSequence(...first.phases()) },
-                { translateY: withSequence(...second.phases()) },
-              ]
-            );
-            return { summary, calls: sum(first.calls) + sum(second.calls) };
-          };
-          const atLimit = fitsOf(LIMIT);
-          expect(atLimit.summary.exceedsLimit).toBe(false);
-          expect(
-            timelinesOf(atLimit.summary.track)!.map(
-              ({ segments }) => segments.length
-            )
-          ).toEqual([LIMIT - secondCount, secondCount]);
-          const over = fitsOf(LIMIT + 1);
-          expect(over.summary).toMatchObject(REFUSED);
-          expect(over.calls).toBe(0);
-        }
-      );
-
-      test('a hold that aligns two operations counts before the first fit', () => {
-        const first = countedPhases(LIMIT - 1);
-        const summary = leafOf(
-          'transform',
-          [{ translateX: 0 }, { translateY: 0 }],
-          () => [
-            { translateX: withSequence(...first.phases()) },
-            { translateY: withTiming(1, { duration: 10 }) },
-          ]
-        );
-        expect(summary).toMatchObject(REFUSED);
-        expect(sum(first.calls)).toBe(0);
-      });
-    });
 
     test('each linear part is one segment from the end value of the part before it', () => {
       const { initialValue, track } = leafOf('originX', 20, () =>
@@ -2476,10 +2682,10 @@ describe('LayoutAnimationsManager', () => {
         );
       const limitOf8 = { ...LIMITS, segments: 8 };
       const atLimit = leafOf('opacity', 1, parts(4), limitOf8);
-      expect(atLimit.exceedsLimit).toBe(false);
+      expect(atLimit.exceededLimit).toBe(null);
       expect(scalarSegmentsOf(atLimit.track)).toHaveLength(8);
       expect(leafOf('opacity', 1, parts(5), limitOf8)).toMatchObject({
-        exceedsLimit: true,
+        exceededLimit: 'segments',
         leaves: [],
       });
     });
@@ -2818,7 +3024,7 @@ describe('LayoutAnimationsManager', () => {
         ];
         const countsOf = (track: NativeLeafTrack | undefined) =>
           timelinesOf(track)!.map(({ segments }) => segments.length);
-        const REFUSED = { exceedsLimit: true, leaves: [] };
+        const REFUSED = { exceededLimit: 'segments', leaves: [] };
 
         test('four operations of 22 segments pass at a limit of 88: the count is the sum of the operation timelines', () => {
           const atLimit = leafOf(
@@ -2827,7 +3033,7 @@ describe('LayoutAnimationsManager', () => {
             fourOperations,
             limitOf(4 * BOUNCE_PIECES)
           );
-          expect(atLimit.exceedsLimit).toBe(false);
+          expect(atLimit.exceededLimit).toBe(null);
           expect(countsOf(atLimit.track)).toEqual([22, 22, 22, 22]);
         });
 
@@ -2858,7 +3064,7 @@ describe('LayoutAnimationsManager', () => {
 
         test('a sum of 64 segments passes at the limit of 64', () => {
           const atLimit = leafOf('transform', FOUR_INITIAL, atTheCap(400));
-          expect(atLimit.exceedsLimit).toBe(false);
+          expect(atLimit.exceededLimit).toBe(null);
           expect(countsOf(atLimit.track)).toEqual([
             IN_OUT_BOUNCE_PIECES,
             BOUNCE_PIECES,
@@ -2884,7 +3090,7 @@ describe('LayoutAnimationsManager', () => {
             REFUSED
           );
           const atLimit = leafOf('transform', [], () => [], limitOf(1));
-          expect(atLimit.exceedsLimit).toBe(false);
+          expect(atLimit.exceededLimit).toBe(null);
           expect(segmentCountOf(atLimit.track!)).toBe(1);
         });
 
@@ -2898,9 +3104,235 @@ describe('LayoutAnimationsManager', () => {
             withHold,
             limitOf(BOUNCE_PIECES + 3)
           );
-          expect(atLimit.exceedsLimit).toBe(false);
+          expect(atLimit.exceededLimit).toBe(null);
           expect(countsOf(atLimit.track)).toEqual([2, BOUNCE_PIECES + 1]);
         });
+      });
+    });
+
+    describe('the segment budget of a build', () => {
+      const LIMIT = LIMIT_OF_64.segments;
+      const REFUSED = { exceededLimit: 'segments', leaves: [] };
+      /**
+       * Changing phases of one segment each, with an easing that counts its
+       * calls.
+       */
+      const countedPhases = (count: number, durationMs = 10) => {
+        const calls: number[] = new Array(count).fill(0);
+        const phases = () =>
+          Array.from({ length: count }, (_, index) =>
+            withTiming((index + 1) % 2, {
+              duration: durationMs,
+              easing: (time: number) => {
+                calls[index]++;
+                return time;
+              },
+            })
+          );
+        return { calls, phases };
+      };
+      const sum = (calls: number[]) =>
+        calls.reduce((total, each) => total + each, 0);
+      const summaryOfLeaves = (
+        initialValues: Record<string, unknown>,
+        create: () => Record<string, unknown>
+      ) => {
+        const buildId = ++lastBuildId;
+        const summary = manager.build(
+          buildId,
+          {},
+          () =>
+            ({
+              initialValues,
+              animations: onUIRuntime(create),
+            }) as LayoutAnimation,
+          LIMIT_OF_64,
+          PLATFORM_RULES,
+          []
+        );
+        manager.releaseBuilt(buildId);
+        return summary!;
+      };
+
+      test.each([LIMIT + 1, 1000])(
+        'a sequence of %i changing phases fits no easing',
+        (count) => {
+          const { calls, phases } = countedPhases(count);
+          const builder = jest.fn(() => withSequence(...phases()));
+          expect(leafOf('opacity', 0, builder)).toMatchObject(REFUSED);
+          expect(builder).toHaveBeenCalledTimes(1);
+          expect(sum(calls)).toBe(0);
+        }
+      );
+
+      test('a sequence of 64 phases of one segment each keeps its track', () => {
+        const { calls, phases } = countedPhases(LIMIT);
+        const { exceededLimit, track } = leafOf('opacity', 0, () =>
+          withSequence(...phases())
+        );
+        expect(exceededLimit).toBe(null);
+        expect(scalarSegmentsOf(track)).toHaveLength(LIMIT);
+        expect(calls.every((each) => each > 0)).toBe(true);
+      });
+
+      test('a delay takes no segment and a later hold takes one', () => {
+        const delayed = countedPhases(LIMIT);
+        expect(
+          leafOf('opacity', 0, () =>
+            withDelay(100, withSequence(...delayed.phases()))
+          ).exceededLimit
+        ).toBe(null);
+        const held = countedPhases(LIMIT);
+        expect(
+          leafOf('opacity', 0, () => {
+            const [first, ...rest] = held.phases();
+            return withSequence(
+              first,
+              withDelay(100, rest[0]),
+              ...rest.slice(1)
+            );
+          })
+        ).toMatchObject(REFUSED);
+        expect(sum(held.calls)).toBe(0);
+      });
+
+      test('a leaf after leaves that take the budget fits no easing', () => {
+        const first = countedPhases(LIMIT - 4);
+        const second = countedPhases(5);
+        expect(
+          summaryOfLeaves({ opacity: 0, originX: 0 }, () => ({
+            opacity: withSequence(...first.phases()),
+            originX: withSequence(...second.phases()),
+          }))
+        ).toMatchObject(REFUSED);
+        expect(sum(second.calls)).toBe(0);
+      });
+
+      test.each([
+        ['a jump', () => withTiming(100, { duration: 0 })],
+        ['a spring', () => withSpring(100)],
+      ])('%s takes one segment', (_, create) => {
+        const fits = countedPhases(LIMIT - 1);
+        const summary = summaryOfLeaves({ originX: 0, opacity: 0 }, () => ({
+          originX: create(),
+          opacity: withSequence(...fits.phases()),
+        }));
+        expect(summary.exceededLimit).toBe(null);
+        expect(
+          summary.leaves.map(({ track }) => scalarSegmentsOf(track)?.length)
+        ).toEqual([1, LIMIT - 1]);
+        const over = countedPhases(LIMIT);
+        expect(
+          summaryOfLeaves({ originX: 0, opacity: 0 }, () => ({
+            originX: create(),
+            opacity: withSequence(...over.phases()),
+          }))
+        ).toMatchObject(REFUSED);
+        expect(sum(over.calls)).toBe(0);
+      });
+
+      test.each([
+        ['an easing with no fit', 10, (time: number) => time / 2],
+        ['no duration', 0, Easing.linear],
+      ])(
+        'a leaf with no track because a phase has %s takes no segment',
+        (_, duration, easing) => {
+          const absent = countedPhases(LIMIT - 1);
+          const full = countedPhases(LIMIT);
+          const summary = summaryOfLeaves({ opacity: 0, originX: 0 }, () => ({
+            opacity: withSequence(
+              ...absent.phases(),
+              withTiming(5, { duration, easing })
+            ),
+            originX: withSequence(...full.phases()),
+          }));
+          expect(summary.exceededLimit).toBe(null);
+          expect(
+            summary.leaves.map(({ track }) => scalarSegmentsOf(track)?.length)
+          ).toEqual([undefined, LIMIT]);
+        }
+      );
+
+      test.each([1, 32])(
+        'a transform reserves all %i phases of its second operation before fitting the first',
+        (secondCount) => {
+          const fitsOf = (total: number) => {
+            const firstCount = total - secondCount;
+            const first = countedPhases(firstCount, secondCount * 10);
+            const second = countedPhases(secondCount, firstCount * 10);
+            const summary = leafOf(
+              'transform',
+              [{ translateX: 0 }, { translateY: 0 }],
+              () => [
+                { translateX: withSequence(...first.phases()) },
+                { translateY: withSequence(...second.phases()) },
+              ]
+            );
+            return { summary, calls: sum(first.calls) + sum(second.calls) };
+          };
+          const atLimit = fitsOf(LIMIT);
+          expect(atLimit.summary.exceededLimit).toBe(null);
+          expect(
+            timelinesOf(atLimit.summary.track)!.map(
+              ({ segments }) => segments.length
+            )
+          ).toEqual([LIMIT - secondCount, secondCount]);
+          const over = fitsOf(LIMIT + 1);
+          expect(over.summary).toMatchObject(REFUSED);
+          expect(over.calls).toBe(0);
+        }
+      );
+
+      test('a hold that aligns two operations counts before the first fit', () => {
+        const first = countedPhases(LIMIT - 1);
+        const summary = leafOf(
+          'transform',
+          [{ translateX: 0 }, { translateY: 0 }],
+          () => [
+            { translateX: withSequence(...first.phases()) },
+            { translateY: withTiming(1, { duration: 10 }) },
+          ]
+        );
+        expect(summary).toMatchObject(REFUSED);
+        expect(sum(first.calls)).toBe(0);
+      });
+
+      test('a refused build keeps the builder result for its frame-driven start', () => {
+        const TAG = 31;
+        getAnimationTimestamp.mockReturnValue(100);
+        const { phases } = countedPhases(LIMIT + 1);
+        let timings: AnimationObject[] = [];
+        const builder = jest.fn(() =>
+          onUIRuntime(() => {
+            timings = phases() as unknown as AnimationObject[];
+            return {
+              initialValues: { opacity: 0 },
+              animations: {
+                opacity: withSequence(...(timings as unknown as number[])),
+              },
+            } as LayoutAnimation;
+          })
+        );
+        const buildId = ++lastBuildId;
+        const summary = manager.build(
+          buildId,
+          {},
+          builder,
+          LIMIT_OF_64,
+          PLATFORM_RULES,
+          []
+        );
+        const started = manager.startBuilt(
+          TAG,
+          LayoutAnimationType.LAYOUT,
+          buildId,
+          []
+        );
+        manager.stop(TAG);
+        expect(summary).toMatchObject(REFUSED);
+        expect(started).toBe(true);
+        expect(builder).toHaveBeenCalledTimes(1);
+        expect(timings[0].startTime).toBe(100);
       });
     });
 
@@ -3049,6 +3481,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originX: 0 }, { originX: timing(100, 400) }),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       startBatchAt(1100);
@@ -3070,6 +3503,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originX: 25 }, { originX: timing(50, 400) }),
         LIMITS,
+        PLATFORM_RULES,
         [X]
       );
       manager.releaseBuilt(22);
@@ -3077,6 +3511,114 @@ describe('LayoutAnimationsManager', () => {
         needsFrameDriver: false,
         leaves: [{ key: 'originX', continuesLiveLeaf: false }],
       });
+    });
+
+    test('out of a frame, a replacing leaf that starts at the captured value moves linearly for two refreshes to the live value, then plays from that value', () => {
+      const summary = manager.build(
+        22,
+        {},
+        configOf({ originX: 25 }, { originX: timing(50, 400) }),
+        LIMITS,
+        { ...PLATFORM_RULES, replacementLeadRefreshMs: 16 },
+        [X]
+      );
+      const record = { buildId: 22, key: 'originX' };
+      const valuesAt = (timestamp: number) => {
+        startBatchAt(timestamp);
+        return manager.captureLiveLeaves([record]);
+      };
+      expect(valuesAt(1120)).toEqual({ originX: 33 });
+      expect(valuesAt(1332)).toEqual({ originX: 41.5 });
+      manager.releaseBuilt(22);
+      expect(summary!.leaves[0]).toMatchObject({
+        initialValue: 25,
+        track: {
+          durationMs: 432,
+          segments: [
+            { endOffset: 32 / 432, endValue: 33 },
+            { endOffset: 1, endValue: 50 },
+          ],
+        },
+      });
+    });
+
+    test('a replacing leaf that starts at the captured value as a 32-bit float gets the lead', () => {
+      startBatchAt(1100.4);
+      const summary = manager.build(
+        22,
+        {},
+        configOf({ originX: Math.fround(25.1) }, { originX: timing(50, 400) }),
+        LIMITS,
+        { ...PLATFORM_RULES, replacementLeadRefreshMs: 16 },
+        [X]
+      );
+      manager.releaseBuilt(22);
+      expect(summary!.leaves[0]).toMatchObject({ track: { durationMs: 432 } });
+    });
+
+    test('a replacing timing with no duration starts at the command', () => {
+      const summary = manager.build(
+        22,
+        {},
+        configOf({ originX: 25 }, { originX: timing(50, 0) }),
+        LIMITS,
+        { ...PLATFORM_RULES, replacementLeadRefreshMs: 16 },
+        [X]
+      );
+      manager.releaseBuilt(22);
+      expect(summary!.leaves[0]).toMatchObject({
+        initialValue: 25,
+        track: { durationMs: 0 },
+      });
+    });
+
+    test('a replacing leaf with its own start value starts at the command', () => {
+      const summary = manager.build(
+        22,
+        {},
+        configOf({ originX: 0 }, { originX: timing(50, 400) }),
+        LIMITS,
+        { ...PLATFORM_RULES, replacementLeadRefreshMs: 16 },
+        [X]
+      );
+      manager.releaseBuilt(22);
+      expect(summary!.leaves[0]).toMatchObject({
+        initialValue: 0,
+        track: { durationMs: 400 },
+      });
+    });
+
+    test('the lead of a replacing leaf takes one segment before the fit', () => {
+      const counter = { calls: 0 };
+      const easing = (time: number) => {
+        counter.calls++;
+        return time;
+      };
+      const summaryAt = (segments: number) => {
+        const summary = manager.build(
+          22,
+          {},
+          configOf(
+            { originX: 25 },
+            {
+              originX: onUIRuntime(() =>
+                withTiming(50, { duration: 400, easing })
+              ),
+            }
+          ),
+          { ...LIMITS, segments },
+          { ...PLATFORM_RULES, replacementLeadRefreshMs: 16 },
+          [X]
+        );
+        manager.releaseBuilt(22);
+        return summary!;
+      };
+      expect(summaryAt(1)).toMatchObject({
+        exceededLimit: 'segments',
+        leaves: [],
+      });
+      expect(counter.calls).toBe(0);
+      expect(scalarSegmentsOf(summaryAt(2).leaves[0].track)).toHaveLength(2);
     });
 
     test('a new leaf with the same end value and timing continues the live leaf', () => {
@@ -3088,6 +3630,7 @@ describe('LayoutAnimationsManager', () => {
           { originX: timing(100, 400), originY: timing(40, 400) }
         ),
         LIMITS,
+        PLATFORM_RULES,
         [X]
       );
       manager.releaseBuilt(22);
@@ -3111,6 +3654,7 @@ describe('LayoutAnimationsManager', () => {
           {},
           configOf({ originX: 25 }, { originX: sameTiming }),
           LIMITS,
+          PLATFORM_RULES,
           [X]
         );
         manager.releaseBuilt(22);
@@ -3129,6 +3673,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originX: 25 }, { originX: timing(100, 200) }),
         LIMITS,
+        PLATFORM_RULES,
         [X]
       );
       manager.releaseBuilt(22);
@@ -3142,6 +3687,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originY: 0 }, { originY: timing(40, 100) }, callback),
         LIMITS,
+        PLATFORM_RULES,
         [X]
       );
       manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 22, [X]);
@@ -3163,6 +3709,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originY: 0 }, { originY: timing(40, 1000) }),
         LIMITS,
+        PLATFORM_RULES,
         [X]
       );
       manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 22, [X]);
@@ -3182,6 +3729,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originX: 25 }, { originX: timing(100, 200) }),
         LIMITS,
+        PLATFORM_RULES,
         [X]
       );
       manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 22, [X]);
@@ -3200,6 +3748,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originX: 25 }, { originX: delayed }),
         LIMITS,
+        PLATFORM_RULES,
         [X]
       );
       manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 22, [X]);
@@ -3223,6 +3772,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originY: 0 }, { originY: delayed }),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       startBatchAt(3000);
@@ -3246,6 +3796,7 @@ describe('LayoutAnimationsManager', () => {
           {},
           configOf({ originY: 0 }, { originY: delayed }),
           LIMITS,
+          PLATFORM_RULES,
           []
         );
         startBatchAt(origin + delayMs + 500);
@@ -3288,7 +3839,7 @@ describe('LayoutAnimationsManager', () => {
         (_, handOverMs) => {
           const firstFrame = Math.floor(handOverMs / FRAME_MS) + 1;
           startBatchAt(ORIGIN);
-          manager.build(30, {}, springConfig(), LIMITS, []);
+          manager.build(30, {}, springConfig(), LIMITS, PLATFORM_RULES, []);
           manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 30, []);
           for (let frame = 1; frame < firstFrame; frame++) {
             runFrame(ORIGIN + frame * FRAME_MS);
@@ -3297,7 +3848,7 @@ describe('LayoutAnimationsManager', () => {
           manager.stop(TAG);
 
           startBatchAt(ORIGIN);
-          manager.build(31, {}, springConfig(), LIMITS, []);
+          manager.build(31, {}, springConfig(), LIMITS, PLATFORM_RULES, []);
           startBatchAt(ORIGIN + handOverMs);
           manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, 31, []);
           const handedOver = valuesAt(framesFrom(firstFrame));
@@ -3323,6 +3874,7 @@ describe('LayoutAnimationsManager', () => {
         {},
         configOf({ originY: 0 }, { originY: repeat }),
         LIMITS,
+        PLATFORM_RULES,
         []
       );
       startBatchAt(2400);
@@ -3345,7 +3897,14 @@ describe('LayoutAnimationsManager', () => {
       test('the build gives it a track with no duration and keeps the value of the builder', () => {
         const config = plainConfig()();
         startBatchAt(2000);
-        const summary = manager.build(24, {}, () => config, LIMITS, [])!;
+        const summary = manager.build(
+          24,
+          {},
+          () => config,
+          LIMITS,
+          PLATFORM_RULES,
+          []
+        )!;
         manager.releaseBuilt(24);
         expect(summary.leaves[1]).toEqual({
           key: 'originY',
@@ -3368,6 +3927,7 @@ describe('LayoutAnimationsManager', () => {
           {},
           configOf({ originY: 5 }, { originY: '30%' }),
           LIMITS,
+          PLATFORM_RULES,
           []
         )!;
         manager.releaseBuilt(24);
@@ -3386,7 +3946,14 @@ describe('LayoutAnimationsManager', () => {
         const callback = jest.fn();
         const twinCallback = jest.fn();
         startBatchAt(2000);
-        manager.build(24, {}, plainConfig(callback), LIMITS, []);
+        manager.build(
+          24,
+          {},
+          plainConfig(callback),
+          LIMITS,
+          PLATFORM_RULES,
+          []
+        );
         manager.startBuilt(TAG, LayoutAnimationType.ENTERING, 24, []);
         manager.start(
           TWIN_TAG,
@@ -3430,6 +3997,7 @@ describe('LayoutAnimationsManager', () => {
           {},
           configOf({ originY: 0 }, { originY: sequence(lastEnd) }, callback),
           LIMITS,
+          PLATFORM_RULES,
           []
         );
         if (captureTime !== undefined) {
@@ -3512,9 +4080,23 @@ describe('LayoutAnimationsManager', () => {
       /** The sequence as a native track until the new build. */
       const mergeLive = (mergeTime: number) => {
         startBatchAt(2000);
-        manager.build(S.buildId, {}, sequenceConfig(), LIMITS, []);
+        manager.build(
+          S.buildId,
+          {},
+          sequenceConfig(),
+          LIMITS,
+          PLATFORM_RULES,
+          []
+        );
         startBatchAt(2000 + mergeTime);
-        const summary = manager.build(NEXT, {}, nextConfig(), LIMITS, [S]);
+        const summary = manager.build(
+          NEXT,
+          {},
+          nextConfig(),
+          LIMITS,
+          PLATFORM_RULES,
+          [S]
+        );
         manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, NEXT, [S]);
         manager.releaseBuilt(S.buildId);
         return { summary, atMerge: shown() };
@@ -3522,13 +4104,20 @@ describe('LayoutAnimationsManager', () => {
       /** The sequence on the frame driver from its start. */
       const mergeFrameDriven = (mergeTime: number) => {
         startBatchAt(2000);
-        manager.build(S.buildId, {}, sequenceConfig(), LIMITS, []);
+        manager.build(
+          S.buildId,
+          {},
+          sequenceConfig(),
+          LIMITS,
+          PLATFORM_RULES,
+          []
+        );
         manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, S.buildId, []);
         [200, mergeTime]
           .filter((frame) => frame <= mergeTime)
           .forEach((frame) => runFrame(2000 + frame));
         startBatchAt(2000 + mergeTime);
-        manager.build(NEXT, {}, nextConfig(), LIMITS, []);
+        manager.build(NEXT, {}, nextConfig(), LIMITS, PLATFORM_RULES, []);
         manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, NEXT, []);
         return { atMerge: shown() };
       };
@@ -3575,7 +4164,8 @@ describe('LayoutAnimationsManager', () => {
       );
       const segmentsOf = (buildId: number) =>
         scalarSegmentsOf(
-          manager.build(buildId, {}, config, LIMITS, [])!.leaves[0].track
+          manager.build(buildId, {}, config, LIMITS, PLATFORM_RULES, [])!
+            .leaves[0].track
         )!;
       startBatchAt(2000);
       const atBuild = segmentsOf(24);
@@ -3626,6 +4216,7 @@ describe('LayoutAnimationsManager', () => {
           {},
           config,
           { leaves: 6, transformOperations: 4, segments: 8 },
+          PLATFORM_RULES,
           live
         )!;
         manager.releaseBuilt(33);
@@ -4026,11 +4617,15 @@ describe('LayoutAnimationsManager', () => {
           33,
           {},
           transformOf(animations, animations),
-          { leaves: 6, transformOperations: 4, segments: 8 },
+          NATIVE_LIMITS,
+          PLATFORM_RULES,
           []
         );
         manager.releaseBuilt(33);
-        expect(summary).toMatchObject({ exceedsLimit: true, leaves: [] });
+        expect(summary).toMatchObject({
+          exceededLimit: 'transformOperations',
+          leaves: [],
+        });
         expect(animations[0].rotate).toBe(1);
       });
 
@@ -4103,7 +4698,14 @@ describe('LayoutAnimationsManager', () => {
         const DEGREES: [unknown, number | string] = ['0deg', '90deg'];
         const buildLive = (rotate = NUMBERS) => {
           startBatchAt(1000);
-          manager.build(T.buildId, {}, liveConfig(rotate), LIMITS, []);
+          manager.build(
+            T.buildId,
+            {},
+            liveConfig(rotate),
+            LIMITS,
+            PLATFORM_RULES,
+            []
+          );
           startBatchAt(1100);
         };
 
@@ -4220,7 +4822,7 @@ describe('LayoutAnimationsManager', () => {
           );
           expect(summary.leaves[1]).toMatchObject({
             key: 'originX',
-            track: { durationMs: DURATION },
+            track: { kind: 'scalar' },
           });
           expect(summary.leaf.continuesLiveLeaf).toBe(false);
           expect(summary.needsFrameDriver).toBe(true);
@@ -4287,7 +4889,9 @@ describe('LayoutAnimationsManager', () => {
 
               buildLive(rotate);
               const transferred = framesOf(() => {
-                manager.build(34, {}, next(rotate), LIMITS, [T]);
+                manager.build(34, {}, next(rotate), LIMITS, PLATFORM_RULES, [
+                  T,
+                ]);
                 manager.startBuilt(FRAME_TAG, LayoutAnimationType.LAYOUT, 34, [
                   T,
                 ]);
