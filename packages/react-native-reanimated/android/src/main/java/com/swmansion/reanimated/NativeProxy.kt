@@ -81,6 +81,10 @@ open class NativeProxy {
     // Guards the C++ state that invalidateCpp() destroys against calls from the UI thread.
     private val mNativeStateLock = ReentrantReadWriteLock()
 
+    // NodesManager.onEventDispatch reads it on every event, so it is a field rather than a getter.
+    @JvmField
+    internal val eventsWaitedFor = EventsWaitedFor()
+
     @field:DoNotStrip
     @Suppress("unused")
     private val mHybridData: HybridData
@@ -172,11 +176,6 @@ open class NativeProxy {
         fabricUIManager: FabricUIManager,
     ): HybridData
 
-    private external fun isAnyHandlerWaitingForEventCpp(
-        eventName: String,
-        emitterReactTag: Int,
-    ): Boolean
-
     private external fun performOperationsCpp()
 
     private external fun performNonLayoutOperationsCpp(): Boolean
@@ -215,11 +214,6 @@ open class NativeProxy {
             readLock.unlock()
         }
     }
-
-    fun isAnyHandlerWaitingForEvent(
-        eventName: String,
-        emitterReactTag: Int,
-    ): Boolean = ifNotInvalidated(false) { isAnyHandlerWaitingForEventCpp(eventName, emitterReactTag) }
 
     fun performOperations() = ifNotInvalidated(Unit) { performOperationsCpp() }
 
@@ -527,6 +521,15 @@ open class NativeProxy {
     fun registerEventHandler(handler: EventHandler) {
         handler.nativeCallGuard = { receive -> ifNotInvalidated(Unit, receive) }
         mNodesManager!!.registerEventHandler(handler)
+    }
+
+    @DoNotStrip
+    fun setEventWaitedFor(
+        eventName: String,
+        emitterReactTag: Int,
+        isWaitedFor: Boolean,
+    ) {
+        eventsWaitedFor.setWaitedFor(eventName, emitterReactTag, isWaitedFor)
     }
 
     @DoNotStrip

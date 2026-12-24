@@ -31,7 +31,7 @@ class CopiedEvent(
                 ) {
                     this@CopiedEvent.targetTag = targetTag
                     this@CopiedEvent.eventName = eventName
-                    this@CopiedEvent.payload = params!!.copy()
+                    this@CopiedEvent.payload = params?.copy()
                 }
             },
         )

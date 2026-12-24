@@ -57,12 +57,12 @@ class NativeProxy : public jni::HybridClass<NativeProxy>, public std::enable_sha
   void installJSIBindings();
   std::optional<std::unique_ptr<int[]>> preserveMountedTags(std::vector<int> &tags);
   void releaseViewTransitions(std::vector<int> &tags, bool isBatchQueued);
+  void setEventWaitedFor(const std::string &eventName, int emitterReactTag, bool isWaitedFor);
   std::optional<MountedViewProps> obtainMountedViewProps(Tag tag, bool presented);
   void synchronouslyUpdateUIProps(const std::vector<int> &intBuffer, const std::vector<double> &doubleBuffer);
   PlatformDepMethodsHolder getPlatformDependentMethods();
 
   double getAnimationTimestamp();
-  bool isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag);
   void performOperations();
   bool performNonLayoutOperations();
   void flushDeferredOperations();
