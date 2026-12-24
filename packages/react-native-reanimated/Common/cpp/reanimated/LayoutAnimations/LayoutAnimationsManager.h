@@ -141,7 +141,8 @@ class LayoutAnimationsManager {
       int tag,
       LayoutAnimationType type,
       uint64_t buildId,
-      const LiveLayoutLeaves &liveLeaves);
+      const LiveLayoutLeaves &liveLeaves,
+      bool isNativeHandover);
   /// Gives the result to the callback of a build that plays natively.
   void finishBuiltLayoutAnimation(jsi::Runtime &rt, uint64_t buildId, bool finished);
   void releaseBuiltLayoutAnimation(jsi::Runtime &rt, uint64_t buildId);

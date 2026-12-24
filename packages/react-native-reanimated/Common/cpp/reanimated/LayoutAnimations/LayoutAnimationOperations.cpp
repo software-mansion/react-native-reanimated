@@ -251,8 +251,8 @@ std::optional<SurfaceId> LayoutAnimationsProxy::progressSharedTransitionGeometry
   if (const auto it = layoutAnimations_.find(tag); it != layoutAnimations_.end()) {
     animation = &it->second;
   } else if (const auto it = completedAnimations_.find(tag);
-             it != completedAnimations_.end() && !it->second.shouldRemove && it->second.animation.geometryProgress) {
-    animation = &it->second.animation;
+             it != completedAnimations_.end() && it->second.geometryProgress) {
+    animation = &it->second;
   }
   if (!animation || hasPendingLayoutAnimation(tag)) {
     return {};
@@ -466,9 +466,8 @@ void LayoutAnimationsProxy::applySynchronousPropsToLayoutAnimation(const Tag tag
   LayoutAnimation *animation = nullptr;
   if (const auto it = layoutAnimations_.find(tag); it != layoutAnimations_.end()) {
     animation = &it->second;
-  } else if (const auto it = completedAnimations_.find(tag);
-             it != completedAnimations_.end() && !it->second.shouldRemove) {
-    animation = &it->second.animation;
+  } else if (const auto it = completedAnimations_.find(tag); it != completedAnimations_.end()) {
+    animation = &it->second;
   }
   if (animation == nullptr) {
     return;
@@ -520,8 +519,8 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
     if (activeAnimationIt != layoutAnimations_.end()) {
       currentView = currentViewOf(activeAnimationIt->second);
     } else if (const auto completedAnimationIt = completedAnimations_.find(tag);
-               completedAnimationIt != completedAnimations_.end() && !completedAnimationIt->second.shouldRemove) {
-      currentView = currentViewOf(completedAnimationIt->second.animation);
+               completedAnimationIt != completedAnimations_.end()) {
+      currentView = currentViewOf(completedAnimationIt->second);
     }
   }
 
@@ -659,7 +658,7 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
 
     const bool started = start.buildId
         ? layoutAnimationsManager_->startBuiltLayoutAnimation(
-              uiRuntime_, start.tag, start.type, *start.buildId, start.liveLeaves)
+              uiRuntime_, start.tag, start.type, *start.buildId, start.liveLeaves, start.isNativeHandover)
         : layoutAnimationsManager_->startLayoutAnimation(
               uiRuntime_, start.tag, start.type, layoutAnimationValues(start, start.before, window), start.config);
     if (!started) {
@@ -915,10 +914,10 @@ bool LayoutAnimationsProxy::updateEnteringAnimationTarget(const Tag tag, const S
 std::optional<ShadowView> LayoutAnimationsProxy::takeCompletedLayoutAnimationView(const Tag tag) const {
   auto lock = std::unique_lock<std::recursive_mutex>(mutex);
   const auto it = completedAnimations_.find(tag);
-  if (it == completedAnimations_.end() || it->second.shouldRemove || hasPendingLayoutAnimation(tag)) {
+  if (it == completedAnimations_.end() || hasPendingLayoutAnimation(tag)) {
     return std::nullopt;
   }
-  auto &animation = it->second.animation;
+  auto &animation = it->second;
   if (animation.type != LayoutAnimationType::LAYOUT && animation.type != LayoutAnimationType::ENTERING) {
     return std::nullopt;
   }
@@ -936,7 +935,7 @@ std::optional<ShadowView> LayoutAnimationsProxy::layoutAnimationViewOnScreen(con
   }
   if (const auto completedAnimationIt = completedAnimations_.find(tag);
       completedAnimationIt != completedAnimations_.end()) {
-    return currentViewOf(completedAnimationIt->second.animation);
+    return currentViewOf(completedAnimationIt->second);
   }
   if (const auto pendingIt = pendingLayoutAnimations_.find(tag); pendingIt != pendingLayoutAnimations_.end()) {
     if (const auto *managedStart =
@@ -995,9 +994,9 @@ std::optional<ShadowView> LayoutAnimationsProxy::reparentLayoutAnimation(const T
     return currentViewOf(animationIt->second);
   }
   if (const auto completedAnimationIt = completedAnimations_.find(tag);
-      completedAnimationIt != completedAnimations_.end() && !completedAnimationIt->second.shouldRemove) {
-    completedAnimationIt->second.animation.parentTag = parentTag;
-    return currentViewOf(completedAnimationIt->second.animation);
+      completedAnimationIt != completedAnimations_.end()) {
+    completedAnimationIt->second.parentTag = parentTag;
+    return currentViewOf(completedAnimationIt->second);
   }
   return pendingCurrentView;
 }
@@ -1039,16 +1038,11 @@ void LayoutAnimationsProxy::cleanupCompletedAnimations(
 #endif
   for (auto it = completedAnimations_.begin(); it != completedAnimations_.end();) {
     const auto tag = it->first;
-    auto &completedAnimation = it->second;
-    if (hasPendingLayoutAnimation(tag)) {
+    if (hasPendingLayoutAnimation(tag) || preservedTags.contains(tag)) {
       ++it;
       continue;
     }
-    if (completedAnimation.shouldRemove || preservedTags.contains(tag)) {
-      ++it;
-      continue;
-    }
-    auto &animation = completedAnimation.animation;
+    auto &animation = it->second;
     auto finalView = animation.currentView;
     if (needsFinalFrameReconciliation(animation.type)) {
       if (animation.currentView == animation.startView) {

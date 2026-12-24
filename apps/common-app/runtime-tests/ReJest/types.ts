@@ -226,6 +226,8 @@ declare global {
   var LayoutAnimationsManager: {
     start: (...args: Parameters<LayoutAnimationStartFunction>) => boolean;
     stop: (tag: number) => void;
+    build?: (...args: unknown[]) => { leaves: unknown[] } | undefined;
   };
+  var restoreNativeLayoutStarts: (() => void) | undefined;
   var originalLayoutAnimationsManager: typeof global.LayoutAnimationsManager;
 }
