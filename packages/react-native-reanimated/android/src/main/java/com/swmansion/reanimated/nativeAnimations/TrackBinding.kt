@@ -60,18 +60,26 @@ internal class PropertyBinding(
 
 /**
  * The opacity of a track. React Native and the writer write the same view value, so the record keeps the model
- * value: the end value of an `ExecutorCommitsEndpoint` track, else the model at the start, then the values that
- * the mount and the synchronous props give. Outside `prepare`, a view has one opacity record at most.
+ * value: the end value of an `ExecutorCommitsEndpoint` track, else the model at the start, then the values of the
+ * other writers of the view. Outside `prepare`, a view has one opacity record at most.
  */
 internal class OpacityBinding(
-    var model: Double,
+    view: View,
+    private var model: Double,
 ) : TrackBinding {
+    /** The opacity that the view had after the last write of the track. */
+    private var writtenOpacity = view.alpha
+
     override fun memberProperty(timeline: Int) = AlphaWriter.property
 
     override fun apply(
         view: View,
         value: DoubleArray,
-    ) = AlphaWriter.apply(view, value)
+    ) {
+        takeWriteOfOthers(view)
+        AlphaWriter.apply(view, value)
+        writtenOpacity = value[0].toFloat()
+    }
 
     override fun shows(
         view: View,
@@ -82,13 +90,30 @@ internal class OpacityBinding(
         view: View,
         value: DoubleArray,
     ) {
-        value[0] = model
-        AlphaWriter.apply(view, value)
+        value[0] = modelOf(view)
+        apply(view, value)
     }
 
     override fun release(view: View) = Unit
 
-    fun writeModel(view: View) = AlphaWriter.apply(view, doubleArrayOf(model))
+    fun modelOf(view: View): Double {
+        takeWriteOfOthers(view)
+        return model
+    }
+
+    /** The value of a write that did not change `view.alpha`, which `takeWriteOfOthers` cannot find. */
+    fun setModel(value: Double) {
+        model = value
+    }
+
+    fun writeModel(view: View) = apply(view, doubleArrayOf(modelOf(view)))
+
+    private fun takeWriteOfOthers(view: View) {
+        if (view.alpha != writtenOpacity && !AlphaWriter.isHiddenBackface(view)) {
+            model = view.alpha.toDouble()
+            writtenOpacity = view.alpha
+        }
+    }
 }
 
 /** A track that writes no property: it gives only its duration, delay, and completion. */

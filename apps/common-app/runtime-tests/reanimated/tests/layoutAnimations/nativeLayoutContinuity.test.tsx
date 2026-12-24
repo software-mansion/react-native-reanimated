@@ -45,8 +45,10 @@ import {
   takeTrace,
   takeTraceOf,
   movingGeometryTest,
+  NATIVE_ANIMATION_ROUTES,
 } from './nativeLayoutTestKit';
 
+const PLAYS_SHARED_ELEMENTS = NATIVE_ANIMATION_ROUTES.pullsInMount;
 const SHARED_SOURCE_REF = 'NativeLayoutContinuitySharedSource';
 const SHARED_PARENT_REF = 'NativeLayoutContinuitySharedParent';
 type SharedStart = { x: number; opacity: number };
@@ -357,21 +359,17 @@ describe('native layout continuity', () => {
         x: position.presentation[0] + transform.presentation[12],
         opacity: opacity.presentation[0],
       },
-      mounted: {
-        x: position.model[0] + transform.model[12],
-        opacity: opacity.model[0],
-      },
       keys: opacity.playbacks.length,
     };
   }
 
-  /** The native animation goes on from the read to the start. */
-  function expectStartBeforeMountedValue(
+  function expectStartBeforeEnd(
     key: keyof SharedStart,
-    { shown, mounted }: Awaited<ReturnType<typeof sampleShared>>
+    { shown }: Awaited<ReturnType<typeof sampleShared>>,
+    end: number
   ) {
     const [start] = sharedStarts;
-    const progress = (start[key] - shown[key]) / (mounted[key] - shown[key]);
+    const progress = (start[key] - shown[key]) / (end - shown[key]);
     expect(progress).toBeWithinRange(-0.01, 0.99);
   }
 
@@ -386,9 +384,9 @@ describe('native layout continuity', () => {
         ),
         { left: PAIR_LEFT, opacity: 0.5 }
       );
-      expect(before.keys).toBe(2);
-      expectStartBeforeMountedValue('x', before);
-      expectStartBeforeMountedValue('opacity', before);
+      expect(before.keys).toBe(PLAYS_SHARED_ELEMENTS ? 2 : 0);
+      expectStartBeforeEnd('x', before, centerOf(PAIR_LEFT));
+      expectStartBeforeEnd('opacity', before, 0.5);
       expect(after.keys).toBe(0);
       expect(callbacks.join()).toBe('source:false');
 
@@ -420,8 +418,8 @@ describe('native layout continuity', () => {
         { left: START_LEFT + 2 },
         { movesParent: true, transform: [{ translateX: travel }] }
       );
-      expect(before.keys).toBe(1);
-      expectStartBeforeMountedValue('x', before);
+      expect(before.keys).toBe(PLAYS_SHARED_ELEMENTS ? 1 : 0);
+      expectStartBeforeEnd('x', before, centerOf(START_LEFT + 2) + travel);
       await render(null);
     }
   );

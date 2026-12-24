@@ -51,7 +51,6 @@ import type {
 import {
   hasNativeAnimationHost,
   hasNativeLayoutRoute,
-  isNativeLayoutRouteConfigured,
   isNoView,
   NATIVE_ANIMATION_ROUTES,
   isOfCommand,
@@ -84,7 +83,6 @@ export type {
 export {
   hasNativeAnimationHost,
   hasNativeLayoutRoute,
-  isNativeLayoutRouteConfigured,
   isNoView,
   NATIVE_ANIMATION_ROUTES,
   isOfCommand,
@@ -3425,6 +3423,7 @@ export type BoxProps = {
   transform?: ViewStyle['transform'];
   transformOrigin?: ViewStyle['transformOrigin'];
   layout?: Parameters<typeof Animated.View>[0]['layout'];
+  entering?: Parameters<typeof Animated.View>[0]['entering'];
   exiting?: Parameters<typeof Animated.View>[0]['exiting'];
   refName?: string;
 };
@@ -3438,6 +3437,7 @@ export function Box({
   transform,
   transformOrigin,
   layout = MOVE,
+  entering,
   exiting,
   refName = BOX_REF,
 }: BoxProps) {
@@ -3446,6 +3446,7 @@ export function Box({
     <Animated.View
       ref={ref}
       layout={layout}
+      entering={entering}
       exiting={exiting}
       style={[
         styles.box,

@@ -27,7 +27,8 @@ export type SampledProperty =
   | 'backgroundColor'
   | 'borderColor'
   | 'borderRadius'
-  | 'shadowColor';
+  | 'shadowColor'
+  | 'isAttached';
 
 /**
  * A property of one value, a geometry read of `GEOMETRY_VALUE_COUNTS`, or
@@ -45,7 +46,8 @@ export type RecordedProperty =
  * `SAMPLE_MATRIX_CELLS`, NaN with no animation matrix), `drawnMatrix` (the six
  * cells of `animationMatrix ∘ matrix`: the map of a point of the view to its
  * place from the frame origin), `hitRect` and `accessibilityBounds` (left, top,
- * right, bottom; the accessibility bounds on the screen).
+ * right, bottom; the accessibility bounds on the screen), `lastChild` (the
+ * opacity and the drawn left of the last child, NaN with no child).
  */
 export const GEOMETRY_VALUE_COUNTS = {
   frame: 4,
@@ -54,6 +56,7 @@ export const GEOMETRY_VALUE_COUNTS = {
   drawnMatrix: 6,
   hitRect: 4,
   accessibilityBounds: 4,
+  lastChild: 2,
 } as const;
 
 export type GeometryProperty = keyof typeof GEOMETRY_VALUE_COUNTS;

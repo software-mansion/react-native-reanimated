@@ -276,6 +276,24 @@ const SUITES: RuntimeTestSuite[] = [
     },
   },
   {
+    testSuiteName: 'native layout push model',
+    importTest: () => {
+      require('./tests/layoutAnimations/nativeLayoutPushModel.test');
+    },
+  },
+  {
+    testSuiteName: 'native layout push model cases',
+    importTest: () => {
+      require('./tests/layoutAnimations/nativeLayoutPushModelCases.test');
+    },
+  },
+  {
+    testSuiteName: 'native layout push model races',
+    importTest: () => {
+      require('./tests/layoutAnimations/nativeLayoutPushModelRaces.test');
+    },
+  },
+  {
     testSuiteName: 'native layout transform',
     importTest: () => {
       require('./tests/layoutAnimations/nativeLayoutTransform.test');

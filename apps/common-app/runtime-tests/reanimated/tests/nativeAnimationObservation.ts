@@ -113,11 +113,13 @@ export type NativeAnimationRoutes = {
   hasHost: boolean;
   /** The CSS backend is on the host. */
   cssTransitions: boolean;
+  /** Layout animations can play on the host. */
+  layoutRoute: boolean;
   /**
-   * `configured`: the route flag is on, but React commits do not pull in the
-   * mount of their transaction.
+   * Each React commit pulls in the mount of its transaction. False in the
+   * Android push model.
    */
-  layoutRoute: 'off' | 'configured' | 'admitted';
+  pullsInMount: boolean;
   synchronousProps: boolean;
   /** Android: the API level of the device. Apple: null. */
   apiLevel: number | null;
@@ -212,15 +214,7 @@ export const CSS_HOST_TIMING_KINDS: readonly string[] =
     : ['linear', 'cubicBezier'];
 
 /** Layout animations start native playback. */
-export const hasNativeLayoutRoute =
-  NATIVE_ANIMATION_ROUTES.layoutRoute === 'admitted';
-
-/**
- * The build configures the native layout route. With no mount-thread pull it
- * admits no native start.
- */
-export const isNativeLayoutRouteConfigured =
-  NATIVE_ANIMATION_ROUTES.layoutRoute !== 'off';
+export const hasNativeLayoutRoute = NATIVE_ANIMATION_ROUTES.layoutRoute;
 
 /**
  * The events of the host since the last take. The host keeps the newest 1024. A

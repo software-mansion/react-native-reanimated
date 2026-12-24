@@ -95,7 +95,7 @@ internal class NativeAnimationExecutor(
     ): DoubleArray {
         UiThreadUtil.assertOnUiThread()
         if (target == TrackEncoding.TARGET_OPACITY) {
-            return doubleArrayOf(opacityBindingOf(view)?.model ?: view.alpha.toDouble())
+            return doubleArrayOf(opacityBindingOf(view)?.modelOf(view) ?: view.alpha.toDouble())
         }
         return mountedGeometryModelOf(view, target, density)
             ?: trackWriterFor(target)?.let { writer -> writer.readVisual(view)?.let(writer::sampleComponentsOf) }
@@ -114,7 +114,7 @@ internal class NativeAnimationExecutor(
     ) {
         UiThreadUtil.assertOnUiThread()
         if (invalidated) return
-        (playbacks[TrackKey(surfaceId, tag, owner, generation, target)]?.binding as? OpacityBinding)?.model = value
+        (playbacks[TrackKey(surfaceId, tag, owner, generation, target)]?.binding as? OpacityBinding)?.setModel(value)
     }
 
     /** A synchronous props update wrote [opacity] to the view of the tag. */
@@ -125,7 +125,7 @@ internal class NativeAnimationExecutor(
         UiThreadUtil.assertOnUiThread()
         playbacks.values
             .filter { it.key.tag == tag }
-            .forEach { (it.binding as? OpacityBinding)?.model = opacity }
+            .forEach { (it.binding as? OpacityBinding)?.setModel(opacity) }
     }
 
     @DoNotStrip
@@ -292,7 +292,7 @@ internal class NativeAnimationExecutor(
     ): TrackBinding? =
         when {
             spec.binding == TrackEncoding.BINDING_HOLD -> HoldBinding
-            spec.target == TrackEncoding.TARGET_OPACITY -> OpacityBinding(firstOpacityModelOf(spec, view))
+            spec.target == TrackEncoding.TARGET_OPACITY -> OpacityBinding(view, firstOpacityModelOf(spec, view))
             isGeometryTarget(spec.target) -> geometryBindingOf(spec, view)
             else -> trackWriterFor(spec.target)?.let(::PropertyBinding)
         }

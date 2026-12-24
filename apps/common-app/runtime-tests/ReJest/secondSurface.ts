@@ -5,6 +5,8 @@ import { AppRegistry, TurboModuleRegistry } from 'react-native';
 interface RuntimeTestsSurfaceModule extends TurboModule {
   start(componentName: string): Promise<number>;
   stop(rootTag: number): Promise<void>;
+  /** Android only. */
+  blockUIThread(durationMs: number): Promise<void>;
 }
 
 const MODULE_NAME = 'RuntimeTestsSurface';
@@ -21,6 +23,14 @@ export function startSecondSurface(Component: ComponentType): Promise<number> {
 
 export function stopSecondSurface(rootTag: number): Promise<void> {
   return getEnforcedSurfaceModule().stop(rootTag);
+}
+
+/**
+ * Holds the UI thread in a message of its own, with no frame of the UI runtime.
+ * The promise resolves at the end of the block. Android only.
+ */
+export function blockUIThread(durationMs: number): Promise<void> {
+  return getEnforcedSurfaceModule().blockUIThread(durationMs);
 }
 
 function registerSurfaceComponent(Component: ComponentType) {
