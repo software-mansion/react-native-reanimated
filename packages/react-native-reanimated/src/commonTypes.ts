@@ -239,6 +239,12 @@ export type LayoutAnimationBuildSummary = {
 export type LiveLayoutLeaf = {
   buildId: number;
   key: string;
+  /**
+   * How far the origin of the view moved to a new parent on the axis of the
+   * leaf since the build. `startBuilt` shows the leaf at this offset. `build`
+   * and `captureLiveLeaves` use the values of the leaf without it.
+   */
+  offset?: number;
 };
 
 export type LayoutAnimationsManager = {

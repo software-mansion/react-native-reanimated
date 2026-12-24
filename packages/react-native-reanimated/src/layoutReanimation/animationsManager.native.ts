@@ -606,6 +606,9 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     const values: Record<string, unknown> = {};
     for (const liveLeaf of liveLeaves) {
       const leaf = advanceLiveLeaf(liveLeaf, now);
+      if (liveLeaf.offset) {
+        showAtOffset(leaf as AnimationObject, liveLeaf.offset);
+      }
       animations[liveLeaf.key] = leaf;
       values[liveLeaf.key] = currentOfNativeLeaf(leaf);
     }
@@ -613,6 +616,41 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     value._animation = withStyleAnimation(animations, callLayoutCallback);
     currentAnimationForTag.set(tag, animations);
     mutableValuesForTag.set(tag, value);
+  }
+
+  /**
+   * Makes `current` of a scalar leaf its own value plus `offset`. Each start
+   * and each frame of the leaf runs on its own value. A start can replace
+   * `onFrame`.
+   */
+  function showAtOffset(leaf: AnimationObject, offset: number) {
+    const { onStart, onFrame } = leaf;
+    const moveCurrent = (distance: number) => {
+      leaf.current = (leaf.current as number) + distance;
+    };
+    const showFramesAtOffset = () => {
+      const { onFrame: onOwnFrame } = leaf;
+      leaf.onFrame = (self: AnimationObject, timestamp) => {
+        moveCurrent(-offset);
+        const finished = onOwnFrame(self, timestamp);
+        moveCurrent(offset);
+        return finished;
+      };
+    };
+    leaf.onStart = (
+      self: AnimationObject,
+      value: number,
+      timestamp,
+      previousAnimation
+    ) => {
+      moveCurrent(-offset);
+      leaf.onFrame = onFrame;
+      onStart(self, value - offset, timestamp, previousAnimation);
+      moveCurrent(offset);
+      showFramesAtOffset();
+    };
+    moveCurrent(offset);
+    showFramesAtOffset();
   }
 
   /**

@@ -262,6 +262,9 @@ jsi::Array LayoutAnimationsManager::toJSValue(jsi::Runtime &rt, const LiveLayout
     jsi::Object leaf(rt);
     leaf.setProperty(rt, "buildId", static_cast<double>(liveLeaves[index].buildId));
     leaf.setProperty(rt, "key", jsi::String::createFromUtf8(rt, liveLeaves[index].key));
+    if (liveLeaves[index].offset != 0) {
+      leaf.setProperty(rt, "offset", liveLeaves[index].offset);
+    }
     leaves.setValueAtIndex(rt, index, std::move(leaf));
   }
   return leaves;

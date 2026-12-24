@@ -1913,6 +1913,16 @@ jsi::Value LayoutAnimationsProxy::buildLayoutAnimation(ManagedLayoutAnimationSta
   start.buildId = makeBuildId();
   const auto liveTracks = nativeLayoutGroups_->members(start.tag);
   start.liveLeaves = liveLayoutLeaves(liveTracks);
+  if (!start.liveLeaves.empty()) {
+    const auto originOffset = nativeLayoutGroups_->originOffset(start.tag);
+    for (auto &leaf : start.liveLeaves) {
+      if (leaf.key == "originX") {
+        leaf.offset = originOffset.x;
+      } else if (leaf.key == "originY") {
+        leaf.offset = originOffset.y;
+      }
+    }
+  }
   if (start.type == LayoutAnimationType::EXITING) {
     std::ranges::move(
         liveLayoutLeaves(nativeLayoutGroups_->endedMembers(start.before)), std::back_inserter(start.liveLeaves));

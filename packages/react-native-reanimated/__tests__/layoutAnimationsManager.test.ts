@@ -3889,6 +3889,50 @@ describe('LayoutAnimationsManager', () => {
     });
 
     test.each([
+      [
+        'an exit that keeps the live leaf',
+        LayoutAnimationType.EXITING,
+        () => configOf({ opacity: 1 }, { opacity: timing(0, 100) }),
+        [85, 97.5, 110, 122.5, 160],
+      ],
+      [
+        'an exit that replaces the live leaf',
+        LayoutAnimationType.EXITING,
+        () => configOf({ originX: 85 }, { originX: timing(-100, 200) }),
+        [85, 38.75, -7.5, -53.75, -100],
+      ],
+      [
+        'a layout animation that replaces the live leaf after a delay',
+        LayoutAnimationType.LAYOUT,
+        () =>
+          configOf(
+            { originX: 85 },
+            {
+              originX: onUIRuntime(() =>
+                withDelay(100, timing(0, 100) as unknown as number)
+              ),
+            }
+          ),
+        [85, 97.5, 97.5, 48.75, 0],
+      ],
+    ])(
+      '%s starts on the frame driver at the place on screen after a move to a new parent',
+      (_, type, makeNextConfig, shownOrigins) => {
+        const movedX = { ...X, offset: 60 };
+        manager.build(22, {}, makeNextConfig(), LIMITS, PLATFORM_RULES, [
+          movedX,
+        ]);
+        manager.startBuilt(TAG, type, 22, [movedX]);
+        const origins = [lastProgress().originX];
+        for (const timestamp of [1150, 1200, 1250, 1400]) {
+          runFrame(timestamp);
+          origins.push(lastProgress().originX);
+        }
+        expect(origins).toEqual(shownOrigins);
+      }
+    );
+
+    test.each([
       ['keeps an ended leaf', [], { originX: 50, opacity: 0.5 }],
       [
         'leaves out an ended leaf that a later write replaced',
