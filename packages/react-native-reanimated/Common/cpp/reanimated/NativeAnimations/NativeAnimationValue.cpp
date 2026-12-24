@@ -10,9 +10,6 @@ struct FiniteVisitor {
   bool operator()(const double value) const {
     return std::isfinite(value);
   }
-  bool operator()(const AnimationPoint &point) const {
-    return std::isfinite(point.x) && std::isfinite(point.y);
-  }
   bool operator()(const AnimationSize &size) const {
     return std::isfinite(size.width) && std::isfinite(size.height);
   }
@@ -22,12 +19,37 @@ struct FiniteVisitor {
   }
 };
 
+bool isClose(const double lhs, const double rhs) {
+  return std::abs(lhs - rhs) <= ENDPOINT_TOLERANCE;
+}
+
+struct SameValueVisitor {
+  bool operator()(const double lhs, const double rhs) const {
+    return isClose(lhs, rhs);
+  }
+  bool operator()(const AnimationSize &lhs, const AnimationSize &rhs) const {
+    return isClose(lhs.width, rhs.width) && isClose(lhs.height, rhs.height);
+  }
+  bool operator()(const AnimationColor &lhs, const AnimationColor &rhs) const {
+    return isClose(lhs.red, rhs.red) && isClose(lhs.green, rhs.green) && isClose(lhs.blue, rhs.blue) &&
+        isClose(lhs.alpha, rhs.alpha);
+  }
+  template <typename Lhs, typename Rhs>
+  bool operator()(const Lhs &, const Rhs &) const {
+    return false;
+  }
+};
+
 } // namespace
+
+bool isSameValue(const AnimationValue &lhs, const AnimationValue &rhs) {
+  return std::visit(SameValueVisitor{}, lhs, rhs);
+}
 
 bool valueMatchesTarget(const AnimationValue &value, const AnimationTarget target) {
   switch (target) {
     case AnimationTarget::Position:
-      return std::holds_alternative<AnimationPoint>(value);
+      return false;
     case AnimationTarget::Size:
     case AnimationTarget::ShadowOffset:
       return std::holds_alternative<AnimationSize>(value);
