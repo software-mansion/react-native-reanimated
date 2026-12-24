@@ -26,6 +26,9 @@ type ReanimatedModuleProxyTestHooks = {
     callback: (sample: unknown) => void
   ) => void;
   nativeAnimationRoutes?: () => Record<string, unknown>;
+  nativeAnimationContainerSizes?: (
+    callback: (sizes: Record<string, number> | undefined) => void
+  ) => void;
 };
 
 declare global {

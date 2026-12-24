@@ -87,6 +87,14 @@ class RuntimeTestsViewSamplerModule(context: ReactApplicationContext) : ReactCon
   @ReactMethod
   fun now(promise: Promise) = promise.resolve(SystemClock.uptimeMillis().toDouble())
 
+  /** A garbage collection: the next read of a weak map has no entry of a freed view. */
+  @ReactMethod
+  fun collectGarbage(promise: Promise) {
+    Runtime.getRuntime().gc()
+    System.runFinalization()
+    promise.resolve(null)
+  }
+
   override fun invalidate() {
     UiThreadUtil.runOnUiThread { recording?.let(::detach) }
     super.invalidate()
