@@ -73,6 +73,10 @@ class NodesManager(
         mFabricUIManager.eventDispatcher.removeListener(this)
     }
 
+    fun onHostDestroy() {
+        mDrawPassObserver.invalidate()
+    }
+
     fun onHostPause() {
         if (mCallbackPosted.get()) {
             stopUpdatingOnAnimationFrame()
@@ -86,6 +90,7 @@ class NodesManager(
         if (mCallbackPosted.getAndSet(false)) {
             startUpdatingOnAnimationFrame()
         }
+        mDrawPassObserver.initialize()
     }
 
     fun startUpdatingOnAnimationFrame() {

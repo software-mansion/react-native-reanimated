@@ -42,6 +42,12 @@ internal class DrawPassObserver(
         val activity = mContext.currentActivity ?: return
 
         val decorView = activity.window.decorView
+        if (decorView !== mDecorView) {
+            // The old decor view can belong to a finished Activity, so release it now. A new
+            // Activity's decor view is not attached yet at its first onResume.
+            stopObservingDecorView()
+        }
+
         if (!decorView.isAttachedToWindow) {
             return
         }
