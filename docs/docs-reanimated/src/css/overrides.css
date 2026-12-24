@@ -60,8 +60,7 @@ table thead tr {
   height: 24px;
   width: 24px;
 
-  mask: url(/static/img/github.svg) no-repeat 100% 100%;
-  mask-size: cover;
+  mask: url(/static/img/github.svg) no-repeat center / contain;
   content: '';
 
   background-color: var(--ifm-navbar-link-color);
