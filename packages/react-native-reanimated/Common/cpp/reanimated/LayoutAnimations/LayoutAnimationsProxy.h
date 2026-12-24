@@ -7,6 +7,7 @@
 #include <reanimated/LayoutAnimations/LayoutRequestRates.h>
 #include <reanimated/LayoutAnimations/NativeLayoutGroups.h>
 #include <reanimated/LayoutAnimations/NativeLayoutRoute.h>
+#include <reanimated/LayoutAnimations/NativeLayoutTracks.h>
 #include <reanimated/LayoutAnimations/PullMountReports.h>
 #include <reanimated/LayoutAnimations/StaleSynchronousPropsTracker.h>
 #include <reanimated/NativeAnimations/NativeAnimationHost.h>
@@ -143,6 +144,8 @@ struct ManagedLayoutAnimationStart {
   /// The leaves of the view that native tracks play at the build. A frame-driven start continues them.
   LiveLayoutLeaves liveLeaves;
   bool isNativeHandover = false;
+  /// How far the origin of the view moved since the build.
+  react::Point frameOffset;
   /// The keys that the last frame update wrote and in which `before` is off the pixel of its final view.
   AnimatedLayoutKeys animatedKeys;
   bool waitsForRoute = false;
@@ -464,6 +467,7 @@ struct CollectedTransition {
 
 using CollectedTransitionMap = std::unordered_map<SharedTag, CollectedTransition>;
 using CollectedTransitions = std::vector<std::pair<SharedTag, CollectedTransition>>;
+using LiveLeafValuesByTag = std::unordered_map<Tag, LiveLeafValues>;
 
 #ifdef __APPLE__
 struct HeldModal {
@@ -480,6 +484,8 @@ struct TransactionMeta {
   ShadowViewMutationList filteredMutations;
   ShadowViewMutationList teardownMutations;
   bool surfaceDropped = false;
+  /// Valid only while the pull collects the `BEFORE` elements: later steps can end or start native groups.
+  LiveLeafValuesByTag liveLeafValuesBefore;
   CollectedTransitionMap transitionMap;
   CollectedTransitions transitions;
   std::vector<PendingLayoutTransition> layout;
@@ -1147,7 +1153,8 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   ShadowView pathView(
       const std::shared_ptr<LightNode> &pathNode,
       const std::shared_ptr<LightNode> &node,
-      bool useViewsOnScreen) const;
+      bool useViewsOnScreen,
+      LiveLeafValuesByTag *capturedValues) const;
 
   SharedTransitionRun *continueSharedTransitionRun(
       const SharedTag &sharedTag,
@@ -1220,11 +1227,13 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   std::vector<react::Point> getAbsolutePositionsForRootPathView(
       const std::shared_ptr<LightNode> &node,
       bool useViewsOnScreen,
-      ScrollOffsets scrollOffsets = ScrollOffsets::APPLIED) const;
+      ScrollOffsets scrollOffsets = ScrollOffsets::APPLIED,
+      LiveLeafValuesByTag *capturedValues = nullptr) const;
   std::vector<Ancestor> collectAncestors(
       const std::shared_ptr<LightNode> &node,
       bool useViewsOnScreen,
-      ScrollOffsets scrollOffsets = ScrollOffsets::APPLIED) const;
+      ScrollOffsets scrollOffsets = ScrollOffsets::APPLIED,
+      LiveLeafValuesByTag *capturedValues = nullptr) const;
   NativePathPlacement
   placeNatively(std::vector<Ancestor> &ancestors, std::vector<react::Point> &absolutePositions, bool settled) const;
   void adjustForNativePlacement(CollectedTransition &collectedTransition, BeforeOrAfter index) const;
@@ -1232,11 +1241,12 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   const ShadowView &viewOnScreen(const std::shared_ptr<LightNode> &node) const;
   /// The view on screen with the values that its live native tracks show. UI thread only. The capture runs
   /// only animation code of the library, so the caller can hold the config lock.
-  ShadowView shownView(const std::shared_ptr<LightNode> &node) const;
+  ShadowView shownView(const std::shared_ptr<LightNode> &node, LiveLeafValuesByTag *capturedValues) const;
   /// `mounted` with the values that the live native tracks of the view show at the time of this batch.
-  /// UI thread only.
-  ShadowView viewWithLiveLeafValues(const ShadowView &mounted, const LiveLayoutLeaves &liveLeaves) const;
-  ShadowView viewWithLiveLeafValues(const ShadowView &mounted) const;
+  /// UI thread only. With `capturedValues`, the values of each view are captured one time.
+  ShadowView viewWithLiveLeafValues(const ShadowView &mounted, LiveLeafValuesByTag *capturedValues = nullptr) const;
+  ShadowView viewWithLeafValues(const ShadowView &mounted, const LiveLeafValues &values) const;
+  LiveLeafValues captureLiveLeafValues(const LiveLayoutLeaves &liveLeaves) const;
 
   void overrideTransform(
       ShadowView &shadowView,
@@ -1446,7 +1456,8 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
       Tag parentTag,
       std::optional<double> opacity,
       LayoutAnimationType type,
-      const RegisteredLayoutAnimation &registration) const;
+      const RegisteredLayoutAnimation &registration,
+      react::Point frameOffset) const;
 #ifdef ANDROID
   ShadowViewMutation changedPropsUpdate(LayoutAnimation &animation, const UpdateValues &frame, ShadowView newView)
       const;

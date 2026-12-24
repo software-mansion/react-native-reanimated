@@ -1,5 +1,6 @@
 #pragma once
 
+#include <reanimated/Compat/ReactNativeGraphics.h>
 #include <reanimated/Compat/WorkletsApi.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationType.h>
 #include <reanimated/NativeAnimations/NativeAnimationHost.h>
@@ -22,6 +23,7 @@ struct FrameDriverHandover {
   std::shared_ptr<worklets::Serializable> config;
   /// The tracks of older builds that the group of the view had.
   std::vector<native_animation::TrackKey> joinedTracks;
+  facebook::react::Point originOffset;
 };
 
 /// What the layout proxy must do with a layout animation build that plays natively.
@@ -89,6 +91,11 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
   /// not start such an animation again.
   std::shared_ptr<worklets::Serializable> retargetConfig(facebook::react::Tag tag);
   bool hasGroups();
+  /// The mount moves the origin of the view by `offset`, for example into another parent. The live position tracks
+  /// move with the view, but their builds keep the values from before the move.
+  void moveOrigin(facebook::react::Tag tag, facebook::react::Point offset);
+  /// The offset from the origin in the builds of the position tracks of the view to the origin that these tracks show.
+  facebook::react::Point originOffset(facebook::react::Tag tag);
   /// Removes the group of the view. Gives its end, whose callback result is `false` when the callback has no
   /// result yet. In a pull only.
   std::optional<NativeLayoutGroupCancel> cancel(facebook::react::Tag tag);
@@ -124,6 +131,7 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
     std::vector<native_animation::TrackKey> endedMembers;
     /// The tracks that the command of the group stops at its admission. They play until then.
     std::vector<native_animation::TrackKey> replacedAtAdmission;
+    facebook::react::Point originOffset;
   };
   using GroupMap = std::unordered_map<facebook::react::Tag, Group>;
 

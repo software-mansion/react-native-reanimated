@@ -515,7 +515,8 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
     const Tag parentTag,
     const std::optional<double> opacity,
     const LayoutAnimationType type,
-    const RegisteredLayoutAnimation &registration) const {
+    const RegisteredLayoutAnimation &registration,
+    const react::Point frameOffset) const {
   auto currentView = before;
   AnimatedLayoutKeys frameWrittenKeys;
   const auto activeAnimationIt = layoutAnimations_.find(tag);
@@ -552,6 +553,7 @@ ShadowView LayoutAnimationsProxy::materializeLayoutAnimation(
           .opacity = opacity,
           .type = type,
           .registration = registration,
+          .frameOffset = frameOffset,
           .frameWrittenKeys = frameWrittenKeys,
       });
   return currentView;
@@ -584,7 +586,8 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         managedStart->parentTag,
         managedStart->opacity,
         managedStart->type,
-        managedStart->registration);
+        managedStart->registration,
+        managedStart->frameOffset);
     return PreparedLayoutAnimationStart{
         .start = std::move(*managedStart),
         .window = window_,
@@ -608,7 +611,8 @@ LayoutAnimationsProxy::takeNextLayoutAnimationOperation(std::deque<LayoutAnimati
         progressStart->parentTag,
         std::nullopt,
         LayoutAnimationType::SHARED_ELEMENT_TRANSITION_PROGRESS,
-        {.config = progressStart->config});
+        {.config = progressStart->config},
+        {});
     return std::monostate{};
   }
   const auto cancellation = std::get<LayoutAnimationCancellation>(operation);
@@ -1121,6 +1125,9 @@ std::optional<ShadowView> LayoutAnimationsProxy::reparentPendingLayoutAnimations
     }
     start->parentTag = parentTag;
     start->before.layoutMetrics.frame.origin += offset;
+    if (start->buildId) {
+      start->frameOffset += offset;
+    }
     start->after = newView;
     currentView = start->before;
   }

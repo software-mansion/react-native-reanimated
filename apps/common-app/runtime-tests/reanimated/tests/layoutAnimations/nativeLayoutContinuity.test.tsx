@@ -2,6 +2,7 @@ import React from 'react';
 import type { ViewStyle } from 'react-native';
 import { Platform, StyleSheet, View } from 'react-native';
 import type {
+  EntryAnimationsValues,
   LayoutAnimationFunction,
   LayoutAnimationsValues,
 } from 'react-native-reanimated';
@@ -44,6 +45,7 @@ import {
   mountScene,
   narrowClockOffset,
   nativeOriginOf,
+  POSITION_TOLERANCE,
   renderBox,
   resetCallbacks,
   sample,
@@ -290,6 +292,50 @@ function ExitBox({
   );
 }
 
+const WRAPPER_LEFT = 60;
+
+function enterFromLeft(values: EntryAnimationsValues) {
+  'worklet';
+  return {
+    initialValues: { originX: values.targetOriginX - END_LEFT },
+    animations: {
+      originX: withTiming(values.targetOriginX, {
+        duration: LAYOUT_DURATION,
+        easing: Easing.linear,
+      }),
+    },
+  };
+}
+
+type WrappedBoxProps = {
+  left: number;
+  isWrapperFlat: boolean;
+  layout?: typeof moveOnly;
+  entering?: typeof enterFromLeft;
+};
+
+/** React moves the box to the scene when the wrapper becomes flat. */
+function WrappedBox({
+  left,
+  isWrapperFlat,
+  layout,
+  entering,
+}: WrappedBoxProps) {
+  const ref = useTestRef(EXIT_BOX_REF);
+  return (
+    <View collapsable={false} style={styles.exitScene}>
+      <View collapsable={isWrapperFlat} style={styles.wrapper}>
+        <Animated.View
+          ref={ref}
+          layout={layout}
+          entering={entering}
+          style={[styles.exitBox, { left }]}
+        />
+      </View>
+    </View>
+  );
+}
+
 describe('native layout continuity', () => {
   if (!hasNativeLayoutRoute) {
     return;
@@ -355,6 +401,85 @@ describe('native layout continuity', () => {
     await wait(EXIT_DURATION);
     await render(null);
   });
+
+  async function sampleInScene(tag: number, isWrapperFlat: boolean) {
+    const { presentation, playbacks } = await sample(tag, 'PositionX');
+    return {
+      x: presentation[0] + (isWrapperFlat ? 0 : WRAPPER_LEFT),
+      playbackCount: playbacks.length,
+    };
+  }
+
+  function expectNoJump(fromX: number, toX: number) {
+    expect(toX - fromX).toBeWithinRange(-POSITION_TOLERANCE, WRAPPER_LEFT / 2);
+  }
+
+  async function expectAtRest(tag: number, left: number) {
+    await wait(LAYOUT_DURATION + 10 * FRAME_MS);
+    const { x } = await sampleInScene(tag, true);
+    expect(
+      Math.abs(x - centerOf(WRAPPER_LEFT + left)) <= LAID_OUT_TOLERANCE
+    ).toBe(true);
+  }
+
+  movingGeometryTest(
+    'a layout animation that starts when its view gets a new parent starts at the place on screen',
+    async () => {
+      const box = (left: number, isWrapperFlat: boolean) => (
+        <WrappedBox
+          left={left}
+          isWrapperFlat={isWrapperFlat}
+          layout={moveOnly}
+        />
+      );
+      const tag = await mountScene(box(START_LEFT, false), EXIT_BOX_REF);
+      await render(box(END_LEFT, false));
+      await wait(LAYOUT_DURATION / 2);
+      const before = await sampleInScene(tag, false);
+      expect(before.playbackCount).toBe(1);
+
+      await render(box(END_LEFT, true));
+      await wait(2 * FRAME_MS);
+      expectNoJump(before.x, (await sampleInScene(tag, true)).x);
+
+      await expectAtRest(tag, END_LEFT);
+      await render(null);
+    }
+  );
+
+  movingGeometryTest(
+    'an entering animation whose view gets a new parent keeps its place on screen, and a later layout animation starts there',
+    async () => {
+      const box = (props: Partial<WrappedBoxProps>) => (
+        <WrappedBox
+          left={END_LEFT}
+          isWrapperFlat
+          entering={enterFromLeft}
+          {...props}
+        />
+      );
+      await render(<View />);
+      await wait(50);
+      await render(box({ isWrapperFlat: false }));
+      const tag = getTestComponent(EXIT_BOX_REF).getTag();
+      await wait(LAYOUT_DURATION / 4);
+      const before = await sampleInScene(tag, false);
+      expect(before.playbackCount).toBe(1);
+
+      await render(box({}));
+      await wait(2 * FRAME_MS);
+      const moved = await sampleInScene(tag, true);
+      expectNoJump(before.x, moved.x);
+
+      await render(box({ layout: moveOnly }));
+      await render(box({ layout: moveOnly, left: 2 * END_LEFT }));
+      await wait(2 * FRAME_MS);
+      expectNoJump(moved.x, (await sampleInScene(tag, true)).x);
+
+      await expectAtRest(tag, 2 * END_LEFT);
+      await render(null);
+    }
+  );
 
   movingGeometryTest(
     'a start that replaces only the x of a move calls back after the y of the move ends',
@@ -543,6 +668,9 @@ describe('native layout continuity', () => {
 const styles = StyleSheet.create({
   exitScene: {
     height: 2 * BOX_SIZE,
+  },
+  wrapper: {
+    marginLeft: WRAPPER_LEFT,
   },
   exitBox: {
     position: 'absolute',

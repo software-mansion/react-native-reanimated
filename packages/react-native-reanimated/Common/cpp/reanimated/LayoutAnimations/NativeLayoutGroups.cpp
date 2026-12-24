@@ -56,13 +56,15 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(
       .config = std::move(config),
       .hasCallbackResult = false,
       .members = {},
-      .replacedAtAdmission = {}};
+      .replacedAtAdmission = {},
+      .originOffset = {}};
   std::optional<NativeLayoutBuildEnd> oldGroupEnd;
 
   if (const auto oldGroupIt = groups_.find(tag); oldGroupIt != groups_.end()) {
     auto &oldGroup = oldGroupIt->second;
     oldGroupEnd = groupEnd(tag, oldGroup, false);
     group.replacedAtAdmission = std::move(oldGroup.replacedAtAdmission);
+    group.originOffset = oldGroup.originOffset;
     for (const auto &member : oldGroup.members) {
       if (replacesTarget(request.tracks, member.key)) {
         group.replacedAtAdmission.push_back(member.key);
@@ -79,6 +81,11 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(
 
   for (const auto &track : request.tracks) {
     group.members.push_back({.key = {request.handle, track.target}, .track = track, .isHeld = false});
+    if (track.target == AnimationTarget::PositionX) {
+      group.originOffset.x = 0;
+    } else if (track.target == AnimationTarget::PositionY) {
+      group.originOffset.y = 0;
+    }
   }
   liveTrackCounts_.insert_or_assign(group.buildId, request.tracks.size());
   groups_.insert_or_assign(tag, std::move(group));
@@ -134,6 +141,19 @@ std::shared_ptr<worklets::Serializable> NativeLayoutGroups::retargetConfig(const
 bool NativeLayoutGroups::hasGroups() {
   const std::lock_guard<std::mutex> lock(mutex_);
   return !groups_.empty();
+}
+
+void NativeLayoutGroups::moveOrigin(const Tag tag, const facebook::react::Point offset) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  if (const auto groupIt = groups_.find(tag); groupIt != groups_.end()) {
+    groupIt->second.originOffset += offset;
+  }
+}
+
+facebook::react::Point NativeLayoutGroups::originOffset(const Tag tag) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  const auto groupIt = groups_.find(tag);
+  return groupIt == groups_.end() ? facebook::react::Point{} : groupIt->second.originOffset;
 }
 
 std::optional<NativeLayoutGroupCancel> NativeLayoutGroups::cancel(const Tag tag) {
@@ -336,7 +356,12 @@ NativeLayoutGroupCancel NativeLayoutGroups::removeForFrameDriver(const GroupMap:
   if (group.hasCallbackResult) {
     return remove(groupIt);
   }
-  FrameDriverHandover handover{.tag = groupIt->first, .type = group.type, .config = group.config, .joinedTracks = {}};
+  FrameDriverHandover handover{
+      .tag = groupIt->first,
+      .type = group.type,
+      .config = group.config,
+      .joinedTracks = {},
+      .originOffset = group.originOffset};
   for (const auto &member : group.members) {
     if (member.key.handle.generation != group.buildId) {
       handover.joinedTracks.push_back(member.key);
