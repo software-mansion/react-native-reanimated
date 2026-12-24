@@ -11,7 +11,7 @@ import type { AnimationObject } from '../src/commonTypes';
 import {
   advanceNativeLeaf,
   relateToLiveLeaf,
-  replayTimesOfLeaves,
+  replayTimesOf,
   summarizeNativeLeaf,
 } from '../src/layoutReanimation/nativeLeaves';
 
@@ -306,31 +306,39 @@ describe('advanceNativeLeaf of a spring against a run of frames', () => {
   });
 });
 
-describe('replayTimesOfLeaves', () => {
-  test('a delayed spring beside a delayed timing has the phase ends, steps of no more than 64 ms in the spring, and the start', () => {
-    const leaves = [
-      onUIRuntime(() => withDelay(100, withSpring(END))),
-      onUIRuntime(() => withDelay(250, timing())),
-    ];
-    expect(replayTimesOfLeaves(leaves, ORIGIN, ORIGIN + 300)).toEqual(
-      [100, 164, 228, 250, 292, 300].map((elapsed) => ORIGIN + elapsed)
+describe('replayTimesOf', () => {
+  test.each<[string, () => unknown, number[]]>([
+    [
+      'a delayed spring has the end of its delay, steps of no more than 64 ms and the start',
+      () => withDelay(100, withSpring(END)),
+      [100, 164, 228, 292, 300],
+    ],
+    [
+      'a spring that starts at the start has no replay time',
+      () => withDelay(300, withSpring(END)),
+      [],
+    ],
+    [
+      'a delayed timing has only the end of its delay',
+      () => withDelay(250, timing()),
+      [250],
+    ],
+    [
+      'a sequence has only the phase ends before the start',
+      () => withSequence(timing(40, 200), timing(60, 200), timing()),
+      [200],
+    ],
+    [
+      'phases of a sequence that end at one time each have that time',
+      () => withSequence(timing(40, 200), timing(60, 0), timing()),
+      [200, 200],
+    ],
+    ['a repeat has no replay time', () => withRepeat(timing(), 3), []],
+  ])('%s', (_, create, replayTimes) => {
+    const { __nativeTiming } = onUIRuntime(create);
+    expect(replayTimesOf(__nativeTiming, ORIGIN, ORIGIN + 300)).toEqual(
+      replayTimes.map((elapsed) => ORIGIN + elapsed)
     );
-  });
-
-  test('leaves with no spring have only the phase ends before the start', () => {
-    const leaves = [
-      onUIRuntime(() => withDelay(100, timing())),
-      onUIRuntime(() => withSequence(timing(40, 200), timing())),
-      onUIRuntime(() => withRepeat(timing(), 3)),
-    ];
-    expect(replayTimesOfLeaves(leaves, ORIGIN, ORIGIN + 300)).toEqual(
-      [100, 200].map((elapsed) => ORIGIN + elapsed)
-    );
-  });
-
-  test('a spring that starts at the start has no replay time', () => {
-    const leaves = [onUIRuntime(() => withDelay(300, withSpring(END)))];
-    expect(replayTimesOfLeaves(leaves, ORIGIN, ORIGIN + 300)).toEqual([]);
   });
 });
 

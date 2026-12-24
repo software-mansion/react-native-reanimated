@@ -4016,6 +4016,29 @@ describe('LayoutAnimationsManager', () => {
           return lastProgress().originX as number;
         });
 
+      test('a second spring does not change the replay of a spring with a callback', () => {
+        const sample = (id: number, together: boolean) => {
+          startBatchAt(ORIGIN);
+          const config = { stiffness: 49, damping: 14, mass: 1 };
+          const originX = onUIRuntime(() => withSpring(200, config, jest.fn()));
+          const style = together
+            ? configOf(
+                { originX: 0, originY: 0 },
+                { originX, originY: onUIRuntime(() => withSpring(200, config)) }
+              )
+            : configOf({ originX: 0 }, { originX });
+          manager.build(id, {}, style, LIMITS, PLATFORM_RULES, []);
+          startBatchAt(ORIGIN + 442.5);
+          manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, id, []);
+          const values = valuesAt(framesFrom(27));
+          manager.stop(TAG);
+          return values;
+        };
+        const alone = sample(33, false);
+        expect(alone[0]).toBeGreaterThan(0);
+        expect(sample(34, true)).toEqual(alone);
+      });
+
       test.each([
         ['on a frame time', 26 * FRAME_MS],
         ['between two frame times, at the clip of the writers suite', 442.5],
@@ -4334,6 +4357,148 @@ describe('LayoutAnimationsManager', () => {
           ]);
         }
       );
+    });
+
+    describe('a frame-driven start of a build after its origin or beside live leaves', () => {
+      const LIVE = { buildId: 35, key: 'originX' };
+      const NEXT = 36;
+      const buildAt = (
+        timestamp: number,
+        buildId: number,
+        config: () => LayoutAnimation,
+        liveLeaves: (typeof LIVE)[] = [],
+        platformRules = PLATFORM_RULES
+      ) => {
+        startBatchAt(timestamp);
+        manager.build(buildId, {}, config, LIMITS, platformRules, liveLeaves);
+      };
+      const startNextAt = (
+        timestamp: number,
+        liveLeaves: (typeof LIVE)[] = []
+      ) => {
+        startBatchAt(timestamp);
+        manager.startBuilt(TAG, LayoutAnimationType.LAYOUT, NEXT, liveLeaves);
+      };
+
+      afterEach(() => {
+        manager.releaseBuilt(LIVE.buildId);
+      });
+
+      describe('in the replacement lead of a live leaf', () => {
+        // The lead ends at 1132, where the replaced leaf is at 33.
+        const liveValueAt = (timestamp: number, duration: number) =>
+          expect.closeTo(33 * (1 - Math.max(0, timestamp - 1132) / duration));
+
+        beforeEach(() => {
+          buildAt(
+            1100,
+            LIVE.buildId,
+            configOf({ originX: 25 }, { originX: timing(0, 200) }),
+            [X],
+            { ...PLATFORM_RULES, replacementLeadRefreshMs: 16 }
+          );
+        });
+
+        test.each([
+          ['on time', 1110, [1126, 1150]],
+          ['in the lead', 1120, [1126, 1150]],
+          ['after the lead', 1300, [1310]],
+        ])(
+          'a start %s keeps the start of the live leaf',
+          (_, startTime, frameTimes) => {
+            const shownAt = (timestamp: number) => ({
+              originX: liveValueAt(timestamp, 200),
+              originY: expect.closeTo((40 * (timestamp - 1110)) / 400),
+            });
+            buildAt(
+              1110,
+              NEXT,
+              configOf({ originY: 0 }, { originY: timing(40, 400) }),
+              [LIVE]
+            );
+            startNextAt(startTime, [LIVE]);
+            expect(lastProgress()).toEqual(shownAt(startTime));
+            for (const frameTime of frameTimes) {
+              runFrame(frameTime);
+              expect(lastProgress()).toEqual(shownAt(frameTime));
+            }
+          }
+        );
+
+        test('a new leaf with the same end value and another duration keeps the start of the live leaf', () => {
+          buildAt(
+            1110,
+            NEXT,
+            configOf({ originX: 33 }, { originX: timing(0, 400) }),
+            [LIVE]
+          );
+          startNextAt(1110, [LIVE]);
+          for (const frameTime of [1126, 1150]) {
+            runFrame(frameTime);
+            expect(lastProgress()).toEqual({
+              originX: liveValueAt(frameTime, 400),
+            });
+          }
+        });
+      });
+
+      test('a late start plays the parts of a live sequence that the build does not replace', () => {
+        const sequence = onUIRuntime(() =>
+          withSequence(
+            timing(100, 200) as unknown as number,
+            timing(40, 200) as unknown as number
+          )
+        );
+        buildAt(
+          2000,
+          LIVE.buildId,
+          configOf({ originX: 0 }, { originX: sequence })
+        );
+        buildAt(
+          2100,
+          NEXT,
+          configOf({ originY: 0 }, { originY: timing(40, 400) }),
+          [LIVE]
+        );
+        startNextAt(2400, [LIVE]);
+        expect(lastProgress()).toEqual({ originX: 70, originY: 30 });
+      });
+
+      test('a late start ends each part of a sequence that ends at one time', () => {
+        const sequence = onUIRuntime(() =>
+          withSequence(
+            timing(100, 100) as unknown as number,
+            timing(60, 0) as unknown as number,
+            timing(0, 100) as unknown as number
+          )
+        );
+        buildAt(2000, NEXT, configOf({ originX: 0 }, { originX: sequence }));
+        startNextAt(2150);
+        expect(lastProgress()).toEqual({ originX: 30 });
+      });
+
+      test('a late start gives a repeat one frame beside a spring of the same transform', () => {
+        const callback = jest.fn();
+        const spring = onUIRuntime(() => withSpring(200));
+        const repeat = onUIRuntime(() =>
+          withRepeat(
+            withTiming(10, { duration: 100, easing: Easing.linear }, callback),
+            3
+          )
+        );
+        buildAt(2000, NEXT, () => ({
+          initialValues: { transform: [{ translateX: 0 }, { translateY: 0 }] },
+          animations: {
+            transform: [{ translateX: spring }, { translateY: repeat }],
+          },
+        }));
+        startNextAt(2400);
+        expect(callback.mock.calls).toEqual([[true, 10]]);
+        expect(lastProgress().transform[1]).toEqual({ translateY: 10 });
+        runFrame(2410);
+        expect(callback.mock.calls).toEqual([[true, 10]]);
+        expect(lastProgress().transform[1]).toEqual({ translateY: 1 });
+      });
     });
 
     test('an easing with mutable state: the track is the fit of the build, a later build has the same fit, and the frame driver reads the state in each frame', () => {

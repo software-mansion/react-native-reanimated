@@ -18,6 +18,7 @@ import type {
   NativeLayoutLimits,
   NativeLayoutPlatformRules,
   NativeLeafTrack,
+  NestedObjectValues,
   Mutable,
   SharedValue,
   Timestamp,
@@ -35,7 +36,7 @@ import {
   leverOf,
   relateToLiveLeaf,
   REPLACEMENT_LEAD_SEGMENT_COUNT,
-  replayTimesOfLeaves,
+  replayTimesOf,
   segmentCountOf,
   summarizeNativeLeaf,
   withReplacementLead,
@@ -502,8 +503,8 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           return failStart(tag, build.error);
         }
         const animation = startStyle(tag, type, build.style, build.originMs);
-        replayToStart(tag, build.style, build.originMs);
-        showStart(tag, build.originMs);
+        keepReplacementLeads(tag, liveLeaves, build.originMs);
+        showStart(tag, animation, build.originMs);
         if (mountStart) {
           startAtLateFirstFrame(animation, mountStart);
         }
@@ -592,27 +593,31 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   }
 
   /**
-   * A start after the origin of its build gets the frames that the frame driver
-   * needs to reach the start on the timeline of the build: a delay starts its
-   * animation in the frame of its end, and a spring moves no more than 64 ms in
-   * one frame.
+   * The first frame of a start runs at the origin of its build and moves a
+   * later start of a timing to that origin. A timing that continues a live leaf
+   * in its replacement lead gets the start of that leaf again, and shows its
+   * start value until then.
    */
-  function replayToStart(
+  function keepReplacementLeads(
     tag: number,
-    style: LayoutAnimation,
+    liveLeaves: LiveLayoutLeaf[],
     originMs: number
   ) {
-    const animation = mutableValuesForTag.get(tag)?._animation;
-    if (!animation) {
-      return;
-    }
-    const leaves = Object.values(style.animations) as NativeLeaf[];
-    for (const replayTime of replayTimesOfLeaves(
-      leaves,
-      originMs,
-      getStartTimestamp()
-    )) {
-      animation.onFrame(animation, replayTime);
+    for (const { buildId, key } of liveLeaves) {
+      const start = builds.get(buildId)!.starts?.[key];
+      const leaf: AnimationObject | undefined =
+        currentAnimationForTag.get(tag)?.[key];
+      if (!start || !leaf || leaf.finished || !(leaf.elapsedAtStart < 0)) {
+        continue;
+      }
+      leaf.setStartTime?.(leaf, originMs);
+      const { onFrame } = leaf;
+      leaf.onFrame = (self: AnimationObject, timestamp) => {
+        if (timestamp >= start.originMs) {
+          self.onFrame = onFrame;
+        }
+        return onFrame(self, Math.max(timestamp, start.originMs));
+      };
     }
   }
 
@@ -620,15 +625,50 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
    * The first frame of a start shows the origin of its build. A start after
    * that origin shows its own time.
    */
-  function showStart(tag: number, originMs: number) {
+  function showStart(
+    tag: number,
+    animation: MovableStyleLayoutAnimation,
+    originMs: number
+  ) {
     const value = mutableValuesForTag.get(tag);
-    const animation = value?._animation;
     const now = getStartTimestamp();
-    if (!value || !animation || now <= originMs) {
+    if (value?._animation !== animation || now <= originMs) {
       return;
     }
+    replayBeforeNextFrame(animation.styleAnimations, originMs, now);
     animation.onFrame(animation, now);
     value._value = animation.current;
+  }
+
+  /**
+   * The next frame of each leaf first plays the frames that the leaf needs to
+   * reach `now` on the timeline of the build: a delay starts its animation in
+   * the frame of its end, and a spring moves no more than 64 ms in one frame.
+   */
+  function replayBeforeNextFrame(
+    entry: NestedObjectValues<AnimationObject>,
+    originMs: number,
+    now: number
+  ) {
+    if (Array.isArray(entry) || entry.onFrame === undefined) {
+      for (const child of Object.values(entry)) {
+        replayBeforeNextFrame(child, originMs, now);
+      }
+      return;
+    }
+    const leaf = entry as AnimationObject;
+    if (leaf.finished) {
+      return;
+    }
+    const replayTimes = replayTimesOf(leaf.__nativeTiming, originMs, now);
+    const { onFrame } = leaf;
+    leaf.onFrame = (self: AnimationObject, timestamp) => {
+      self.onFrame = onFrame;
+      return (
+        replayTimes.some((replayTime) => onFrame(self, replayTime)) ||
+        onFrame(self, timestamp)
+      );
+    };
   }
 
   function mountStartOfNewBuild(
