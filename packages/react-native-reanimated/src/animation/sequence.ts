@@ -8,6 +8,7 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import type { NextAnimation, SequenceAnimation } from './commonTypes';
+import { joinNativeTimings } from './nativeTiming';
 import { defineAnimation, getReduceMotionForAnimation } from './util';
 
 /**
@@ -165,7 +166,7 @@ export function withSequence(
         currentAnimation.setStartTime?.(currentAnimation, now);
       }
 
-      return {
+      const animation = {
         isHigherOrder: true,
         onFrame: sequence,
         setStartTime,
@@ -175,6 +176,11 @@ export function withSequence(
         callback,
         reduceMotion: getReduceMotionForAnimation(reduceMotion),
       } as SequenceAnimation;
+      const nativeTiming = joinNativeTimings(animations, reduceMotion);
+      if (nativeTiming) {
+        animation.__nativeTiming = nativeTiming;
+      }
+      return animation;
     }
   );
 }

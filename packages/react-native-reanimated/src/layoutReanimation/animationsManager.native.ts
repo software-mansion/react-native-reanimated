@@ -4,6 +4,7 @@ import type { ShareableHost } from 'react-native-worklets';
 import { runOnUISync, scheduleOnRN } from 'react-native-worklets';
 
 import { cancelAnimation, withStyleAnimation } from '../animation';
+import type { EasingCurveFits } from '../animation/nativeEasingCurve';
 import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { logger } from '../common';
@@ -24,8 +25,9 @@ import { mutableHostDecorator } from '../mutablesCommon';
 import type { LiveLeafRelation, NativeLeaf } from './nativeLeaves';
 import {
   advanceNativeLeaf,
-  animatePlainOperations,
+  animatePlainLeaves,
   currentOfNativeLeaf,
+  phaseEndsOf,
   relateToLiveLeaf,
   summarizeNativeLeaf,
 } from './nativeLeaves';
@@ -160,6 +162,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
   const currentAnimationForTag = new Map();
   const mutableValuesForTag = new Map();
   const builds = new Map<number, LayoutAnimationBuild>();
+  const easingCurveFits: EasingCurveFits = new WeakMap();
 
   // Read the clock once for all layout starts before the next frame.
   let layoutAnimationStart: LayoutAnimationStart | undefined;
@@ -258,22 +261,38 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       >;
       const keys = Object.keys(animations);
       const { transform } = animations;
-      const exceedsLimit =
+      const refusal: LayoutAnimationBuildSummary = {
+        originMs,
+        exceedsLimit: true,
+        hasInitialOnlyKeys: false,
+        needsFrameDriver: false,
+        replacesLiveLeaf: false,
+        leaves: [],
+      };
+      const hasTooManyLeaves =
         keys.length > limits.leaves ||
         (Array.isArray(transform) &&
           transform.length > limits.transformOperations);
-      if (exceedsLimit) {
-        return {
-          originMs,
-          exceedsLimit,
-          hasInitialOnlyKeys: false,
-          needsFrameDriver: false,
-          replacesLiveLeaf: false,
-          leaves: [],
-        };
+      if (hasTooManyLeaves) {
+        return refusal;
       }
-      if (Array.isArray(transform)) {
-        animations.transform = animatePlainOperations(transform);
+      animatePlainLeaves(animations);
+      const summaries = [];
+      let segmentsLeft = limits.segments;
+      for (const key of keys) {
+        const summary = summarizeNativeLeaf(
+          key,
+          initialValues[key],
+          animations[key],
+          easingCurveFits,
+          segmentsLeft
+        );
+        const segmentCount = summary.track?.segments.length ?? 0;
+        if (summary.exceedsSegmentBudget || segmentCount > segmentsLeft) {
+          return refusal;
+        }
+        segmentsLeft -= segmentCount;
+        summaries.push({ key, ...summary });
       }
       const relations: Record<string, LiveLeafRelation> = {};
       for (const liveLeaf of liveLeaves) {
@@ -284,7 +303,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       }
       return {
         originMs,
-        exceedsLimit,
+        exceedsLimit: false,
         hasInitialOnlyKeys: Object.keys(initialValues).some(
           (key) => !(key in animations)
         ),
@@ -292,10 +311,9 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         replacesLiveLeaf: liveLeaves.some(
           ({ key }) => key in animations && relations[key] !== 'continues'
         ),
-        leaves: keys.map((key) => ({
-          key,
-          ...summarizeNativeLeaf(initialValues[key], animations[key]),
-          continuesLiveLeaf: relations[key] === 'continues',
+        leaves: summaries.map((summary) => ({
+          ...summary,
+          continuesLiveLeaf: relations[summary.key] === 'continues',
         })),
       };
     },
@@ -329,6 +347,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           return failStart(tag, build.error);
         }
         const animation = startStyle(tag, type, build.style, build.originMs);
+        replayPhaseEnds(tag, build.style, build.originMs);
         showStart(tag, build.originMs);
         if (mountStart) {
           startAtLateFirstFrame(animation, mountStart);
@@ -385,6 +404,27 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     value._animation = withStyleAnimation(animations, callLayoutCallback);
     currentAnimationForTag.set(tag, animations);
     mutableValuesForTag.set(tag, value);
+  }
+
+  /**
+   * A start after the origin of its build gets the frame of each phase end that
+   * is over, as the frame driver ran it: a delay starts its animation in that
+   * frame.
+   */
+  function replayPhaseEnds(
+    tag: number,
+    style: LayoutAnimation,
+    originMs: number
+  ) {
+    const animation = mutableValuesForTag.get(tag)?._animation;
+    const now = getStartTimestamp();
+    const leaves = Object.values(style.animations) as NativeLeaf[];
+    for (const phaseEnd of phaseEndsOf(leaves, originMs)) {
+      if (!animation || phaseEnd >= now) {
+        return;
+      }
+      animation.onFrame(animation, phaseEnd);
+    }
   }
 
   /**
