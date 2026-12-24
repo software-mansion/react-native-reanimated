@@ -5,7 +5,10 @@ import { Fragment } from 'react';
 import { logger } from '../common';
 import type { StyleProps } from '../commonTypes';
 import { LayoutAnimationType } from '../commonTypes';
-import { SkipEnteringContext } from '../component/LayoutAnimationConfig';
+import {
+  SkipEnteringContext,
+  SkipExitingContext,
+} from '../component/LayoutAnimationConfig';
 import ReanimatedAnimatedComponent from '../css/component/AnimatedComponent';
 import type { AnimatedStyleHandle } from '../hook/commonTypes';
 import { isSharedValue } from '../isSharedValue';
@@ -62,6 +65,7 @@ export default class AnimatedComponent
   _PropsFilter = new PropsFilter();
   _NativeEventsManager?: INativeEventsManager;
   _hasWarnedAboutLayoutAnimationStyleOverwriting?: boolean;
+  _shouldSkipExiting: React.ContextType<typeof SkipExitingContext> = null;
   static contextType = SkipEnteringContext;
   context!: React.ContextType<typeof SkipEnteringContext>;
 
@@ -153,6 +157,10 @@ export default class AnimatedComponent
     const exiting = this.props.exiting;
 
     if (this._componentDOMRef && exiting) {
+      if (this._shouldSkipExiting?.()) {
+        return;
+      }
+
       if (getReducedMotionFromConfig(exiting as CustomConfig)) {
         (exiting as BaseAnimationBuilder).callbackV?.(true);
         return;
@@ -416,6 +424,14 @@ export default class AnimatedComponent
 
     const { forwardedRef: _forwardedRef, ...childProps } = filteredProps;
 
-    return super.render(childProps);
+    // A class can only have one `contextType`, which is `SkipEnteringContext`.
+    return (
+      <SkipExitingContext.Consumer>
+        {(shouldSkipExiting) => {
+          this._shouldSkipExiting = shouldSkipExiting;
+          return super.render(childProps);
+        }}
+      </SkipExitingContext.Consumer>
+    );
   }
 }
