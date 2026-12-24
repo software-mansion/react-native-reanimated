@@ -4545,6 +4545,38 @@ describe('LayoutAnimationsManager', () => {
         expect(lastProgress()).toEqual({ originX: 70, originY: 30 });
       });
 
+      test('a late start continues a live spring that the build does not replace', () => {
+        const spring = onUIRuntime(() =>
+          withSpring(200, { stiffness: 49, damping: 14, mass: 1 })
+        );
+        // The closed form of this critically damped spring from 0.
+        const springValueAt = (timestamp: number) => {
+          const phase = (7 * (timestamp - 2000)) / 1000;
+          return 200 * (1 - (1 + phase) * Math.exp(-phase));
+        };
+        const shownAt = (timestamp: number) => ({
+          originX: expect.closeTo(springValueAt(timestamp), 9),
+          originY: expect.closeTo((40 * (timestamp - 2100)) / 800, 9),
+        });
+        buildAt(
+          2000,
+          LIVE.buildId,
+          configOf({ originX: 0 }, { originX: spring })
+        );
+        buildAt(
+          2100,
+          NEXT,
+          configOf({ originY: 0 }, { originY: timing(40, 800) }),
+          [LIVE]
+        );
+        startNextAt(2400, [LIVE]);
+        expect(lastProgress()).toEqual(shownAt(2400));
+        for (const frameTime of [2416, 2470, 2530, 2590]) {
+          runFrame(frameTime);
+          expect(lastProgress()).toEqual(shownAt(frameTime));
+        }
+      });
+
       test('a late start ends each part of a sequence that ends at one time', () => {
         const sequence = onUIRuntime(() =>
           withSequence(
