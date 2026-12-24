@@ -27,8 +27,10 @@ import {
   advanceNativeLeaf,
   animatePlainLeaves,
   currentOfNativeLeaf,
+  leverOf,
   phaseEndsOf,
   relateToLiveLeaf,
+  segmentCountOf,
   summarizeNativeLeaf,
 } from './nativeLeaves';
 
@@ -277,6 +279,7 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         return refusal;
       }
       animatePlainLeaves(animations);
+      const fitting = { fits: easingCurveFits, lever: leverOf(yogaValues) };
       const summaries = [];
       let segmentsLeft = limits.segments;
       for (const key of keys) {
@@ -284,10 +287,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
           key,
           initialValues[key],
           animations[key],
-          easingCurveFits,
+          fitting,
           segmentsLeft
         );
-        const segmentCount = summary.track?.segments.length ?? 0;
+        const segmentCount = summary.track ? segmentCountOf(summary.track) : 0;
         if (summary.exceedsSegmentBudget || segmentCount > segmentsLeft) {
           return refusal;
         }
