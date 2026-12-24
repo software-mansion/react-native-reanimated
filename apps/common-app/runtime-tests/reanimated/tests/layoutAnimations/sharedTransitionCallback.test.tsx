@@ -228,13 +228,13 @@ async function countSharedTransitionStarts() {
     const original = global.LayoutAnimationsManager;
     global.originalLayoutAnimationsManager = original;
     global.LayoutAnimationsManager = {
+      ...original,
       start: (tag, type, values, config) => {
         if (type === SHARED_ELEMENT_TRANSITION) {
           starts.value += 1;
         }
-        original.start(tag, type, values, config);
+        return original.start(tag, type, values, config);
       },
-      stop: original.stop,
     };
   });
   return {

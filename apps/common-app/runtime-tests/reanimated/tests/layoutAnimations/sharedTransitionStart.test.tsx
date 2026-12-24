@@ -247,6 +247,7 @@ async function recordSharedTransitionStarts(stall = 0) {
     'worklet';
     const original = global.LayoutAnimationsManager;
     global.LayoutAnimationsManager = {
+      ...original,
       start: (tag, type, values, config) => {
         if (type === SHARED_ELEMENT_TRANSITION) {
           starts.value = [
@@ -259,7 +260,7 @@ async function recordSharedTransitionStarts(stall = 0) {
             },
           ];
         }
-        original.start(tag, type, values, config);
+        const started = original.start(tag, type, values, config);
         if (type === SHARED_ELEMENT_TRANSITION && stallEnd.value === 0) {
           const end = performance.now() + stall;
           while (performance.now() < end) {
@@ -267,8 +268,8 @@ async function recordSharedTransitionStarts(stall = 0) {
           }
           stallEnd.value = performance.now();
         }
+        return started;
       },
-      stop: original.stop,
     };
     global.managerBeforeStartRecording = original;
   });

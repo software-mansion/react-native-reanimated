@@ -1,9 +1,10 @@
 import {
+  Easing,
   withDelay,
   withRepeat,
   withSequence,
   withTiming,
-} from '../src/animation';
+} from '../src';
 import { defineAnimation } from '../src/animation/util';
 import { logger } from '../src/common';
 import type {
@@ -12,14 +13,20 @@ import type {
   LayoutAnimation,
   Timestamp,
 } from '../src/commonTypes';
-import { LayoutAnimationType } from '../src/commonTypes';
-import { Easing } from '../src/Easing';
+import { LayoutAnimationType, ReduceMotion } from '../src/commonTypes';
 import { initializeLayoutAnimationsManager } from '../src/layoutReanimation/animationsManager.native';
 import {
   SharedTransition,
   SharedTransitionType,
 } from '../src/layoutReanimation/SharedTransition';
 import { makeMutable } from '../src/mutables';
+import { ReducedMotionManager } from '../src/ReducedMotion';
+
+jest.mock('../src/featureFlags', () => ({
+  ...jest.requireActual('../src/featureFlags'),
+  getStaticFeatureFlag: (name: string) =>
+    name === 'IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION',
+}));
 
 jest.mock('react-native-worklets', () =>
   jest.requireActual('../../react-native-worklets/src/mock')
@@ -35,6 +42,14 @@ const originalGlobals = {
   notifyAboutProgress: globalThis._notifyAboutProgress,
   requestAnimationFrameFinalizer: globalThis.requestAnimationFrameFinalizer,
 };
+
+function spyOnFatalErrors() {
+  // @ts-expect-error React Native does not declare ErrorUtils on the global object.
+  const errorUtils = globalThis.ErrorUtils;
+  return jest
+    .spyOn(errorUtils, 'reportFatalError')
+    .mockImplementation(() => undefined);
+}
 
 function makeConfig(startTimestamps: number[]) {
   return (): LayoutAnimation => {
@@ -78,6 +93,16 @@ function makePendingConfig(callback: jest.Mock) {
     callback,
   });
 }
+
+const onUIRuntime = <T>(create: () => T): T => {
+  const runtimeKind = globalThis.__RUNTIME_KIND;
+  globalThis.__RUNTIME_KIND = 2;
+  try {
+    return create();
+  } finally {
+    globalThis.__RUNTIME_KIND = runtimeKind;
+  }
+};
 
 describe('LayoutAnimationsManager', () => {
   let frameFinalizers: Array<() => void>;
@@ -607,6 +632,113 @@ describe('LayoutAnimationsManager', () => {
       manager.stop(25);
     });
 
+    test('measures the block once for a build and a direct start and shifts both fades', () => {
+      const config = () => ({
+        initialValues: { opacity: 0 },
+        animations: { opacity: linear(1) },
+      });
+      getAnimationTimestamp.mockReturnValue(100);
+      const summary = manager.build(90, {}, config, 3);
+      manager.start(91, LayoutAnimationType.LAYOUT, {}, config);
+      manager.startBuilt(90, LayoutAnimationType.LAYOUT, 90);
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(100));
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(summary?.originMs).toBe(100);
+      expect(getAnimationTimestamp).toHaveBeenCalledTimes(2);
+      expect(globalThis._notifyAboutProgress).toHaveBeenCalledWith(90, {
+        opacity: expect.closeTo((750 - restartTimestamp) / 1000),
+      });
+      expect(globalThis._notifyAboutProgress).toHaveBeenCalledWith(91, {
+        opacity: expect.closeTo((750 - restartTimestamp) / 1000),
+      });
+      manager.stop(90);
+      manager.stop(91);
+    });
+
+    test('keeps the original start time when a later batch replays a build', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.build(
+        95,
+        {},
+        () => ({
+          initialValues: { opacity: 0 },
+          animations: { opacity: linear(1) },
+        }),
+        3
+      );
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      manager.startBuilt(95, LayoutAnimationType.LAYOUT, 95);
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(1300);
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(95, {
+        opacity: expect.closeTo((750 - 100) / 1000),
+      });
+      manager.stop(95);
+    });
+
+    test('does not move a build that starts inside a frame', () => {
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.build(
+        96,
+        {},
+        () => ({
+          initialValues: { opacity: 0 },
+          animations: { opacity: linear(1) },
+        }),
+        3
+      );
+      globalThis.__frameTimestamp = 100;
+      manager.startBuilt(96, LayoutAnimationType.LAYOUT, 96);
+      globalThis.__frameTimestamp = undefined;
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(96, {
+        opacity: expect.closeTo((750 - 100) / 1000),
+      });
+      manager.stop(96);
+    });
+
+    test('keeps the start time when a build continues a running animation', () => {
+      getAnimationTimestamp.mockReturnValue(0);
+      manager.start(97, LayoutAnimationType.LAYOUT, {}, () => ({
+        initialValues: { width: 0 },
+        animations: { width: linear(50) },
+      }));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(16);
+      frames.splice(0).forEach((frame) => frame(16));
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(100);
+      manager.build(
+        97,
+        {},
+        () => ({
+          initialValues: { opacity: 0 },
+          animations: { opacity: linear(1) },
+        }),
+        3
+      );
+      manager.startBuilt(97, LayoutAnimationType.LAYOUT, 97);
+      frameFinalizers.splice(0).forEach((finalizer) => finalizer());
+      getAnimationTimestamp.mockReturnValue(700);
+      frames.splice(0).forEach((frame) => frame(100));
+      frames.splice(0).forEach((frame) => frame(750));
+
+      expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(
+        97,
+        expect.objectContaining({ opacity: expect.closeTo((750 - 100) / 1000) })
+      );
+      manager.stop(97);
+    });
+
     beforeEach(() => {
       frames = [];
       globalThis.requestAnimationFrame = (callback) => {
@@ -849,6 +981,226 @@ describe('LayoutAnimationsManager', () => {
 
       expect(warn).not.toHaveBeenCalled();
       warn.mockRestore();
+    });
+  });
+
+  describe('builds', () => {
+    const summaryOf = (buildId: number, config: () => LayoutAnimation) =>
+      manager.build(buildId, {}, config, 3);
+
+    test('the builder runs one time for a build and its frame-driven start', () => {
+      const startTimestamps: number[] = [];
+      const config = jest.fn(makeConfig(startTimestamps));
+      getAnimationTimestamp.mockReturnValueOnce(100).mockReturnValueOnce(200);
+
+      const summary = summaryOf(1, config);
+      manager.startBuilt(10, LayoutAnimationType.LAYOUT, 1);
+
+      expect(config).toHaveBeenCalledTimes(1);
+      expect(summary?.originMs).toBe(100);
+      expect(startTimestamps).toEqual([100]);
+    });
+
+    describe('an animation made before UI reduced motion turns on', () => {
+      const timing = (toValue: number, reduceMotion?: ReduceMotion) =>
+        withTiming(toValue, {
+          duration: 300,
+          easing: Easing.linear,
+          reduceMotion,
+        });
+
+      test.each([
+        ['an unset policy', () => timing(40), false, 40],
+        ['Never', () => timing(40, ReduceMotion.Never), true, 0],
+        ['System', () => timing(40, ReduceMotion.System), true, 0],
+        [
+          'an unset policy in a delay',
+          () => withDelay(100, timing(40)),
+          false,
+          40,
+        ],
+      ])(
+        'with %s, has a timing only when the frame driver animates',
+        (_, makeAnimation, hasTiming, firstValue) => {
+          getAnimationTimestamp.mockReturnValue(100);
+          const animation = onUIRuntime(makeAnimation);
+          const uiReducedMotion = ReducedMotionManager.uiValue.value;
+          try {
+            ReducedMotionManager.uiValue.value = true;
+            const summary = summaryOf(45, () => ({
+              initialValues: { originX: 0 },
+              animations: { originX: animation as unknown as number },
+            }));
+            manager.startBuilt(23, LayoutAnimationType.LAYOUT, 45);
+            const progress = jest.mocked(globalThis._notifyAboutProgress).mock
+              .calls[0][1];
+            manager.stop(23);
+
+            expect(summary?.leaves[0].timing !== undefined).toBe(hasTiming);
+            expect(progress).toEqual({ originX: firstValue });
+          } finally {
+            ReducedMotionManager.uiValue.value = uiReducedMotion;
+          }
+        }
+      );
+    });
+
+    test('the summary gives each leaf with its initial value', () => {
+      const summary = summaryOf(2, () => ({
+        initialValues: { originX: 5, opacity: 1 },
+        animations: {
+          originX: { __nativeTiming: { toValue: 9 } } as unknown as number,
+          originY: {
+            reduceMotion: true,
+            __nativeTiming: {},
+          } as unknown as number,
+        },
+      }));
+      manager.releaseBuilt(2);
+
+      expect(summary).toMatchObject({
+        exceedsLimit: false,
+        hasInitialOnlyKeys: true,
+        leaves: [
+          { key: 'originX', initialValue: 5, timing: { toValue: 9 } },
+          { key: 'originY', initialValue: undefined, timing: undefined },
+        ],
+      });
+    });
+
+    test('the summary has no leaves when the builder gives too many', () => {
+      const summary = summaryOf(3, () => ({
+        initialValues: {},
+        animations: { originX: 1, originY: 1, width: 1, height: 1 },
+      }));
+      manager.releaseBuilt(3);
+
+      expect(summary).toMatchObject({ exceedsLimit: true, leaves: [] });
+    });
+
+    describe('errors in a frame-driven layout animation', () => {
+      const error = new Error('[Reanimated] Layout failed.');
+      const fail = () => {
+        throw error;
+      };
+      const originalFrame = globalThis.requestAnimationFrame;
+      let report: jest.SpyInstance;
+
+      beforeEach(() => {
+        getAnimationTimestamp.mockReturnValue(100);
+        globalThis.requestAnimationFrame = jest.fn();
+        report = spyOnFatalErrors();
+      });
+
+      afterEach(() => {
+        report.mockRestore();
+        globalThis.requestAnimationFrame = originalFrame;
+      });
+
+      test('a direct start reports a builder error and returns false', async () => {
+        expect(manager.start(17, LayoutAnimationType.LAYOUT, {}, fail)).toBe(
+          false
+        );
+        await Promise.resolve();
+        expect(report).toHaveBeenCalledTimes(1);
+        expect(report).toHaveBeenCalledWith(error);
+      });
+
+      test('a builder error goes once to React Native from the frame-driven start, which fails', async () => {
+        const config = jest.fn(fail);
+
+        expect(summaryOf(4, config)).toBeUndefined();
+        expect(manager.startBuilt(11, LayoutAnimationType.LAYOUT, 4)).toBe(
+          false
+        );
+        summaryOf(5, () => ({
+          initialValues: { originX: 0 },
+          animations: { originX: 40 },
+        }));
+        const started = manager.startBuilt(12, LayoutAnimationType.LAYOUT, 5);
+        manager.stop(12);
+        await Promise.resolve();
+        expect(started).toBe(true);
+        expect(config).toHaveBeenCalledTimes(1);
+        expect(report).toHaveBeenCalledTimes(1);
+        expect(report).toHaveBeenCalledWith(error);
+      });
+
+      test('a cancellation reports a callback error once', async () => {
+        manager.start(
+          17,
+          LayoutAnimationType.LAYOUT,
+          {},
+          makePendingConfig(jest.fn(fail))
+        );
+        manager.stop(17);
+        manager.stop(17);
+        await Promise.resolve();
+        expect(report).toHaveBeenCalledTimes(1);
+        expect(report).toHaveBeenCalledWith(error);
+      });
+
+      test.each(['style', 'leaf'])(
+        'an error in an old %s callback lets its replacement start',
+        async (part) => {
+          const old = jest.fn(fail);
+          const next = jest.fn();
+          manager.start(17, LayoutAnimationType.LAYOUT, {}, () => ({
+            initialValues: { originX: 0 },
+            animations: {
+              originX: withTiming(
+                40,
+                { duration: 300 },
+                part === 'leaf' ? old : undefined
+              ),
+            },
+            callback: part === 'style' ? old : undefined,
+          }));
+          summaryOf(17, makePendingConfig(next));
+          const started = manager.startBuilt(
+            17,
+            LayoutAnimationType.LAYOUT,
+            17
+          );
+          manager.stop(17);
+          await Promise.resolve();
+          expect(started).toBe(true);
+          expect(next.mock.calls).toEqual([[false]]);
+          expect(old).toHaveBeenCalledTimes(1);
+          expect(report).toHaveBeenCalledTimes(1);
+          expect(report).toHaveBeenCalledWith(error);
+        }
+      );
+
+      test('an error in the callback of a native build lets the next callbacks run', async () => {
+        const first = jest.fn(fail);
+        const second = jest.fn();
+        summaryOf(61, makePendingConfig(first));
+        summaryOf(62, makePendingConfig(second));
+
+        manager.finishBuilt(61, true);
+        manager.finishBuilt(62, true);
+        manager.releaseBuilt(61);
+        manager.releaseBuilt(62);
+        await Promise.resolve();
+        expect(first.mock.calls).toEqual([[true]]);
+        expect(second.mock.calls).toEqual([[true]]);
+        expect(report).toHaveBeenCalledTimes(1);
+        expect(report).toHaveBeenCalledWith(error);
+      });
+    });
+
+    test('the callback of a native build gets one result', () => {
+      const callback = jest.fn();
+      const config = makePendingConfig(callback);
+      summaryOf(5, () => Object.freeze(config()));
+
+      manager.finishBuilt(5, false);
+      manager.finishBuilt(5, true);
+      manager.releaseBuilt(5);
+      manager.finishBuilt(5, true);
+
+      expect(callback.mock.calls).toEqual([[false]]);
     });
   });
 });

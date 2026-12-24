@@ -1075,12 +1075,12 @@ async function recordStarts(state: ReturnType<typeof counters>) {
     const original = global.LayoutAnimationsManager;
     global.originalLayoutAnimationsManager = original;
     global.LayoutAnimationsManager = {
+      ...original,
       start: (tag, type, values, config) => {
         if (Number(type) === 4)
           state.modify((value) => ({ ...value, starts: value.starts + 1 }));
-        original.start(tag, type, values, config);
+        return original.start(tag, type, values, config);
       },
-      stop: original.stop,
     };
   });
   return () =>
