@@ -59,7 +59,9 @@ describe('Shared transition registration', () => {
       mountWith(transition);
       const registrations = sharedTransitionRegistrations();
       expect(registrations).toHaveLength(1);
-      expect(registrations[0][7]).toBe(followsTarget);
+      expect(registrations[0][3]?.sharedTransitionFollowsTarget).toBe(
+        followsTarget
+      );
     }
   );
 
@@ -76,7 +78,7 @@ describe('Shared transition registration', () => {
     component._configureSharedTransition(true);
     const registrations = sharedTransitionRegistrations();
     expect(registrations).toHaveLength(2);
-    expect(registrations[1][7]).toBe(true);
+    expect(registrations[1][3]?.sharedTransitionFollowsTarget).toBe(true);
     component._configureSharedTransition(true);
     expect(sharedTransitionRegistrations()).toHaveLength(2);
   });
@@ -94,7 +96,7 @@ describe('Shared transition registration', () => {
     const registrations = sharedTransitionRegistrations();
     expect(registrations).toHaveLength(1);
     expect(registrations[0][2]).toBeDefined();
-    expect(registrations[0][7]).toBe(true);
+    expect(registrations[0][3]?.sharedTransitionFollowsTarget).toBe(true);
   });
 
   test('registers again when only the style prop is removed from an excluded builder', () => {
@@ -169,6 +171,8 @@ describe('Shared transition registration', () => {
     component._configureSharedTransition(true);
     const registrations = sharedTransitionRegistrations();
     expect(registrations).toHaveLength(2);
-    expect(registrations.at(-1)?.[5]).toEqual(expect.anything());
+    expect(registrations.at(-1)?.[3]?.sharedTransitionContentFade).toEqual(
+      expect.anything()
+    );
   });
 });

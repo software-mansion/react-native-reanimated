@@ -2,7 +2,11 @@
 import type React from 'react';
 import { Fragment } from 'react';
 
-import { checkStyleOverwriting, maybeBuild } from '../animationBuilder';
+import {
+  checkStyleOverwriting,
+  layoutAnimationOf,
+  maybeBuild,
+} from '../animationBuilder';
 import { IS_ANDROID, IS_IOS, IS_JEST, logger } from '../common';
 import type { StyleProps } from '../commonTypes';
 import { LayoutAnimationType, ReduceMotion } from '../commonTypes';
@@ -418,12 +422,14 @@ export default class AnimatedComponent
     }
 
     this._hasLayoutAnimationConfig ||= currentConfig !== undefined;
+    const layoutAnimation = currentConfig && layoutAnimationOf(currentConfig);
     updateLayoutAnimations(
       type === LayoutAnimationType.ENTERING
         ? this.reanimatedID
         : this.getComponentViewTag(),
       type,
-      currentConfig && maybeBuild(currentConfig)
+      layoutAnimation?.animation,
+      layoutAnimation
     );
   }
 
@@ -496,11 +502,12 @@ export default class AnimatedComponent
         ? LayoutAnimationType.SHARED_ELEMENT_TRANSITION_NATIVE_ID
         : LayoutAnimationType.SHARED_ELEMENT_TRANSITION,
       maybeBuild(sharedTransition),
-      undefined,
-      sharedTransitionTag,
-      sharedTransition.buildContentFade?.(),
-      sharedTransition.callbackV,
-      sharedTransition.followsTarget?.()
+      {
+        sharedTransitionTag,
+        sharedTransitionContentFade: sharedTransition.buildContentFade?.(),
+        sharedTransitionCallback: sharedTransition.callbackV,
+        sharedTransitionFollowsTarget: sharedTransition.followsTarget?.(),
+      }
     );
     if (!IS_ANDROID) {
       updateLayoutAnimations(
@@ -508,9 +515,7 @@ export default class AnimatedComponent
         useNativeId
           ? LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS_NATIVE_ID
           : LayoutAnimationType.SHARED_ELEMENT_TRANSITION_PROGRESS,
-        sharedTransition.getProgressAnimation(),
-        undefined,
-        undefined
+        sharedTransition.getProgressAnimation()
       );
     }
     this._sharedTransition = sharedTransition;

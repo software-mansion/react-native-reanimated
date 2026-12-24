@@ -821,6 +821,10 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
     }
     const auto followsTarget = item.getProperty(rt, "sharedTransitionFollowsTarget");
     batchItem.sharedTransitionFollowsTarget = followsTarget.isBool() && followsTarget.getBool();
+    if constexpr (hasNativeLayoutRouteFlag()) {
+      const auto frameDriven = item.getProperty(rt, "frameDriven");
+      batchItem.frameDriven = frameDriven.isBool() && frameDriven.getBool();
+    }
   }
   layoutAnimationsManager_->configureAnimationBatch(batch);
   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {

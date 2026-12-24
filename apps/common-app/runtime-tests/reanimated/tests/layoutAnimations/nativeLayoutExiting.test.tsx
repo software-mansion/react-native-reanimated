@@ -81,13 +81,14 @@ import {
   FRAME_MS,
   removalLeadMs,
   hasNativeLayoutRoute,
+  hasView,
   isHostEvent,
   isNoView,
+  leaves,
   middleOf,
   narrowClockOffset,
   playedTracksOf,
   readFrameRecords,
-  readTrack,
   resetCallbacks,
   resetFrameRecords,
   frameDrivenOf,
@@ -126,7 +127,6 @@ const BOX_CENTER =
 const WINDOW_WIDTH = Dimensions.get('window').width;
 const CUSTOM_OPACITY = 0.2;
 const CUSTOM_OFFSET = 80;
-const NO_VIEW_POLL_MS = 4;
 
 const OPACITY: Track = {
   sampleTarget: 'Opacity',
@@ -410,30 +410,6 @@ const exit = (pair: PairProps) =>
     <ExitingPair {...pair} />,
     <ExitingPair {...pair} isMounted={false} />
   );
-
-/** No reading when the view left. */
-const readIfMounted = (tag: number, track: Track) =>
-  readTrack(tag, track).catch((error: unknown) => {
-    if (!isNoView(error)) {
-      throw error;
-    }
-    return undefined;
-  });
-
-const hasView = async (tag: number) =>
-  (await readIfMounted(tag, OPACITY)) !== undefined;
-
-/** Waits until the view left. It gives false at its timeout. */
-async function leaves(tag: number, timeoutMs = 1000) {
-  const untilMs = performance.now() + timeoutMs;
-  while (await hasView(tag)) {
-    if (performance.now() > untilMs) {
-      return false;
-    }
-    await wait(NO_VIEW_POLL_MS);
-  }
-  return true;
-}
 
 /**
  * The reads of a view for `targets`, to a time from the exit or to the time at

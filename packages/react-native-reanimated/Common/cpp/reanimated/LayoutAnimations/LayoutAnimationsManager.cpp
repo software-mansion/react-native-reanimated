@@ -28,10 +28,11 @@ std::unique_lock<std::recursive_mutex> LayoutAnimationsManager::lockAndFlushConf
   }
   auto sharedTransitionLock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
   for (const auto &layoutAnimationConfig : configUpdates) {
-    const auto &[tag, type, config, sharedTag, contentFade, callback, followsTarget] = layoutAnimationConfig;
+    const auto &[tag, type, config, sharedTag, contentFade, callback, followsTarget, frameDriven] =
+        layoutAnimationConfig;
 
     if (type == LayoutAnimationType::ENTERING) {
-      enteringAnimationsForNativeID_[tag] = config;
+      enteringAnimationsForNativeID_[tag] = {.config = config, .frameDriven = frameDriven};
       continue;
     }
     if (type == LayoutAnimationType::SHARED_ELEMENT_TRANSITION_NATIVE_ID) {
@@ -67,7 +68,7 @@ std::unique_lock<std::recursive_mutex> LayoutAnimationsManager::lockAndFlushConf
     if (config == nullptr) {
       getConfigsForType(type).erase(tag);
     } else {
-      getConfigsForType(type)[tag] = config;
+      getConfigsForType(type)[tag] = {.config = config, .frameDriven = frameDriven};
     }
   }
   return lock;
@@ -83,13 +84,13 @@ bool LayoutAnimationsManager::shouldAnimateExiting(const int tag, const bool sho
   return shouldAnimateExitingForTag_.contains(tag) ? shouldAnimateExitingForTag_[tag] : shouldAnimate;
 }
 
-std::shared_ptr<Serializable> LayoutAnimationsManager::getLayoutAnimationConfig(
+RegisteredLayoutAnimation LayoutAnimationsManager::getLayoutAnimationConfig(
     const int tag,
     const LayoutAnimationType type) {
   auto lock = std::unique_lock<std::recursive_mutex>(animationsMutex_);
   const auto &configs = getConfigsForType(type);
   const auto configIt = configs.find(tag);
-  return configIt == configs.end() ? nullptr : configIt->second;
+  return configIt == configs.end() ? RegisteredLayoutAnimation{} : configIt->second;
 }
 
 bool LayoutAnimationsManager::hasLayoutAnimationConfigs(const LayoutAnimationType type) {
@@ -103,15 +104,15 @@ std::optional<SharedTransitionConfig> LayoutAnimationsManager::getSharedTransiti
   return it == sharedTransitions_.end() ? std::nullopt : std::optional(it->second);
 }
 
-std::shared_ptr<Serializable> LayoutAnimationsManager::takeExitingAnimationConfigAndClearTag(const int tag) {
+RegisteredLayoutAnimation LayoutAnimationsManager::takeExitingAnimationConfigAndClearTag(const int tag) {
   auto lock = std::unique_lock<std::recursive_mutex>(animationsMutex_);
   const auto configIt = exitingAnimations_.find(tag);
-  auto config = configIt == exitingAnimations_.end() ? nullptr : configIt->second;
+  auto exiting = configIt == exitingAnimations_.end() ? RegisteredLayoutAnimation{} : configIt->second;
   enteringAnimations_.erase(tag);
   exitingAnimations_.erase(tag);
   layoutAnimations_.erase(tag);
   shouldAnimateExitingForTag_.erase(tag);
-  return config;
+  return exiting;
 }
 
 void LayoutAnimationsManager::clearLayoutAnimationConfig(const int tag) {
@@ -302,9 +303,9 @@ bool LayoutAnimationsManager::runGuardedOnUIRuntime(
 void LayoutAnimationsManager::transferConfigFromNativeID(const int nativeId, const int tag) {
   auto lock = std::unique_lock<std::recursive_mutex>(animationsMutex_);
   auto sharedTransitionLock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
-  const auto config = enteringAnimationsForNativeID_[nativeId];
-  if (config) {
-    enteringAnimations_.insert_or_assign(tag, config);
+  const auto entering = enteringAnimationsForNativeID_[nativeId];
+  if (entering.config) {
+    enteringAnimations_.insert_or_assign(tag, entering);
   }
   enteringAnimationsForNativeID_.erase(nativeId);
 
@@ -319,7 +320,7 @@ void LayoutAnimationsManager::transferConfigFromNativeID(const int nativeId, con
   // Transfer progress shared transition config from nativeId to view tag
   const auto progressConfig = progressSharedTransitionsForNativeID_[nativeId];
   if (progressConfig) {
-    progressSharedTransitions_.insert_or_assign(tag, progressConfig);
+    progressSharedTransitions_.insert_or_assign(tag, RegisteredLayoutAnimation{.config = progressConfig});
   }
   progressSharedTransitionsForNativeID_.erase(nativeId);
 }
@@ -328,7 +329,7 @@ std::shared_ptr<SharedTransitionManager> LayoutAnimationsManager::getSharedTrans
   return sharedTransitionManager_;
 }
 
-std::unordered_map<int, std::shared_ptr<Serializable>> &LayoutAnimationsManager::getConfigsForType(
+std::unordered_map<int, RegisteredLayoutAnimation> &LayoutAnimationsManager::getConfigsForType(
     const LayoutAnimationType type) {
   switch (type) {
     case LayoutAnimationType::ENTERING:

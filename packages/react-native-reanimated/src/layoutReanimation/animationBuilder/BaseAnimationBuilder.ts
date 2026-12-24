@@ -12,6 +12,7 @@ export class BaseAnimationBuilder {
   durationV?: number | undefined;
   delayV?: number;
   reduceMotionV: ReduceMotion = ReduceMotion.System;
+  frameDrivenV = false;
   randomizeDelay = false;
   callbackV?: (finished: boolean) => void;
 
@@ -102,6 +103,23 @@ export class BaseAnimationBuilder {
 
   reduceMotion(reduceMotionV: ReduceMotion): this {
     this.reduceMotionV = reduceMotionV;
+    return this;
+  }
+
+  /**
+   * Keeps the animation on Reanimated's animation loop when a native layout
+   * animation flag is on. Can be chained alongside other [layout animation
+   * modifiers](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#layout-animation-modifier).
+   */
+  static frameDriven<T extends typeof BaseAnimationBuilder>(
+    this: T
+  ): InstanceType<T> {
+    const instance = this.createInstance();
+    return instance.frameDriven();
+  }
+
+  frameDriven(): this {
+    this.frameDrivenV = true;
     return this;
   }
 

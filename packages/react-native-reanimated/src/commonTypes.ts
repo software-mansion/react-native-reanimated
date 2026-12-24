@@ -334,6 +334,7 @@ export interface LayoutAnimationBatchItem {
   viewTag: number;
   type: LayoutAnimationType;
   config: SerializableRef | undefined;
+  frameDriven?: boolean | undefined;
   sharedTransitionTag?: string | undefined;
   sharedTransitionCallback?: SerializableRef | undefined;
   sharedTransitionContentFade?:

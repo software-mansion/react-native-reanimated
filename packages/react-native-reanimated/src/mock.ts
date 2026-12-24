@@ -392,6 +392,10 @@ class BaseAnimationMock {
   reduceMotion() {
     return this;
   }
+
+  frameDriven() {
+    return this;
+  }
 }
 
 class SharedTransitionMock extends BaseAnimationMock {

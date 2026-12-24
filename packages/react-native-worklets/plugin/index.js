@@ -390,7 +390,8 @@ var require_layoutAnimationAutoworkletization = __commonJS({
     var LayoutAnimations = /* @__PURE__ */ new Set([
       ...EntryExitAnimations,
       ...LayoutTransitions,
-      "SharedTransition"
+      "SharedTransition",
+      "Keyframe"
     ]);
     var BaseAnimationsChainableMethods = /* @__PURE__ */ new Set([
       "build",
@@ -401,6 +402,7 @@ var require_layoutAnimationAutoworkletization = __commonJS({
       "getDelay",
       "getDelayFunction",
       "reduceMotion",
+      "frameDriven",
       "withCallback"
     ]);
     var ComplexAnimationsChainableMethods = /* @__PURE__ */ new Set([
@@ -1226,6 +1228,7 @@ var require_globals = __commonJS({
       "this",
       "global",
       "window",
+      "document",
       "globalThis",
       "self",
       "console",

@@ -7,6 +7,7 @@ import type {
   StyleProps,
 } from './commonTypes';
 import type { NestedArray } from './createAnimatedComponent/commonTypes';
+import { BaseAnimationBuilder } from './layoutReanimation/animationBuilder/BaseAnimationBuilder';
 import type { ReanimatedKeyframe } from './layoutReanimation/animationBuilder/Keyframe';
 
 const mockTargetValues: LayoutAnimationValues = {
@@ -113,8 +114,24 @@ export function maybeBuild(
   }
 }
 
-function isAnimationBuilder(
-  value: ILayoutAnimationBuilder | LayoutAnimationFunction | ReanimatedKeyframe
-): value is ILayoutAnimationBuilder {
+export function layoutAnimationOf(
+  config:
+    | ILayoutAnimationBuilder
+    | LayoutAnimationFunction
+    | ReanimatedKeyframe
+    | { createInstance: () => ILayoutAnimationBuilder }
+) {
+  const builder =
+    'createInstance' in config &&
+    (!isAnimationBuilder(config) || config.build === BaseAnimationBuilder.build)
+      ? config.createInstance()
+      : config;
+  return {
+    animation: maybeBuild(builder),
+    frameDriven: 'frameDrivenV' in builder && builder.frameDrivenV === true,
+  };
+}
+
+function isAnimationBuilder(value: object): value is ILayoutAnimationBuilder {
   return 'build' in value && typeof value.build === 'function';
 }

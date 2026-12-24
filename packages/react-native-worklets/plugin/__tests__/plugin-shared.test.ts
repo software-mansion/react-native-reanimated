@@ -234,6 +234,19 @@ describe.each([
       expect(text).toMatch(/const _fetch = function\s*\(x = fetch\)/);
     });
 
+    test('captures a local variable named document', () => {
+      const input = html`<script>
+        const document = { title: '' };
+        function f() {
+          'worklet';
+          document.title = 'done';
+        }
+      </script>`;
+
+      const text = workletText(runPlugin(input, { bundleMode }), bundleMode);
+      expect(text).toMatch(/f\.__closure = \[document\]/);
+    });
+
     test('renames a worklet named global in development', () => {
       const input = html`<script>
         function global() {
@@ -692,6 +705,22 @@ describe.each([
             .reduceMotion(ReduceMotion.System)
             .springify()
             .dampingRatio(0.8)
+            .withCallback((finished) => {});
+        </script>`,
+        expected: 1,
+      },
+      {
+        name: 'withCallback of FadeIn after frameDriven',
+        input: html`<script>
+          FadeIn.frameDriven().withCallback((finished) => {});
+        </script>`,
+        expected: 1,
+      },
+      {
+        name: 'withCallback of a Keyframe after frameDriven',
+        input: html`<script>
+          new Keyframe({ 100: { opacity: 1 } })
+            .frameDriven()
             .withCallback((finished) => {});
         </script>`,
         expected: 1,

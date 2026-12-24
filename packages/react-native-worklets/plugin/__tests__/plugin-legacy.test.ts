@@ -9,7 +9,7 @@ import { html } from 'code-tag';
 import { join } from 'path';
 import type { PluginOptions } from 'react-native-worklets/plugin';
 import plugin from 'react-native-worklets/plugin';
-import { runInThisContext } from 'vm';
+import { runInNewContext, runInThisContext } from 'vm';
 
 import { version as packageVersion } from '../../package.json';
 
@@ -1894,6 +1894,31 @@ describe('babel plugin', () => {
       const { code } = runPlugin(input);
       expect(code).toHaveWorkletData(1);
       expect(code).toMatchSnapshot();
+    });
+
+    test('creates a Keyframe callback that uses document during server rendering', () => {
+      const input = html`<script>
+        new Keyframe({ 100: { opacity: 1 } }).withCallback(() => {
+          if (typeof document !== 'undefined') document.title = 'done';
+        });
+      </script>`;
+
+      const { code } = runPlugin(input);
+      assert(code);
+      expect(code).toHaveWorkletData(1);
+
+      class Keyframe {
+        withCallback(callback: () => void) {
+          return callback;
+        }
+      }
+      const page = { title: '' };
+      const context: Record<string, unknown> = { Keyframe, global: { Error } };
+      const callback = runInNewContext(code, context);
+      callback();
+      context.document = page;
+      callback();
+      expect(page.title).toBe('done');
     });
   });
 
