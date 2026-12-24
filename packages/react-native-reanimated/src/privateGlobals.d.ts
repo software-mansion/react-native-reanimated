@@ -25,6 +25,7 @@ type ReanimatedModuleProxyTestHooks = {
     targetName: string,
     callback: (sample: unknown) => void
   ) => void;
+  nativeAnimationRoutes?: () => Record<string, unknown>;
 };
 
 declare global {
