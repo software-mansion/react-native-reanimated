@@ -1,5 +1,6 @@
 import React from 'react';
 import { Platform } from 'react-native';
+import { Easing, LinearTransition } from 'react-native-reanimated';
 
 import {
   describe,
@@ -14,7 +15,9 @@ import {
   callbacks,
   FRAME_MS,
   hasNativeLayoutRoute,
+  isNear,
   layoutOf,
+  layoutRefusalOf,
   mountScene,
   movingGeometryTest,
   ONE_PIXEL,
@@ -123,6 +126,34 @@ describe('native layout still tracks', () => {
     );
   }
 
+  movingGeometryTest(
+    'a move of an Image plays its constant width and height on native tracks',
+    async () => {
+      const image: SizeBoxProps = {
+        host: 'Image',
+        layout: LinearTransition.duration(HOLD_MS).easing(Easing.linear),
+      };
+      const tag = await mountScene(<SizeScene {...image} />);
+      await render(<SizeScene {...image} left={MOVED_LEFT} />);
+      await wait(1.5 * HOLD_MS);
+      const events = await takeTraceOf(tag);
+      const targets = ['Height', 'PositionX', 'PositionY', 'Width'];
+      expect(
+        eventsNamed(events, 'TrackStarted')
+          .map(({ target }) => target)
+          .sort()
+          .join()
+      ).toBe(targets.join());
+      expect(
+        eventsNamed(events, 'TrackEnded')
+          .map(({ target, finished }) => `${target}:${finished}`)
+          .sort()
+          .join()
+      ).toBe(targets.map((target) => `${target}:true`).join());
+      await render(null);
+    }
+  );
+
   test('a size change of 0.005 and a size sequence that returns to its start keep all their keys', async () => {
     const layout = layoutOf({
       width: { duration: HOLD_MS, initial: 0.005 },
@@ -214,4 +245,89 @@ describe('native layout still tracks', () => {
     await wait(HOLD_MS);
     await render(null);
   });
+});
+
+const GROWTH = 2 * BOX_SIZE;
+const GROWTH_MS = 2 * HOLD_MS;
+const GROWN_WIDTH = BOX_SIZE + GROWTH;
+const GROWS = layoutOf({ width: { duration: GROWTH_MS } });
+
+/** Commits `change` at half of a native width track. */
+async function interruptGrowth(change: SizeBoxProps) {
+  const growing: SizeBoxProps = { left: 0, width: GROWN_WIDTH };
+  const tag = await playHolds(GROWS, growing);
+  await wait(GROWTH_MS / 2);
+  const before = await sample(tag, 'Width');
+  expect(before.playbacks.length).toBe(1);
+  await render(<SizeScene layout={GROWS} {...growing} {...change} />);
+  await wait(4 * FRAME_MS);
+  const after = await sample(tag, 'Width');
+  const elapsedMs = after.monotonicTimeMs - before.monotonicTimeMs;
+  const expectedWidth =
+    before.presentation[0] + (GROWTH * elapsedMs) / GROWTH_MS;
+  expect(after.presentation[0]).toBeWithinRange(
+    expectedWidth - GROWTH / 10,
+    expectedWidth + GROWTH / 10
+  );
+  await wait(1.25 * GROWTH_MS);
+  const end = await sample(tag, 'Width');
+  expect(end.playbacks.length).toBe(0);
+  return { after, end, events: await takeTraceOf(tag) };
+}
+
+describe('native layout size tracks that a commit interrupts', () => {
+  if (!hasNativeLayoutRoute) {
+    return;
+  }
+
+  iosTest(
+    'a move hands a live width track to the frame driver when a border appears',
+    async () => {
+      const { after, end, events } = await interruptGrowth({
+        layout: layoutOf({ originX: { duration: GROWTH_MS } }),
+        left: MOVED_LEFT,
+        style: { borderWidth: 1 },
+      });
+      expect(after.playbacks.length).toBe(0);
+      expect(eventsNamed(events, 'Admitted').length).toBe(1);
+      expect(layoutRefusalOf(events).buildFailure).toBe(
+        'UnsupportedContinuation'
+      );
+      expect(isNear(end.presentation[0], GROWN_WIDTH)).toBe(true);
+      await render(null);
+    }
+  );
+
+  iosTest(
+    'a second size change plays a new native track from the width on screen',
+    async () => {
+      const width = GROWN_WIDTH + GROWTH / 2;
+      const { after, end, events } = await interruptGrowth({ width });
+      expect(after.playbacks.length).toBe(1);
+      expect(eventsNamed(events, 'Admitted').length).toBe(2);
+      expect(
+        eventsNamed(events, 'TrackEnded')
+          .map(({ target, finished }) => `${target}:${finished}`)
+          .join()
+      ).toBe('Width:false,Width:true');
+      expect(isNear(end.presentation[0], width)).toBe(true);
+      await render(null);
+    }
+  );
+
+  iosTest(
+    'a border that the native track cannot show gives the width on screen to the frame driver',
+    async () => {
+      const { after, end, events } = await interruptGrowth({
+        style: { borderWidth: 1 },
+      });
+      expect(after.playbacks.length).toBe(0);
+      expect(eventsNamed(events, 'Admitted').length).toBe(1);
+      expect(layoutRefusalOf(events).buildFailureCause).toBe(
+        'SizeDependentPicture'
+      );
+      expect(isNear(end.presentation[0], GROWN_WIDTH)).toBe(true);
+      await render(null);
+    }
+  );
 });

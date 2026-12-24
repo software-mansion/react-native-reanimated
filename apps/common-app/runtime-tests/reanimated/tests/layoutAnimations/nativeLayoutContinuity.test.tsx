@@ -472,8 +472,14 @@ describe('native layout continuity', () => {
       await render(box({}));
       const tag = getTestComponent(EXIT_BOX_REF).getTag();
       await wait(DURATION / 2);
-      expect((await sample(tag, 'Opacity')).playbacks.length).toBe(0);
-      expect((await sample(tag, 'Transform')).playbacks.length).toBe(1);
+      const before = await sample(tag, 'Opacity');
+      expect(before.playbacks.map(({ target }) => target).join()).toBe(
+        'Transform'
+      );
+      expect(before.presentation[0]).toBeWithinRange(
+        ENDED_OPACITY - 0.01,
+        ENDED_OPACITY + 0.01
+      );
 
       // The native route cannot play a scale on a view with a transform origin.
       const style = { opacity: WRITTEN_OPACITY, transformOrigin: 'top left' };

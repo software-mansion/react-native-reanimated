@@ -22,6 +22,7 @@ import type {
 } from './nativeLayoutTestKit';
 import {
   BOX_SIZE,
+  builderCalls,
   DURATION,
   END_LEFT,
   endTransformOf,
@@ -192,6 +193,18 @@ const SIZE_REFUSALS: [
     IS_APPLE ? 'SizeChangeOnComponent' : 'SizeBeyondOnePixel',
   ],
   [
+    'a size change of an Image',
+    { host: 'Image' },
+    WIDER,
+    IS_APPLE ? 'SizeChangeOnComponent' : 'SizeBeyondOnePixel',
+  ],
+  [
+    'a size change of a ScrollView',
+    { host: 'ScrollView' },
+    WIDER,
+    IS_APPLE ? 'SizeChangeOnComponent' : 'SizeBeyondOnePixel',
+  ],
+  [
     'a size change of a View with an elliptical radius',
     { style: { borderRadius: '30%' } },
     WIDER,
@@ -229,6 +242,7 @@ describe('native layout refusal causes', () => {
       await render(<Scene left={END_LEFT} layout={layout} {...box} />);
       await wait(DURATION * 1.5);
       expect(refusalOf(await takeTraceOf(tag))).toBe(refusal);
+      expect(builderCalls).toBe(1);
       await render(null);
     });
   }

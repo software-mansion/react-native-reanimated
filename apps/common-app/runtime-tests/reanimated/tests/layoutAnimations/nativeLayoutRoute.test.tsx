@@ -484,6 +484,7 @@ describe('native layout route', () => {
   test('a Keyframe that gets frameDriven() after a view has it as exiting keeps that exit native', async () => {
     const keyframe = new Keyframe({
       0: { opacity: 1 },
+      50: { opacity: 0.6 },
       100: { opacity: 0.2 },
     }).duration(DURATION);
     await render(null);
