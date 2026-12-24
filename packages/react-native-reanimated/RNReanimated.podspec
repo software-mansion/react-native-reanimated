@@ -97,4 +97,5 @@ Pod::Spec.new do |s|
 
   s.dependency 'React-jsi'
   s.dependency 'React-hermes'
+  s.dependency 'React-FabricComponents'
 end
