@@ -11,6 +11,13 @@ class UISchedulerWrapper : public UIScheduler {
  private:
   jni::global_ref<AndroidUIScheduler::javaobject> androidUiScheduler_;
 
+  void requestTrigger() {
+    if (!scheduledOnUI_.exchange(true)) {
+      static const auto method = androidUiScheduler_->getClass()->getMethod<void()>("scheduleTriggerOnUI");
+      method(androidUiScheduler_);
+    }
+  }
+
   bool queryIsOnUIThread() const override {
     static const auto method = androidUiScheduler_->getClass()->getMethod<jboolean()>("isOnUIThread");
     return method(androidUiScheduler_);
@@ -20,21 +27,21 @@ class UISchedulerWrapper : public UIScheduler {
   explicit UISchedulerWrapper(jni::global_ref<AndroidUIScheduler::javaobject> androidUiScheduler)
       : androidUiScheduler_(std::move(androidUiScheduler)) {}
 
-  void triggerUI() override {
-    UIScheduler::triggerUI();
+  void onUIThreadTrigger() {
+    triggerUI([this] { requestTrigger(); });
   }
 
   void scheduleOnUI(std::function<void()> job) override {
-    if (isOnUIThread()) {
-      job();
+    if (canInvokeSync()) {
+      invokeSync(job, [this] { requestTrigger(); });
       return;
     }
-    UIScheduler::scheduleOnUI(job);
-    if (!scheduledOnUI_) {
-      scheduledOnUI_ = true;
-      static const auto method = androidUiScheduler_->getClass()->getMethod<void()>("scheduleTriggerOnUI");
-      method(androidUiScheduler_);
+
+    UIScheduler::scheduleOnUI(std::move(job));
+    if (isOnUIThread() && drainingUI_) {
+      return;
     }
+    requestTrigger();
   }
 };
 
@@ -46,11 +53,15 @@ jni::local_ref<AndroidUIScheduler::jhybriddata> AndroidUIScheduler::initHybrid(
   return makeCxxInstance(jThis);
 }
 
+std::shared_ptr<UIScheduler> AndroidUIScheduler::getUIScheduler() {
+  return uiScheduler_;
+}
+
 void AndroidUIScheduler::triggerUI() {
   if (!uiScheduler_) {
     return;
   }
-  uiScheduler_->triggerUI();
+  uiScheduler_->onUIThreadTrigger();
 }
 
 void AndroidUIScheduler::invalidate() {

@@ -15,6 +15,7 @@ import {
   isImportRelative,
 } from './imports';
 import type { WorkletizableFunction, WorkletsPluginPass } from './types';
+import { isStrictGlobal } from './utils';
 
 function toClosureIdentifier(node: Identifier | JSXIdentifier): Identifier {
   return isJSXIdentifier(node) ? identifier(node.name) : cloneNode(node, true);
@@ -33,6 +34,10 @@ export function getClosure(
   const moduleBindingsToImport = new Set<Binding>();
   const relativeBindingsToImport = new Set<Binding>();
   let recrawled = false;
+  const computedKeyPath =
+    funPath.isObjectMethod() && funPath.node.computed
+      ? funPath.get('key')
+      : null;
 
   funPath.traverse(
     {
@@ -41,6 +46,13 @@ export function getClosure(
       },
       ReferencedIdentifier(idPath) {
         if (idPath.isJSXIdentifier() && !state.opts.bundleMode) {
+          return;
+        }
+
+        if (
+          computedKeyPath &&
+          (idPath === computedKeyPath || idPath.isDescendant(computedKeyPath))
+        ) {
           return;
         }
 
@@ -69,7 +81,7 @@ export function getClosure(
            * from the global scope. In this case we have to avoid capturing
            * certain identifiers.
            */
-          if (state.opts.strictGlobal || globals.has(name)) {
+          if (isStrictGlobal(state) || globals.has(name)) {
             return;
           }
           capturedNames.add(name);
@@ -88,7 +100,7 @@ export function getClosure(
 
         let scope = idPath.scope;
         while (scope !== funPath.scope.parent) {
-          if (scope.hasOwnBinding(name)) {
+          if (scope === binding.scope) {
             return;
           }
           scope = scope.parent;

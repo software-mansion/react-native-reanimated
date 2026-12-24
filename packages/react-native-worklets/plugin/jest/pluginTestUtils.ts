@@ -14,3 +14,12 @@ export function countOccurrences(haystack: string, needle: string): number {
   }
   return count;
 }
+
+export function decodeWorkletModules(code: string): string[] {
+  return Array.from(
+    code.matchAll(/metro:inline;base64,([A-Za-z0-9+/=]+)/g)
+  ).flatMap(([, encoded]) => {
+    const source = Buffer.from(encoded, 'base64').toString('utf8');
+    return [source, ...decodeWorkletModules(source)];
+  });
+}

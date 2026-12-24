@@ -21,13 +21,17 @@ export interface UseHandlerContext<TContext extends UnknownRecord> {
   doDependenciesDiffer: boolean;
 }
 
+type IsWorkletFunction = (value: unknown) => value is WorkletFunction;
+
 export function ensureWorkletHandlers(
   handlers: UnknownRecord,
-  isWorkletFunction: (value: unknown) => boolean
+  isWorkletFunction: IsWorkletFunction
 ) {
   const nonWorkletNames = Object.entries(handlers).reduce<string[]>(
     (acc, [name, handler]) => {
-      if (!isWorkletFunction(handler)) acc.push(name);
+      if (handler !== undefined && !isWorkletFunction(handler)) {
+        acc.push(name);
+      }
       return acc;
     },
     []
@@ -49,15 +53,18 @@ const objectIs: (a: unknown, b: unknown) => boolean =
 
 const areWorkletClosuresEqual = areDependenciesEqual;
 
-function areWorkletsEqual(
-  next: WorkletFunction,
-  prev: WorkletFunction
+function areHandlersEqual(
+  next: unknown,
+  prev: unknown,
+  isWorkletFunction: IsWorkletFunction
 ): boolean {
   if (objectIs(next, prev)) {
     return true;
   }
 
   return (
+    isWorkletFunction(next) &&
+    isWorkletFunction(prev) &&
     next.__workletHash === prev.__workletHash &&
     ((next.__closure === undefined && prev.__closure === undefined) ||
       areWorkletClosuresEqual(next.__closure, prev.__closure))
@@ -65,30 +72,27 @@ function areWorkletsEqual(
 }
 
 export function areWorkletHandlersEqual(
-  next: Partial<Record<string, WorkletFunction>> | undefined,
-  prev: Partial<Record<string, WorkletFunction>> | undefined
+  next: UnknownRecord | undefined,
+  prev: UnknownRecord | undefined,
+  isWorkletFunction: IsWorkletFunction
 ) {
   if (!next || !prev) {
     return false;
   }
 
-  const nextKeys = Object.keys(next);
-  const prevKeys = Object.keys(prev);
+  const nextKeys = getDefinedKeys(next);
 
-  if (nextKeys.length !== prevKeys.length) {
+  if (nextKeys.length !== getDefinedKeys(prev).length) {
     return false;
   }
 
-  return nextKeys.every((key) => {
-    const nextValue = next[key];
-    const prevValue = prev[key];
+  return nextKeys.every((key) =>
+    areHandlersEqual(next[key], prev[key], isWorkletFunction)
+  );
+}
 
-    if (!nextValue || !prevValue) {
-      return false;
-    }
-
-    return areWorkletsEqual(nextValue, prevValue);
-  });
+function getDefinedKeys(record: Partial<Record<string, unknown>>): string[] {
+  return Object.keys(record).filter((key) => record[key] !== undefined);
 }
 
 export function areDependenciesEqual(

@@ -1,7 +1,7 @@
 #include <reanimated/CSS/registries/CSSAnimationsRegistry.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 
-#include <react/debug/react_native_assert.h>
+#include <reanimated/Compat/ReactNativeDebug.h>
 
 #include <memory>
 #include <string>
@@ -104,12 +104,12 @@ void CSSAnimationsRegistry::flushUpdates(UpdatesBatchAnimatedProps &updatesBatch
       continue;
     }
 
-    const auto updates = it->second.computeStyle(true);
+    auto updates = it->second.computeStyle(true);
     if (!updates.empty()) {
-      addRawPropsToAnimatedPropsBatch(it->second.getShadowNodeFamily(), updates);
       // Legacy flushes merge each frame into the updates registry; animated-props flushes do not.
       // Keep the registry current so subsequent reads see the latest values.
       setInUpdatesRegistry(it->second.getShadowNodeFamily(), updates);
+      addRawPropsToAnimatedPropsBatch(it->second.getShadowNodeFamily(), std::move(updates));
     }
   }
 

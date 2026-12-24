@@ -13,6 +13,7 @@ import {
   assertEasingIsWorklet,
   defineAnimation,
   getReduceMotionForAnimation,
+  safeMergeConfigs,
 } from './util';
 
 /**
@@ -27,12 +28,19 @@ import {
  * @see https://docs.swmansion.com/react-native-reanimated/docs/animations/withTiming#config-
  */
 interface TimingConfig {
-  duration?: number;
-  reduceMotion?: ReduceMotion;
-  easing?: EasingFunction | EasingFunctionFactory;
+  duration?: number | undefined;
+  reduceMotion?: ReduceMotion | undefined;
+  easing?: EasingFunction | EasingFunctionFactory | undefined;
 }
 
 export type WithTimingConfig = TimingConfig;
+
+type DefaultTimingConfig = {
+  [K in Exclude<keyof TimingConfig, 'reduceMotion'>]-?: Exclude<
+    TimingConfig[K],
+    undefined
+  >;
+};
 
 export interface TimingAnimation extends Animation<TimingAnimation> {
   type: string;
@@ -62,6 +70,9 @@ type withTimingType = <T extends AnimatableValue>(
 /**
  * Lets you create an animation based on duration and easing.
  *
+ * A style change that React state drives can be a CSS transition
+ * (`transitionProperty`), with no `withTiming` and no shared value.
+ *
  * @param toValue - The value on which the animation will come at rest -
  *   {@link AnimatableValue}.
  * @param config - The timing animation configuration - {@link TimingConfig}.
@@ -72,6 +83,7 @@ type withTimingType = <T extends AnimatableValue>(
  *   object](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#animation-object)
  *   which holds the current state of the animation.
  * @see https://docs.swmansion.com/react-native-reanimated/docs/animations/withTiming
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/css-transitions/overview
  */
 export const withTiming = function (
   toValue: AnimatableValue,
@@ -86,17 +98,10 @@ export const withTiming = function (
 
   return defineAnimation<TimingAnimation>(toValue, () => {
     'worklet';
-    const config: Required<Omit<TimingConfig, 'reduceMotion'>> = {
-      duration: 300,
-      easing: Easing.inOut(Easing.quad),
-    };
-    if (userConfig) {
-      Object.keys(userConfig).forEach(
-        (key) =>
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ((config as any)[key] = userConfig[key as keyof typeof userConfig])
-      );
-    }
+    const config = safeMergeConfigs<DefaultTimingConfig>(
+      { duration: 300, easing: Easing.inOut(Easing.quad) },
+      userConfig
+    );
 
     function timing(animation: InnerTimingAnimation, now: Timestamp): boolean {
       // eslint-disable-next-line @typescript-eslint/no-shadow
@@ -133,6 +138,10 @@ export const withTiming = function (
       return false;
     }
 
+    function setStartTime(animation: TimingAnimation, now: Timestamp): void {
+      animation.startTime = now - animation.elapsedAtStart;
+    }
+
     function onStart(
       animation: TimingAnimation,
       value: number,
@@ -148,14 +157,16 @@ export const withTiming = function (
         // to maintain continuity of timing animations we check if we are starting
         // new timing over the old one with the same parameters. If so, we want
         // to copy animation timeline properties
-        animation.startTime = (previousAnimation as TimingAnimation).startTime;
+        animation.elapsedAtStart =
+          now - (previousAnimation as TimingAnimation).startTime;
         animation.startValue = (
           previousAnimation as TimingAnimation
         ).startValue;
       } else {
-        animation.startTime = now;
+        animation.elapsedAtStart = 0;
         animation.startValue = value;
       }
+      setStartTime(animation, now);
       animation.current = value;
       if (typeof config.easing === 'object') {
         animation.easing = config.easing.factory();
@@ -167,6 +178,7 @@ export const withTiming = function (
     return {
       type: 'timing',
       onFrame: timing,
+      setStartTime,
       onStart: onStart as (animation: TimingAnimation, now: number) => boolean,
       progress: 0,
       toValue,

@@ -1,9 +1,8 @@
 #pragma once
 
-#include <react/renderer/components/view/ViewProps.h>
-#include <react/renderer/core/LayoutableShadowNode.h>
-#include <react/renderer/core/ShadowNode.h>
-#include <react/renderer/graphics/BackgroundImage.h>
+#include <reanimated/Compat/ReactNativeGraphics.h>
+#include <reanimated/Compat/ReactNativeRendererCore.h>
+#include <reanimated/Compat/ReactNativeView.h>
 
 #include <memory>
 #include <string>
@@ -40,6 +39,14 @@ class PropValueProcessor {
   static jsi::Object linearGradientPreprocessing(const LinearGradient &linearGradient, jsi::Runtime &rt);
 
   static jsi::Object radialGradientPreprocessing(const RadialGradient &radialGradient, jsi::Runtime &rt);
+
+  template <typename Image>
+  static jsi::Object urlImagePreprocessing(const Image &urlImage, jsi::Runtime &rt);
+
+  template <typename Image>
+  static jsi::Object conicGradientPreprocessing(const Image &conicGradient, jsi::Runtime &rt);
+
+  static jsi::Object gradientPositionPreprocessing(const RadialGradientPosition &position, jsi::Runtime &rt);
 
   static jsi::Array colorStopsPreprocessing(const std::vector<ColorStop> &colorStops, jsi::Runtime &rt);
 

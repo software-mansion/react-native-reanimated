@@ -1,0 +1,66 @@
+---
+sidebar_position: 1
+description: Allow third-party libraries to be used in worklet functions.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Third-party libraries
+
+Third party libraries have to be on an explicit allow-list to use them in worklet functions.
+
+This is because libraries can come with side-effects that would break a Worklet Runtime. For instance, a library that imports something from React Native can't be used on a Worklet Runtime. This would load a second instance of React Native and break your app.
+
+To add a library to the allow-list, set `importForwarding.moduleNames` in the Worklet Syntax plugin options. It's an array of library names. For instance, if you want to use `my-library` on a Worklet Runtime:
+
+<Tabs groupId="worklets-plugin">
+  <TabItem value="babel" label="Babel plugin">
+    ```javascript
+    /** @type {import('react-native-worklets/plugin').PluginOptions} */
+    const workletsPluginOptions = {
+      bundleMode: true,
+      importForwarding: { moduleNames: ['my-library'] },
+    };
+    ```
+  </TabItem>
+
+  <TabItem value="oxc" label="Oxc plugin">
+    ```javascript
+    /** @type {import('react-native-worklets/plugin-oxc').PluginOptions} */
+    const workletsPluginOptions = {
+      importForwarding: { moduleNames: ['my-library'] },
+    };
+
+    module.exports = {
+      // ...
+      plugins: [
+        ['react-native-worklets/plugin-oxc/babel', workletsPluginOptions],
+      ],
+    };
+    ```
+  </TabItem>
+</Tabs>
+
+The name has to match the import exactly: `my-library` doesn't cover `my-library/utils`, which needs its own entry. If the library's own worklet functions use relative imports, such as `./utils`, add the library to [`importForwarding.relativePaths`](../worklets-plugin/options.mdx#importforwardingrelativepaths) too. This works only when the library ships its worklet functions as source with `'worklet'` directives. If it ships them already transformed, your app's plugin doesn't process them, and the library has to set `relativePaths` in its own build.
+
+Then import the library with a named or default import and use it in a worklet function. Namespace imports, such as `import * as lib from 'my-library'`, are not forwarded.
+
+```tsx
+import { processData } from 'my-library';
+import { createWorkletRuntime, scheduleOnRuntime } from 'react-native-worklets';
+
+const runtime = createWorkletRuntime({ name: 'worker' });
+
+scheduleOnRuntime(runtime, () => {
+  'worklet';
+  const result = processData();
+  console.log(result);
+});
+```
+
+You can read more about import forwarding in the options of the [Babel plugin](../worklets-plugin/options.mdx#importforwarding) and the [Oxc plugin](../worklets-plugin/oxc.mdx#importforwarding), and on the [import forwarding rationale page](./importForwarding.mdx).
+
+## Reference
+
+Using third-party libraries in Bundle Mode is showcased in [Bundle Mode Showcase App](https://github.com/software-mansion-labs/Bundle-Mode-showcase-app).

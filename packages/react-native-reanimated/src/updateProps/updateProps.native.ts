@@ -20,6 +20,7 @@ import type {
 } from '../createAnimatedComponent/commonTypes';
 import jsPropsUpdater from '../createAnimatedComponent/JSPropsUpdater';
 import { getStaticFeatureFlag } from '../featureFlags';
+import { requestSettledPropsSync } from '../PropsRegistryGarbageCollector';
 
 const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 
@@ -58,6 +59,33 @@ const updateProps: (
 
 export default updateProps;
 
+export function releaseProps(
+  _viewDescriptors: ViewDescriptorsWrapper,
+  _keys: string[]
+) {
+  // Native views keep no copy of the props written to them.
+}
+
+export function writeStaticStyle(
+  viewDescriptors: ViewDescriptorsWrapper,
+  _releasedKeys: string[],
+  replacements: StyleProps | null,
+  _staticStyle: StyleProps
+) {
+  // Native layout resolves a shorthand against its longhands on its own.
+  if (replacements) {
+    scheduleOnUI(updateProps, viewDescriptors, replacements);
+  }
+}
+
+export function updatePropsOnUI(
+  viewDescriptors: ViewDescriptorsWrapper,
+  updates: PropUpdates,
+  isAnimatedProps = false
+) {
+  scheduleOnUI(updateProps, viewDescriptors, updates, isAnimatedProps);
+}
+
 function updateJSProps(operations: JSPropsOperation[]) {
   jsPropsUpdater.updateProps(operations);
 }
@@ -94,14 +122,17 @@ function createUpdatePropsManager() {
     const jsPropNames = global._tagToJSPropNamesMapping[tag];
     if (!jsPropNames) {
       // Fast path for the common case of a view without JS props: hand the
-      // updates over as they are instead of copying them every frame. Style
-      // updates are a fresh object from the props builder. Animated props are
-      // the updater's own object, which native rounds in place, so they are
-      // copied to keep the updater's last values unchanged.
+      // updates over as they are instead of copying them every frame. Native
+      // reads them without modifying them, except with USE_ANIMATION_BACKEND,
+      // which rounds text metrics in place. Animated props are the updater's
+      // own object, so in that case they are copied to keep its last values.
       if (!hasAnyProp(updates)) {
         return {};
       }
-      return { nativePropUpdates: isAnimatedProps ? { ...updates } : updates };
+      return {
+        nativePropUpdates:
+          isAnimatedProps && USE_ANIMATION_BACKEND ? { ...updates } : updates,
+      };
     }
     let nativePropUpdates: Record<string, unknown> | undefined;
     let jsPropUpdates: Record<string, unknown> | undefined;
@@ -149,16 +180,22 @@ function createUpdatePropsManager() {
           });
         }
 
-        if (!flushPending && (nativePropUpdates || jsPropUpdates)) {
-          global.__requestMapperRunFinalizer(this.flush);
-          flushPending = true;
+        if (nativePropUpdates || jsPropUpdates) {
+          this.requestFlush();
         }
       });
+    },
+    requestFlush() {
+      if (!flushPending) {
+        global.__requestMapperRunFinalizer(this.flush);
+        flushPending = true;
+      }
     },
     flush(this: void) {
       if (nativeOperations.length) {
         global._updateProps!(nativeOperations);
         nativeOperations.length = 0;
+        requestSettledPropsSync();
       }
       if (jsOperations.length) {
         // Fresh array each flush: scheduleOnRN caches serialized args by identity.

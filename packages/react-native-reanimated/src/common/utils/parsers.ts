@@ -10,7 +10,7 @@ const LENGTH_MAPPINGS = [
   'spreadDistance',
 ] as const;
 
-export const CSS_NUMBER_PATTERN = String.raw`[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?`;
+export const CSS_NUMBER_PATTERN = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?`;
 const ANGLE_UNIT_REGEX = new RegExp(
   `^(${CSS_NUMBER_PATTERN})(deg|grad|rad|turn)$`,
   'i'
@@ -52,23 +52,30 @@ export function parseBoxShadowString(value: string) {
 
 export function splitByComma(str: string) {
   'worklet';
-  // split by comma not enclosed in parentheses
   const parts: string[] = [];
-  let current = '';
+  let start = 0;
   let depth = 0;
-  for (const char of str) {
-    if (char === '(') {
+  let quote = '';
+  for (let i = 0; i < str.length; i++) {
+    const char = str[i];
+    if (char === '\\') {
+      i++;
+    } else if (quote) {
+      if (char === quote) {
+        quote = '';
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '(') {
       depth++;
     } else if (char === ')') {
       depth--;
     } else if (char === ',' && depth === 0) {
-      parts.push(current.trim());
-      current = '';
-      continue;
+      parts.push(str.slice(start, i).trim());
+      start = i + 1;
     }
-    current += char;
   }
-  parts.push(current.trim());
+  parts.push(str.slice(start).trim());
   return parts;
 }
 

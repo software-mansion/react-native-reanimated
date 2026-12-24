@@ -1,85 +1,116 @@
 import { transformFromAstSync } from '@babel/core';
 import type { Binding, NodePath } from '@babel/traverse';
+import traverse from '@babel/traverse';
 import type {
   FunctionExpression,
+  Identifier,
   ImportDeclaration,
   ImportSpecifier,
   JSXAttribute,
 } from '@babel/types';
 import {
+  assignmentExpression,
   cloneNode,
+  directive,
+  directiveLiteral,
   exportDefaultDeclaration,
+  expressionStatement,
+  identifier,
+  file,
   importDeclaration,
+  isIdentifier,
   isReturnStatement,
+  memberExpression,
   program,
   stringLiteral,
 } from '@babel/types';
 import assert from 'assert';
-import { writeFileSync } from 'fs';
-import { dirname, resolve } from 'path';
+import { dirname } from 'path';
 
-import { createImportPathLiteral } from './imports';
+import { renameBinding } from './renameBinding';
 import type { WorkletsPluginPass } from './types';
-import { generatedWorkletsDir } from './types';
+import {
+  inlineModuleSpecifierPrefix,
+  moduleScopeReservedNames,
+  workletModuleDirective,
+} from './types';
+import { isRelease } from './utils';
+import { appendWorkletSourceMap } from './workletFileSourceMap';
 
-export function generateWorkletFile(
+export function generateWorkletModule(
   moduleBindingsToImport: Set<Binding>,
   relativeBindingsToImport: Set<Binding>,
   factory: FunctionExpression,
-  workletHash: number,
-  state: WorkletsPluginPass
-) {
-  const libraryImports = Array.from(moduleBindingsToImport)
+  state: WorkletsPluginPass,
+  reservedCaptures: Identifier[]
+): string {
+  const imports = [...moduleBindingsToImport, ...relativeBindingsToImport]
     .filter(
       (binding) =>
         (binding.path.isImportSpecifier() ||
           binding.path.isImportDefaultSpecifier()) &&
         binding.path.parentPath.isImportDeclaration()
     )
-    .map((binding) =>
-      importDeclaration(
+    .map((binding) => {
+      const source = (binding.path.parentPath as NodePath<ImportDeclaration>)
+        .node.source.value;
+      return importDeclaration(
         [cloneNode(binding.path.node as ImportSpecifier, true)],
-        stringLiteral(
-          (binding.path.parentPath!.node as ImportDeclaration).source.value
-        )
-      )
-    );
-
-  const filesDirPath = resolve(
-    dirname(require.resolve('react-native-worklets/package.json')),
-    generatedWorkletsDir
-  );
-
-  const relativeImports = Array.from(relativeBindingsToImport)
-    .filter(
-      (binding) =>
-        binding.path.isImportSpecifier() &&
-        binding.path.parentPath.isImportDeclaration()
-    )
-    .map((binding) =>
-      importDeclaration(
-        [cloneNode(binding.path.node as ImportSpecifier, true)],
-        createImportPathLiteral(
-          (binding.path.parentPath! as NodePath<ImportDeclaration>).node.source
-            .value,
-          state
-        )
-      )
-    );
-
-  const imports = [...libraryImports, ...relativeImports];
+        stringLiteral(source)
+      );
+    });
 
   const statements = [...factory.body.body];
   const returnedWorklet = statements.pop();
-  assert(isReturnStatement(returnedWorklet) && returnedWorklet.argument);
-  const newProg = program([
-    ...imports,
-    ...(factory.params.length === 0
-      ? [...statements, exportDefaultDeclaration(returnedWorklet.argument)]
-      : [exportDefaultDeclaration(factory)]),
-  ]);
+  assert(
+    isReturnStatement(returnedWorklet) && isIdentifier(returnedWorklet.argument)
+  );
+  const reservedImports = imports
+    .map((declaration) => declaration.specifiers[0].local.name)
+    .filter((name) => moduleScopeReservedNames.has(name));
+  if (reservedImports.length > 0 || reservedCaptures.length > 0) {
+    traverse(file(program([...imports, expressionStatement(factory)])), {
+      Program(path) {
+        for (const name of reservedImports) {
+          renameBinding(path.scope, name);
+        }
+      },
+      FunctionExpression(path) {
+        if (path.node === factory) {
+          for (const { name } of reservedCaptures) {
+            renameBinding(path.scope, name);
+          }
+          path.stop();
+        }
+      },
+    });
+  }
+  const recordModuleId = expressionStatement(
+    assignmentExpression(
+      '=',
+      memberExpression(
+        cloneNode(returnedWorklet.argument),
+        identifier('__workletHash')
+      ),
+      memberExpression(identifier('module'), identifier('id'))
+    )
+  );
+  if (factory.params.length === 0) {
+    statements.push(recordModuleId);
+  } else {
+    factory.body.body.splice(factory.body.body.length - 1, 0, recordModuleId);
+  }
+  const newProg = program(
+    [
+      ...imports,
+      ...(factory.params.length === 0
+        ? [...statements, exportDefaultDeclaration(returnedWorklet.argument)]
+        : [exportDefaultDeclaration(factory)]),
+    ],
+    [directive(directiveLiteral(workletModuleDirective))]
+  );
 
-  const transformedProg = transformFromAstSync(newProg, undefined, {
+  const transformed = transformFromAstSync(newProg, undefined, {
     filename: state.file.opts.filename,
     presets: [resolvePresetTypescript()],
     plugins: [stripJsxDevAttributesPlugin],
@@ -87,17 +118,20 @@ export function generateWorkletFile(
     babelrc: false,
     configFile: false,
     comments: false,
-  })?.code;
+    sourceMaps: !state.opts.disableSourceMaps && !isRelease(state),
+    sourceFileName: state.file.opts.filename ?? undefined,
+  });
+  const transformedProg = transformed?.code;
 
   assert(transformedProg, '[Worklets] `transformedProg` is undefined.');
 
-  const dedicatedFilePath = resolve(filesDirPath, `${workletHash}.js`);
-
-  const output = process.env.WORKLETS_WRITE_ORIGIN
-    ? `// __workletOrigin: ${state.file.opts.filename ?? 'unknown'}\n${transformedProg}`
+  const withSourceMap = transformed?.map
+    ? appendWorkletSourceMap(transformedProg, transformed.map)
     : transformedProg;
 
-  writeFileSync(dedicatedFilePath, output);
+  return (
+    inlineModuleSpecifierPrefix + Buffer.from(withSourceMap).toString('base64')
+  );
 }
 
 function resolvePresetTypescript(): string {

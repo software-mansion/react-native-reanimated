@@ -51,15 +51,23 @@ The remaining steps depend on how you build your app — pick your framework:
       </TabItem>
     </Tabs>
 
-    And that's it! The Worklets library is now configured in your Expo project.
+    <Tabs groupId="worklets-plugin">
+      <TabItem value="babel" label="Babel plugin">
+        And that's it! The Worklets library is now configured in your Expo project.
 
-    <details>
-      <summary>Don't I need the Worklets babel plugin?</summary>
+        <details>
+          <summary>Do I need the Worklet Syntax Babel plugin?</summary>
 
-      Since [Expo SDK 54](https://expo.dev/changelog/sdk-54-beta#notable-breaking-changes), the Expo starter template includes the Worklets babel plugin by default, so there's nothing to add. On older SDKs, add `react-native-worklets/plugin` to your `babel.config.js` as described in the React Native Community CLI tab.
+          Since [Expo SDK 54](https://expo.dev/changelog/sdk-54-beta#notable-breaking-changes), the Expo starter template includes the Worklet Syntax Babel plugin by default, so there's nothing to add. On older SDKs, add `react-native-worklets/plugin` to your `babel.config.js` as described in the React Native Community CLI tab.
 
-      To learn more about the plugin go to [Worklets plugin](../worklets-plugin/about.mdx) section.
-    </details>
+          To learn more about the plugin go to [Worklet Syntax plugin](../worklets-plugin/about.mdx) section.
+        </details>
+      </TabItem>
+
+      <TabItem value="oxc" label="Oxc plugin">
+        The [Oxc plugin](../worklets-plugin/oxc.mdx) is a faster Rust port of the Babel plugin. It supports only [Bundle Mode](../bundleMode/overview.mdx), which also needs changes in your Metro configuration. To use it, follow the [Bundle Mode setup](../bundleMode/setup.mdx?worklets-plugin=oxc#configure-worklets-plugin) and select the Oxc plugin there.
+      </TabItem>
+    </Tabs>
 
     <br/>
 
@@ -81,39 +89,39 @@ The remaining steps depend on how you build your app — pick your framework:
   </TabItem>
 
   <TabItem value="rnc-cli" label="React Native Community CLI">
-    When using [React Native Community CLI](https://github.com/react-native-community/cli), you need to manually add the `react-native-worklets/plugin` plugin to your `babel.config.js`.
+    <Tabs groupId="worklets-plugin">
+      <TabItem value="babel" label="Babel plugin">
+        When using [React Native Community CLI](https://github.com/react-native-community/cli), you need to manually add the `react-native-worklets/plugin` plugin to your `babel.config.js`.
 
-    ```js {7}
-    module.exports = {
-      presets: [
-        ... // don't add it here :)
-      ],
-      plugins: [
-        ...
-        'react-native-worklets/plugin',
-      ],
-    };
-    ```
+        ```js {7}
+        module.exports = {
+          presets: [
+            ... // don't add it here :)
+          ],
+          plugins: [
+            ...
+            'react-native-worklets/plugin',
+          ],
+        };
+        ```
 
-    Worklets Babel plugin comes with several options, you can explore what they are and how to use them in the [Options for Worklets Babel Plugin](../worklets-plugin/options.mdx) section.
+        The Worklet Syntax Babel plugin comes with several options, you can explore what they are and how to use them in the [Options for Worklet Syntax Babel plugin](../worklets-plugin/options.mdx) section.
 
-    <details>
-      <summary>Why do I need this?</summary>
+        <details>
+          <summary>Why do I need this?</summary>
 
-      In short, the Worklets babel plugin automatically converts special JavaScript functions (called [worklet functions](../tutorials/0-concurrency-model.mdx#worklet-functions)) to allow them to be passed and run on the [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime)
+          In short, the Worklet Syntax plugin automatically converts special JavaScript functions (called [worklet functions](../tutorials/0-concurrency-model.mdx#worklet-functions)) to allow them to be passed and run on the [Worklet Runtimes](../concepts/runtimeKinds.mdx#worklet-runtime)
 
-      To learn more about the plugin go to [Worklets plugin](../worklets-plugin/about.mdx) section.
-    </details>
+          To learn more about the plugin go to [Worklet Syntax plugin](../worklets-plugin/about.mdx) section.
+        </details>
+      </TabItem>
+
+      <TabItem value="oxc" label="Oxc plugin">
+        The [Oxc plugin](../worklets-plugin/oxc.mdx) is a faster Rust port of the Babel plugin. It supports only [Bundle Mode](../bundleMode/overview.mdx). To use it, follow the [Bundle Mode setup](../bundleMode/setup.mdx?worklets-plugin=oxc#configure-worklets-plugin) and select the Oxc plugin there.
+      </TabItem>
+    </Tabs>
 
     <br/>
-
-    ### iOS
-
-    While developing for iOS, make sure to install [pods](https://cocoapods.org/) first before running the app:
-
-    ```bash
-    cd ios && pod install && cd ..
-    ```
 
     ### Clear Metro bundler cache (recommended)
 
@@ -132,3 +140,7 @@ The remaining steps depend on how you build your app — pick your framework:
     </Tabs>
   </TabItem>
 </Tabs>
+
+## Bundle Mode
+
+You can find instructions on how to enable Bundle Mode [here](../bundleMode/setup.mdx).

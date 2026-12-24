@@ -1,19 +1,21 @@
 'use strict';
 
-const path = require('path');
-
 const oxc = require('./index.js');
 
-// Previous steps can pass their output sourcemap
-// it needs to be merged with this plugin's one
-// to preserve correct mappings
-const remapping = require('@jridgewell/remapping');
+const {
+  GREATEST_LOWER_BOUND,
+  LEAST_UPPER_BOUND,
+  originalPositionFor,
+  TraceMap,
+} = require('@jridgewell/trace-mapping');
+
+const SOURCE_MAP_COMMENT_PREFIX = '# workletSourceMap=';
+const restoredFiles = new WeakSet();
 
 const PARSE_ERROR_CODE = 'WORKLETS_ERR_PARSE';
 const FLOW_ERROR_CODE = 'WORKLETS_ERR_FLOW';
 
 let warnedAboutIgnoredOptions = false;
-let cachedWorkletsPkgDir;
 let cachedSyntaxJsx;
 let cachedSyntaxTypescript;
 
@@ -24,6 +26,16 @@ let cachedSyntaxTypescript;
 function workletsPluginOxcBabelShim(babelApi) {
   return {
     name: 'worklets-oxc-plugin',
+    pre(file) {
+      if (
+        file.ast.program.directives.some(
+          (item) => item.value.value === 'worklet-module'
+        ) &&
+        !oxc.isRelease(file.opts.envName)
+      ) {
+        restoreWorkletFileLocations(file);
+      }
+    },
     visitor: {
       Program: {
         enter(programPath, state) {
@@ -35,8 +47,7 @@ function workletsPluginOxcBabelShim(babelApi) {
           const filename = state.filename;
           if (filename == null) {
             throw new Error(
-              '[Worklets] the Oxc transform needs a filename to name worklets ' +
-                'and to place their generated files, but Babel was given none.'
+              '[Worklets] The Oxc transform needs a filename to name worklets.'
             );
           }
 
@@ -45,13 +56,110 @@ function workletsPluginOxcBabelShim(babelApi) {
             return;
           }
 
-          adoptSourceMap(result, state);
-          programPath.replaceWith(
-            reparse(babelApi, result.code, filename, state)
-          );
+          const ast = reparse(babelApi, result.code, filename, state);
+          if (result.map) {
+            restoreSourceLocations(babelApi, ast, new TraceMap(result.map));
+          }
+          programPath.replaceWith(ast.program);
         },
       },
     },
+  };
+}
+
+/** @param {import('@babel/core').BabelFile} file */
+function restoreWorkletFileLocations(file) {
+  if (restoredFiles.has(file)) {
+    return;
+  }
+  restoredFiles.add(file);
+
+  const comments = file.ast.comments ?? [];
+  const sourceMapComment = comments.find((comment) =>
+    comment.value.startsWith(SOURCE_MAP_COMMENT_PREFIX)
+  );
+  if (!sourceMapComment) {
+    return;
+  }
+
+  const map = new TraceMap(
+    Buffer.from(
+      sourceMapComment.value.slice(SOURCE_MAP_COMMENT_PREFIX.length),
+      'base64'
+    ).toString('utf8')
+  );
+
+  let lastStart = null;
+  file.path.traverse({
+    enter(path) {
+      const { loc } = path.node;
+      if (!loc) {
+        return;
+      }
+      const start = toOriginal(map, loc.start) ?? lastStart;
+      if (!start) {
+        return;
+      }
+      lastStart = start;
+      path.node.loc = {
+        ...loc,
+        filename: start.source ?? loc.filename,
+        start: start.position,
+        end: toOriginal(map, loc.end)?.position ?? start.position,
+      };
+    },
+  });
+}
+
+/**
+ * @param {typeof import('@babel/core')} babelApi
+ * @param {import('@babel/types').File} ast
+ * @param {TraceMap} map
+ * @returns {void}
+ */
+function restoreSourceLocations(babelApi, ast, map) {
+  const restore = (node) => {
+    if (!node.loc) {
+      return;
+    }
+    const start = toOriginal(map, node.loc.start);
+    node.loc = start && {
+      ...node.loc,
+      start: start.position,
+      end: toOriginal(map, node.loc.end)?.position ?? start.position,
+    };
+  };
+  babelApi.traverse.cheap(ast.program, restore);
+  ast.comments?.forEach(restore);
+}
+
+/**
+ * @param {TraceMap} map
+ * @param {{ line: number; column: number }} position
+ * @returns {{
+ *   position: import('@babel/types').SourceLocation['start'];
+ *   source: string | null;
+ * } | null}
+ */
+function toOriginal(map, position) {
+  const needle = {
+    line: position.line,
+    column: position.column,
+  };
+  const lower = originalPositionFor(map, {
+    ...needle,
+    bias: GREATEST_LOWER_BOUND,
+  });
+  const original =
+    lower.line !== null
+      ? lower
+      : originalPositionFor(map, { ...needle, bias: LEAST_UPPER_BOUND });
+  if (original.line === null) {
+    return null;
+  }
+  return {
+    position: { line: original.line, column: original.column, index: 0 },
+    source: original.source,
   };
 }
 
@@ -63,16 +171,16 @@ function workletsPluginOxcBabelShim(babelApi) {
  */
 function transform(sourceText, filename, state) {
   warnAboutIgnoredOptions(state.opts);
+  warnAboutDangerousRelativePaths(state.opts);
   try {
     return oxc.transform(sourceText, filename, {
       ...state.opts,
       envName: state.file.opts.envName,
-      workletsPackageDir: resolveWorkletsPkgDir(),
     });
   } catch (error) {
     const message = (error && error.message) || '';
     if (message.includes(FLOW_ERROR_CODE)) {
-      return { code: sourceText, files: [], changed: false };
+      return { code: sourceText, changed: false };
     }
     if (message.includes(PARSE_ERROR_CODE)) {
       throw new Error(
@@ -107,46 +215,75 @@ function warnAboutIgnoredOptions(options) {
   );
 }
 
-/** @returns {string} */
-function resolveWorkletsPkgDir() {
-  if (cachedWorkletsPkgDir === undefined) {
-    try {
-      cachedWorkletsPkgDir = path.dirname(
-        require.resolve('react-native-worklets/package.json')
-      );
-    } catch (error) {
-      throw new Error(
-        "[Worklets] couldn't find the react-native-worklets package on disk, " +
-          'so the generated worklet files have nowhere to go. ' +
-          `Make sure it's installed. Cause: ${error.message}`
-      );
-    }
+const COMMON_FOLDER_NAMES = new Set([
+  'app',
+  'build',
+  'cjs',
+  'common',
+  'commonjs',
+  'components',
+  'core',
+  'dist',
+  'esm',
+  'helpers',
+  'lib',
+  'module',
+  'modules',
+  'shared',
+  'source',
+  'src',
+  'utils',
+]);
+
+const warnedDangerousPaths = new Set();
+
+/**
+ * @param {import('./index').PluginOptions} options
+ * @returns {void}
+ */
+function warnAboutDangerousRelativePaths(options) {
+  const relativePaths = options?.importForwarding?.relativePaths;
+  if (options?.silenceDangerousPathsWarning || !relativePaths) {
+    return;
   }
-  return cachedWorkletsPkgDir;
+  for (const relativePath of relativePaths) {
+    if (
+      typeof relativePath !== 'string' ||
+      warnedDangerousPaths.has(relativePath) ||
+      !isDangerousRelativePath(relativePath)
+    ) {
+      continue;
+    }
+    warnedDangerousPaths.add(relativePath);
+    console.warn(getDangerousRelativePathWarning(relativePath));
+  }
 }
 
 /**
- * @param {import('./index').TransformResult} result
- * @param {import('@babel/core').PluginPass} state
- * @returns {void}
+ * @param {string} relativePath
+ * @returns {boolean}
  */
-function adoptSourceMap(result, state) {
-  if (!result.map) {
-    return;
-  }
-  const map = JSON.parse(result.map);
-  const sourceFileName = state.file.opts.generatorOpts?.sourceFileName;
-  if (sourceFileName) {
-    map.sources = [sourceFileName];
-  }
-  const previous = state.file.inputMap;
-  if (previous) {
-    const previousMap = previous.toObject();
-    const composed = remapping([map, previousMap], () => null, true);
-    state.file.inputMap = { toObject: () => composed };
-    return;
-  }
-  state.file.inputMap = { toObject: () => map };
+function isDangerousRelativePath(relativePath) {
+  const segments = relativePath.split('/');
+  return (
+    relativePath.length > 0 &&
+    segments.every((segment) => COMMON_FOLDER_NAMES.has(segment))
+  );
+}
+
+/**
+ * @param {string} relativePath
+ * @returns {string}
+ */
+function getDangerousRelativePathWarning(relativePath) {
+  return (
+    `[Worklets] \`importForwarding.relativePaths\` contains '${relativePath}', which has only common folder names. ` +
+    `It can also match folders inside packages in node_modules, for example 'node_modules/<package>/${relativePath}', ` +
+    `and the relative imports inside their worklets get forwarded too, which can crash the app. ` +
+    `Use a path that only your code has. ` +
+    `Set the \`silenceDangerousPathsWarning\` plugin option to \`true\` to hide this warning. ` +
+    `See https://docs.swmansion.com/react-native-worklets/docs/worklets-plugin/plugin-options/#importforwardingrelativepaths`
+  );
 }
 
 /**
@@ -154,7 +291,7 @@ function adoptSourceMap(result, state) {
  * @param {string} code
  * @param {string} filename
  * @param {import('@babel/core').PluginPass} state
- * @returns {import('@babel/types').Program}
+ * @returns {import('@babel/types').File}
  */
 function reparse(babelApi, code, filename, state) {
   const parse = (babelApi && babelApi.parse) || require('@babel/core').parse;
@@ -167,7 +304,7 @@ function reparse(babelApi, code, filename, state) {
     configFile: false,
     plugins: reparseSyntaxPlugins(filename),
   });
-  return ast.program;
+  return ast;
 }
 
 /**

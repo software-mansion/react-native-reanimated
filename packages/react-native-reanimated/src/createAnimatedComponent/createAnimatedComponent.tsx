@@ -3,6 +3,7 @@ import type {
   ComponentProps,
   ComponentRef,
   ComponentType,
+  ContextType,
   ReactNode,
   Ref,
   RefAttributes,
@@ -13,15 +14,16 @@ import type {
   InstanceOrElement,
   SharedValueDisableContravariance,
 } from '../commonTypes';
+import type { SkipEnteringContext } from '../component/LayoutAnimationConfig';
 import type { CSSCallbackProps } from '../css/types';
 import type { AnimatedProps } from '../helperTypes';
 import type { AnimatedRef } from '../hook';
 import type { ExtractElementRef } from '../hook/commonTypes';
-import type { Options } from './AnimatedComponent';
 import AnimatedComponentImpl from './AnimatedComponent';
 import type {
   AnimatedComponentProps,
   InitialComponentProps,
+  Options,
 } from './commonTypes';
 
 type AnimatedComponentRef<TInstance> =
@@ -36,7 +38,7 @@ export type AnimatedComponentType<
   Instance = unknown,
   // Extra props accepted only when passed inline on the animated component.
   // They are not part of the base component props, so they don't affect the
-  // `animatedProps` typing.
+  // `animatedProps` typing, unless they declare `animatedProps` themselves.
   ExtraProps extends object = object,
 > = {
   (
@@ -94,6 +96,11 @@ export function createAnimatedComponent<
  * - use `value` or `defaultValue` for those. It's added only to the inline
  * props (not to the base component props) so that `useAnimatedProps`, which
  * supplies raw values, keeps accepting `{ text: string }`.
+ *
+ * To show a shared value as text, pass it as a child of `Animated.Text`. An
+ * animated `TextInput` is not necessary.
+ *
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/core/animatedText
  */
 export function createAnimatedComponent(
   Component: typeof TextInput,
@@ -128,19 +135,28 @@ export function createAnimatedComponent<
     static displayName = `AnimatedComponent(${
       Component.displayName || Component.name || 'Component'
     })`;
-    constructor(props: AnimatedComponentProps<InitialComponentProps>) {
+    constructor(
+      props: AnimatedComponentProps<InitialComponentProps>,
+      context?: ContextType<typeof SkipEnteringContext>
+    ) {
       // User can override component-defined jsProps via options
       const jsProps = options?.jsProps ?? Component.jsProps;
       const modifiedOptions = jsProps?.length
         ? { ...options, jsProps }
         : options;
-      super(Component, props, AnimatedComponent.displayName, modifiedOptions);
+      super(
+        Component,
+        props,
+        AnimatedComponent.displayName,
+        modifiedOptions,
+        context
+      );
     }
   }
 
   const animatedComponent = (
     props: Omit<AnimatedProps<ComponentProps<TInstance>>, 'ref'> & {
-      ref?: AnimatedComponentRef<TInstance>;
+      ref?: AnimatedComponentRef<TInstance> | undefined;
     }
   ) => (
     <AnimatedComponent

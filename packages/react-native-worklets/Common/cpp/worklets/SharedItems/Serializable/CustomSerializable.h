@@ -28,6 +28,7 @@ struct SerializationData {
   int typeId;
 };
 
-facebook::jsi::Value makeCustomSerializable(facebook::jsi::Runtime &rt, const facebook::jsi::Value &data, int typeId);
+facebook::jsi::Value
+makeCustomSerializable(facebook::jsi::Runtime &rt, const std::shared_ptr<Serializable> &data, int typeId);
 
 } // namespace worklets

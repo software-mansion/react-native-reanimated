@@ -1,5 +1,5 @@
 #include <jsi/jsi.h>
-#include <react/debug/react_native_assert.h>
+#include <worklets/Compat/ReactNativeDebug.h>
 #include <worklets/SharedItems/Serializable/Serializable.h>
 #include <worklets/SharedItems/Shareable.h>
 #include <worklets/WorkletRuntime/RuntimeIdentity.h>
@@ -7,6 +7,8 @@
 
 #include <memory>
 #include <mutex>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace worklets {
@@ -19,13 +21,21 @@ jsi::Function Shareable::getShareableGuestUnpacker(jsi::Runtime &rt) {
   return rt.global().getPropertyAsFunction(rt, "__shareableGuestUnpacker");
 }
 
+namespace {
+
+jsi::Value decoratorValue(jsi::Runtime &rt, const std::shared_ptr<SerializableWorklet> &decorator) {
+  return decorator ? decorator->toJSValue(rt) : jsi::Value::undefined();
+}
+
+} // namespace
+
 Shareable::Shareable(
     const std::shared_ptr<WorkletRuntime> &hostRuntime,
     RuntimeIdentity hostIdentity,
     const std::shared_ptr<Serializable> &initial,
     const bool initSynchronously,
-    const std::shared_ptr<Serializable> &decorateHost,
-    const std::shared_ptr<Serializable> &decorateGuest)
+    const std::shared_ptr<SerializableWorklet> &decorateHost,
+    const std::shared_ptr<SerializableWorklet> &decorateGuest)
     : Serializable(ValueType::ShareableType),
       hostIdentity_(std::move(hostIdentity)),
       initial_(initial),
@@ -33,7 +43,13 @@ Shareable::Shareable(
       decorateHost_(decorateHost),
       decorateGuest_(decorateGuest) {
   if (initSynchronously) {
-    hostRuntime->runSync([this](jsi::Runtime &rt) { initHostValue(rt); });
+    try {
+      hostRuntime->runSync([this](jsi::Runtime &rt) { initHostValue(rt); });
+    } catch (const jsi::JSError &error) {
+      throw std::runtime_error(
+          "[Worklets] Failed to initialize the Shareable on the " + hostRuntime->getRuntimeName() +
+          " Runtime. Reason: " + error.getMessage());
+    }
   }
 }
 
@@ -69,13 +85,13 @@ jsi::Value Shareable::guestJSValue(jsi::Runtime &rt) {
   const auto shareableUnpacker = getShareableGuestUnpacker(rt);
   const auto ref = SerializableJSRef::newNativeStateObject(rt, shared_from_this());
   return shareableUnpacker.call(
-      rt, static_cast<double>(hostIdentity_.getRuntimeId()), ref, decorateGuest_->toJSValue(rt));
+      rt, static_cast<double>(hostIdentity_.getRuntimeId()), ref, decoratorValue(rt, decorateGuest_));
 }
 
 void Shareable::initHostValue(jsi::Runtime &rt) {
   react_native_assert(isHostRuntime(rt) && "[Worklets] Shareable host value initialized on a non-host runtime.");
   const auto shareableUnpacker = getShareableHostUnpacker(rt);
-  const auto shareable = shareableUnpacker.call(rt, initial_->toJSValue(rt), decorateHost_->toJSValue(rt));
+  const auto shareable = shareableUnpacker.call(rt, initial_->toJSValue(rt), decoratorValue(rt, decorateHost_));
   hostValue_ = std::make_unique<jsi::Value>(rt, std::move(shareable));
   initial_.reset();
   decorateHost_.reset();

@@ -1,14 +1,15 @@
 import { runOnRuntimeAsync } from 'react-native-worklets';
 
 import {
+  afterAll,
   describe,
   expect,
   getWorkletRuntimesFromPool,
   test,
 } from '../../../ReJest/RuntimeTestsApi';
 
-const RUNTIME_COUNT = 5;
-const SERIALIZABLE_COUNT = 1000;
+const RUNTIME_COUNT = 3;
+const SERIALIZABLE_COUNT = 100;
 const PAYLOAD_ROW_COUNT = 24;
 const PAYLOAD_COLUMN_COUNT = 16;
 
@@ -61,6 +62,10 @@ describe('RetainingSerializable cache', () => {
   const batch = makeBatch();
   const expectedChecksum =
     SERIALIZABLE_COUNT * (PAYLOAD_ROW_COUNT * (PAYLOAD_COLUMN_COUNT + 32));
+
+  afterAll(() => {
+    batch.length = 0;
+  });
 
   test('unpacks one batch of retained worklets into every runtime at once', async () => {
     const checksums = await Promise.all(

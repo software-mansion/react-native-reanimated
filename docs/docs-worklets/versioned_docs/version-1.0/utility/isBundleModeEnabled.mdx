@@ -1,0 +1,32 @@
+---
+sidebar_position: 42 # Use alphabetical order
+title: isBundleModeEnabled
+---
+
+# isBundleModeEnabled
+
+{/* TODO: Rewrite this page for 1.0. Bundle Mode is always on in 1.0, so the function returns `true` on native platforms and `false` on the Web, and the Legacy Eval Mode case below no longer exists. */}
+
+Checks whether [Bundle Mode](../bundleMode/overview.mdx) is enabled.
+
+For instructions on how to enable Bundle Mode, see the [Bundle Mode documentation](../bundleMode/overview.mdx).
+
+## Reference
+
+```typescript
+import { isBundleModeEnabled } from 'react-native-worklets';
+
+console.log(isBundleModeEnabled()); // true if Bundle Mode is enabled
+```
+
+<details>
+  <summary>Type definitions</summary>
+
+  ```typescript
+  function isBundleModeEnabled(): boolean;
+  ```
+</details>
+
+### Returns
+
+`true` if Bundle Mode is enabled, `false` otherwise (including in [Legacy Eval Mode](../bundleMode/overview.mdx#legacy-eval-mode) and on the Web).

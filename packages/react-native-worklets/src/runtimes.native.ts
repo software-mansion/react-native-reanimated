@@ -1,8 +1,12 @@
 'use strict';
 
 import {
+  evaluateLazyBundles,
+  getLazyBundleRegistry,
+  getLoadedLazyBundles,
   installLazyBundleRegistrar,
   makeLazyBundleRegistrar,
+  registerWorkerRuntimeForLazyBundles,
 } from './bundleMode/lazyBundles';
 import { isBundleModeEnabled } from './debug/bundleMode';
 import { getStaticFeatureFlag } from './featureFlags/featureFlags';
@@ -32,6 +36,41 @@ import { WorkletsModule } from './WorkletsModule/NativeWorklets';
 const SHOULD_CAPTURE_SCHEDULE_STACK =
   __DEV__ && getStaticFeatureFlag('ENABLE_CROSS_RUNTIME_STACK_TRACES');
 
+function createSerializableArguments<Args extends unknown[]>(
+  args: Args
+): SerializableRef<Args> | undefined {
+  return args.length === 0 ? undefined : createSerializable(args);
+}
+
+function runSyncRuntimeJob<Args extends unknown[], ReturnValue>(
+  worklet: WorkletFunction<Args, ReturnValue>,
+  args: Args
+): SerializableRef<ReturnValue> {
+  'worklet';
+  return makeShareableCloneOnUIRecursive(
+    worklet(...args)
+  ) as SerializableRef<ReturnValue>;
+}
+
+function runAsyncRuntimeJob<Args extends unknown[], ReturnValue>(
+  worklet: WorkletFunction<Args, ReturnValue>,
+  args: Args,
+  resolve: (value: ReturnValue | PromiseLike<ReturnValue>) => void,
+  reject: (reason: unknown) => void
+): void {
+  'worklet';
+  try {
+    const result = worklet(...args);
+    const serializedResult = globalThis.__serializer(
+      result
+    ) as SerializableRef<ReturnValue>;
+    globalThis.__workletsModuleProxy.handlePromise(resolve, serializedResult);
+  } catch (error) {
+    const serializedError = globalThis.__serializer(error);
+    globalThis.__workletsModuleProxy.handlePromise(reject, serializedError);
+  }
+}
+
 /**
  * The ID of the [UI Worklet
  * Runtime](https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds#ui-runtime).
@@ -44,7 +83,7 @@ export const UIRuntimeId = RuntimeKind.UI as 2;
  *
  * @param config - Runtime configuration object - {@link WorkletRuntimeConfig}.
  * @returns WorkletRuntime which is a
- *   `jsi::HostObject<worklets::WorkletRuntime>` - {@link WorkletRuntime}
+ *   `jsi::HostObject<worklets::WorkletRuntimeHandle>` - {@link WorkletRuntime}
  * @see https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime/
  */
 // @ts-expect-error Public API overload.
@@ -63,7 +102,7 @@ export function createWorkletRuntime(
  * @param initializer - An optional worklet that will be run synchronously on
  *   the same thread immediately after the runtime is created.
  * @returns WorkletRuntime which is a
- *   `jsi::HostObject<worklets::WorkletRuntime>` - {@link WorkletRuntime}
+ *   `jsi::HostObject<worklets::WorkletRuntimeHandle>` - {@link WorkletRuntime}
  * @see https://docs.swmansion.com/react-native-worklets/docs/threading/createWorkletRuntime/
  */
 export function createWorkletRuntime(
@@ -109,9 +148,15 @@ export function createWorkletRuntime(
         '[Worklets] The Event Loop cannot be enabled on a runtime with locking disabled.'
       );
     }
-    enableEventLoop = enableLocking
-      ? (nameOrConfig?.enableEventLoop ?? true)
-      : false;
+    if (__DEV__ && queue === null && nameOrConfig?.enableEventLoop) {
+      throw new Error(
+        '[Worklets] The Event Loop cannot be enabled on a runtime without a queue.'
+      );
+    }
+    enableEventLoop =
+      enableLocking && queue !== null
+        ? (nameOrConfig?.enableEventLoop ?? true)
+        : false;
     /**
      * The networking API depends on the Event Loop - `whatwg-fetch` resolves
      * its responses through `setTimeout`. Without it, requests would hang
@@ -126,15 +171,19 @@ export function createWorkletRuntime(
   const customQueue =
     typeof queue === 'object' && queue !== null ? queue : undefined;
 
-  if (initializerFn && !isWorkletFunction(initializerFn)) {
+  if (initializerFn !== undefined && !isWorkletFunction(initializerFn)) {
     throw new Error(
       '[Worklets] The initializer passed to `createWorkletRuntime` is not a worklet.'
     );
   }
 
   const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
+  const lazyBundles = getLoadedLazyBundles();
+  const deferInitializer = lazyBundles.length > 0 && !!initializerFn;
+  const eagerInitializerFn = deferInitializer ? undefined : initializerFn;
 
-  return WorkletsModule.createWorkletRuntime(
+  const workletRuntime = WorkletsModule.createWorkletRuntime(
     name,
     createSerializable(() => {
       'worklet';
@@ -143,12 +192,13 @@ export function createWorkletRuntime(
         setupConsole(runtimeBoundCapturableConsole!);
       } else if (__DEV__) {
         setupConsoleForwarding(runtimeBoundCapturableConsole!);
-        installLazyBundleRegistrar(lazyBundleRegistrar);
+        installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
+        evaluateLazyBundles(lazyBundles);
       }
       if (enableEventLoop) {
         setupRunLoop(animationQueuePollingRate);
       }
-      initializerFn?.();
+      eagerInitializerFn?.();
     }),
     useDefaultQueue,
     customQueue,
@@ -157,6 +207,31 @@ export function createWorkletRuntime(
     enableNetworking,
     abortable
   );
+
+  /**
+   * The initializer can be defined in a lazy chunk. Its closure is unpacked
+   * before the runtime runs the initializer worklet above, so it must be sent
+   * only after the runtime has evaluated the lazy chunks.
+   */
+  if (deferInitializer) {
+    const deferredInitializerFn = initializerFn!;
+    runOnRuntimeSync(workletRuntime, () => {
+      'worklet';
+      deferredInitializerFn();
+    });
+  }
+
+  if (queue !== null && enableLocking) {
+    const missedLazyBundles = registerWorkerRuntimeForLazyBundles(
+      workletRuntime.runtimeId,
+      lazyBundles
+    );
+    if (missedLazyBundles.length > 0) {
+      scheduleOnRuntime(workletRuntime, evaluateLazyBundles, missedLazyBundles);
+    }
+  }
+
+  return workletRuntime;
 }
 
 /**
@@ -198,10 +273,10 @@ export function scheduleOnRuntime<Args extends unknown[], ReturnValue>(
 
   WorkletsModule.scheduleOnRuntime(
     workletRuntime,
-    createSerializable(() => {
-      'worklet';
-      worklet(...args);
-    }),
+    createSerializable(worklet),
+    createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -221,10 +296,8 @@ if (!isBundleModeEnabled()) {
 
     globalThis.__workletsModuleProxy.scheduleOnRuntime(
       workletRuntime,
-      globalThis.__serializer(() => {
-        'worklet';
-        worklet(...args);
-      })
+      globalThis.__serializer(worklet),
+      args.length === 0 ? undefined : globalThis.__serializer(args)
     );
   }
 
@@ -274,10 +347,10 @@ export function scheduleOnRuntimeWithId<Args extends unknown[], ReturnValue>(
 
   WorkletsModule.scheduleOnRuntimeWithId(
     runtimeId,
-    createSerializable(() => {
-      'worklet';
-      worklet(...args);
-    }),
+    createSerializable(worklet),
+    createSerializableArguments(args),
+    undefined,
+    undefined,
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -297,10 +370,8 @@ if (!isBundleModeEnabled()) {
 
     globalThis.__workletsModuleProxy.scheduleOnRuntimeWithId(
       runtimeId,
-      globalThis.__serializer(() => {
-        'worklet';
-        worklet(...args);
-      })
+      globalThis.__serializer(worklet),
+      args.length === 0 ? undefined : globalThis.__serializer(args)
     );
   }
 
@@ -369,11 +440,8 @@ export function runOnRuntimeSync<Args extends unknown[], ReturnValue>(
 
   return WorkletsModule.runOnRuntimeSync(
     workletRuntime,
-    createSerializable(() => {
-      'worklet';
-      const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
-    }),
+    createSerializable(runSyncRuntimeJob),
+    createSerializable([worklet, args]),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -419,11 +487,8 @@ export function runOnRuntimeSyncWithId<Args extends unknown[], ReturnValue>(
 
   return WorkletsModule.runOnRuntimeSyncWithId(
     runtimeId,
-    createSerializable(() => {
-      'worklet';
-      const result = worklet(...args);
-      return makeShareableCloneOnUIRecursive(result);
-    }),
+    createSerializable(runSyncRuntimeJob),
+    createSerializable([worklet, args]),
     SHOULD_CAPTURE_SCHEDULE_STACK ? new Error().stack : undefined
   );
 }
@@ -480,28 +545,11 @@ export function runOnRuntimeAsync<Args extends unknown[], ReturnValue>(
 
     WorkletsModule.scheduleOnRuntime(
       workletRuntime,
-      createSerializable(() => {
-        'worklet';
-        try {
-          const result = worklet(...args);
-          const serializedResult = globalThis.__serializer(
-            result
-          ) as SerializableRef<ReturnValue>;
-          globalThis.__workletsModuleProxy.handlePromise(
-            resolve,
-            serializedResult
-          );
-        } catch (error) {
-          const serializedError = globalThis.__serializer(error);
-          globalThis.__workletsModuleProxy.handlePromise(
-            reject,
-            serializedError
-          );
-        }
-      }),
-      scheduleStack,
+      createSerializable(runAsyncRuntimeJob),
+      createSerializable([worklet, args, resolve, reject]),
       serializableResolve,
-      serializableReject
+      serializableReject,
+      scheduleStack
     );
   });
 }
@@ -559,28 +607,11 @@ export function runOnRuntimeAsyncWithId<Args extends unknown[], ReturnValue>(
 
     WorkletsModule.scheduleOnRuntimeWithId(
       runtimeId,
-      createSerializable(() => {
-        'worklet';
-        try {
-          const result = worklet(...args);
-          const serializedResult = globalThis.__serializer(
-            result
-          ) as SerializableRef<ReturnValue>;
-          globalThis.__workletsModuleProxy.handlePromise(
-            resolve,
-            serializedResult
-          );
-        } catch (error) {
-          const serializedError = globalThis.__serializer(error);
-          globalThis.__workletsModuleProxy.handlePromise(
-            reject,
-            serializedError
-          );
-        }
-      }),
-      scheduleStack,
+      createSerializable(runAsyncRuntimeJob),
+      createSerializable([worklet, args, resolve, reject]),
       serializableResolve,
-      serializableReject
+      serializableReject,
+      scheduleStack
     );
   });
 }

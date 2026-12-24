@@ -1,11 +1,14 @@
 'use strict';
 
 import {
+  getLazyBundleRegistry,
   installLazyBundleLoader,
+  installLazyBundlePropagation,
   installLazyBundleRegistrar,
   makeLazyBundleRegistrar,
 } from '../bundleMode/lazyBundles';
 import { silenceHMRWarnings } from '../bundleMode/metroOverrides';
+import { forwardModuleUpdatesToWorkletRuntimes } from '../bundleMode/moduleUpdates';
 import { registerReportFatalRemoteError } from '../debug/errors';
 import { bundleValueUnpacker } from '../memory/bundleUnpacker';
 import { installCustomSerializableUnpacker } from '../memory/customSerializableUnpacker';
@@ -130,6 +133,17 @@ export function init() {
   }
   initialized = true;
 
+  if (__DEV__) {
+    const testWorklet = () => {
+      'worklet';
+    };
+    if (!isWorkletFunction(testWorklet)) {
+      throw new Error(
+        `[Worklets] Failed to create a worklet. See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#failed-to-create-a-worklet for more details.`
+      );
+    }
+  }
+
   initializeRuntime();
 
   if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
@@ -156,19 +170,13 @@ function initializeRuntime() {
 
 /** A function that should be run only on React Native runtime. */
 function initializeRNRuntime() {
-  if (__DEV__) {
-    const testWorklet = () => {
-      'worklet';
-    };
-    if (!isWorkletFunction(testWorklet)) {
-      throw new Error(
-        `[Worklets] Failed to create a worklet. See https://docs.swmansion.com/react-native-reanimated/docs/guides/troubleshooting#failed-to-create-a-worklet for more details.`
-      );
-    }
-  }
-
   registerReportFatalRemoteError();
   setupSerializer();
+
+  if (__DEV__ && globalThis._WORKLETS_BUNDLE_MODE_ENABLED) {
+    installLazyBundlePropagation();
+    forwardModuleUpdatesToWorkletRuntimes();
+  }
 }
 
 /** A function that should be run only on Worklet runtimes. */
@@ -203,6 +211,7 @@ function installRNBindingsOnUIRuntime() {
       : getMemorySafeCapturableConsole();
 
   const lazyBundleRegistrar = makeLazyBundleRegistrar();
+  const lazyBundleRegistry = getLazyBundleRegistry();
 
   runOnUISync(() => {
     'worklet';
@@ -210,7 +219,7 @@ function installRNBindingsOnUIRuntime() {
       setupConsole(runtimeBoundCapturableConsole!);
     } else if (__DEV__) {
       setupConsoleForwarding(runtimeBoundCapturableConsole!);
-      installLazyBundleRegistrar(lazyBundleRegistrar);
+      installLazyBundleRegistrar(lazyBundleRegistrar, lazyBundleRegistry);
     }
 
     setupQueueMicrotask();

@@ -20,6 +20,8 @@ const NOT_INITIALIZED_WARNING =
  * @param animatedRef - An [animated
  *   ref](https://docs.swmansion.com/react-native-reanimated/docs/core/useAnimatedRef)
  *   attached to a scrollable component.
+ * @param providedOffset - An optional shared value to update with the scroll
+ *   offset. The hook ignores it after the initial render.
  * @returns A shared value which holds the current scroll offset of the
  *   scrollable component.
  * @see https://docs.swmansion.com/react-native-reanimated/docs/scroll/useScrollOffset

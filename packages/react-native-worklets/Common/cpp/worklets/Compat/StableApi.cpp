@@ -25,6 +25,7 @@
 #include <worklets/Tools/WorkletsJSIUtils.h>
 #include <worklets/WorkletRuntime/RuntimeHolder.h>
 #include <worklets/WorkletRuntime/WorkletRuntime.h>
+#include <worklets/WorkletRuntime/WorkletRuntimeHandle.h>
 
 #include <memory>
 
@@ -117,14 +118,14 @@ std::shared_ptr<Serializable> extractSerializable(
 void runSyncOnRuntime(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::shared_ptr<Serializable> &worklet) {
-  workletRuntime->runSyncAndDiscard(std::static_pointer_cast<SerializableWorklet>(worklet));
+  workletRuntime->runSyncAndDiscardAndDrainMicrotasks(std::static_pointer_cast<SerializableWorklet>(worklet));
 }
 
 void runSyncOnRuntime(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const std::shared_ptr<Serializable> &worklet,
     const facebook::jsi::Value &arg0) {
-  workletRuntime->runSyncAndDiscard(std::static_pointer_cast<SerializableWorklet>(worklet), arg0);
+  workletRuntime->runSyncAndDiscardAndDrainMicrotasks(std::static_pointer_cast<SerializableWorklet>(worklet), arg0);
 }
 
 void runSyncOnRuntime(
@@ -132,24 +133,41 @@ void runSyncOnRuntime(
     const std::shared_ptr<Serializable> &worklet,
     const facebook::jsi::Value &arg0,
     const facebook::jsi::Value &arg1) {
-  workletRuntime->runSyncAndDiscard(std::static_pointer_cast<SerializableWorklet>(worklet), arg0, arg1);
+  workletRuntime->runSyncAndDiscardAndDrainMicrotasks(
+      std::static_pointer_cast<SerializableWorklet>(worklet), arg0, arg1);
 }
 
 void runSyncOnRuntime(const std::shared_ptr<WorkletRuntime> &workletRuntime, const facebook::jsi::Function &function) {
-  workletRuntime->runSyncAndDiscard(function);
+  workletRuntime->runSyncAndDiscardAndDrainMicrotasks(function);
 }
 
 void runSyncOnRuntime(
     const std::shared_ptr<WorkletRuntime> &workletRuntime,
     const facebook::jsi::Function &function,
     const facebook::jsi::Value &arg0) {
-  workletRuntime->runSyncAndDiscard(function, arg0);
+  workletRuntime->runSyncAndDiscardAndDrainMicrotasks(function, arg0);
 }
 
 std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHolder(
     facebook::jsi::Runtime &rt,
     const facebook::jsi::Object &object) {
   return object.getNativeState<WorkletRuntimeHolder>(rt)->runtime_;
+}
+
+std::shared_ptr<WorkletRuntime> getWorkletRuntimeFromHandle(
+    facebook::jsi::Runtime &rt,
+    const facebook::jsi::Object &object) {
+  return extractWorkletRuntime(rt, facebook::jsi::Value(rt, object));
+}
+
+facebook::jsi::Value getHandleFromWorkletRuntime(
+    facebook::jsi::Runtime &rt,
+    const std::shared_ptr<WorkletRuntime> &workletRuntime) {
+  if (workletRuntime->getRuntimeKind() == RuntimeData::RuntimeKind::UI) [[unlikely]] {
+    throw facebook::jsi::JSError(
+        rt, "[Worklets] Cannot get a handle to the UI Runtime. Use `getUIRuntimeHolder` instead.");
+  }
+  return facebook::jsi::Object::createFromHostObject(rt, workletRuntime->getHandle());
 }
 
 std::shared_ptr<UIScheduler> getUISchedulerFromHolder(facebook::jsi::Runtime &rt, const facebook::jsi::Object &object) {

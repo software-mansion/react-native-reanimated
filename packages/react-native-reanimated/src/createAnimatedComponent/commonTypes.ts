@@ -30,7 +30,7 @@ export interface ViewInfo {
   // The React Native view class name for the host component
   // (e.g. "RCTText" for Text). See getViewInfo.ts for the full naming
   // convention used in CSS.
-  reactViewName?: string;
+  reactViewName?: string | undefined;
   DOMElement?: AnimatableDOMElement | null;
 }
 
@@ -86,6 +86,17 @@ export type AnimatedComponentProps<
   animatedProps?: NestedArray<Partial<AnimatedComponentProps<AnimatedProps>>>;
   jestAnimatedValues?: RefObject<AnimatedProps>;
   animatedStyle?: StyleProps;
+  /**
+   * Gives the view a tag for a shared element transition. When the active
+   * `SharedTransitionBoundary` changes, Reanimated moves the view to the place
+   * of the view with the same tag in the new boundary.
+   *
+   * A `sharedTransitionTag` alone does nothing. The two views must be in two
+   * different boundaries, most often one boundary around each screen.
+   *
+   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/shared-transition-props
+   * @see https://docs.swmansion.com/react-native-reanimated/docs/shared-element-transitions/screens-and-boundaries
+   */
   sharedTransitionTag?: string;
   sharedTransitionStyle?: SharedTransition & LayoutAnimationStaticContext;
   layout?: (
@@ -127,10 +138,15 @@ export interface AnimatedComponentRef extends Component {
   elementRef?: React.RefObject<HTMLElement>;
 }
 
+export type Options<P> = {
+  setNativeProps?: ((ref: AnimatedComponentRef, props: P) => void) | undefined;
+  jsProps?: string[] | undefined;
+};
+
 export interface IAnimatedComponentInternalBase {
   ChildComponent: AnyComponent;
   _componentRef: AnimatedComponentRef | HTMLElement | null;
-  _viewInfo?: ViewInfo;
+  _viewInfo?: ViewInfo | undefined;
 
   /**
    * Re-resolves `getAnimatableRef()` of the wrapped component so event

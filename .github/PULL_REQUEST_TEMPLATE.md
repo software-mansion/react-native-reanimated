@@ -24,3 +24,7 @@
 ## Changelog
 
 - [ ] I added a changelog fragment with `yarn changelog:add` for each changed package, or this PR does not change `react-native-reanimated` or `react-native-worklets`.
+
+## Agent instructions
+
+- [ ] I updated the agent instructions (`AGENTS.md`) and agent skills (`.agents/skills/`) that this PR makes stale, or none of them are affected.

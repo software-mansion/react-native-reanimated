@@ -6,9 +6,14 @@ import {
   scheduleOnRuntime,
 } from 'react-native-worklets';
 
-import { describe, expect, test } from '../../../ReJest/RuntimeTestsApi';
+import {
+  describe,
+  expect,
+  isFullRun,
+  test,
+} from '../../../ReJest/RuntimeTestsApi';
 
-const ITERATIONS = 100;
+const ITERATIONS = isFullRun() ? 100 : 10;
 
 interface IReuseCarrier {
   __isReuseCarrier: true;
@@ -151,16 +156,18 @@ async function scheduleInShortLivedRuntimes(work: () => number) {
   return completed;
 }
 
-function scheduleOnce(work: () => number, index: number) {
+async function scheduleOnce(work: () => number, index: number) {
   const runtime = createWorkletRuntime({
     name: `address-reuse-scheduled-${index}`,
   });
-  return new Promise<number>((resolve) => {
+  const result = await new Promise<number>((resolve) => {
     scheduleOnRuntime(runtime, () => {
       'worklet';
       scheduleOnRN(resolve, work());
     });
   });
+  expect(runtime.runtimeId > 0).toBe(true);
+  return result;
 }
 
 function runOnce(work: () => number, index: number) {

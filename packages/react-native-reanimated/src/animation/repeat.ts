@@ -22,6 +22,9 @@ type withRepeatType = <T extends AnimatableValue>(
 /**
  * Lets you repeat an animation given number of times or run it indefinitely.
  *
+ * A loop that starts by itself can be a CSS animation (`animationName`), with
+ * no shared value.
+ *
  * @param animation - An animation object you want to repeat.
  * @param numberOfReps - The number of times the animation is going to be
  *   repeated. Defaults to 2.
@@ -35,6 +38,7 @@ type withRepeatType = <T extends AnimatableValue>(
  *   object](https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary#animation-object)
  *   which holds the current state of the animation.
  * @see https://docs.swmansion.com/react-native-reanimated/docs/animations/withRepeat
+ * @see https://docs.swmansion.com/react-native-reanimated/docs/css-animations/overview
  */
 export const withRepeat = function <T extends AnimationObject>(
   _nextAnimation: T | (() => T),
@@ -90,6 +94,10 @@ export const withRepeat = function <T extends AnimationObject>(
         return false;
       }
 
+      function setStartTime(_animation: RepeatAnimation, now: Timestamp): void {
+        nextAnimation.setStartTime?.(nextAnimation, now);
+      }
+
       const repCallback = (finished?: boolean): void => {
         if (callback) {
           callback(finished);
@@ -133,6 +141,7 @@ export const withRepeat = function <T extends AnimationObject>(
       return {
         isHigherOrder: true,
         onFrame: repeat,
+        setStartTime,
         onStart,
         reps: 0,
         current: nextAnimation.current,

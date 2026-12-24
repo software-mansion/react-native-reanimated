@@ -4,7 +4,11 @@ import type {
   AnimationCallback,
   Timestamp,
 } from '../../commonTypes';
-import { defineAnimation, getReduceMotionForAnimation } from '../util';
+import {
+  defineAnimation,
+  getReduceMotionForAnimation,
+  safeMergeConfigs,
+} from '../util';
 import { rigidDecay } from './rigidDecay';
 import { rubberBandDecay } from './rubberBandDecay';
 import type {
@@ -71,24 +75,25 @@ export const withDecay = function (
 
   return defineAnimation<DecayAnimation>(0, () => {
     'worklet';
-    const config: DefaultDecayConfig = {
-      deceleration: 0.998,
-      velocityFactor: 1,
-      velocity: 0,
-      rubberBandFactor: 0.6,
-    };
-    if (userConfig) {
-      Object.keys(userConfig).forEach(
-        (key) =>
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ((config as any)[key] = userConfig[key as keyof typeof userConfig])
-      );
-    }
+    const config = safeMergeConfigs<DefaultDecayConfig>(
+      {
+        deceleration: 0.998,
+        velocityFactor: 1,
+        velocity: 0,
+        rubberBandFactor: 0.6,
+      },
+      userConfig
+    );
 
     const decay: (animation: InnerDecayAnimation, now: number) => boolean =
       isValidRubberBandConfig(config)
         ? (animation, now) => rubberBandDecay(animation, now, config)
         : (animation, now) => rigidDecay(animation, now, config);
+
+    function setStartTime(animation: DecayAnimation, now: Timestamp): void {
+      animation.lastTimestamp = now;
+      animation.startTimestamp = now;
+    }
 
     function onStart(
       animation: DecayAnimation,
@@ -97,8 +102,7 @@ export const withDecay = function (
     ): void {
       const initialVelocity = config.velocity;
       animation.current = value;
-      animation.lastTimestamp = now;
-      animation.startTimestamp = now;
+      setStartTime(animation, now);
       animation.initialVelocity = initialVelocity;
       animation.velocity = initialVelocity;
 
@@ -118,6 +122,7 @@ export const withDecay = function (
     // Setting current to 0 breaks the animation.
     return {
       onFrame: decay,
+      setStartTime,
       onStart,
       callback,
       velocity: config.velocity ?? 0,
