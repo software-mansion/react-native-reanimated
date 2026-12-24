@@ -1276,6 +1276,9 @@ bool ReanimatedModuleProxy::hasSynchronousWritesTracker() const {
 
 void ReanimatedModuleProxy::surfaceDidMount(const SurfaceId surfaceId) {
   ReanimatedSystraceSection s("ReanimatedModuleProxy::surfaceDidMount");
+  if (nativeAnimationHost_) {
+    nativeAnimationHost_->viewsDidMount();
+  }
   if constexpr (hasNativeLayoutRouteFlag()) {
     layoutAnimationsProxyRegistry_->surfaceDidMount(surfaceId);
   }

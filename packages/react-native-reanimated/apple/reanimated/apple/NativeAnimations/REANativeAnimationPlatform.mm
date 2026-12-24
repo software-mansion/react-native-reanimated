@@ -265,7 +265,8 @@ bool modelMatchesEndpoint(CALayer *layer, const AnimationTrack &track)
 bool hasOpacityFilter(const facebook::react::ViewProps &viewProps)
 {
   return std::ranges::any_of(viewProps.filter, [](const facebook::react::FilterFunction &filter) {
-    return filter.type == facebook::react::FilterType::Opacity;
+    return filter.type == facebook::react::FilterType::Opacity &&
+        std::get<facebook::react::Float>(filter.parameters) != 1;
   });
 }
 
@@ -989,14 +990,30 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       if (track.endpointPolicy != EndpointPolicy::MountedModelMustMatchEndpoint) {
         continue;
       }
-      if (!modelMatchesEndpoint(layer, track)) {
-        return AnimationResultReason::EndpointMismatch;
-      }
       if (track.target == AnimationTarget::Opacity && hasOpacityFilter(view)) {
         return AnimationResultReason::UnsupportedRealization;
       }
+      if (!modelMatchesEndpoint(layer, track)) {
+        return AnimationResultReason::EndpointMismatch;
+      }
     }
     return std::make_unique<CoreAnimationMountedAnimation>(*this, layer, request);
+  }
+
+  /// React Native can give the layer of a removed view to a new view in the same mount, before the owner of the
+  /// tracks stops them.
+  void viewsDidMount() override
+  {
+    RCTAssertMainQueue();
+    Tracks tracksOnLostLayers;
+    for (const auto &[track, layer] : tracks_) {
+      if (mountedLayer(track.handle.tag) != layer) {
+        tracksOnLostLayers.emplace(track, layer);
+      }
+    }
+    for (const auto &[track, layer] : tracksOnLostLayers) {
+      [layer removeAnimationForKey:animationKeyForTrack(track)];
+    }
   }
 
   /// The layer keeps the model value during a track.
@@ -1048,12 +1065,8 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   ContainerSizes containerSizes() override
   {
     RCTAssertMainQueue();
-    NSMutableSet<CALayer *> *layers = [NSMutableSet set];
-    for (const auto &[_, layer] : tracks_) {
-      [layers addObject:layer];
-    }
     std::size_t animationKeys = 0;
-    for (CALayer *layer in layers) {
+    for (CALayer *layer in observedLayers_) {
       animationKeys += reanimatedAnimationKeyCount(layer);
     }
     return {{"tracks", tracks_.size()}, { "animationKeys", animationKeys }};
@@ -1096,6 +1109,9 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
       }
     }];
     tracks_.emplace(track, layer);
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
+    [observedLayers_ addObject:layer];
+#endif
     if (track.target == AnimationTarget::Transform) {
       layer.allowsEdgeAntialiasing = edgeAntialiasing.duringTrack;
     }
@@ -1111,13 +1127,24 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   /// for its model transform.
   CALayer *release(const Tracks::iterator trackIt)
   {
+    const TrackKey track = trackIt->first;
     CALayer *layer = trackIt->second;
-    const bool hasTransformTarget = trackIt->first.target == AnimationTarget::Transform;
     tracks_.erase(trackIt);
-    if (hasTransformTarget) {
+    if (track.target == AnimationTarget::Transform && !playsTransformOfNewView(layer, track.handle.tag)) {
       layer.allowsEdgeAntialiasing = hasEdgeAntialiasingInReactNative(layer.transform);
     }
     return layer;
+  }
+
+  /// True when the layer left the view of `formerTag` and has a `Transform` track of another view.
+  bool playsTransformOfNewView(CALayer *layer, const Tag formerTag) const
+  {
+    if (mountedLayer(formerTag) == layer) {
+      return false;
+    }
+    return std::ranges::any_of(tracks_, [layer](const auto &entry) {
+      return entry.first.target == AnimationTarget::Transform && entry.second == layer;
+    });
   }
 
   REAUIView<RCTComponentViewProtocol> *mountedView(const Tag tag) const
@@ -1166,6 +1193,9 @@ class CoreAnimationPlatform final : public NativeAnimationPlatform,
   __weak RCTSurfacePresenter *surfacePresenter_;
   TrackEndListener trackEndListener_;
   Tracks tracks_;
+#if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
+  NSHashTable<CALayer *> *observedLayers_ = [NSHashTable weakObjectsHashTable];
+#endif
   std::uint64_t pullCount_{0};
 };
 

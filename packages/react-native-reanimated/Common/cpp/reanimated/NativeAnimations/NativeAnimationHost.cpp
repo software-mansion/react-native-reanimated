@@ -63,6 +63,11 @@ void NativeAnimationHost::start(AnimationRequest request, std::weak_ptr<NativeAn
   });
 }
 
+void NativeAnimationHost::viewsDidMount() {
+  ReanimatedSystraceSection section("NativeAnimationHost::viewsDidMount");
+  platform_->viewsDidMount();
+}
+
 void NativeAnimationHost::runAfterMount(const std::vector<MountedOperation> &operations) {
   ReanimatedSystraceSection section("NativeAnimationHost::runAfterMount");
   Deliveries deliveries;

@@ -123,6 +123,9 @@ class NativeAnimationPlatform {
   /// The mount of the current pull of the surface. None when the platform reports no mount for the pull. The client
   /// calls it one time at the start of each pull.
   virtual std::optional<PullMount> mountOfPull(SurfaceId surfaceId) = 0;
+  /// A mount ended. A platform that can give the host view of a removed view to a new view removes the playback of
+  /// each track whose view lost its host view. A track that the host does not stop then ends as a platform removal.
+  virtual void viewsDidMount() {}
   /// Finds the mounted view, converts the tracks, and checks the model endpoints. Changes no state and reads
   /// no surface state.
   /// Surface state is the shadow tree, the tree registry, and the mounting coordinator; the mounted view and
