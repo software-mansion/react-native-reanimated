@@ -9,6 +9,7 @@
 #include <reanimated/Compat/ReactNativeDebug.h>
 #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationsProxy.h>
+#include <reanimated/LayoutAnimations/NativeLayoutTracks.h>
 #include <reanimated/LayoutAnimations/SharedTransitionGeometry.h>
 #include <reanimated/LayoutAnimations/SharedTransitionValuesFactory.h>
 
@@ -671,15 +672,20 @@ void LayoutAnimationsProxy::flushLayoutAnimationOperationsLocked() const {
       layoutAnimationsManager_->cancelLayoutAnimation(uiRuntime_, start.tag);
     }
 
-    const bool started = start.buildId
-        ? layoutAnimationsManager_->startBuiltLayoutAnimation(
-              uiRuntime_, start.tag, start.type, *start.buildId, start.liveLeaves, start.isNativeHandover)
-        : layoutAnimationsManager_->startLayoutAnimation(
-              uiRuntime_,
-              start.tag,
-              start.type,
-              layoutAnimationValues(start, start.before, window),
-              start.registration.config);
+    const bool started = start.buildId ? layoutAnimationsManager_->startBuiltLayoutAnimation(
+                                             uiRuntime_,
+                                             start.tag,
+                                             start.type,
+                                             *start.buildId,
+                                             start.liveLeaves,
+                                             start.isNativeHandover,
+                                             overwrittenLeafKeys(start.endedTracks, start.after, *nativeAnimationHost_))
+                                       : layoutAnimationsManager_->startLayoutAnimation(
+                                             uiRuntime_,
+                                             start.tag,
+                                             start.type,
+                                             layoutAnimationValues(start, start.before, window),
+                                             start.registration.config);
     if (!started) {
       endLayoutAnimation(start.tag, start.type == LayoutAnimationType::EXITING);
       hasFailedStart = true;

@@ -200,7 +200,8 @@ bool LayoutAnimationsManager::startBuiltLayoutAnimation(
     const LayoutAnimationType type,
     const uint64_t buildId,
     const LiveLayoutLeaves &liveLeaves,
-    const bool isNativeHandover) {
+    const bool isNativeHandover,
+    const std::vector<std::string> &overwrittenKeys) {
   bool started = false;
   const bool completed =
       callLayoutAnimationsManager(rt, "startBuilt", [&](jsi::Runtime &runtime, const jsi::Function &startBuilt) {
@@ -211,7 +212,8 @@ bool LayoutAnimationsManager::startBuiltLayoutAnimation(
                           jsi::Value(static_cast<int>(type)),
                           jsi::Value(static_cast<double>(buildId)),
                           toJSValue(runtime, liveLeaves),
-                          jsi::Value(isNativeHandover))
+                          jsi::Value(isNativeHandover),
+                          toJSValue(runtime, overwrittenKeys))
                       .asBool();
       });
   return completed && started;
@@ -263,6 +265,14 @@ jsi::Array LayoutAnimationsManager::toJSValue(jsi::Runtime &rt, const LiveLayout
     leaves.setValueAtIndex(rt, index, std::move(leaf));
   }
   return leaves;
+}
+
+jsi::Array LayoutAnimationsManager::toJSValue(jsi::Runtime &rt, const std::vector<std::string> &keys) {
+  jsi::Array array(rt, keys.size());
+  for (size_t index = 0; index < keys.size(); ++index) {
+    array.setValueAtIndex(rt, index, jsi::String::createFromUtf8(rt, keys[index]));
+  }
+  return array;
 }
 
 bool LayoutAnimationsManager::callLayoutAnimationsManager(

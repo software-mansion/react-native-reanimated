@@ -21,6 +21,8 @@ struct FrameDriverHandover {
   facebook::react::Tag tag;
   LayoutAnimationType type;
   std::shared_ptr<worklets::Serializable> config;
+  /// The tracks of the group that reached their end.
+  std::vector<native_animation::AnimationTrack> endedTracks;
   /// The tracks of older builds that the group of the view had.
   std::vector<native_animation::TrackKey> joinedTracks;
   facebook::react::Point originOffset;
@@ -80,9 +82,9 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
       std::shared_ptr<worklets::Serializable> config);
   /// The tracks of the group of the view that the host plays or holds.
   std::vector<native_animation::TrackKey> members(facebook::react::Tag tag);
-  /// The tracks of the group of the view that reached their end. Their builds stay on the UI runtime while the
-  /// group keeps them. An exiting group keeps none.
-  std::vector<native_animation::TrackKey> endedMembers(facebook::react::Tag tag);
+  /// The tracks of the group of `view` that reached their end and whose end value `view` still has. Their builds stay
+  /// on the UI runtime while the group keeps them. An exiting group keeps none.
+  std::vector<native_animation::TrackKey> endedMembers(const facebook::react::ShadowView &view);
   bool canContinueOn(
       const facebook::react::ShadowView &view,
       const std::vector<native_animation::AnimationTrack> &replacements = {});
@@ -128,7 +130,7 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
     std::shared_ptr<worklets::Serializable> config;
     bool hasCallbackResult{false};
     std::vector<Member> members;
-    std::vector<native_animation::TrackKey> endedMembers;
+    std::vector<Member> endedMembers;
     /// The tracks that the command of the group stops at its admission. They play until then.
     std::vector<native_animation::TrackKey> replacedAtAdmission;
     facebook::react::Point originOffset;
@@ -137,7 +139,7 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
 
   /// The group of the view of the command waits for the callback result of its build. The lock is held.
   bool waitsForCallback(const native_animation::AnimationHandle &handle) const;
-  void releaseEndedMembers(const std::vector<native_animation::TrackKey> &endedMembers, NativeLayoutBuildEnds &ends);
+  void releaseEndedMembers(const std::vector<Member> &endedMembers, NativeLayoutBuildEnds &ends);
   static Member *memberOf(Group &group, const native_animation::TrackKey &track);
   static std::vector<native_animation::TrackKey> keysOf(const std::vector<Member> &members);
   /// The end that gives the callback of the group its result, or that only releases the build when the
@@ -165,7 +167,7 @@ class NativeLayoutGroups final : public native_animation::NativeAnimationClient 
   std::unordered_map<uint64_t, size_t> liveTrackCounts_;
   /// The ended tracks of the groups that were removed or replaced. They keep their builds until a later track end
   /// or command end report, so a start in the pull that removed them can still read them.
-  std::vector<native_animation::TrackKey> removedEndedMembers_;
+  std::vector<Member> removedEndedMembers_;
 };
 
 } // namespace reanimated

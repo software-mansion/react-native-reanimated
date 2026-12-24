@@ -261,15 +261,18 @@ export type LayoutAnimationsManager = {
   /**
    * Starts the frame-driven animation of a build and releases the build. The
    * animation continues the live leaves from their state at the start time of
-   * the build. Returns `false` when the animation cannot start, after it
-   * reports the error on the React Native runtime.
+   * the build. It leaves out the leaves of the build with `overwrittenKeys`: a
+   * later write replaced their end values on the view. Returns `false` when the
+   * animation cannot start, after it reports the error on the React Native
+   * runtime.
    */
   startBuilt: (
     tag: number,
     type: LayoutAnimationType,
     buildId: number,
     liveLeaves: LiveLayoutLeaf[],
-    isNativeHandover?: boolean
+    isNativeHandover?: boolean,
+    overwrittenKeys?: string[]
   ) => boolean;
   /**
    * Calls the callback of a build that plays natively. A second call does

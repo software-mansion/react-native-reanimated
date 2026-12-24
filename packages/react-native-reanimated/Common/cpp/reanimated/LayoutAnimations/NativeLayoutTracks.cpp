@@ -409,6 +409,19 @@ LiveLayoutLeaves liveLayoutLeaves(const std::vector<TrackKey> &tracks) {
   return leaves;
 }
 
+std::vector<std::string> overwrittenLeafKeys(
+    const std::vector<AnimationTrack> &tracks,
+    const ShadowView &view,
+    const NativeAnimationHost &host) {
+  std::vector<std::string> keys;
+  for (const auto &track : tracks) {
+    if (!endsAtMountedValue(track, view, host)) {
+      keys.emplace_back(leafKey(track.target));
+    }
+  }
+  return keys;
+}
+
 LiveLeafValues liveLeafValues(jsi::Runtime &rt, const jsi::Object &leafValues) {
   const auto valueOf = [&](const AnimationTarget target) -> std::optional<double> {
     const auto value = leafValues.getProperty(rt, leafKey(target));

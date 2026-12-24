@@ -268,15 +268,58 @@ function moveOnly(values: LayoutAnimationsValues) {
   };
 }
 
+function growWithEndedOpacity() {
+  'worklet';
+  return {
+    initialValues: { opacity: 1, transform: [{ scale: 0.5 }] },
+    animations: {
+      opacity: withTiming(ENDED_OPACITY, { duration: DURATION / 4 }),
+      transform: [
+        {
+          scale: withTiming(1, {
+            duration: LAYOUT_DURATION,
+            easing: Easing.linear,
+          }),
+        },
+      ],
+    },
+  };
+}
+
+const WRITTEN_OPACITY = 0.9;
+
+function fadeOutFromWrittenOpacity() {
+  'worklet';
+  return {
+    initialValues: { opacity: WRITTEN_OPACITY },
+    animations: {
+      opacity: withTiming(0, {
+        duration: EXIT_DURATION,
+        easing: Easing.linear,
+      }),
+    },
+  };
+}
+
+const EXIT_FADE = FadeOut.duration(EXIT_DURATION).easing(Easing.linear);
+
+type ExitBoxProps = {
+  left: number;
+  layout?: typeof moveOnly;
+  entering?: typeof growWithEndedOpacity;
+  exiting?: typeof EXIT_FADE | typeof fadeOutFromWrittenOpacity;
+  style?: ViewStyle;
+  isMounted?: boolean;
+};
+
 function ExitBox({
   left,
   layout,
+  entering,
+  exiting = EXIT_FADE,
+  style,
   isMounted = true,
-}: {
-  left: number;
-  layout: typeof moveOnly;
-  isMounted?: boolean;
-}) {
+}: ExitBoxProps) {
   const ref = useTestRef(EXIT_BOX_REF);
   return (
     <View style={styles.exitScene}>
@@ -284,8 +327,9 @@ function ExitBox({
         <Animated.View
           ref={ref}
           layout={layout}
-          exiting={FadeOut.duration(EXIT_DURATION).easing(Easing.linear)}
-          style={[styles.exitBox, { left }]}
+          entering={entering}
+          exiting={exiting}
+          style={[styles.exitBox, { left }, style]}
         />
       )}
     </View>
@@ -378,6 +422,70 @@ describe('native layout continuity', () => {
       }
     );
   }
+
+  function expectWrittenOpacity(opacity: number) {
+    expect(opacity).toBeWithinRange(
+      WRITTEN_OPACITY - 0.01,
+      WRITTEN_OPACITY + 0.01
+    );
+  }
+
+  movingGeometryTest(
+    'an exit starts from its initial opacity after a commit replaced the ended opacity of a layout animation that still plays',
+    async () => {
+      const box = (props: Partial<ExitBoxProps>) => (
+        <ExitBox
+          left={END_LEFT}
+          layout={moveWithEndedOpacity}
+          exiting={fadeOutFromWrittenOpacity}
+          {...props}
+        />
+      );
+      const style = { opacity: WRITTEN_OPACITY };
+      const tag = await mountScene(box({ left: START_LEFT }), EXIT_BOX_REF);
+      await render(box({}));
+      await wait(DURATION / 2);
+      await render(box({ style }));
+      await wait(2 * FRAME_MS);
+      expectWrittenOpacity((await sample(tag, 'Opacity')).presentation[0]);
+      expect((await sample(tag, 'PositionX')).playbacks.length).toBe(1);
+
+      await render(box({ style, isMounted: false }));
+      await wait(2 * FRAME_MS);
+      expect((await sample(tag, 'Opacity')).presentation[0]).toBeWithinRange(
+        WRITTEN_OPACITY - 0.07,
+        WRITTEN_OPACITY + 0.02
+      );
+      await wait(EXIT_DURATION);
+      await render(null);
+    }
+  );
+
+  movingGeometryTest(
+    'a hand-over to the frame driver keeps the opacity of a commit that came after the native opacity ended',
+    async () => {
+      const box = (props: Partial<ExitBoxProps>) => (
+        <ExitBox left={START_LEFT} entering={growWithEndedOpacity} {...props} />
+      );
+      await render(<View />);
+      await wait(50);
+      await render(box({}));
+      const tag = getTestComponent(EXIT_BOX_REF).getTag();
+      await wait(DURATION / 2);
+      expect((await sample(tag, 'Opacity')).playbacks.length).toBe(0);
+      expect((await sample(tag, 'Transform')).playbacks.length).toBe(1);
+
+      // The native route cannot play a scale on a view with a transform origin.
+      const style = { opacity: WRITTEN_OPACITY, transformOrigin: 'top left' };
+      await render(box({ style }));
+      await wait(DURATION / 4);
+      expect((await sample(tag, 'Transform')).playbacks.length).toBe(0);
+      expectWrittenOpacity((await sample(tag, 'Opacity')).presentation[0]);
+      await wait(LAYOUT_DURATION);
+      expectWrittenOpacity((await sample(tag, 'Opacity')).presentation[0]);
+      await render(null);
+    }
+  );
 
   test('an exit starts from the opacity that a layout animation keeps', async () => {
     const tag = await mountScene(

@@ -143,6 +143,8 @@ struct ManagedLayoutAnimationStart {
   std::optional<uint64_t> buildId;
   /// The leaves of the view that native tracks play at the build. A frame-driven start continues them.
   LiveLayoutLeaves liveLeaves;
+  /// The native tracks of the view that ended before a hand-over.
+  std::vector<native_animation::AnimationTrack> endedTracks;
   bool isNativeHandover = false;
   /// How far the origin of the view moved since the build.
   react::Point frameOffset;

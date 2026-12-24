@@ -1,4 +1,5 @@
 #include <reanimated/LayoutAnimations/NativeLayoutGroups.h>
+#include <reanimated/LayoutAnimations/NativeLayoutTracks.h>
 #include <reanimated/Tools/ReanimatedSystraceSection.h>
 
 #include <algorithm>
@@ -73,8 +74,8 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(
       }
     }
     for (const auto &member : oldGroup.endedMembers) {
-      (replacesTarget(request.tracks, member) || type == LayoutAnimationType::EXITING ? removedEndedMembers_
-                                                                                      : group.endedMembers)
+      (replacesTarget(request.tracks, member.key) || type == LayoutAnimationType::EXITING ? removedEndedMembers_
+                                                                                          : group.endedMembers)
           .push_back(member);
     }
   }
@@ -115,10 +116,17 @@ std::vector<TrackKey> NativeLayoutGroups::members(const Tag tag) {
   return groupIt == groups_.end() ? std::vector<TrackKey>{} : keysOf(groupIt->second.members);
 }
 
-std::vector<TrackKey> NativeLayoutGroups::endedMembers(const Tag tag) {
+std::vector<TrackKey> NativeLayoutGroups::endedMembers(const facebook::react::ShadowView &view) {
   const std::lock_guard<std::mutex> lock(mutex_);
-  const auto groupIt = groups_.find(tag);
-  return groupIt == groups_.end() ? std::vector<TrackKey>{} : groupIt->second.endedMembers;
+  std::vector<TrackKey> keys;
+  if (const auto groupIt = groups_.find(view.tag); groupIt != groups_.end()) {
+    for (const auto &member : groupIt->second.endedMembers) {
+      if (endsAtMountedValue(member.track, view, *host_)) {
+        keys.push_back(member.key);
+      }
+    }
+  }
+  return keys;
 }
 
 bool NativeLayoutGroups::canContinueOn(
@@ -221,11 +229,11 @@ void NativeLayoutGroups::onTrackEnded(const TrackKey &track, const TrackEnd end)
       // The frame driver can play an animation on a view that left its window.
       ends.push_back(stop(end == TrackEnd::PlatformRemoved ? removeForFrameDriver(groupIt) : remove(groupIt)));
     } else if (member != nullptr) {
+      if (becomesEndedMember) {
+        groupIt->second.endedMembers.push_back(*member);
+      }
       if (!isHeld) {
         std::erase_if(groupIt->second.members, [&track](const Member &each) { return each.key == track; });
-      }
-      if (becomesEndedMember) {
-        groupIt->second.endedMembers.push_back(track);
       }
       if (groupIt->second.members.empty()) {
         releaseEndedMembers(std::exchange(groupIt->second.endedMembers, {}), ends);
@@ -279,10 +287,10 @@ bool NativeLayoutGroups::waitsForCallback(const AnimationHandle &handle) const {
   return groupIt != groups_.end() && groupIt->second.buildId == handle.generation;
 }
 
-void NativeLayoutGroups::releaseEndedMembers(const std::vector<TrackKey> &endedMembers, NativeLayoutBuildEnds &ends) {
+void NativeLayoutGroups::releaseEndedMembers(const std::vector<Member> &endedMembers, NativeLayoutBuildEnds &ends) {
   for (const auto &member : endedMembers) {
-    if (releaseTrack(member.handle.generation) && !waitsForCallback(member.handle)) {
-      ends.push_back(buildRelease(member.handle.generation));
+    if (releaseTrack(member.key.handle.generation) && !waitsForCallback(member.key.handle)) {
+      ends.push_back(buildRelease(member.key.handle.generation));
     }
   }
 }
@@ -366,6 +374,9 @@ NativeLayoutGroupCancel NativeLayoutGroups::removeForFrameDriver(const GroupMap:
     if (member.key.handle.generation != group.buildId) {
       handover.joinedTracks.push_back(member.key);
     }
+  }
+  for (const auto &member : group.endedMembers) {
+    handover.endedTracks.push_back(member.track);
   }
   auto removed = remove(groupIt);
   removed.end.frameDriverHandover = std::move(handover);

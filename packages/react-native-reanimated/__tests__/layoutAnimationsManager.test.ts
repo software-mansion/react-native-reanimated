@@ -3888,6 +3888,43 @@ describe('LayoutAnimationsManager', () => {
       expect(callback.mock.calls).toEqual([[true]]);
     });
 
+    test.each([
+      ['keeps an ended leaf', [], { originX: 50, opacity: 0.5 }],
+      [
+        'leaves out an ended leaf that a later write replaced',
+        ['opacity'],
+        { originX: 50 },
+      ],
+    ])('a hand-over %s', (_, overwrittenKeys, progress) => {
+      const callback = jest.fn();
+      manager.build(
+        22,
+        {},
+        configOf(
+          { originX: 0, opacity: 1 },
+          { originX: timing(100, 400), opacity: timing(0.5, 50) },
+          callback
+        ),
+        LIMITS,
+        PLATFORM_RULES,
+        []
+      );
+      startBatchAt(1200);
+      manager.startBuilt(
+        TAG,
+        LayoutAnimationType.LAYOUT,
+        22,
+        [],
+        true,
+        overwrittenKeys
+      );
+      runFrame(1300);
+      expect(lastProgress()).toEqual(progress);
+      runFrame(1500);
+      expect(lastProgress()).toEqual({ ...progress, originX: 100 });
+      expect(callback.mock.calls).toEqual([[true]]);
+    });
+
     test('a frame-driven start that continues a live leaf after a blocked mount keeps the timeline of the build', () => {
       manager.build(
         22,

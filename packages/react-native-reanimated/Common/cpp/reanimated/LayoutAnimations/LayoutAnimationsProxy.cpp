@@ -1915,7 +1915,7 @@ jsi::Value LayoutAnimationsProxy::buildLayoutAnimation(ManagedLayoutAnimationSta
   start.liveLeaves = liveLayoutLeaves(liveTracks);
   if (start.type == LayoutAnimationType::EXITING) {
     std::ranges::move(
-        liveLayoutLeaves(nativeLayoutGroups_->endedMembers(start.tag)), std::back_inserter(start.liveLeaves));
+        liveLayoutLeaves(nativeLayoutGroups_->endedMembers(start.before)), std::back_inserter(start.liveLeaves));
   }
   const auto capturedView = viewWithLeafValues(start.before, captureLiveLeafValues(start.liveLeaves));
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
@@ -2106,6 +2106,7 @@ bool LayoutAnimationsProxy::transferToFrameDriver(const NativeLayoutBuildEnd &bu
           .registration = {.config = handover.config},
           .buildId = buildEnd.buildId,
           .liveLeaves = liveLayoutLeaves(handover.joinedTracks),
+          .endedTracks = handover.endedTracks,
           .isNativeHandover = true,
           .frameOffset = handover.originOffset,
       });

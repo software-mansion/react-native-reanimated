@@ -229,6 +229,28 @@ function callLayoutCallback(
   }
 }
 
+function withoutLeaves(
+  build: LayoutAnimationBuild,
+  keys: string[]
+): LayoutAnimationBuild {
+  'worklet';
+  if (!build.style || keys.length === 0) {
+    return build;
+  }
+  const isKept = ([key]: [string, unknown]) => !keys.includes(key);
+  const { initialValues, animations } = build.style;
+  return {
+    ...build,
+    style: {
+      ...build.style,
+      initialValues: Object.fromEntries(
+        Object.entries(initialValues).filter(isKept)
+      ),
+      animations: Object.fromEntries(Object.entries(animations).filter(isKept)),
+    },
+  };
+}
+
 function createLayoutAnimationManager(): LayoutAnimationsManager {
   'worklet';
   const currentAnimationForTag = new Map();
@@ -488,9 +510,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
       type: LayoutAnimationType,
       buildId: number,
       liveLeaves: LiveLayoutLeaf[],
-      isNativeHandover = false
+      isNativeHandover = false,
+      overwrittenKeys: string[] = []
     ): boolean {
-      const build = builds.get(buildId)!;
+      const build = withoutLeaves(builds.get(buildId)!, overwrittenKeys);
       builds.delete(buildId);
       try {
         const mountStart = isNativeHandover
