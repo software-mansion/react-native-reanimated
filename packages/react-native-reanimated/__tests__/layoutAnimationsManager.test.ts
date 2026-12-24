@@ -4913,6 +4913,64 @@ describe('LayoutAnimationsManager', () => {
           });
         });
 
+        test('a later builder call that changes the returned initial values does not move the live leaves', () => {
+          const rotation = { rotate: 0 };
+          const pose = {
+            opacity: 0,
+            transform: [rotation, { translateX: 0 }],
+          };
+          const liveLeaves = [T, { buildId: T.buildId, key: 'opacity' }];
+          startBatchAt(1000);
+          manager.build(
+            T.buildId,
+            {},
+            () =>
+              ({
+                initialValues: pose,
+                animations: {
+                  opacity: move(1),
+                  transform: [{ rotate: move(2) }, { translateX: move(100) }],
+                },
+              }) as unknown as LayoutAnimation,
+            LIMITS,
+            PLATFORM_RULES,
+            []
+          );
+          startBatchAt(1100);
+          manager.build(
+            34,
+            {},
+            () => {
+              pose.opacity = 0.5;
+              rotation.rotate = 1;
+              pose.transform[1] = { translateX: 50 };
+              return configOf({ originY: 0 }, { originY: move(40, 100) })();
+            },
+            LIMITS,
+            PLATFORM_RULES,
+            liveLeaves
+          );
+          const shown = {
+            opacity: 0.25,
+            transform: [{ rotate: 0.5 }, { translateX: 25 }],
+          };
+          expect(manager.captureLiveLeaves(liveLeaves)).toEqual(shown);
+
+          manager.startBuilt(
+            FRAME_TAG,
+            LayoutAnimationType.LAYOUT,
+            34,
+            liveLeaves
+          );
+          expect(lastProgress()).toEqual({ ...shown, originY: 0 });
+          runFrame(1200);
+          expect(lastProgress()).toEqual({
+            opacity: 0.5,
+            transform: [{ rotate: 1 }, { translateX: 50 }],
+            originY: 40,
+          });
+        });
+
         const relations: [string, () => Operations, boolean, boolean][] = [
           [
             'the same end values and timing',

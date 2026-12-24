@@ -141,6 +141,19 @@ type LayoutAnimationBuild = {
   hasCallbackResult?: boolean;
 };
 
+/** A builder can change the initial values that it returned before. */
+function snapshotInitialValues(
+  initialValues: LayoutAnimation['initialValues']
+): Record<string, unknown> {
+  'worklet';
+  const snapshot: Record<string, unknown> = { ...initialValues };
+  const { transform } = snapshot;
+  if (Array.isArray(transform)) {
+    snapshot.transform = transform.map((operation) => ({ ...operation }));
+  }
+  return snapshot;
+}
+
 /**
  * An estimate, from 60 fps videos of an iPhone: the screen shows the first
  * frame of a new native track this many refreshes after the refresh at or after
@@ -341,9 +354,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         builds.set(buildId, { error, originMs });
         return undefined;
       }
+      const initialValues = snapshotInitialValues(built.initialValues);
       const animations: Record<string, unknown> = { ...built.animations };
       const style: LayoutAnimation = {
-        initialValues: built.initialValues,
+        initialValues,
         animations,
         callback: (finished) => built.callback?.(finished),
       };
@@ -353,10 +367,6 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
         mountStart: getMountStart(),
       };
       builds.set(buildId, build);
-      const initialValues = (style.initialValues ?? {}) as Record<
-        string,
-        unknown
-      >;
       const keys = Object.keys(animations);
       const { transform } = animations;
       const refusalOf = (
