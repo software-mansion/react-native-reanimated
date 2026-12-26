@@ -2583,18 +2583,6 @@ std::optional<SurfaceId> LayoutAnimationsProxy::onGestureCancel(int tag) {
   return surfaceId_;
 }
 
-bool LayoutAnimationsProxy::deferSharedTransitionConfigRelease(const Tag tag) {
-  if constexpr (!StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
-    return false;
-  }
-  auto lock = std::unique_lock<std::recursive_mutex>(mutex);
-  if (!lightNodes_.contains(tag)) {
-    return false;
-  }
-  deferredSharedTransitionConfigReleases_.insert(tag);
-  return true;
-}
-
 // A change of the shared tag alone gives no host mutations, so the pull that applies the config is requested here.
 void LayoutAnimationsProxy::onSharedTransitionConfigured(const std::vector<Tag> &viewTags) {
   if constexpr (!StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {

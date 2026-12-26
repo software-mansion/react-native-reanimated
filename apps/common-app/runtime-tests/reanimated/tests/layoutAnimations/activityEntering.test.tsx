@@ -1,5 +1,5 @@
 import React, { Activity, Fragment, StrictMode } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -63,6 +63,25 @@ function Fixture({ visible, strict }: { visible: boolean; strict: boolean }) {
   );
 }
 
+function FlattenedFixture({
+  visible,
+  flattened,
+}: {
+  visible: boolean;
+  flattened: boolean;
+}) {
+  return (
+    <Activity mode={visible ? 'visible' : 'hidden'}>
+      <View>
+        <Animated.View
+          entering={entering}
+          style={[styles.box, flattened && styles.flattened]}
+        />
+      </View>
+    </Activity>
+  );
+}
+
 async function expectUICalls(tracker: Tracker, count: number) {
   await expectEventually(() => getTrackerCallCount(tracker)).toBeCalledUI(
     count
@@ -99,6 +118,15 @@ describe('Activity entering animation', () => {
       );
     }
   );
+
+  test('runs when a flattened view that Activity hid gets its native view', async () => {
+    await render(<FlattenedFixture visible flattened />);
+    await render(<FlattenedFixture visible={false} flattened />);
+    await expectUICalls(Tracker.EnteringFinished, 0);
+    await render(<FlattenedFixture visible flattened />);
+    await render(<FlattenedFixture visible flattened={false} />);
+    await expectUICalls(Tracker.EnteringFinished, 1);
+  });
 });
 
 const styles = StyleSheet.create({
@@ -106,5 +134,8 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     backgroundColor: 'royalblue',
+  },
+  flattened: {
+    display: 'contents',
   },
 });

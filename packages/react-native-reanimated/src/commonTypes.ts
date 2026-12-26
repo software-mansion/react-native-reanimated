@@ -250,6 +250,10 @@ export type LiveLayoutLeaf = {
 export type LayoutAnimationsManager = {
   start: (...args: Parameters<LayoutAnimationStartFunction>) => boolean;
   stop: (tag: number) => void;
+} & Partial<NativeLayoutBuilds>;
+
+/** Exists only when the native layout animation flag of the platform is on. */
+export type NativeLayoutBuilds = {
   /**
    * Calls the builder and keeps its result under `buildId`. Has no result when
    * the builder throws; `startBuilt` then reports the error.

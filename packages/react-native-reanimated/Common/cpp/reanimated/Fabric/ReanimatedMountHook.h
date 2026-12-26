@@ -35,7 +35,7 @@ class ReanimatedMountHook : public UIManagerMountHook {
   void shadowTreeDidUnmount(SurfaceId surfaceId, HighResTimeStamp unmountTime) noexcept override;
 
  private:
-  void releaseSharedTransitionConfigs(const std::vector<Tag> &removedTags) const;
+  void releaseLayoutAnimationConfigs(const std::vector<RemovedView> &removedViews) const;
 
   const std::shared_ptr<UIManager> uiManager_;
   const std::shared_ptr<UpdatesRegistryManager> updatesRegistryManager_;

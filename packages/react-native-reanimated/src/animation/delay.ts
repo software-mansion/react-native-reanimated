@@ -141,7 +141,7 @@ export const withDelay = function <T extends AnimationObject>(
         started: false,
         reduceMotion: getReduceMotionForAnimation(reduceMotion),
       };
-      const nativeTiming = delayNativeTiming(
+      const nativeTiming = delayNativeTiming?.(
         delayMs,
         nextAnimation,
         reduceMotion

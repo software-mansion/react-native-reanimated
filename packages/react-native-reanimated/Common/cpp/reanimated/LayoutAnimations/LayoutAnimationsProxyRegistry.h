@@ -19,10 +19,6 @@ class LayoutAnimationsProxyRegistry {
 
   std::shared_ptr<LayoutAnimationsProxy> registerSurface(const facebook::react::ShadowTree &shadowTree);
   void surfaceDidMount(SurfaceId surfaceId) const;
-  /// React unmounted the view of a component with a layout animation. JS thread.
-  void viewDidUnmount(const facebook::react::ShadowNode &shadowNode, int reanimatedId) const;
-  /// React mounted the view again after its unmount. JS thread.
-  void viewDidMountAgain(Tag tag) const;
   /// The platform mount report `dispatch` ran: the transactions of the pulls that it reports are on the host
   /// views. It does not name their surfaces. UI thread only.
   void pulledSurfacesDidMount(std::uint64_t dispatch) const;
@@ -33,8 +29,8 @@ class LayoutAnimationsProxyRegistry {
   std::optional<SurfaceId> onTransitionProgress(int tag, double progress, bool isClosing, bool isGoingForward);
   std::optional<SurfaceId> onGestureCancel(int tag);
   void onSharedTransitionConfigured(const std::vector<Tag> &viewTags) const;
-  void releaseSharedTransitionConfigs(
-      const std::vector<Tag> &removedTags,
+  void releaseLayoutAnimationConfigs(
+      std::vector<RemovedView> removedViews,
       LayoutAnimationsManager &layoutAnimationsManager) const;
   void flushLayoutAnimationOperations() const;
   void applySynchronousProps(const UpdatesBatch &updatesBatch, bool trackInLightTree);

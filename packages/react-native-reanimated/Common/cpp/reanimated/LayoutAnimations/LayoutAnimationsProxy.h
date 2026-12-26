@@ -587,12 +587,6 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   mutable std::unordered_set<Tag> unmappedContentFadeTags_;
   // removed components whose views are still shown; their shared transition configs are released when they unmap
   mutable std::unordered_set<Tag> deferredSharedTransitionConfigReleases_;
-  struct UnmountedView {
-    Tag tag;
-    int reanimatedId;
-  };
-  mutable std::mutex unmountedViewsMutex_;
-  mutable std::vector<UnmountedView> unmountedViews_;
   /// The nodes whose exiting animation ended. The next pull that can remove views removes those that still
   /// have the state `COMPLETED`.
   mutable std::vector<std::shared_ptr<LightNode>> completedExits_;
@@ -916,7 +910,8 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   std::optional<SurfaceId> onTransitionProgress(int tag, double progress, bool isClosing, bool isGoingForward);
   std::optional<SurfaceId> onGestureCancel(int tag);
   void onSharedTransitionConfigured(const std::vector<Tag> &viewTags);
-  bool deferSharedTransitionConfigRelease(Tag tag);
+  /// Takes out the views that are still shown: their configs leave with their nodes.
+  void keepConfigsOfMappedViews(std::vector<RemovedView> &removedViews) const;
   void updateVisibleScreens(int tag, double progress, bool isClosing) const;
   void markScreenVisible(int tag) const;
   bool isUncommittedScreenPopSource(int tag) const;
@@ -925,13 +920,6 @@ struct LayoutAnimationsProxy : public MountingOverrideDelegate,
   /// The platform reports that the transactions of the pulls since the last report are on the host views.
   /// `reportedMount` is the number of the report when the platform numbers its reports. UI thread only.
   void surfaceDidMount(std::optional<std::uint64_t> reportedMount);
-  void viewDidUnmount(Tag tag, int reanimatedId) const;
-  void viewDidMountAgain(Tag tag) const;
-  std::vector<UnmountedView> takeUnmountedViews() const;
-  /// A view that React mounted and removed between two pulls has no `Create` and no `Delete`, so its layout
-  /// animation configs stay. A pull that starts after the unmount has a revision with no view or with the view.
-  void forgetViewsThatNeverMounted(const std::vector<UnmountedView> &views, const std::unordered_set<Tag> &deletedTags)
-      const;
 #if !defined(NDEBUG) || defined(REANIMATED_RUNTIME_TEST_HOOKS)
   /// Records the native tracks of the view whose target this frame-driven update changes first.
   void traceFirstFrameUpdates(const ShadowView &currentView, const ShadowView &newView) const;

@@ -552,16 +552,16 @@ function settleSpringPhase(
     return jumpTo(toValue);
   }
   const springStart = springStartOf(config, toValue, start, config.velocity);
-  const { x0, v0, resolved, initialEnergy } = springStart;
+  const { x0, v0, initialEnergy } = springStart;
   if (initialEnergy === 0) {
     return jumpTo(toValue);
   }
   const velocityOfChange = v0 / (toValue - start);
   const hasNativeForm =
     x0 !== 0 &&
-    !resolved.clampRaisesZeta &&
-    isInsideGate('zeta', resolved.zeta) &&
-    isInsideGate('omega0', resolved.omega0) &&
+    !springStart.clampRaisesZeta &&
+    isInsideGate('zeta', springStart.zeta) &&
+    isInsideGate('omega0', springStart.omega0) &&
     isInsideGate('velocityOfChange', velocityOfChange) &&
     isInsideGate('energyThreshold', config.energyThreshold);
   if (!hasNativeForm) {
@@ -575,7 +575,7 @@ function settleSpringPhase(
   if (!isInsideGate('durationMs', durationMs)) {
     return undefined;
   }
-  const { decay, frequency } = springRatesOf(resolved);
+  const { decay, frequency } = springRatesOf(springStart);
   const durationS = durationMs / 1000;
   return {
     kind: 'spring',

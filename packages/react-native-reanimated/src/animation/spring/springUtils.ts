@@ -22,27 +22,21 @@ export type ResolvableSpringConfig = Omit<
   'reduceMotion'
 >;
 
-export type ResolvedSpring = {
-  zeta: number;
-  omega0: number;
-  omega1: number;
+type SpringMotion = { zeta: number; omega0: number; omega1: number };
+
+/**
+ * `initialEnergy` uses the velocity of the configuration, also when the spring
+ * starts with a different velocity `v0`.
+ */
+export type SpringStart = SpringMotion & {
+  x0: number;
+  v0: number;
   stiffness: number;
   /**
    * True when `clamp` raised `zeta`. The motion then keeps `omega1`, so its
    * energy can increase again after it is below `energyThreshold`.
    */
   clampRaisesZeta: boolean;
-};
-
-/**
- * The state of a spring at its start: the displacement `x0` from `toValue`, the
- * played velocity `v0` and the start energy of the end rule, which uses the
- * velocity of the configuration.
- */
-type SpringStart = {
-  x0: number;
-  v0: number;
-  resolved: ResolvedSpring;
   initialEnergy: number;
 };
 
@@ -61,10 +55,8 @@ export interface SpringAnimation extends Animation<SpringAnimation> {
   initialEnergy: number;
 }
 
-export interface InnerSpringAnimation extends Omit<
-  SpringAnimation,
-  'toValue' | 'current'
-> {
+export interface InnerSpringAnimation
+  extends Omit<SpringAnimation, 'toValue' | 'current'>, SpringMotion {
   toValue: number;
   current: number;
 }
@@ -237,7 +229,7 @@ function scaleZetaToMatchClamps(
   return Math.max(...zetaSatisfyingClamp, zeta);
 }
 
-function getEnergy(
+export function getEnergy(
   displacement: number,
   velocity: number,
   stiffness: number,
@@ -318,56 +310,40 @@ function calculateNewStiffnessToMatchDuration(
   });
 }
 
-function criticallyDampedSpringCalculations(precalculatedValues: {
-  v0: number;
-  x0: number;
-  omega0: number;
-  t: number;
-}): SpringState {
+export function springStateAt(
+  { zeta, omega0, omega1 }: SpringMotion,
+  x0: number,
+  v0: number,
+  t: number
+): SpringState {
   'worklet';
-  const { v0, x0, omega0, t } = precalculatedValues;
+  if (zeta < 1) {
+    const sin1 = Math.sin(omega1 * t);
+    const cos1 = Math.cos(omega1 * t);
+
+    const underDampedEnvelope = Math.exp(-zeta * omega0 * t);
+    const underDampedFrag1 =
+      underDampedEnvelope *
+      (sin1 * ((v0 + zeta * omega0 * x0) / omega1) + x0 * cos1);
+
+    // This looks crazy -- it's actually just the derivative of the oscillation function
+    const underDampedVelocity =
+      -zeta * omega0 * underDampedFrag1 +
+      underDampedEnvelope *
+        (cos1 * (v0 + zeta * omega0 * x0) - omega1 * x0 * sin1);
+
+    return { displacement: underDampedFrag1, velocity: underDampedVelocity };
+  }
 
   const criticallyDampedEnvelope = Math.exp(-omega0 * t);
-  const criticallyDampedDisplacement =
-    criticallyDampedEnvelope * (x0 + (v0 + omega0 * x0) * t);
-
-  const criticallyDampedVelocity =
-    criticallyDampedEnvelope * -omega0 * (x0 + (v0 + omega0 * x0) * t) +
-    criticallyDampedEnvelope * (v0 + omega0 * x0);
+  const criticallyDampedFrag1 = x0 + (v0 + omega0 * x0) * t;
 
   return {
-    displacement: criticallyDampedDisplacement,
-    velocity: criticallyDampedVelocity,
+    displacement: criticallyDampedEnvelope * criticallyDampedFrag1,
+    velocity:
+      criticallyDampedEnvelope * -omega0 * criticallyDampedFrag1 +
+      criticallyDampedEnvelope * (v0 + omega0 * x0),
   };
-}
-
-function underDampedSpringCalculations(precalculatedValues: {
-  zeta: number;
-  v0: number;
-  x0: number;
-  omega0: number;
-  omega1: number;
-  t: number;
-}): SpringState {
-  'worklet';
-  const { zeta, t, omega0, omega1, x0, v0 } = precalculatedValues;
-
-  const sin1 = Math.sin(omega1 * t);
-  const cos1 = Math.cos(omega1 * t);
-
-  // under damped
-  const underDampedEnvelope = Math.exp(-zeta * omega0 * t);
-  const underDampedFrag1 =
-    underDampedEnvelope *
-    (sin1 * ((v0 + zeta * omega0 * x0) / omega1) + x0 * cos1);
-
-  // This looks crazy -- it's actually just the derivative of the oscillation function
-  const underDampedVelocity =
-    -zeta * omega0 * underDampedFrag1 +
-    underDampedEnvelope *
-      (cos1 * (v0 + zeta * omega0 * x0) - omega1 * x0 * sin1);
-
-  return { displacement: underDampedFrag1, velocity: underDampedVelocity };
 }
 
 export function isAnimationTerminatingCalculation(
@@ -433,11 +409,7 @@ function firstTimeWhere(
  * The rates in 1/s of the motion of `springStateAt`: `decay` of its envelope
  * and `frequency` of its oscillation, 0 for `zeta` 1 or more.
  */
-export function springRatesOf({
-  zeta,
-  omega0,
-  omega1,
-}: Pick<ResolvedSpring, 'zeta' | 'omega0' | 'omega1'>): {
+export function springRatesOf({ zeta, omega0, omega1 }: SpringMotion): {
   decay: number;
   frequency: number;
 } {
@@ -447,35 +419,10 @@ export function springRatesOf({
     : { decay: omega0, frequency: 0 };
 }
 
-function scanStep(resolved: ResolvedSpring) {
+function scanStep(motion: SpringMotion) {
   'worklet';
-  const { decay, frequency } = springRatesOf(resolved);
+  const { decay, frequency } = springRatesOf(motion);
   return 1 / (4 * Math.hypot(decay, frequency));
-}
-
-function resolveSpring(
-  config: ResolvableSpringConfig,
-  toValue: number,
-  x0: number,
-  v0: number
-): ResolvedSpring {
-  'worklet';
-  const stiffness = config.useDuration
-    ? calculateNewStiffnessToMatchDuration(x0, config, v0)
-    : config.stiffness;
-  const { zeta, omega0, omega1 } = initialCalculations(stiffness, config);
-  const playedZeta =
-    config.clamp === undefined
-      ? zeta
-      : scaleZetaToMatchClamps(zeta, toValue, x0, config.clamp);
-
-  return {
-    zeta: playedZeta,
-    omega0,
-    omega1,
-    stiffness,
-    clampRaisesZeta: playedZeta > zeta,
-  };
 }
 
 export function velocityTowardTarget(
@@ -486,27 +433,6 @@ export function velocityTowardTarget(
   const pointsAway =
     (displacement < 0 && velocity < 0) || (displacement > 0 && velocity > 0);
   return pointsAway ? 0 : velocity;
-}
-
-export function springStateAt(
-  { zeta, omega0, omega1 }: Pick<ResolvedSpring, 'zeta' | 'omega0' | 'omega1'>,
-  x0: number,
-  v0: number,
-  t: number
-): SpringState {
-  'worklet';
-  return zeta < 1
-    ? underDampedSpringCalculations({ zeta, v0, x0, omega0, omega1, t })
-    : criticallyDampedSpringCalculations({ v0, x0, omega0, t });
-}
-
-export function initialEnergyOf(
-  x0: number,
-  stiffness: number,
-  config: ResolvableSpringConfig
-): number {
-  'worklet';
-  return getEnergy(x0, config.velocity, stiffness, config.mass);
 }
 
 /**
@@ -522,12 +448,24 @@ export function springStartOf(
   'worklet';
   const x0 = start - toValue;
   const v0 = velocityTowardTarget(velocity, x0);
-  const resolved = resolveSpring(config, toValue, x0, v0);
+  const stiffness = config.useDuration
+    ? calculateNewStiffnessToMatchDuration(x0, config, v0)
+    : config.stiffness;
+  const { zeta, omega0, omega1 } = initialCalculations(stiffness, config);
+  const playedZeta =
+    config.clamp === undefined
+      ? zeta
+      : scaleZetaToMatchClamps(zeta, toValue, x0, config.clamp);
+
   return {
     x0,
     v0,
-    resolved,
-    initialEnergy: initialEnergyOf(x0, resolved.stiffness, config),
+    zeta: playedZeta,
+    omega0,
+    omega1,
+    stiffness,
+    clampRaisesZeta: playedZeta > zeta,
+    initialEnergy: getEnergy(x0, config.velocity, stiffness, config.mass),
   };
 }
 
@@ -539,17 +477,22 @@ export function springStartOf(
  */
 export function springSettleTime(
   config: ResolvableSpringConfig,
-  { x0, v0, resolved, initialEnergy }: SpringStart,
+  springStart: SpringStart,
   longestMs: number
 ): number {
   'worklet';
-  const { stiffness } = resolved;
+  const { x0, v0, stiffness, initialEnergy } = springStart;
   const { mass, energyThreshold } = config;
   const startEnergy = initialEnergy / x0 ** 2;
 
   const hasEnded = (t: number) => {
     'worklet';
-    const { displacement, velocity } = springStateAt(resolved, 1, v0 / x0, t);
+    const { displacement, velocity } = springStateAt(
+      springStart,
+      1,
+      v0 / x0,
+      t
+    );
     if (config.overshootClamping && (displacement < 0 || displacement > 1)) {
       return true;
     }
@@ -557,5 +500,7 @@ export function springSettleTime(
     return energy / startEnergy <= energyThreshold;
   };
 
-  return firstTimeWhere(hasEnded, scanStep(resolved), longestMs / 1000) * 1000;
+  return (
+    firstTimeWhere(hasEnded, scanStep(springStart), longestMs / 1000) * 1000
+  );
 }

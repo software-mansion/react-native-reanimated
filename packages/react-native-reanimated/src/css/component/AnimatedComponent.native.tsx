@@ -39,6 +39,8 @@ export default class AnimatedComponent<
 {
   ChildComponent: AnyComponent;
 
+  reanimatedID?: number;
+
   _CSSManager?: CSSManager;
 
   _viewInfo?: ViewInfo | undefined;
@@ -243,7 +245,7 @@ export default class AnimatedComponent<
       // animations/transitions/props while handling cases where the node might be
       // remounted (e.g., when frozen) after componentWillUnmount is called.
 
-      markNodeAsRemovable(wrapper);
+      markNodeAsRemovable(wrapper, this.reanimatedID);
     }
 
     this._willUnmount = true;

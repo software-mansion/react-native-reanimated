@@ -8,7 +8,6 @@ import type {
   Timestamp,
 } from '../commonTypes';
 import type { EasingFunctionFactory } from '../Easing';
-import { Easing } from '../Easing';
 import { describeNativeTiming } from './nativeTiming';
 import {
   assertEasingIsWorklet,
@@ -43,7 +42,14 @@ type DefaultTimingConfig = {
   >;
 };
 
-const DEFAULT_EASING = Easing.inOut(Easing.quad);
+/**
+ * `Easing.inOut(Easing.quad)` as one function: the frame driver calls it for
+ * each value in each frame.
+ */
+function defaultEasing(t: number): number {
+  'worklet';
+  return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+}
 
 export interface TimingAnimation extends Animation<TimingAnimation> {
   type: string;
@@ -102,7 +108,7 @@ export const withTiming = function (
   return defineAnimation<TimingAnimation>(toValue, () => {
     'worklet';
     const config = safeMergeConfigs<DefaultTimingConfig>(
-      { duration: 300, easing: DEFAULT_EASING },
+      { duration: 300, easing: defaultEasing },
       userConfig
     );
 
@@ -192,7 +198,7 @@ export const withTiming = function (
       callback,
       reduceMotion: getReduceMotionForAnimation(userConfig?.reduceMotion),
     } as TimingAnimation;
-    const nativeTiming = describeNativeTiming(
+    const nativeTiming = describeNativeTiming?.(
       toValue,
       config,
       callback,

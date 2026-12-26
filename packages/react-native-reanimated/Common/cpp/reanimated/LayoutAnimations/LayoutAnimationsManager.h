@@ -3,6 +3,7 @@
 #include <react/renderer/mounting/ShadowView.h>
 #include <reanimated/Compat/ReactNativeGraphics.h>
 #include <reanimated/Compat/WorkletsApi.h>
+#include <reanimated/Fabric/RemovedView.h>
 #include <reanimated/LayoutAnimations/LayoutAnimationType.h>
 #include <reanimated/LayoutAnimations/LiveLayoutLeaf.h>
 #include <reanimated/LayoutAnimations/NativeLayoutLimits.h>
@@ -159,6 +160,7 @@ class LayoutAnimationsManager {
   void releaseBuiltLayoutAnimation(jsi::Runtime &rt, uint64_t buildId);
   void clearLayoutAnimationConfig(const int tag);
   void clearSharedTransitionConfigs(const std::vector<Tag> &tags);
+  void clearConfigs(const std::vector<RemovedView> &removedViews);
   void clearSharedTransitionContentFade(int tag);
   void cancelLayoutAnimation(jsi::Runtime &rt, const int tag) const;
   void transferConfigFromNativeID(const int nativeId, const int tag);

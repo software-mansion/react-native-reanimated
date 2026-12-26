@@ -6,7 +6,7 @@ import {
 } from '../src/animation/spring/springConfigs';
 import type {
   ResolvableSpringConfig,
-  ResolvedSpring,
+  SpringStart,
 } from '../src/animation/spring/springUtils';
 import {
   springSettleTime,
@@ -36,9 +36,8 @@ type Row = {
   from: number;
   to: number;
   config: SpringConfig;
-  afterStart: Omit<ResolvedSpring, 'clampRaisesZeta'> & {
+  afterStart: Omit<SpringStart, 'x0' | 'v0' | 'clampRaisesZeta'> & {
     velocity: number;
-    initialEnergy: number;
   };
 };
 
@@ -438,13 +437,11 @@ const ROWS_AT_FRAME_RATES = ROWS.filter(({ from, to }) => from !== to).flatMap(
 
 describe('spring resolution', () => {
   test.each(ROWS)('$id: springStartOf equals the values of onStart', (row) => {
-    const { resolved, v0, initialEnergy: startEnergy } = resolve(row);
+    const springStart = resolve(row);
     const spring = startSpring(row);
-    const { velocity, initialEnergy, ...expectedResolved } = row.afterStart;
+    const { velocity, ...expectedStart } = row.afterStart;
 
-    expect(resolved).toMatchObject(expectedResolved);
-    expect(v0).toBe(velocity);
-    expect(startEnergy).toBe(initialEnergy);
+    expect(springStart).toMatchObject({ ...expectedStart, v0: velocity });
     expect({
       zeta: spring.zeta,
       omega0: spring.omega0,
@@ -452,11 +449,11 @@ describe('spring resolution', () => {
       velocity: spring.velocity,
       initialEnergy: spring.initialEnergy,
     }).toStrictEqual({
-      zeta: resolved.zeta,
-      omega0: resolved.omega0,
-      omega1: resolved.omega1,
+      zeta: springStart.zeta,
+      omega0: springStart.omega0,
+      omega1: springStart.omega1,
       velocity,
-      initialEnergy,
+      initialEnergy: springStart.initialEnergy,
     });
   });
 
@@ -476,12 +473,12 @@ describe('spring resolution', () => {
   test.each(ROWS_AT_FRAME_RATES)(
     '$id at $frameRateHz Hz: springStateAt equals the frame run at 40 % of the settle time',
     ({ frameRateHz, ...row }) => {
-      const { resolved, x0, v0 } = resolve(row);
+      const springStart = resolve(row);
       const timeMs = 0.4 * settleTimeOf(row);
       const { displacement, velocity } = springStateAt(
-        resolved,
-        x0,
-        v0,
+        springStart,
+        springStart.x0,
+        springStart.v0,
         timeMs / 1000
       );
       const frameRun = frameRunStateAt(row, frameRateHz, timeMs);
@@ -503,10 +500,10 @@ describe('spring resolution', () => {
       },
     },
   ])('$id: clampRaisesZeta is false', ({ config }) => {
-    const { resolved } = resolve({ from: 0, to: 100, config });
+    const { zeta, clampRaisesZeta } = resolve({ from: 0, to: 100, config });
 
-    expect(resolved.zeta).toBe(0.3);
-    expect(resolved.clampRaisesZeta).toBe(false);
+    expect(zeta).toBe(0.3);
+    expect(clampRaisesZeta).toBe(false);
   });
 
   describe('onStart on a spring that runs', () => {
@@ -577,7 +574,7 @@ describe('spring resolution', () => {
   test('a clamp that raises zeta sets clampRaisesZeta', () => {
     const row = ROWS.find(({ id }) => id === 'clamp-phys-min95')!;
 
-    expect(resolve(row).resolved.clampRaisesZeta).toBe(true);
+    expect(resolve(row).clampRaisesZeta).toBe(true);
   });
 
   test.each([
@@ -586,10 +583,10 @@ describe('spring resolution', () => {
   ])(
     'a clamp with an energy rise at $frameRateHz Hz ends after the first frame at or after the settle time',
     ({ frameRateHz, firstFrameAfterSettleTime, endFrame }) => {
-      const { resolved } = resolve(CLAMP_WITH_ENERGY_RISE);
+      const { clampRaisesZeta } = resolve(CLAMP_WITH_ENERGY_RISE);
       const settleTimeMs = settleTimeOf(CLAMP_WITH_ENERGY_RISE);
 
-      expect(resolved.clampRaisesZeta).toBe(true);
+      expect(clampRaisesZeta).toBe(true);
       expect(Math.ceil((settleTimeMs * frameRateHz) / 1000)).toBe(
         firstFrameAfterSettleTime
       );

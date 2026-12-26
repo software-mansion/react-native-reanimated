@@ -61,13 +61,6 @@ export interface ReanimatedModuleProxy {
     layoutAnimationsBatch: LayoutAnimationBatchItem[]
   ): void;
 
-  layoutAnimationViewDidUnmount(
-    shadowNodeWrapper: ShadowNodeWrapper,
-    reanimatedID: number
-  ): void;
-
-  layoutAnimationViewDidMountAgain(viewTag: number): void;
-
   setShouldAnimateExitingForTag(viewTag: number, shouldAnimate: boolean): void;
 
   setViewStyle(viewTag: number, style: StyleProps): void;
@@ -79,7 +72,10 @@ export interface ReanimatedModuleProxy {
     shadowNodeWrapper: ShadowNodeWrapper
   ): ShadowNodeWrapper;
 
-  markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper): void;
+  markNodeAsRemovable(
+    shadowNodeWrapper: ShadowNodeWrapper,
+    reanimatedID?: number
+  ): void;
   unmarkNodeAsRemovable(viewTag: number): void;
 
   registerCSSKeyframes(

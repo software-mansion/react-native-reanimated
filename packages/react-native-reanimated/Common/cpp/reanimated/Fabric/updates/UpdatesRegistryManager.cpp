@@ -67,9 +67,15 @@ bool UpdatesRegistryManager::shouldCommitAfterPause() {
   return shouldCommitAfterPause_.exchange(false);
 }
 
-void UpdatesRegistryManager::markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode) {
+void UpdatesRegistryManager::markNodeAsRemovable(
+    const std::shared_ptr<const ShadowNode> &shadowNode,
+    const std::optional<int> reanimatedId) {
   react_native_assert(isLockedByCurrentThread());
-  removableShadowNodes_[shadowNode->getTag()] = shadowNode->getFamilyShared();
+  auto &removable = removableShadowNodes_[shadowNode->getTag()];
+  removable.family = shadowNode->getFamilyShared();
+  if (reanimatedId) {
+    removable.reanimatedId = reanimatedId;
+  }
 }
 
 void UpdatesRegistryManager::unmarkNodeAsRemovable(Tag viewTag) {
@@ -80,11 +86,12 @@ void UpdatesRegistryManager::unmarkNodeAsRemovable(Tag viewTag) {
   }
 }
 
-std::vector<Tag> UpdatesRegistryManager::handleNodeRemovals(const SurfaceId surfaceId) {
+std::vector<RemovedView> UpdatesRegistryManager::handleNodeRemovals(const SurfaceId surfaceId) {
   react_native_assert(isLockedByCurrentThread());
-  std::vector<Tag> removedTags;
+  std::vector<RemovedView> removedViews;
   std::erase_if(removableShadowNodes_, [&](const auto &entry) {
-    const auto &[tag, shadowNodeFamily] = entry;
+    const auto &[tag, removable] = entry;
+    const auto &shadowNodeFamily = removable.family;
     if (!shadowNodeFamily) {
       return true;
     }
@@ -99,10 +106,10 @@ std::vector<Tag> UpdatesRegistryManager::handleNodeRemovals(const SurfaceId surf
       registry->removeUnmounted(shadowNodeFamily);
     }
     staticPropsRegistry_->remove(tag);
-    removedTags.push_back(tag);
+    removedViews.push_back({.tag = tag, .reanimatedId = removable.reanimatedId});
     return true;
   });
-  return removedTags;
+  return removedViews;
 }
 
 PropsMap UpdatesRegistryManager::collectProps() {

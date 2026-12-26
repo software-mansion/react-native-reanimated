@@ -41,27 +41,6 @@ void LayoutAnimationsProxyRegistry::surfaceDidMount(const SurfaceId surfaceId) c
   instance->surfaceDidMount(std::nullopt);
 }
 
-void LayoutAnimationsProxyRegistry::viewDidUnmount(
-    const facebook::react::ShadowNode &shadowNode,
-    const int reanimatedId) const {
-  std::shared_ptr<LayoutAnimationsProxy> instance;
-  {
-    const std::lock_guard<std::mutex> lock(instancesMutex_);
-    const auto it = instances_.find(shadowNode.getSurfaceId());
-    if (it == instances_.end()) {
-      return;
-    }
-    instance = it->second;
-  }
-  instance->viewDidUnmount(shadowNode.getTag(), reanimatedId);
-}
-
-void LayoutAnimationsProxyRegistry::viewDidMountAgain(const Tag tag) const {
-  for (const auto &instance : instances()) {
-    instance->viewDidMountAgain(tag);
-  }
-}
-
 void LayoutAnimationsProxyRegistry::pulledSurfacesDidMount(const std::uint64_t dispatch) const {
   for (const auto &instance : instances()) {
     instance->surfaceDidMount(dispatch);
@@ -132,24 +111,19 @@ std::optional<SurfaceId> LayoutAnimationsProxyRegistry::onGestureCancel(const in
 }
 
 // Called outside the updates registry lock: a pull holds the layout animations lock while it reads synchronous props.
-void LayoutAnimationsProxyRegistry::releaseSharedTransitionConfigs(
-    const std::vector<Tag> &removedTags,
+void LayoutAnimationsProxyRegistry::releaseLayoutAnimationConfigs(
+    std::vector<RemovedView> removedViews,
     LayoutAnimationsManager &layoutAnimationsManager) const {
-  if constexpr (!StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
+  if (removedViews.empty()) {
     return;
   }
-  if (removedTags.empty()) {
+  for (const auto &proxy : instances()) {
+    proxy->keepConfigsOfMappedViews(removedViews);
+  }
+  if (removedViews.empty()) {
     return;
   }
-  const auto proxies = instances();
-  std::vector<Tag> released;
-  for (const auto tag : removedTags) {
-    if (std::ranges::none_of(
-            proxies, [tag](const auto &proxy) { return proxy->deferSharedTransitionConfigRelease(tag); })) {
-      released.push_back(tag);
-    }
-  }
-  layoutAnimationsManager.clearSharedTransitionConfigs(released);
+  layoutAnimationsManager.clearConfigs(removedViews);
 }
 
 void LayoutAnimationsProxyRegistry::onSharedTransitionConfigured(const std::vector<Tag> &viewTags) const {
