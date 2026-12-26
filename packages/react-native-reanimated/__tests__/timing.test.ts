@@ -25,6 +25,20 @@ function startTiming(
 }
 
 describe('withTiming', () => {
+  test('eases in and out with a quadratic function by default', () => {
+    const easeInOutQuad = Easing.inOut(Easing.quad) as EasingFunction;
+    const animation = withTiming(1, {
+      duration: 1_000,
+      reduceMotion: ReduceMotion.Never,
+    }) as unknown as TimingAnimation;
+    animation.onStart(animation, 0, START, null);
+
+    for (let elapsed = 0; elapsed < 1_000; elapsed += 1) {
+      animation.onFrame(animation, START + elapsed);
+      expect(animation.current).toBe(easeInOutQuad(elapsed / 1_000));
+    }
+  });
+
   describe('negative runtime', () => {
     test.each([-0.1, -2.6, -5, -9, -9_000])(
       'rebases a first frame %sms before startTime and holds the start value',
