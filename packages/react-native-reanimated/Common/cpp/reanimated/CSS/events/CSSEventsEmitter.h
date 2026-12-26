@@ -3,6 +3,7 @@
 #include <reanimated/CSS/events/CSSEvent.h>
 
 #include <jsi/jsi.h>
+#include <reanimated/Compat/ReactNativeBridging.h>
 #include <reanimated/Compat/ReactNativeCallInvoker.h>
 
 #include <memory>
@@ -21,7 +22,7 @@ class CSSEventsEmitter : public std::enable_shared_from_this<CSSEventsEmitter> {
  public:
   explicit CSSEventsEmitter(const std::shared_ptr<facebook::react::CallInvoker> &jsInvoker);
 
-  void setEmitFunction(std::shared_ptr<facebook::jsi::Function> emitFunction);
+  void setEmitFunction(facebook::jsi::Runtime &rt, facebook::jsi::Function emitFunction);
   void invalidate();
 
   void emit(CSSEvent event);
@@ -30,7 +31,9 @@ class CSSEventsEmitter : public std::enable_shared_from_this<CSSEventsEmitter> {
   const std::shared_ptr<facebook::react::CallInvoker> jsInvoker_;
 
   std::mutex mutex_;
-  std::shared_ptr<facebook::jsi::Function> emitFunction_;
+  // Weak, because `invalidate` can run after the RN runtime is gone. React
+  // Native owns the function and destroys it together with that runtime.
+  std::weak_ptr<facebook::react::CallbackWrapper> emitFunction_;
   std::vector<CSSEvent> pending_;
 
   void scheduleDrain();
