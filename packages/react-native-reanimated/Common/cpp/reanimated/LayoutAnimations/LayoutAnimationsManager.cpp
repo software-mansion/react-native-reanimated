@@ -140,6 +140,23 @@ void LayoutAnimationsManager::clearSharedTransitionConfigs(const std::vector<Tag
   }
 }
 
+void LayoutAnimationsManager::clearConfigs(const std::vector<RemovedView> &removedViews) {
+  const auto lock = lockAndFlushConfigUpdates();
+  const auto sharedTransitionLock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
+  for (const auto &[tag, reanimatedId] : removedViews) {
+    clearLayoutAnimationConfig(tag);
+    sharedTransitions_.erase(tag);
+    progressSharedTransitions_.erase(tag);
+    sharedTransitionManager_->eraseName(tag);
+    if (reanimatedId) {
+      enteringAnimationsForNativeID_.erase(*reanimatedId);
+      sharedTransitionsForNativeID_.erase(*reanimatedId);
+      progressSharedTransitionsForNativeID_.erase(*reanimatedId);
+      sharedTransitionManager_->nativeIDToName_.erase(*reanimatedId);
+    }
+  }
+}
+
 bool LayoutAnimationsManager::startLayoutAnimation(
     jsi::Runtime &rt,
     const int tag,

@@ -4,6 +4,7 @@
 #include <reanimated/CSS/registries/StaticPropsRegistry.h>
 
 #include <reanimated/Fabric/MountedRootsRegistry.h>
+#include <reanimated/Fabric/RemovedView.h>
 #include <reanimated/Fabric/ShadowTreeCloner.h>
 #include <reanimated/Fabric/updates/UpdatesRegistry.h>
 
@@ -48,9 +49,9 @@ class UpdatesRegistryManager {
   bool shouldCommitAfterPause();
   void cancelCommitAfterPause();
 
-  void markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode);
+  void markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode, std::optional<int> reanimatedId);
   void unmarkNodeAsRemovable(Tag viewTag);
-  std::vector<Tag> handleNodeRemovals(SurfaceId surfaceId);
+  std::vector<RemovedView> handleNodeRemovals(SurfaceId surfaceId);
   PropsMap collectProps();
   void mergeRegistryProps(Tag viewTag, folly::dynamic &target);
   std::optional<folly::dynamic> getRegistryProp(Tag viewTag, const char *propName) const;
@@ -65,7 +66,11 @@ class UpdatesRegistryManager {
 #endif
 
  private:
-  using RemovableShadowNodes = std::unordered_map<Tag, ShadowNodeFamily::Shared>;
+  struct RemovableShadowNode {
+    ShadowNodeFamily::Shared family;
+    std::optional<int> reanimatedId;
+  };
+  using RemovableShadowNodes = std::unordered_map<Tag, RemovableShadowNode>;
 
   mutable std::mutex mutex_;
   std::atomic<bool> isPaused_;

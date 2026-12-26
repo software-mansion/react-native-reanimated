@@ -109,8 +109,6 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
   jsi::Value setDynamicFeatureFlag(jsi::Runtime &rt, const std::string &name, bool value);
 
   jsi::Value configureLayoutAnimationBatch(jsi::Runtime &rt, const jsi::Array &layoutAnimationsBatch);
-  void layoutAnimationViewDidUnmount(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper, int reanimatedId);
-  void layoutAnimationViewDidMountAgain(Tag viewTag);
   void setShouldAnimateExiting(jsi::Runtime &rt, Tag viewTag, bool shouldAnimate);
 
   bool isAnyHandlerWaitingForEvent(const std::string &eventName, const int emitterReactTag);
@@ -145,7 +143,7 @@ class ReanimatedModuleProxy : public std::enable_shared_from_this<ReanimatedModu
 
   void setViewStyle(jsi::Runtime &rt, Tag viewTag, const jsi::Value &viewStyle);
 
-  void markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper);
+  void markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper, const jsi::Value &reanimatedId);
   void unmarkNodeAsRemovable(jsi::Runtime &rt, Tag viewTag);
 
   void registerCSSKeyframes(

@@ -24,7 +24,7 @@ import type {
 } from './springUtils';
 import {
   checkIfConfigIsValid,
-  initialEnergyOf,
+  getEnergy,
   isAnimationTerminatingCalculation,
   LARGEST_SPRING_STEP_MS,
   springStartOf,
@@ -116,10 +116,8 @@ export const withSpring = ((
       const v0 = velocity as number;
       const x0 = current - toValue;
 
-      const { zeta, omega0, omega1 } = animation;
-
       const { displacement, velocity: newVelocity } = springStateAt(
-        { zeta, omega0, omega1 },
+        animation,
         x0,
         v0,
         t
@@ -178,21 +176,21 @@ export const withSpring = ((
         animation.zeta = previousAnimation?.zeta || 0;
         animation.omega0 = previousAnimation?.omega0 || 0;
         animation.omega1 = previousAnimation?.omega1 || 0;
-        animation.initialEnergy = initialEnergyOf(x0, config.stiffness, config);
-      } else {
-        const { x0, v0, resolved, initialEnergy } = springStartOf(
-          config,
-          toValueNum,
-          value,
-          velocity
+        animation.initialEnergy = getEnergy(
+          x0,
+          config.velocity,
+          config.stiffness,
+          config.mass
         );
-        animation.startValue = x0;
-        animation.velocity = v0;
-        animation.zeta = resolved.zeta;
-        animation.omega0 = resolved.omega0;
-        animation.omega1 = resolved.omega1;
-        config.stiffness = resolved.stiffness;
-        animation.initialEnergy = initialEnergy;
+      } else {
+        const springStart = springStartOf(config, toValueNum, value, velocity);
+        animation.startValue = springStart.x0;
+        animation.velocity = springStart.v0;
+        animation.zeta = springStart.zeta;
+        animation.omega0 = springStart.omega0;
+        animation.omega1 = springStart.omega1;
+        animation.initialEnergy = springStart.initialEnergy;
+        config.stiffness = springStart.stiffness;
       }
 
       animation.previousLastTimestamp = previousAnimation?.lastTimestamp;
@@ -227,7 +225,7 @@ export const withSpring = ((
       initialEnergy: 0,
       reduceMotion: getReduceMotionForAnimation(config.reduceMotion),
     } as SpringAnimation;
-    const nativeTiming = describeNativeSpring(toValue, config, callback);
+    const nativeTiming = describeNativeSpring?.(toValue, config, callback);
     if (nativeTiming) {
       animation.__nativeTiming = nativeTiming;
     }

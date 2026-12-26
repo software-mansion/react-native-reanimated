@@ -49,14 +49,6 @@ class JSReanimated implements IReanimatedModule {
     // no-op
   }
 
-  layoutAnimationViewDidUnmount() {
-    // no-op
-  }
-
-  layoutAnimationViewDidMountAgain() {
-    // no-op
-  }
-
   setShouldAnimateExitingForTag() {
     // no-op
   }
@@ -288,7 +280,10 @@ class JSReanimated implements IReanimatedModule {
     return shadowNodeWrapper;
   }
 
-  markNodeAsRemovable(_shadowNodeWrapper: ShadowNodeWrapper): void {
+  markNodeAsRemovable(
+    _shadowNodeWrapper: ShadowNodeWrapper,
+    _reanimatedID?: number
+  ): void {
     throw new Error(
       '[Reanimated] markNodeAsRemovable is not available in JSReanimated.'
     );

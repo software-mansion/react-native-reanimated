@@ -5,7 +5,3 @@
  * touch target for them.
  */
 export const svgHitTestResponder: (() => boolean) | undefined = undefined;
-
-export function useRemovalReportRef() {
-  return null;
-}

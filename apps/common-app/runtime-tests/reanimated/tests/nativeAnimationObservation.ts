@@ -173,12 +173,13 @@ export function testHookOf<TName extends keyof NativeAnimationTestHooks>(
 /**
  * The number of layout animation builds on the UI runtime that wait for their
  * frame-driven start or their release. The UI runtime gets the layout
- * animations manager with the first layout animation config.
+ * animations manager with the first layout animation config, and the manager
+ * keeps builds only when a native layout flag is on.
  */
 export function pendingBuildCountOf(): number {
   return runOnUISync(() => {
     'worklet';
-    if (global.LayoutAnimationsManager === undefined) {
+    if (!hasNativeLayoutRoute || global.LayoutAnimationsManager === undefined) {
       return 0;
     }
     const { pendingBuildCount } = global.LayoutAnimationsManager as {

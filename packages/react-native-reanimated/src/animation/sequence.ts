@@ -176,7 +176,7 @@ export function withSequence(
         callback,
         reduceMotion: getReduceMotionForAnimation(reduceMotion),
       } as SequenceAnimation;
-      const nativeTiming = joinNativeTimings(animations, reduceMotion);
+      const nativeTiming = joinNativeTimings?.(animations, reduceMotion);
       if (nativeTiming) {
         animation.__nativeTiming = nativeTiming;
       }

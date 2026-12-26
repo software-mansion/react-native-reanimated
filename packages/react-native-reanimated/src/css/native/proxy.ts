@@ -21,8 +21,11 @@ export function setCSSEventHandler(handler: CSSEventHandler) {
   ReanimatedModule.setCSSEventHandler(handler);
 }
 
-export function markNodeAsRemovable(shadowNodeWrapper: ShadowNodeWrapper) {
-  ReanimatedModule.markNodeAsRemovable(shadowNodeWrapper);
+export function markNodeAsRemovable(
+  shadowNodeWrapper: ShadowNodeWrapper,
+  reanimatedID?: number
+) {
+  ReanimatedModule.markNodeAsRemovable(shadowNodeWrapper, reanimatedID);
 }
 
 export function unmarkNodeAsRemovable(viewTag: number) {

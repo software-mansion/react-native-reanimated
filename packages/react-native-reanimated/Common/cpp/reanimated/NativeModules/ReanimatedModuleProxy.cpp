@@ -848,21 +848,6 @@ jsi::Value ReanimatedModuleProxy::configureLayoutAnimationBatch(
   return jsi::Value::undefined();
 }
 
-void ReanimatedModuleProxy::layoutAnimationViewDidUnmount(
-    jsi::Runtime &rt,
-    const jsi::Value &shadowNodeWrapper,
-    const int reanimatedId) {
-  if (layoutAnimationsProxyRegistry_) {
-    layoutAnimationsProxyRegistry_->viewDidUnmount(*shadowNodeFromValue(rt, shadowNodeWrapper), reanimatedId);
-  }
-}
-
-void ReanimatedModuleProxy::layoutAnimationViewDidMountAgain(const Tag viewTag) {
-  if (layoutAnimationsProxyRegistry_) {
-    layoutAnimationsProxyRegistry_->viewDidMountAgain(viewTag);
-  }
-}
-
 void ReanimatedModuleProxy::setShouldAnimateExiting(jsi::Runtime &, Tag viewTag, bool shouldAnimate) {
   layoutAnimationsManager_->setShouldAnimateExiting(viewTag, shouldAnimate);
 }
@@ -898,10 +883,14 @@ void ReanimatedModuleProxy::setViewStyle(jsi::Runtime &rt, Tag viewTag, const js
   staticPropsRegistry_->set(rt, viewTag, viewStyle);
 }
 
-void ReanimatedModuleProxy::markNodeAsRemovable(jsi::Runtime &rt, const jsi::Value &shadowNodeWrapper) {
+void ReanimatedModuleProxy::markNodeAsRemovable(
+    jsi::Runtime &rt,
+    const jsi::Value &shadowNodeWrapper,
+    const jsi::Value &reanimatedId) {
   auto shadowNode = shadowNodeFromValue(rt, shadowNodeWrapper);
   auto lock = updatesRegistryManager_->lock();
-  updatesRegistryManager_->markNodeAsRemovable(shadowNode);
+  updatesRegistryManager_->markNodeAsRemovable(
+      shadowNode, reanimatedId.isNumber() ? std::optional(static_cast<int>(reanimatedId.asNumber())) : std::nullopt);
 }
 
 void ReanimatedModuleProxy::unmarkNodeAsRemovable(jsi::Runtime &, Tag viewTag) {
@@ -1904,16 +1893,6 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
       });
 
   methods.addMethod(
-      "layoutAnimationViewDidUnmount",
-      [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper, int reanimatedId) {
-        self.layoutAnimationViewDidUnmount(rt, shadowNodeWrapper, reanimatedId);
-      });
-
-  methods.addMethod("layoutAnimationViewDidMountAgain", [](jsi::Runtime &, ReanimatedModuleProxy &self, Tag viewTag) {
-    self.layoutAnimationViewDidMountAgain(viewTag);
-  });
-
-  methods.addMethod(
       "configureLayoutAnimationBatch",
       [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Array &layoutAnimationsBatch) {
         self.configureLayoutAnimationBatch(rt, layoutAnimationsBatch);
@@ -1935,9 +1914,11 @@ jsi::Object ReanimatedModuleProxy::toOptimizedObject(jsi::Runtime &rt) {
   });
 
   methods.addMethod(
-      "markNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, const jsi::Value &shadowNodeWrapper) {
-        self.markNodeAsRemovable(rt, shadowNodeWrapper);
-      });
+      "markNodeAsRemovable",
+      [](jsi::Runtime &rt,
+         ReanimatedModuleProxy &self,
+         const jsi::Value &shadowNodeWrapper,
+         const jsi::Value &reanimatedId) { self.markNodeAsRemovable(rt, shadowNodeWrapper, reanimatedId); });
 
   methods.addMethod("unmarkNodeAsRemovable", [](jsi::Runtime &rt, ReanimatedModuleProxy &self, Tag viewTag) {
     self.unmarkNodeAsRemovable(rt, viewTag);

@@ -136,7 +136,9 @@ export function withStyleAnimation(
           );
           if (finished) {
             currentStyleAnimation.finished = true;
-            callLeafCallback(currentStyleAnimation, true);
+            if (currentStyleAnimation.callback) {
+              callLeafCallback(currentStyleAnimation, true);
+            }
           } else {
             stillGoing = true;
           }
@@ -291,7 +293,10 @@ export function withStyleAnimation(
           } else {
             const currentStyleAnimation: AnimationObject =
               currentAnimation as AnimationObject;
-            if (!currentStyleAnimation.finished) {
+            if (
+              !currentStyleAnimation.finished &&
+              currentStyleAnimation.callback
+            ) {
               callLeafCallback(currentStyleAnimation, false);
             }
           }

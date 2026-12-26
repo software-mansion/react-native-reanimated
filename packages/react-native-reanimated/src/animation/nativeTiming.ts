@@ -55,16 +55,14 @@ function nativeTargetOf(
 ): number | string | undefined {
   'worklet';
   const isPlayable =
-    DESCRIBES_NATIVE_TIMING &&
-    callback === undefined &&
-    !getReduceMotionFromConfig(reduceMotion);
+    callback === undefined && !getReduceMotionFromConfig(reduceMotion);
   return isPlayable &&
     (typeof toValue === 'number' || typeof toValue === 'string')
     ? toValue
     : undefined;
 }
 
-export function describeNativeTiming(
+function describeTiming(
   toValue: AnimatableValue,
   {
     duration,
@@ -97,7 +95,7 @@ export function describeNativeTiming(
   };
 }
 
-export function describeNativeSpring(
+function describeSpring(
   toValue: AnimatableValue,
   config: DefaultSpringConfig & SpringConfigInner,
   callback: AnimationCallback | undefined
@@ -135,15 +133,12 @@ export function describeNativeSpring(
  * A negative delay starts the animation at once, so each wrapper counts as no
  * less than zero.
  */
-export function delayNativeTiming(
+function delayTiming(
   delayMs: number,
   nextAnimation: AnimationObject,
   reduceMotion: ReduceMotion | undefined
 ): NativeTimingDescription | undefined {
   'worklet';
-  if (!DESCRIBES_NATIVE_TIMING) {
-    return undefined;
-  }
   const nativeTiming = nextAnimation.__nativeTiming;
   if (!nativeTiming || getReduceMotionFromConfig(reduceMotion)) {
     return undefined;
@@ -162,12 +157,12 @@ export function delayNativeTiming(
  * sequence. A sequence that starts with a hold has no result: the frame driver
  * runs the last part of the sequence during that hold.
  */
-export function joinNativeTimings(
+function joinTimings(
   animations: AnimationObject[],
   reduceMotion: ReduceMotion | undefined
 ): NativeTimingDescription | undefined {
   'worklet';
-  if (!DESCRIBES_NATIVE_TIMING || getReduceMotionFromConfig(reduceMotion)) {
+  if (getReduceMotionFromConfig(reduceMotion)) {
     return undefined;
   }
   const phases: NativeTimingDescription['phases'] = [];
@@ -182,3 +177,18 @@ export function joinNativeTimings(
   }
   return phases[0].kind === 'hold' ? undefined : { phases };
 }
+
+// Without a native layout flag these are undefined, so an animation neither
+// calls them nor takes them in its closure.
+export const describeNativeTiming = DESCRIBES_NATIVE_TIMING
+  ? describeTiming
+  : undefined;
+export const describeNativeSpring = DESCRIBES_NATIVE_TIMING
+  ? describeSpring
+  : undefined;
+export const delayNativeTiming = DESCRIBES_NATIVE_TIMING
+  ? delayTiming
+  : undefined;
+export const joinNativeTimings = DESCRIBES_NATIVE_TIMING
+  ? joinTimings
+  : undefined;

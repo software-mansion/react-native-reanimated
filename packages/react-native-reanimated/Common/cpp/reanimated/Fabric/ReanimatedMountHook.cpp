@@ -38,13 +38,13 @@ void ReanimatedMountHook::shadowTreeDidMount(
   ReanimatedSystraceSection s("ReanimatedMountHook::shadowTreeDidMount");
 
   if constexpr (StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
-    std::vector<Tag> removedTags;
+    std::vector<RemovedView> removedViews;
     {
       auto lock = updatesRegistryManager_->lock();
       mountedRootsRegistry_->set(rootShadowNode);
-      removedTags = updatesRegistryManager_->handleNodeRemovals(rootShadowNode->getSurfaceId());
+      removedViews = updatesRegistryManager_->handleNodeRemovals(rootShadowNode->getSurfaceId());
     }
-    releaseSharedTransitionConfigs(removedTags);
+    releaseLayoutAnimationConfigs(removedViews);
     return;
   }
 
@@ -55,7 +55,7 @@ void ReanimatedMountHook::shadowTreeDidMount(
   auto reaShadowNode = std::reinterpret_pointer_cast<const ReanimatedCommitShadowNode>(rootShadowNode);
 
   const bool isReanimatedMount = reaShadowNode->hasReanimatedMountTrait();
-  std::vector<Tag> removedTags;
+  std::vector<RemovedView> removedViews;
 
   {
     auto lock = updatesRegistryManager_->lock();
@@ -65,7 +65,7 @@ void ReanimatedMountHook::shadowTreeDidMount(
     // animations run every mount carries the mount trait, so returning early here
     // would skip removals for the whole animation and leak unmounted nodes if the
     // tree is torn down mid-animation.
-    removedTags = updatesRegistryManager_->handleNodeRemovals(rootShadowNode->getSurfaceId());
+    removedViews = updatesRegistryManager_->handleNodeRemovals(rootShadowNode->getSurfaceId());
 
     if (!isReanimatedMount) {
       // When a commit from React Native has finished, we reset the skip commit
@@ -77,13 +77,13 @@ void ReanimatedMountHook::shadowTreeDidMount(
     }
   }
 
-  releaseSharedTransitionConfigs(removedTags);
+  releaseLayoutAnimationConfigs(removedViews);
 }
 
-// Only after the mount: the pull that deletes a shared transition source still reads its config.
-void ReanimatedMountHook::releaseSharedTransitionConfigs(const std::vector<Tag> &removedTags) const {
+// Only after the mount: the pull that deletes a view still reads its configs.
+void ReanimatedMountHook::releaseLayoutAnimationConfigs(const std::vector<RemovedView> &removedViews) const {
   if (layoutAnimationsProxyRegistry_) {
-    layoutAnimationsProxyRegistry_->releaseSharedTransitionConfigs(removedTags, *layoutAnimationsManager_);
+    layoutAnimationsProxyRegistry_->releaseLayoutAnimationConfigs(removedViews, *layoutAnimationsManager_);
   }
 }
 
