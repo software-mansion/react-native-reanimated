@@ -16,6 +16,8 @@ import { Button, View, type ViewProps } from 'react-native';
 
 import type { EntryOrExitLayoutType } from '../src';
 import Animated, { BounceOut, FadeIn, FadeOut } from '../src';
+import { snapshots } from '../src/layoutReanimation/web/componentStyle';
+import { addHTMLMutationObserver } from '../src/layoutReanimation/web/domUtils';
 
 function Example({
   initialVisible = false,
@@ -84,6 +86,44 @@ const AnimatedAnimatableRefWrapper =
 const AnimatedSvgWrapper = Animated.createAnimatedComponent(SvgWrapper);
 
 describe('Layout Animations', () => {
+  test('runs exit cleanup after the reattached clone was removed', async () => {
+    addHTMLMutationObserver();
+
+    const parent = document.createElement('div');
+    const ancestor = document.createElement('div');
+    const clone = Object.assign(document.createElement('div'), {
+      isDummy: true,
+    });
+    const onAnimationEnd = jest.fn();
+    clone.onanimationend = onAnimationEnd;
+    snapshots.set(clone, {
+      top: 0,
+      left: 0,
+      width: 10,
+      height: 10,
+      scrollOffsets: { scrollTopOffset: 0, scrollLeftOffset: 0 },
+    });
+
+    ancestor.appendChild(clone);
+    parent.appendChild(ancestor);
+    document.body.appendChild(parent);
+    try {
+      ancestor.remove();
+      await Promise.resolve();
+      expect(clone.parentNode).toBe(parent);
+
+      // Simulate another cleanup removing the clone before the queued event.
+      clone.remove();
+      const event = new Event('animationend') as AnimationEvent;
+      clone.onanimationend?.(event);
+
+      expect(onAnimationEnd).toHaveBeenCalledTimes(1);
+      expect(onAnimationEnd).toHaveBeenCalledWith(event);
+    } finally {
+      parent.remove();
+    }
+  });
+
   describe.each([
     ['without StrictMode', false],
     ['with StrictMode', true],
