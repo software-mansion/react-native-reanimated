@@ -157,7 +157,9 @@ function reattachElementToAncestor(child: ReanimatedHTMLElement, parent: Node) {
   const originalOnAnimationEnd = child.onanimationend;
 
   child.onanimationend = function (event: AnimationEvent) {
-    parent.removeChild(child);
+    if (child.parentNode === parent) {
+      parent.removeChild(child);
+    }
 
     // Given that this function overrides onAnimationEnd, it won't be null
     originalOnAnimationEnd?.call(this, event);
