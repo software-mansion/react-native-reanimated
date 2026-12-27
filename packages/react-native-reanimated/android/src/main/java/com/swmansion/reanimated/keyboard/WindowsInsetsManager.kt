@@ -75,12 +75,27 @@ class WindowsInsetsManager(
         insets: WindowInsetsCompat,
     ): WindowInsetsCompat {
         val defaultInsets = ViewCompat.onApplyWindowInsets(view, insets)
-        if (mKeyboard.getState() == KeyboardState.OPEN) {
-            mKeyboard.updateHeight(insets, mIsNavigationBarTranslucent)
-            mNotifyAboutKeyboardChange.call()
+        // While an IME animation is about to start or running, its callback reports the change.
+        if (!mKeyboard.isAnimating()) {
+            val isOpen = mKeyboard.getState() == KeyboardState.OPEN
+            if (isOpen && mKeyboard.heightOf(insets, mIsNavigationBarTranslucent) <= 0) {
+                // For one frame, a cancelled keyboard animation can show a height of 0.
+                // Apply it only if it is still 0, with no animation, on the next frame.
+                view.postOnAnimation(::applyInsetsWithoutAnimation)
+            } else if (mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)) {
+                mNotifyAboutKeyboardChange.call()
+            }
         }
         setWindowInsets(defaultInsets)
         return defaultInsets
+    }
+
+    private fun applyInsetsWithoutAnimation() {
+        val rootView = getCurrentActivity()?.window?.decorView ?: return
+        val insets = ViewCompat.getRootWindowInsets(rootView) ?: return
+        if (mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)) {
+            mNotifyAboutKeyboardChange.call()
+        }
     }
 
     private fun setWindowInsets(insets: WindowInsetsCompat) {

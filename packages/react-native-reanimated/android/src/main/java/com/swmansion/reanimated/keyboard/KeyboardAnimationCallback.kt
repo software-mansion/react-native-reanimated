@@ -14,6 +14,12 @@ class KeyboardAnimationCallback(
 
     private var mPendingStartDispatch = false
 
+    override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+        if (isKeyboardAnimation(animation)) {
+            mKeyboard.onAnimationPrepare()
+        }
+    }
+
     override fun onStart(
         animation: WindowInsetsAnimationCompat,
         bounds: WindowInsetsAnimationCompat.BoundsCompat,
