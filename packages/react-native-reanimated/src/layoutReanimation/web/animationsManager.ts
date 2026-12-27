@@ -5,7 +5,6 @@ import type {
   AnimatedComponentProps,
   LayoutAnimationStaticContext,
 } from '../../createAnimatedComponent/commonTypes';
-import { EasingNameSymbol } from '../../Easing';
 import type { ReanimatedHTMLElement } from '../../ReanimatedModule/js-reanimated';
 import { Keyframe } from '../animationBuilder';
 import type { TransitionData } from './animationParser';
@@ -30,6 +29,7 @@ import {
   createCustomKeyFrameAnimation,
 } from './createAnimation';
 import { areDOMRectsEqual } from './domUtils';
+import { getEasingName } from './Easing';
 
 function chooseConfig<ComponentProps extends Record<string, unknown>>(
   animationType: LayoutAnimationType,
@@ -290,10 +290,8 @@ export function tryActivateLayoutTransition<
     scaleX: snapshot.width / rect.width,
     scaleY: snapshot.height / rect.height,
     reversed: false, // This field is used only in `SequencedTransition`, so by default it will be false
-    easingX:
-      (props.layout as CustomConfig).easingXV?.[EasingNameSymbol] ?? 'ease',
-    easingY:
-      (props.layout as CustomConfig).easingYV?.[EasingNameSymbol] ?? 'ease',
+    easingX: getEasingName((props.layout as CustomConfig).easingXV) ?? 'ease',
+    easingY: getEasingName((props.layout as CustomConfig).easingYV) ?? 'ease',
     entering: enteringAnimation,
     exiting: exitingAnimation,
   };

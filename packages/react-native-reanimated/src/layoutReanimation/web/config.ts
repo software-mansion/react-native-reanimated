@@ -64,9 +64,8 @@ export interface AnimationConfig {
   startsFromCurrentValues?: boolean;
 }
 
-export interface EasingType {
+interface EasingType {
   (): number;
-  [EasingNameSymbol: symbol]: string;
 }
 
 export interface CustomConfig {
