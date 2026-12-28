@@ -20,6 +20,9 @@ class WindowsInsetsManager(
     private var mIsStatusBarTranslucent = false
     private var mIsNavigationBarTranslucent = false
 
+    // Changes when observation starts or stops, so an update posted earlier can tell it's stale.
+    private var mObservationId = 0
+
     private val missingContextErrorMsg = "Unable to get reference to react activity"
 
     private fun getCurrentActivity(): Activity? = mReactContext.get()?.currentActivity
@@ -31,6 +34,8 @@ class WindowsInsetsManager(
     ) {
         mIsStatusBarTranslucent = isStatusBarTranslucent
         mIsNavigationBarTranslucent = isNavigationBarTranslucent
+        mObservationId++
+        mKeyboard.resetAnimationState()
         updateWindowDecor(false)
 
         val currentActivity = getCurrentActivity()
@@ -45,6 +50,8 @@ class WindowsInsetsManager(
     }
 
     fun stopObservingChanges() {
+        mObservationId++
+        mKeyboard.resetAnimationState()
         updateWindowDecor(!mIsStatusBarTranslucent && !mIsNavigationBarTranslucent)
         updateInsets(0, 0)
 
@@ -75,12 +82,40 @@ class WindowsInsetsManager(
         insets: WindowInsetsCompat,
     ): WindowInsetsCompat {
         val defaultInsets = ViewCompat.onApplyWindowInsets(view, insets)
-        if (mKeyboard.getState() == KeyboardState.OPEN) {
-            mKeyboard.updateHeight(insets, mIsNavigationBarTranslucent)
-            mNotifyAboutKeyboardChange.call()
+        // While an IME animation is about to start or running, its callback reports the change.
+        if (!mKeyboard.isAnimating()) {
+            val isOpen = mKeyboard.getState() == KeyboardState.OPEN
+            if (isOpen && mKeyboard.heightOf(insets, mIsNavigationBarTranslucent) <= 0) {
+                // For one frame, a cancelled keyboard animation can show a height of 0.
+                // Apply it only if it is still 0, with no animation, on the next frame.
+                val observationId = mObservationId
+                view.postOnAnimation { applyInsetsWithoutAnimation(view, observationId) }
+            } else {
+                applyInsets(insets)
+            }
         }
         setWindowInsets(defaultInsets)
         return defaultInsets
+    }
+
+    private fun applyInsetsWithoutAnimation(
+        view: View,
+        observationId: Int,
+    ) {
+        if (observationId != mObservationId || mKeyboard.isAnimating()) {
+            return
+        }
+        val insets = ViewCompat.getRootWindowInsets(view) ?: return
+        applyInsets(insets)
+    }
+
+    private fun applyInsets(insets: WindowInsetsCompat) {
+        val changed = mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)
+        // While the keyboard is open, listeners hear about every inset change, as before, so a
+        // hook added while it is open gets the current state.
+        if (changed || mKeyboard.getState() == KeyboardState.OPEN) {
+            mNotifyAboutKeyboardChange.call()
+        }
     }
 
     private fun setWindowInsets(insets: WindowInsetsCompat) {
