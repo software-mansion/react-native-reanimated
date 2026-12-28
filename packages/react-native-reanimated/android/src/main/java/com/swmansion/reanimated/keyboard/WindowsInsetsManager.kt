@@ -20,6 +20,9 @@ class WindowsInsetsManager(
     private var mIsStatusBarTranslucent = false
     private var mIsNavigationBarTranslucent = false
 
+    // Changes when observation starts or stops, so an update posted earlier can tell it's stale.
+    private var mObservationId = 0
+
     private val missingContextErrorMsg = "Unable to get reference to react activity"
 
     private fun getCurrentActivity(): Activity? = mReactContext.get()?.currentActivity
@@ -31,6 +34,7 @@ class WindowsInsetsManager(
     ) {
         mIsStatusBarTranslucent = isStatusBarTranslucent
         mIsNavigationBarTranslucent = isNavigationBarTranslucent
+        mObservationId++
         mKeyboard.resetAnimationState()
         updateWindowDecor(false)
 
@@ -46,6 +50,7 @@ class WindowsInsetsManager(
     }
 
     fun stopObservingChanges() {
+        mObservationId++
         mKeyboard.resetAnimationState()
         updateWindowDecor(!mIsStatusBarTranslucent && !mIsNavigationBarTranslucent)
         updateInsets(0, 0)
@@ -83,7 +88,8 @@ class WindowsInsetsManager(
             if (isOpen && mKeyboard.heightOf(insets, mIsNavigationBarTranslucent) <= 0) {
                 // For one frame, a cancelled keyboard animation can show a height of 0.
                 // Apply it only if it is still 0, with no animation, on the next frame.
-                view.postOnAnimation(::applyInsetsWithoutAnimation)
+                val observationId = mObservationId
+                view.postOnAnimation { applyInsetsWithoutAnimation(view, observationId) }
             } else if (mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)) {
                 mNotifyAboutKeyboardChange.call()
             }
@@ -92,9 +98,14 @@ class WindowsInsetsManager(
         return defaultInsets
     }
 
-    private fun applyInsetsWithoutAnimation() {
-        val rootView = getCurrentActivity()?.window?.decorView ?: return
-        val insets = ViewCompat.getRootWindowInsets(rootView) ?: return
+    private fun applyInsetsWithoutAnimation(
+        view: View,
+        observationId: Int,
+    ) {
+        if (observationId != mObservationId || mKeyboard.isAnimating()) {
+            return
+        }
+        val insets = ViewCompat.getRootWindowInsets(view) ?: return
         if (mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)) {
             mNotifyAboutKeyboardChange.call()
         }
