@@ -76,6 +76,15 @@ class Keyboard {
         mHeight = keyboardHeight
     }
 
+    /**
+     * Forgets animations from an earlier observation. Its callback is gone, so their start or end
+     * may never arrive.
+     */
+    fun resetAnimationState() {
+        mIsAnimationPrepared = false
+        mActiveTransitionCounter = 0
+    }
+
     fun onAnimationPrepare() {
         mIsAnimationPrepared = true
     }

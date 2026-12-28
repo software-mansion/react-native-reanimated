@@ -31,6 +31,7 @@ class WindowsInsetsManager(
     ) {
         mIsStatusBarTranslucent = isStatusBarTranslucent
         mIsNavigationBarTranslucent = isNavigationBarTranslucent
+        mKeyboard.resetAnimationState()
         updateWindowDecor(false)
 
         val currentActivity = getCurrentActivity()
@@ -45,6 +46,7 @@ class WindowsInsetsManager(
     }
 
     fun stopObservingChanges() {
+        mKeyboard.resetAnimationState()
         updateWindowDecor(!mIsStatusBarTranslucent && !mIsNavigationBarTranslucent)
         updateInsets(0, 0)
 
