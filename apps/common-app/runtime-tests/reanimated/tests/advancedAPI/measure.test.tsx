@@ -11,7 +11,6 @@ import Animated, {
   useAnimatedStyle,
   useFrameCallback,
   useSharedValue,
-  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
@@ -20,10 +19,12 @@ import {
   describe,
   expect,
   getSharedValue,
+  notify,
   registerValue,
   render,
   test,
-  wait,
+  waitForNotification,
+  waitForNotifications,
 } from '../../../ReJest/RuntimeTestsApi';
 import { ComparisonMode } from '../../../ReJest/types';
 
@@ -35,6 +36,7 @@ const DEFAULT_STYLE = {
   left: 0,
 };
 const DEFAULT_PARENT_MARGIN = 50;
+const PARENT_BORDER = 2;
 
 type TestCase = {
   initialStyle: AnimatableValueObject;
@@ -46,6 +48,18 @@ type TestCase = {
 describe('Test measuring component before and after animation of the component and its parent', () => {
   const INITIAL_MEASURE = 'INITIAL_MEASURE';
   const FINAL_MEASURE = 'FINAL_MEASURE';
+  const INITIAL_MEASURED = 'INITIAL_MEASURED';
+  const FINAL_MEASURED = 'FINAL_MEASURED';
+  const readMeasurement = async (name: string) => {
+    const measured = (await getSharedValue(
+      name
+    )) as unknown as MeasuredDimensions | null;
+    if (measured === null) {
+      throw new Error(`measure returned null for ${name}`);
+    }
+    return measured;
+  };
+
   const MeasuredComponent = ({
     initialStyle,
     finalStyle,
@@ -72,24 +86,31 @@ describe('Test measuring component before and after animation of the component a
     });
 
     useEffect(() => {
-      setTimeout(() => {
-        scheduleOnUI(() => {
-          measuredInitial.value = measure(ref);
-        });
-      }, 50);
-    });
+      scheduleOnUI(() => {
+        measuredInitial.value = measure(ref);
+        notify(INITIAL_MEASURED);
 
-    useEffect(() => {
-      styleSV.value = withDelay(
-        400,
-        withTiming(finalStyle, { duration: 300 }, () => {
-          measuredFinal.value = measure(ref);
-        })
-      );
-      parentMarginSV.value = withDelay(
-        400,
-        withTiming(finalParentMargin, { duration: 200 }, () => {})
-      );
+        // The animations start here, after the initial measurement, so the
+        // initial measurement cannot see a view that is already animating.
+        styleSV.value = withTiming(
+          finalStyle,
+          { duration: 300 },
+          (finished) => {
+            if (!finished) {
+              return;
+            }
+            // The callback runs before the last frame of the animation is
+            // committed, so the final layout is there one frame later.
+            requestAnimationFrame(() => {
+              measuredFinal.value = measure(ref);
+              notify(FINAL_MEASURED);
+            });
+          }
+        );
+        parentMarginSV.value = withTiming(finalParentMargin, {
+          duration: 200,
+        });
+      });
     });
 
     return (
@@ -165,78 +186,77 @@ describe('Test measuring component before and after animation of the component a
         />
       );
 
-      await wait(1000);
+      await waitForNotifications([INITIAL_MEASURED, FINAL_MEASURED]);
 
-      const measuredInitial = (await getSharedValue(
-        INITIAL_MEASURE
-      )) as unknown as MeasuredDimensions;
-      const measuredFinal = (await getSharedValue(
-        FINAL_MEASURE
-      )) as unknown as MeasuredDimensions;
+      const measuredInitial = await readMeasurement(INITIAL_MEASURE);
+      const measuredFinal = await readMeasurement(FINAL_MEASURE);
 
-      // Check the distance from the top
       const finalStyleFull = { ...DEFAULT_STYLE, ...finalStyle };
       const initialStyleFull = { ...DEFAULT_STYLE, ...initialStyle };
 
-      expect(measuredFinal.height).toBeWithinRange(
-        finalStyleFull.height - 2,
-        finalStyleFull.height + 2
+      expect(measuredFinal.height).toBe(
+        finalStyleFull.height,
+        ComparisonMode.PIXEL
       );
-      expect(measuredInitial.height).toBeWithinRange(
-        initialStyleFull.height - 2,
-        initialStyleFull.height + 2
+      expect(measuredInitial.height).toBe(
+        initialStyleFull.height,
+        ComparisonMode.PIXEL
       );
-      expect(measuredFinal.width).toBeWithinRange(
-        finalStyleFull.width - 2,
-        finalStyleFull.width + 2
+      expect(measuredFinal.width).toBe(
+        finalStyleFull.width,
+        ComparisonMode.PIXEL
       );
-      expect(measuredInitial.width).toBeWithinRange(
-        initialStyleFull.width - 2,
-        initialStyleFull.width + 2
+      expect(measuredInitial.width).toBe(
+        initialStyleFull.width,
+        ComparisonMode.PIXEL
       );
 
       const expectedFinalDistanceFromLeft =
-        finalStyleFull.margin + finalStyleFull.left;
+        PARENT_BORDER + finalStyleFull.margin + finalStyleFull.left;
       const expectedInitialDistanceFromLeft =
-        initialStyleFull.margin + initialStyleFull.left;
+        PARENT_BORDER + initialStyleFull.margin + initialStyleFull.left;
 
-      expect(measuredFinal.x).toBeWithinRange(
-        expectedFinalDistanceFromLeft - 3,
-        expectedFinalDistanceFromLeft + 3
+      expect(measuredFinal.x).toBe(
+        expectedFinalDistanceFromLeft,
+        ComparisonMode.PIXEL
       );
-      expect(measuredInitial.x).toBeWithinRange(
-        expectedInitialDistanceFromLeft - 3,
-        expectedInitialDistanceFromLeft + 3
-      );
-
-      expect(measuredFinal.pageX).toBeWithinRange(
-        expectedFinalDistanceFromLeft + finalParentMargin - 3,
-        expectedFinalDistanceFromLeft + finalParentMargin + 3
-      );
-      expect(measuredInitial.pageX).toBeWithinRange(
-        expectedInitialDistanceFromLeft + initialParentMargin - 3,
-        expectedInitialDistanceFromLeft + initialParentMargin + 3
+      expect(measuredInitial.x).toBe(
+        expectedInitialDistanceFromLeft,
+        ComparisonMode.PIXEL
       );
 
-      // Unfortunately we can't directly verify the distance from the top - it relies on top bar width
-      // Therefore we will check that the differences between initial and final values are valid
-      // And the differences between absolute and relative views -as well
-      const expectedTopDiffRelative =
-        finalStyleFull.top +
-        finalStyleFull.margin -
-        initialStyleFull.top -
-        initialStyleFull.margin;
-      const expectedTopDiffAbsolute =
-        expectedTopDiffRelative + finalParentMargin - initialParentMargin;
-
-      expect(measuredFinal.y - measuredInitial.y).toBeWithinRange(
-        expectedTopDiffRelative - 2,
-        expectedTopDiffRelative + 2
+      expect(measuredFinal.pageX).toBe(
+        expectedFinalDistanceFromLeft + finalParentMargin,
+        ComparisonMode.PIXEL
+      );
+      expect(measuredInitial.pageX).toBe(
+        expectedInitialDistanceFromLeft + initialParentMargin,
+        ComparisonMode.PIXEL
       );
 
-      expect(measuredFinal.pageY - measuredInitial.pageY).toBeWithinRange(
-        expectedTopDiffAbsolute - 2,
-        expectedTopDiffAbsolute + 2
+      const expectedFinalDistanceFromTop =
+        PARENT_BORDER + finalStyleFull.margin + finalStyleFull.top;
+      const expectedInitialDistanceFromTop =
+        PARENT_BORDER + initialStyleFull.margin + initialStyleFull.top;
+
+      expect(measuredFinal.y).toBe(
+        expectedFinalDistanceFromTop,
+        ComparisonMode.PIXEL
+      );
+      expect(measuredInitial.y).toBe(
+        expectedInitialDistanceFromTop,
+        ComparisonMode.PIXEL
+      );
+
+      // `pageY` includes everything above the test component (the safe area
+      // and the status of the test runner), which differs between devices, so
+      // only the change between the two measurements is checked.
+      expect(measuredFinal.pageY - measuredInitial.pageY).toBe(
+        expectedFinalDistanceFromTop -
+          expectedInitialDistanceFromTop +
+          finalParentMargin -
+          initialParentMargin,
+        ComparisonMode.PIXEL
       );
     }
   );
@@ -246,9 +266,16 @@ describe('Test measuring component during the animation', () => {
   const DURATION = 500;
   const FINAL_WIDTH = 300;
   const OBSERVED_WIDTHS_REF = 'OBSERVED_WIDTHS_REF';
+  const SAMPLED_AFTER_END = 'SAMPLED_AFTER_END';
+  // A few frames past the end of the animation, to check that the width stays
+  // at its final value.
+  const AFTER_END = DURATION + 50;
   const TestComponent = () => {
     const width = useSharedValue(0);
-    const observedWidths = useSharedValue<Array<[number, number]>>([]);
+    // Each sample is [measured width, time of the previous frame]. `measure`
+    // in a frame callback returns the layout committed in the previous frame.
+    const observedWidths = useSharedValue<Array<[number | null, number]>>([]);
+    const notified = useSharedValue(false);
     registerValue(OBSERVED_WIDTHS_REF, observedWidths);
     const ref = useAnimatedRef();
 
@@ -259,14 +286,17 @@ describe('Test measuring component during the animation', () => {
           duration: DURATION,
         });
       } else if (timeSinceFirstFrame !== timeSincePreviousFrame) {
-        const observedWidth = measure(ref)?.width;
+        const observedWidth = measure(ref)?.width ?? null;
+        const previousFrameTime =
+          timeSinceFirstFrame - (timeSincePreviousFrame || 0);
         observedWidths.value = [
           ...observedWidths.value,
-          [
-            observedWidth || 0,
-            timeSinceFirstFrame - (timeSincePreviousFrame || 0),
-          ],
+          [observedWidth, previousFrameTime],
         ];
+        if (previousFrameTime >= AFTER_END && !notified.value) {
+          notified.value = true;
+          notify(SAMPLED_AFTER_END);
+        }
       }
     });
 
@@ -283,13 +313,22 @@ describe('Test measuring component during the animation', () => {
 
   test('Test that measurements of withTiming match the expectations', async () => {
     await render(<TestComponent />);
-    await wait(650);
+    await waitForNotification(SAMPLED_AFTER_END);
     const observedWidths =
-      await getSharedValue<Array<[number, number]>>(OBSERVED_WIDTHS_REF);
-    observedWidths.forEach(([width, timeSinceFirstFrame]) => {
+      await getSharedValue<Array<[number | null, number]>>(OBSERVED_WIDTHS_REF);
+    // The last sample was taken after the end of the animation.
+    expect(observedWidths[observedWidths.length - 1][0]).toBe(
+      FINAL_WIDTH,
+      ComparisonMode.PIXEL
+    );
+    observedWidths.forEach(([width, previousFrameTime]) => {
+      expect(width).not.toBeNullable();
+      if (width === null) {
+        return;
+      }
       const expectedWidth = Math.min(
         FINAL_WIDTH,
-        (timeSinceFirstFrame * FINAL_WIDTH) / DURATION
+        (previousFrameTime * FINAL_WIDTH) / DURATION
       );
       expect(width).toBe(expectedWidth, ComparisonMode.PIXEL);
     });
@@ -301,7 +340,7 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     margin: DEFAULT_PARENT_MARGIN,
     borderColor: 'darkseagreen',
-    borderWidth: 2,
+    borderWidth: PARENT_BORDER,
     borderRadius: 10,
   },
   smallBox: {

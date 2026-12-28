@@ -311,8 +311,7 @@ const SUITES: RuntimeTestSuite[] = [
     testSuiteName: 'advanced API',
     importTest: () => {
       require('./tests/advancedAPI/useFrameCallback.test');
-      // TODO: investigate and fix, measure returns null sometimes
-      // require('./tests/advancedAPI/measure.test');
+      require('./tests/advancedAPI/measure.test');
       require('./tests/advancedAPI/staticFeatureFlags.test');
     },
   },
