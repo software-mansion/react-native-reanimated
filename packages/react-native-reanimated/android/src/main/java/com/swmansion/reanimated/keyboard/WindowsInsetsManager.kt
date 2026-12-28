@@ -90,8 +90,8 @@ class WindowsInsetsManager(
                 // Apply it only if it is still 0, with no animation, on the next frame.
                 val observationId = mObservationId
                 view.postOnAnimation { applyInsetsWithoutAnimation(view, observationId) }
-            } else if (mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)) {
-                mNotifyAboutKeyboardChange.call()
+            } else {
+                applyInsets(insets)
             }
         }
         setWindowInsets(defaultInsets)
@@ -106,7 +106,14 @@ class WindowsInsetsManager(
             return
         }
         val insets = ViewCompat.getRootWindowInsets(view) ?: return
-        if (mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)) {
+        applyInsets(insets)
+    }
+
+    private fun applyInsets(insets: WindowInsetsCompat) {
+        val changed = mKeyboard.updateWithoutAnimation(insets, mIsNavigationBarTranslucent)
+        // While the keyboard is open, listeners hear about every inset change, as before, so a
+        // hook added while it is open gets the current state.
+        if (changed || mKeyboard.getState() == KeyboardState.OPEN) {
             mNotifyAboutKeyboardChange.call()
         }
     }
