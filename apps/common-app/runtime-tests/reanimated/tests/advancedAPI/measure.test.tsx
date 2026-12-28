@@ -267,8 +267,8 @@ describe('Test measuring component during the animation', () => {
   const FINAL_WIDTH = 300;
   const OBSERVED_WIDTHS_REF = 'OBSERVED_WIDTHS_REF';
   const SAMPLED_AFTER_END = 'SAMPLED_AFTER_END';
-  // A margin past `DURATION` so that the sample is taken after the frame in
-  // which the animation finished, whatever frame it started in.
+  // A few frames past the end of the animation, to check that the width stays
+  // at its final value.
   const AFTER_END = DURATION + 50;
   const TestComponent = () => {
     const width = useSharedValue(0);
