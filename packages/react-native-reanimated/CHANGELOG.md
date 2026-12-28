@@ -1,5 +1,90 @@
 # Changelog
 
+## 4.9.0 — 2026-12-23
+
+### 🛠 Breaking changes
+
+- Remove the legacy layout animations proxy and its `USE_LEGACY_LAYOUT_ANIMATIONS_PROXY` feature flag. ([#11762](https://github.com/software-mansion/react-native-reanimated/pull/11762) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Remove `getViewProp` from the public API. ([#11686](https://github.com/software-mansion/react-native-reanimated/pull/11686) by [@tjzel](https://github.com/tjzel))
+
+### 🎉 New features
+
+- Support conic gradients of `backgroundImage` in animated styles and CSS animations on iOS and Android with React Native 0.90. ([#11791](https://github.com/software-mansion/react-native-reanimated/pull/11791) by [@pawicao](https://github.com/pawicao))
+- Convert URL background images with a string `uri` or an Expo web asset to CSS on web. ([#11787](https://github.com/software-mansion/react-native-reanimated/pull/11787) by [@pawicao](https://github.com/pawicao))
+- Add CSS animation and transition support for the logical border width and inline border color properties of React Native 0.90. ([#11599](https://github.com/software-mansion/react-native-reanimated/pull/11599) by [@pawicao](https://github.com/pawicao))
+- From React Native 0.89, a layout animation of a `Text` animates its font size, following the size of a layout transition or the `fontSize` that a custom animation sets. ([#11568](https://github.com/software-mansion/react-native-reanimated/pull/11568) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- From React Native 0.89, a shared element transition of a `Text` animates its font size between the two screens. ([#11567](https://github.com/software-mansion/react-native-reanimated/pull/11567) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Support shared value children of `Animated.Text` with `USE_ANIMATION_BACKEND` on React Native 0.89 or newer. ([#11125](https://github.com/software-mansion/react-native-reanimated/pull/11125) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+
+### 🐛 Bug fixes
+
+- From React Native 0.89, a shared element transition of a `Text` starts from the font size on screen when it interrupts a layout animation of the `Text`. ([#12047](https://github.com/software-mansion/react-native-reanimated/pull/12047) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- From React Native 0.89, a shared `Text` also animates its font size when it follows the progress of the iOS back navigation. ([#12042](https://github.com/software-mansion/react-native-reanimated/pull/12042) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Keep shared values passed inline in `style` on web after a re-render, and stop writing back values that React removed or replaced. ([#11958](https://github.com/software-mansion/react-native-reanimated/pull/11958) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Fix Android views keeping the last frame of a layout animation instead of their React props when React Native's `enableAccumulatedUpdatesInRawPropsAndroid` flag is on. ([#11952](https://github.com/software-mansion/react-native-reanimated/pull/11952) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Keep shared values passed inline in `style` or as props after a re-render with `USE_ANIMATION_BACKEND` enabled, and apply a static value that replaces such a shared value on native. ([#11929](https://github.com/software-mansion/react-native-reanimated/pull/11929) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Keep the Worklets version check, Worklets' `package.json` and `semver` out of production bundles when Metro's `inlineRequires` is off. ([#11920](https://github.com/software-mansion/react-native-reanimated/pull/11920) by [@tomekzaw](https://github.com/tomekzaw))
+- Prevent animated style adapters with different Metro module IDs from sharing the same dependency key in Bundle Mode. ([#11916](https://github.com/software-mansion/react-native-reanimated/pull/11916) by [@tjzel](https://github.com/tjzel))
+- Fix updates to `opacity` and `backgroundColor` on nested `Animated.Text` when synchronous UI prop updates are enabled. ([#11888](https://github.com/software-mansion/react-native-reanimated/pull/11888) by [@pawicao](https://github.com/pawicao))
+- Show empty text when `useAnimatedProps` sets `children` of `Animated.Text` to `null`. ([#11799](https://github.com/software-mansion/react-native-reanimated/pull/11799) by [@tshmieldev](https://github.com/tshmieldev))
+- Accept `children` in the `animatedProps` type of `Animated.Text` again. ([#11799](https://github.com/software-mansion/react-native-reanimated/pull/11799) by [@tshmieldev](https://github.com/tshmieldev))
+- Fixed color strings with no separator between numbers, like `rgb(255255255)`, being parsed as valid colors. ([#11798](https://github.com/software-mansion/react-native-reanimated/pull/11798) by [@tshmieldev](https://github.com/tshmieldev))
+- Apply `backgroundImage` objects of `useAnimatedStyle` on web. ([#11792](https://github.com/software-mansion/react-native-reanimated/pull/11792) by [@pawicao](https://github.com/pawicao))
+- Keep `url(...)` layers of `backgroundImage` CSS strings in animated styles and CSS animations on iOS and Android. ([#11790](https://github.com/software-mansion/react-native-reanimated/pull/11790) by [@pawicao](https://github.com/pawicao))
+- Keep URL background images with a string `uri` in animated styles and CSS animations on iOS and Android. ([#11789](https://github.com/software-mansion/react-native-reanimated/pull/11789) by [@pawicao](https://github.com/pawicao))
+- Fix TypeScript compatibility with the URL background images of React Native nightly. ([#11786](https://github.com/software-mansion/react-native-reanimated/pull/11786) by [@pawicao](https://github.com/pawicao))
+- Fix `useHandler` treating two different handlers that are not worklets as equal in production builds, which kept the first one in use. ([#11772](https://github.com/software-mansion/react-native-reanimated/pull/11772) by [@YevheniiKotyrlo](https://github.com/YevheniiKotyrlo))
+- Fix `scrollViewOffset` on `Animated.ScrollView` staying subscribed to scroll events after it is removed, and track a `scrollViewOffset` added after mount. ([#11722](https://github.com/software-mansion/react-native-reanimated/pull/11722) by [@pawicao](https://github.com/pawicao))
+- `wrapWithReanimatedMetroConfig` keeps every `symbolicator` option of the wrapped config instead of only `customizeFrame`. ([#11687](https://github.com/software-mansion/react-native-reanimated/pull/11687) by [@tshmieldev](https://github.com/tshmieldev))
+- Use `StyleSheet.resolve` on web when react-native-web provides it. ([#11646](https://github.com/software-mansion/react-native-reanimated/pull/11646) by [@zoontek](https://github.com/zoontek))
+- Fix the Android build on React Native 0.87 and 0.88, which failed to find `HostPlatformParagraphProps.h`. ([#11605](https://github.com/software-mansion/react-native-reanimated/pull/11605) by [@tjzel](https://github.com/tjzel))
+- Fix layout animations and shared element transitions that landed at once when the mount that started them blocked the main thread for longer than the animation. ([#11603](https://github.com/software-mansion/react-native-reanimated/pull/11603) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Fix TypeScript compatibility with React Native nightly and convert conic gradient objects to CSS on web. ([#11598](https://github.com/software-mansion/react-native-reanimated/pull/11598) by [@pawicao](https://github.com/pawicao))
+- Fix Android builds with React Native versions before 0.89. ([#11597](https://github.com/software-mansion/react-native-reanimated/pull/11597) by [@pawicao](https://github.com/pawicao))
+- Fix a crash when a view is removed before its layout animation starts. ([#11582](https://github.com/software-mansion/react-native-reanimated/pull/11582) by [@SiarheiBarysenka](https://github.com/SiarheiBarysenka))
+- Fix a worklet event handler not registering when it replaces a plain callback after mount, and staying registered when a plain callback replaces it. ([#11579](https://github.com/software-mansion/react-native-reanimated/pull/11579) by [@pawicao](https://github.com/pawicao))
+- Fix the Android build failing with `-Wunneeded-internal-declaration` when `USE_ANIMATION_BACKEND` is enabled. ([#11555](https://github.com/software-mansion/react-native-reanimated/pull/11555) by [@pawicao](https://github.com/pawicao))
+- Fix Android C++ build failing to find codegen headers when the library's Gradle build directory is moved. ([#11526](https://github.com/software-mansion/react-native-reanimated/pull/11526) by [@nihar777](https://github.com/nihar777))
+- Reuse stable internal worklets for shared values and runtime lifecycle operations. ([#11503](https://github.com/software-mansion/react-native-reanimated/pull/11503) by [@tjzel](https://github.com/tjzel))
+- Stabilize the Synchronizable performance example resources and prevent overlapping benchmark runs. ([#11492](https://github.com/software-mansion/react-native-reanimated/pull/11492) by [@tjzel](https://github.com/tjzel))
+- Fixed `setNativeProps` not applying updates when called on the UI runtime outside a frame or an event handler. ([#11479](https://github.com/software-mansion/react-native-reanimated/pull/11479) by [@tjzel](https://github.com/tjzel))
+- Fix a data race between the UI thread reading a view and the JS thread cloning it, which could crash an app that animates a view while React re-renders it. ([#11464](https://github.com/software-mansion/react-native-reanimated/pull/11464) by [@tjzel](https://github.com/tjzel))
+- Ignore attempts to deactivate frame callbacks that are not registered. ([#11457](https://github.com/software-mansion/react-native-reanimated/pull/11457) by [@tjzel](https://github.com/tjzel))
+- Keep every field returned by the inner `symbolicator.customizeFrame` in `wrapWithReanimatedMetroConfig`, not only `collapse`. ([#11456](https://github.com/software-mansion/react-native-reanimated/pull/11456) by [@tshmieldev](https://github.com/tshmieldev))
+- Fix Android crashes and freezes when Reanimated mounted views inside an event that a native view sends while Android walks the view tree, for example during a react-native-screens transition. ([#11314](https://github.com/software-mansion/react-native-reanimated/pull/11314) by [@pawicao](https://github.com/pawicao))
+- Keep fallback event names when native worklet event handlers are added, replaced, or rebuilt, and keep a separate registration for each event prop that shares a handler. ([#11215](https://github.com/software-mansion/react-native-reanimated/pull/11215) by [@pawicao](https://github.com/pawicao))
+- Fix an Android view that keeps its last synchronous value when an animated style sets a prop to `null` while React Native props diffing is on. ([#11180](https://github.com/software-mansion/react-native-reanimated/pull/11180) by [@pawicao](https://github.com/pawicao))
+- List every module with side effects in the `sideEffects` field of `package.json`, so a bundler does not drop the modules that install the Reanimated native module and its static feature flags. ([#11172](https://github.com/software-mansion/react-native-reanimated/pull/11172) by [@retyui](https://github.com/retyui))
+- Commit animated text style props such as `color`, `fontSize` and `textShadowColor`, and every animated prop of an `Animated.Text` nested in another `Text`, when `USE_ANIMATION_BACKEND` is enabled, so they are drawn. ([#11126](https://github.com/software-mansion/react-native-reanimated/pull/11126) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Fix `scrollViewOffset` on `Animated.ScrollView` never updating without an animated ref and throwing with a ref object or a callback ref. ([#10867](https://github.com/software-mansion/react-native-reanimated/pull/10867) by [@YevheniiKotyrlo](https://github.com/YevheniiKotyrlo))
+- Treat an `undefined` value in a `withTiming` or `withDecay` config, or an `undefined` handler passed to `useHandler` or `useAnimatedScrollHandler`, as unset, and warn about and skip a spring whose inverted `clamp` has a `0` bound. ([#10863](https://github.com/software-mansion/react-native-reanimated/pull/10863) by [@YevheniiKotyrlo](https://github.com/YevheniiKotyrlo))
+- Type-check the package under `exactOptionalPropertyTypes` and update types. ([#9050](https://github.com/software-mansion/react-native-reanimated/pull/9050) by [@YevheniiKotyrlo](https://github.com/YevheniiKotyrlo))
+
+### 💡 Others
+
+- Clarify how to choose a compatible Worklets version and configure the Worklet Syntax plugin once for Bundle Mode. ([#12000](https://github.com/software-mansion/react-native-reanimated/pull/12000) by [@tjzel](https://github.com/tjzel))
+- Resolve native views for animated wrappers without importing the deprecated Fabric host lookup. ([#11969](https://github.com/software-mansion/react-native-reanimated/pull/11969) by [@tjzel](https://github.com/tjzel))
+- Add doc comments for shared element transitions (`sharedTransitionTag`, `SharedTransitionBoundary`, `SharedTransition`), and doc comment lines that point to `Animated.Text` and to CSS transitions and animations. ([#11961](https://github.com/software-mansion/react-native-reanimated/pull/11961) by [@pawicao](https://github.com/pawicao))
+- Use React Native’s unstable internals entry point to resolve Fabric shadow nodes when available. ([#11959](https://github.com/software-mansion/react-native-reanimated/pull/11959) by [@tjzel](https://github.com/tjzel))
+- Shared element transitions take their native view tags from one shared generator. ([#11927](https://github.com/software-mansion/react-native-reanimated/pull/11927) by [@tshmieldev](https://github.com/tshmieldev))
+- Bump the Metro dev dependency to 0.88.2. ([#11823](https://github.com/software-mansion/react-native-reanimated/pull/11823) by [@tjzel](https://github.com/tjzel))
+- Lower the CPU cost of CSS animations with the animation backend on Android by adding a props-to-revert entry only when a prop is removed. ([#11795](https://github.com/software-mansion/react-native-reanimated/pull/11795) by [@pawicao](https://github.com/pawicao))
+- Reduce the CPU cost of CSS animations by copying props directly into the existing registry entry. ([#11794](https://github.com/software-mansion/react-native-reanimated/pull/11794) by [@pawicao](https://github.com/pawicao))
+- Lower the CPU cost of CSS animations by moving the computed style instead of copying it on each frame. ([#11793](https://github.com/software-mansion/react-native-reanimated/pull/11793) by [@pawicao](https://github.com/pawicao))
+- Read the event handler, sensor and keyboard handler worklets of the native module through a typed argument instead of unpacking them by hand. ([#11742](https://github.com/software-mansion/react-native-reanimated/pull/11742) by [@tjzel](https://github.com/tjzel))
+- Convert the arguments of native Reanimated methods to typed C++ lambda parameters. ([#11691](https://github.com/software-mansion/react-native-reanimated/pull/11691) by [@tjzel](https://github.com/tjzel))
+- Document that `useScrollOffset` ignores `providedOffset` after the initial render. ([#11676](https://github.com/software-mansion/react-native-reanimated/pull/11676) by [@pawicao](https://github.com/pawicao))
+- Added Jest tests for extrapolation set separately on each side of `interpolate`. ([#11604](https://github.com/software-mansion/react-native-reanimated/pull/11604) by [@LKuchno](https://github.com/LKuchno))
+- Normalized Android CMake formatting and added CI enforcement. ([#11590](https://github.com/software-mansion/react-native-reanimated/pull/11590) by [@tjzel](https://github.com/tjzel))
+- Set `WORKLETS_STABLE_API_TARGET` in the Swift Package Manager manifest. ([#11553](https://github.com/software-mansion/react-native-reanimated/pull/11553) by [@tshmieldev](https://github.com/tshmieldev))
+- Replace the exact Worklets C++ version check with per-function checks against Reanimated's target version. ([#11545](https://github.com/software-mansion/react-native-reanimated/pull/11545) by [@tshmieldev](https://github.com/tshmieldev))
+- Bump the example apps and dev dependencies to React Native 0.89.0-rc.3. ([#11522](https://github.com/software-mansion/react-native-reanimated/pull/11522) by [@pawicao](https://github.com/pawicao))
+- Bump the example apps and dev dependencies to React Native 0.89.0. ([#11818](https://github.com/software-mansion/react-native-reanimated/pull/11818) by [@pawicao](https://github.com/pawicao))
+- Make the registries leak check of the example app report animated props updates that are still queued for the animation backend. ([#11480](https://github.com/software-mansion/react-native-reanimated/pull/11480) by [@tjzel](https://github.com/tjzel))
+- Clone the shadow tree with `cloneMultiple`, which makes commits that update many animated views cheaper. ([#11327](https://github.com/software-mansion/react-native-reanimated/pull/11327) by [@tomekzaw](https://github.com/tomekzaw))
+- Keep rendering the first string of an `Animated.Text` shared value child, so React keeps its text node between renders. ([#11124](https://github.com/software-mansion/react-native-reanimated/pull/11124) by [@bartlomiejbloniarz](https://github.com/bartlomiejbloniarz))
+- Convert animated props from JavaScript to native values faster on every frame. ([#10992](https://github.com/software-mansion/react-native-reanimated/pull/10992) by [@tomekzaw](https://github.com/tomekzaw))
+
 ## 4.8.0 — 2026-11-19
 
 ### 🎉 New features
