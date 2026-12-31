@@ -59,6 +59,7 @@ std::optional<NativeLayoutBuildEnd> NativeLayoutGroups::start(
       .members = {},
       .replacedAtAdmission = {},
       .originOffset = {}};
+  group.members.reserve(request.tracks.size());
   std::optional<NativeLayoutBuildEnd> oldGroupEnd;
 
   if (const auto oldGroupIt = groups_.find(tag); oldGroupIt != groups_.end()) {

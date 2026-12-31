@@ -23,13 +23,13 @@ internal class Timeline(
     ) {
         // Not `<=`: at the boundary a jump-start step already owes its first step.
         if (fraction < holdFraction) {
-            components.forEach { it.fillStart(value) }
+            for (i in components.indices) components[i].fillStart(value)
         } else if (holdFraction >= 1f) {
             // A zero duration is all hold, so the end value shows only at the last frame.
-            components.forEach { it.fillEnd(value) }
+            for (i in components.indices) components[i].fillEnd(value)
         } else {
             val progress = (fraction - holdFraction) / (1f - holdFraction)
-            components.forEach { it.fill(progress, value) }
+            for (i in components.indices) components[i].fill(progress, value)
         }
     }
 

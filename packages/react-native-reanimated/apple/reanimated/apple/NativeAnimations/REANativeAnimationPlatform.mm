@@ -1255,16 +1255,18 @@ CAAnimation *CoreAnimationMountedAnimation::makeAnimation(const AnimationTrack &
 
   CAAnimation *animation = makeStillAnimation(track);
   if (animation == nil) {
-    NSMutableArray<CAAnimation *> *members = [NSMutableArray array];
-    for (const auto &member : makeMembers(track, startValue)) {
-      CAPropertyAnimation *memberAnimation = makePropertyAnimation(member, duration);
-      memberAnimation.fillMode = kCAFillModeBoth;
-      [members addObject:memberAnimation];
-    }
-    animation = members.firstObject;
-    if (members.count > 1) {
+    const auto members = makeMembers(track, startValue);
+    if (members.size() == 1) {
+      animation = makePropertyAnimation(members.front(), duration);
+    } else {
+      NSMutableArray<CAAnimation *> *animations = [NSMutableArray arrayWithCapacity:members.size()];
+      for (const auto &member : members) {
+        CAPropertyAnimation *memberAnimation = makePropertyAnimation(member, duration);
+        memberAnimation.fillMode = kCAFillModeBoth;
+        [animations addObject:memberAnimation];
+      }
       CAAnimationGroup *group = [CAAnimationGroup animation];
-      group.animations = members;
+      group.animations = animations;
       animation = group;
     }
   }

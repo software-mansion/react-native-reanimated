@@ -13,10 +13,15 @@ internal class TrackSpec(
 ) {
     /** The components of the start value of the track: the start of each timeline, in order. */
     val startValue: DoubleArray
-        get() = timelines.fold(DoubleArray(0)) { value, timeline -> value + timeline.startValue }
+        get() =
+            DoubleArray(timelines.size * componentCount).also { values ->
+                timelines.forEachIndexed { index, timeline ->
+                    timeline.startValue.copyInto(values, index * componentCount)
+                }
+            }
 
     val operations: IntArray
-        get() = timelines.map { it.operation }.toIntArray()
+        get() = IntArray(timelines.size) { timelines[it].operation }
 
     val keepsStartValue: Boolean
         get() {
