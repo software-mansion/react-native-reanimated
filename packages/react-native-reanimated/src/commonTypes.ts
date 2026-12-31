@@ -11,7 +11,10 @@ import type {
 } from 'react-native';
 import type { SerializableRef, WorkletFunction } from 'react-native-worklets';
 
-import type { ResolvableSpringConfig } from './animation/spring/springUtils';
+import type {
+  ResolvableSpringConfig,
+  SpringCache,
+} from './animation/spring/springUtils';
 import type { Maybe, MutuallyExclusiveUnion } from './common';
 import type { CSSStyle } from './css';
 import type { EasingFunctionFactory } from './Easing';
@@ -254,6 +257,7 @@ export type LayoutAnimationsManager = {
 
 /** Exists only when the native layout animation flag of the platform is on. */
 export type NativeLayoutBuilds = {
+  springCache: SpringCache;
   /**
    * Calls the builder and keeps its result under `buildId`. Has no result when
    * the builder throws; `startBuilt` then reports the error.

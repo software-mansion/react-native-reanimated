@@ -6,6 +6,7 @@ import {
 } from '../src/animation/spring/springConfigs';
 import type {
   ResolvableSpringConfig,
+  SpringCache,
   SpringStart,
 } from '../src/animation/spring/springUtils';
 import {
@@ -455,6 +456,127 @@ describe('spring resolution', () => {
     });
   });
 
+  test.each<[number, number, Partial<ResolvableSpringConfig>]>([
+    [80, 100, {}],
+    [100, 200, {}],
+    [100, 100, { dampingRatio: 0.6 }],
+    [100, 100, { energyThreshold: 1e-5 }],
+    [100, 100, { mass: 2 }],
+    [100, 100, { duration: 700 }],
+  ])(
+    'solves the stiffness again for target %d, velocity %d and %p',
+    (to, velocity, settings) => {
+      const config = resolvableConfigOf({ duration: 450, dampingRatio: 0.8 });
+      const cache: SpringCache = { stiffnesses: [] };
+      const first = springStartOf(config, 100, 0, 100, cache);
+      const next = { ...config, ...settings };
+      const expected = springStartOf(next, to, 0, velocity);
+      expect(expected.stiffness).not.toBe(first.stiffness);
+      expect(springStartOf(next, to, 0, velocity, cache)).toEqual(expected);
+    }
+  );
+
+  test('the frame driver reuses the last four stiffnesses of the native builds', () => {
+    const config = { duration: 450, dampingRatio: 0.8 };
+    const resolvable = resolvableConfigOf(config);
+    const springCache: SpringCache = { stiffnesses: [] };
+    const targets = [72, 24, 16, 8, 4];
+    for (const to of targets) {
+      springStartOf(resolvable, to, 0, 0, springCache);
+    }
+    const original = global.LayoutAnimationsManager;
+    global.LayoutAnimationsManager = { ...original, springCache };
+    const exp = jest.spyOn(Math, 'exp');
+    try {
+      for (const to of targets.slice(1)) {
+        startSpring({ from: 0, to, config });
+      }
+      expect(exp).not.toHaveBeenCalled();
+      startSpring({ from: 0, to: targets[0], config });
+      expect(exp).toHaveBeenCalled();
+    } finally {
+      exp.mockRestore();
+      global.LayoutAnimationsManager = original;
+    }
+  });
+
+  test('reuses the settle time of a proportional motion', () => {
+    const config = resolvableConfigOf({ duration: 450 });
+    const cache: SpringCache = { stiffnesses: [] };
+    const start = springStartOf(config, 100, 0, 100);
+    const scaled = {
+      ...start,
+      x0: 2 * start.x0,
+      v0: 2 * start.v0,
+      initialEnergy: 4 * start.initialEnergy,
+    };
+    const limit = LONGEST_SETTLE_TIME_MS;
+    const durationMs = springSettleTime(config, start, limit, cache);
+    const saved = cache.settleTime;
+    expect(springSettleTime(config, scaled, limit, cache)).toBe(durationMs);
+    expect(cache.settleTime).toBe(saved);
+    expect(springSettleTime(config, scaled, limit)).toBe(durationMs);
+    expect(springSettleTime(config, start, 1, cache)).toBe(Infinity);
+  });
+
+  test.each<[Partial<SpringStart>, Partial<ResolvableSpringConfig>]>([
+    [{ zeta: 0.6 }, {}],
+    [{ omega0: 12 }, {}],
+    [{ omega1: 15 }, {}],
+    [{ v0: 100 }, {}],
+    [{ stiffness: 800 }, {}],
+    [{ initialEnergy: 1000000 }, {}],
+    [{}, { mass: 2 }],
+    [{}, { energyThreshold: 1e-6 }],
+    [{}, { overshootClamping: true }],
+  ])('checks the stop time again for %p and %p', (motion, settings) => {
+    const config = resolvableConfigOf({ stiffness: 400, mass: 1, damping: 4 });
+    const start = springStartOf(config, 100, 0, 0);
+    const limit = LONGEST_SETTLE_TIME_MS;
+    const cache: SpringCache = { stiffnesses: [] };
+    const first = springSettleTime(config, start, limit, cache);
+    const nextConfig = { ...config, ...settings };
+    const nextStart = { ...start, ...motion };
+    const next = springSettleTime(nextConfig, nextStart, limit);
+    expect(next).not.toBe(first);
+    expect(springSettleTime(nextConfig, nextStart, limit, cache)).toBe(next);
+  });
+
+  test('a duration spring at rest keeps the initial stiffness estimate', () => {
+    const row = { from: 50, to: 50, config: { duration: 300 } };
+    expect(resolve(row)).toMatchObject({ stiffness: 4000, initialEnergy: 0 });
+    const spring = startSpring(row);
+    expect(spring.onFrame(spring, START_MS + 16)).toBe(true);
+    expect(spring.current).toBe(50);
+  });
+
+  test('a spring at the target still uses its velocity and skip setting', () => {
+    const config = resolvableConfigOf({ duration: 300, velocity: 100 });
+    expect(springStartOf(config, 50, 50, 0)).toMatchObject({
+      stiffness: 4000,
+      initialEnergy: 0.5 * config.mass * config.velocity ** 2,
+    });
+    expect(springStartOf(config, 50, 50, 100).stiffness).not.toBe(4000);
+    const skipped = { ...config, skipAnimation: true };
+    expect(springStartOf(skipped, 50, 50, 0).stiffness).toBe(0);
+  });
+
+  test.each([
+    [-1, 0],
+    [16, 16],
+    [64, 64],
+    [1000, 64],
+  ])('a frame at %d ms advances the spring by %d ms', (elapsed, step) => {
+    const spring = startSpring({ from: 0, to: 100, config: {} });
+    const state = springStateAt(spring, -100, 0, step / 1000);
+    spring.onFrame(spring, START_MS + elapsed);
+    expect(spring).toMatchObject({
+      current: 100 + state.displacement,
+      velocity: state.velocity,
+      lastTimestamp: START_MS + elapsed,
+    });
+  });
+
   test.each(ROWS)('$id: springStartOf equals the values of onStart', (row) => {
     const springStart = resolve(row);
     const spring = startSpring(row);
@@ -570,6 +692,30 @@ describe('spring resolution', () => {
         omega1: running.omega1,
         initialEnergy: running.initialEnergy,
       });
+    });
+
+    test('stops at the current position when only the previous spring has velocity', () => {
+      const running = runningAt([START_MS + 16]);
+      const next = interrupt(running, { to: running.current, config: {} });
+
+      expect(next.velocity).toBeGreaterThan(0);
+      expect(next.initialEnergy).toBe(0);
+      expect(next.onFrame(next, START_MS + 200)).toBe(true);
+      expect(next).toMatchObject({
+        current: running.current,
+        lastTimestamp: 0,
+        velocity: 0,
+      });
+    });
+
+    test('a configured velocity can move a spring away from its target', () => {
+      const spring = startSpring({
+        from: 50,
+        to: 50,
+        config: { velocity: 20 },
+      });
+      expect(spring.onFrame(spring, START_MS + 16)).toBe(false);
+      expect(spring.current).toBeGreaterThan(50);
     });
 
     test('a new target adds the velocity of the config to the velocity of the running spring', () => {

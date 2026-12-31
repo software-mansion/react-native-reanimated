@@ -2,6 +2,7 @@
 
 import { withStyleAnimation } from '../animation';
 import type { EasingCurveFits } from '../animation/nativeEasingCurve';
+import type { SpringCache } from '../animation/spring/springUtils';
 import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
 import type {
   AnimationObject,
@@ -157,8 +158,10 @@ export function createNativeLayoutBuilds({
   'worklet';
   const builds = new Map<number, LayoutAnimationBuild>();
   const easingCurveFits: EasingCurveFits = new WeakMap();
+  const springCache: SpringCache = { stiffnesses: [] };
 
   return {
+    springCache,
     build(
       buildId: number,
       yogaValues: Partial<LayoutAnimationValues>,
@@ -216,7 +219,11 @@ export function createNativeLayoutBuilds({
       }
       if (
         platformRules.movesOnlyPlanarTransforms &&
-        hasMovingNonPlanarTransform(initialValues.transform, transform)
+        hasMovingNonPlanarTransform(
+          initialValues.transform,
+          transform,
+          springCache
+        )
       ) {
         return refusalOf(null, 'NonPlanarTransform');
       }
@@ -248,7 +255,11 @@ export function createNativeLayoutBuilds({
           };
         }
       }
-      const fitting = { fits: easingCurveFits, lever: leverOf(yogaValues) };
+      const fitting = {
+        fits: easingCurveFits,
+        springCache,
+        lever: leverOf(yogaValues),
+      };
       const summaries: LayoutAnimationBuildSummary['leaves'] = [];
       let segmentsLeft = limits.segments;
       for (const key of keys) {

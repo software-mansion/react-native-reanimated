@@ -39,6 +39,14 @@ type withSpringType = <T extends AnimatableValue>(
   callback?: AnimationCallback
 ) => T;
 
+function finishAtTarget(animation: InnerSpringAnimation): void {
+  'worklet';
+  animation.velocity = 0;
+  animation.current = animation.toValue;
+  // clear lastTimestamp to avoid using stale value by the next spring animation that starts after this one
+  animation.lastTimestamp = 0;
+}
+
 /**
  * Lets you create spring-based animations.
  *
@@ -98,12 +106,19 @@ export const withSpring = ((
         animation.lastTimestamp = 0;
         return true;
       }
+      if (animation.initialEnergy === 0) {
+        finishAtTarget(animation);
+        return true;
+      }
       const { lastTimestamp, velocity } = animation;
 
-      const deltaTime = Math.min(
-        Math.max(now - lastTimestamp, 0),
-        LARGEST_SPRING_STEP_MS
-      );
+      const elapsed = now - lastTimestamp;
+      const deltaTime =
+        elapsed <= 0
+          ? 0
+          : elapsed > LARGEST_SPRING_STEP_MS
+            ? LARGEST_SPRING_STEP_MS
+            : elapsed;
       animation.lastTimestamp = now;
 
       const t = deltaTime / 1000;
@@ -121,10 +136,7 @@ export const withSpring = ((
       animation.velocity = newVelocity;
 
       if (isAnimationTerminatingCalculation(animation, config)) {
-        animation.velocity = 0;
-        animation.current = toValue;
-        // clear lastTimestamp to avoid using stale value by the next spring animation that starts after this one
-        animation.lastTimestamp = 0;
+        finishAtTarget(animation);
         return true;
       }
 
@@ -177,7 +189,13 @@ export const withSpring = ((
           config.mass
         );
       } else {
-        const springStart = springStartOf(config, toValueNum, value, velocity);
+        const springStart = springStartOf(
+          config,
+          toValueNum,
+          value,
+          velocity,
+          global.LayoutAnimationsManager?.springCache
+        );
         animation.startValue = springStart.x0;
         animation.velocity = springStart.v0;
         animation.zeta = springStart.zeta;

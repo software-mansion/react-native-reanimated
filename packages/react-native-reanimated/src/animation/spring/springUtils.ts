@@ -112,15 +112,17 @@ function bisectRoot({
   const direction = func(max) >= func(min) ? 1 : -1;
   let idx = maxIterations;
   let current = (max + min) / 2;
-  while (Math.abs(func(current)) > precision && idx > 0) {
+  let value = func(current);
+  while (Math.abs(value) > precision && idx > 0) {
     idx -= 1;
 
-    if (func(current) * direction < 0) {
+    if (value * direction < 0) {
       min = current;
     } else {
       max = current;
     }
     current = (min + max) / 2;
+    value = func(current);
   }
   return current;
 }
@@ -241,15 +243,40 @@ export function getEnergy(
   return potentialEnergy + kineticEnergy;
 }
 
+type StiffnessEntry = Pick<
+  ResolvableSpringConfig,
+  'dampingRatio' | 'energyThreshold' | 'mass' | 'duration'
+> & {
+  x0: number;
+  v0: number;
+  stiffness: number;
+};
+
+/** One entry for each of `originX`, `originY`, `width` and `height`. */
+const CACHED_STIFFNESSES = 4;
+
+export type SpringCache = {
+  stiffnesses: StiffnessEntry[];
+  settleTime?: { inputs: (number | boolean)[]; durationMs: number };
+};
+
 /** Runs before initial */
 function calculateNewStiffnessToMatchDuration(
   x0: number,
   config: ResolvableSpringConfig,
-  v0: number
+  v0: number,
+  cache?: SpringCache
 ) {
   'worklet';
   if (config.skipAnimation) {
     return 0;
+  }
+
+  const min = Number.EPSILON;
+  const max = 8e3; /* Stiffness for 8ms animation doesn't exceed 2e3, we add some safety margin on top of that. */
+  if (x0 === 0 && v0 === 0) {
+    // The energy ratio is 0 / 0, so the search cannot improve its first estimate.
+    return (min + max) / 2;
   }
 
   /**
@@ -270,8 +297,20 @@ function calculateNewStiffnessToMatchDuration(
     duration: targetDuration,
   } = config;
 
+  const known = cache?.stiffnesses.find(
+    (entry) =>
+      entry.x0 === x0 &&
+      entry.v0 === v0 &&
+      entry.dampingRatio === zeta &&
+      entry.energyThreshold === threshold &&
+      entry.mass === m &&
+      entry.duration === targetDuration
+  );
+  if (known) {
+    return known.stiffness;
+  }
+
   const energyDiffForStiffness = (stiffness: number) => {
-    'worklet';
     const perceptualCoefficient = 1.5;
     const MILLISECONDS_IN_SECOND = 1000;
 
@@ -279,15 +318,10 @@ function calculateNewStiffnessToMatchDuration(
       (targetDuration * perceptualCoefficient) / MILLISECONDS_IN_SECOND;
     const omega0 = Math.sqrt(stiffness / m) * zeta;
 
-    const xtk =
-      (x0 + (v0 + x0 * omega0) * settlingDuration) *
-      Math.exp(-omega0 * settlingDuration);
-
-    const vtk =
-      (x0 + (v0 + x0 * omega0) * settlingDuration) *
-        Math.exp(-omega0 * settlingDuration) *
-        -omega0 +
-      (v0 + x0 * omega0) * Math.exp(-omega0 * settlingDuration);
+    const envelope = Math.exp(-omega0 * settlingDuration);
+    const slope = v0 + x0 * omega0;
+    const xtk = (x0 + slope * settlingDuration) * envelope;
+    const vtk = xtk * -omega0 + slope * envelope;
 
     const e0 = getEnergy(x0, v0, stiffness, m);
 
@@ -301,13 +335,29 @@ function calculateNewStiffnessToMatchDuration(
   const precision = config.energyThreshold * 1e-3; // Experimentally seems to be good enough.
 
   // Bisection turns out to be much faster than Newton's method in our case
-  return bisectRoot({
-    min: Number.EPSILON,
-    max: 8e3 /* Stiffness for 8ms animation doesn't exceed 2e3, we add some safety margin on top of that. */,
+  const stiffness = bisectRoot({
+    min,
+    max,
     func: energyDiffForStiffness,
     precision,
     maxIterations: 100,
   });
+  if (cache) {
+    const { stiffnesses } = cache;
+    if (stiffnesses.length === CACHED_STIFFNESSES) {
+      stiffnesses.shift();
+    }
+    stiffnesses.push({
+      x0,
+      v0,
+      dampingRatio: zeta,
+      energyThreshold: threshold,
+      mass: m,
+      duration: targetDuration,
+      stiffness,
+    });
+  }
+  return stiffness;
 }
 
 export function springStateAt(
@@ -367,10 +417,7 @@ export function isAnimationTerminatingCalculation(
     config.mass
   );
 
-  return (
-    initialEnergy === 0 ||
-    currentEnergy / initialEnergy <= config.energyThreshold
-  );
+  return currentEnergy / initialEnergy <= config.energyThreshold;
 }
 
 function firstTimeWhere(
@@ -443,13 +490,14 @@ export function springStartOf(
   config: ResolvableSpringConfig,
   toValue: number,
   start: number,
-  velocity: number
+  velocity: number,
+  cache?: SpringCache
 ): SpringStart {
   'worklet';
   const x0 = start - toValue;
   const v0 = velocityTowardTarget(velocity, x0);
   const stiffness = config.useDuration
-    ? calculateNewStiffnessToMatchDuration(x0, config, v0)
+    ? calculateNewStiffnessToMatchDuration(x0, config, v0, cache)
     : config.stiffness;
   const { zeta, omega0, omega1 } = initialCalculations(stiffness, config);
   const playedZeta =
@@ -478,29 +526,50 @@ export function springStartOf(
 export function springSettleTime(
   config: ResolvableSpringConfig,
   springStart: SpringStart,
-  longestMs: number
+  longestMs: number,
+  cache?: SpringCache
 ): number {
   'worklet';
-  const { x0, v0, stiffness, initialEnergy } = springStart;
-  const { mass, energyThreshold } = config;
+  const { x0, v0, stiffness, initialEnergy, zeta, omega0, omega1 } =
+    springStart;
+  const { mass, energyThreshold, overshootClamping } = config;
   const startEnergy = initialEnergy / x0 ** 2;
+  const velocityRatio = v0 / x0;
+  const inputs = [
+    zeta,
+    omega0,
+    omega1,
+    velocityRatio,
+    stiffness,
+    mass,
+    startEnergy,
+    energyThreshold,
+    overshootClamping,
+    longestMs,
+  ];
+  const last = cache?.settleTime;
+  if (last && inputs.every((value, i) => value === last.inputs[i])) {
+    return last.durationMs;
+  }
 
   const hasEnded = (t: number) => {
-    'worklet';
     const { displacement, velocity } = springStateAt(
       springStart,
       1,
-      v0 / x0,
+      velocityRatio,
       t
     );
-    if (config.overshootClamping && (displacement < 0 || displacement > 1)) {
+    if (overshootClamping && (displacement < 0 || displacement > 1)) {
       return true;
     }
     const energy = getEnergy(displacement, velocity, stiffness, mass);
     return energy / startEnergy <= energyThreshold;
   };
 
-  return (
-    firstTimeWhere(hasEnded, scanStep(springStart), longestMs / 1000) * 1000
-  );
+  const durationMs =
+    firstTimeWhere(hasEnded, scanStep(springStart), longestMs / 1000) * 1000;
+  if (cache) {
+    cache.settleTime = { inputs, durationMs };
+  }
+  return durationMs;
 }
