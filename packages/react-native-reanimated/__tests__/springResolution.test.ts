@@ -436,6 +436,25 @@ const ROWS_AT_FRAME_RATES = ROWS.filter(({ from, to }) => from !== to).flatMap(
 );
 
 describe('spring resolution', () => {
+  test('keeps the duration of each spring when the caller reuses the config', () => {
+    const config = { duration: 300, reduceMotion: ReduceMotion.Never };
+    const first = withSpring(100, config) as unknown as SpringObject;
+    config.duration = 900;
+    const second = withSpring(100, config) as unknown as SpringObject;
+
+    first.onStart(first, 0, START_MS, undefined);
+    second.onStart(second, 0, START_MS, undefined);
+
+    expect(first.omega0).toBe(
+      resolve({ from: 0, to: 100, config: { duration: 300 } }).omega0
+    );
+    expect(second.omega0).toBe(resolve({ from: 0, to: 100, config }).omega0);
+    expect(config).toStrictEqual({
+      duration: 900,
+      reduceMotion: ReduceMotion.Never,
+    });
+  });
+
   test.each(ROWS)('$id: springStartOf equals the values of onStart', (row) => {
     const springStart = resolve(row);
     const spring = startSpring(row);

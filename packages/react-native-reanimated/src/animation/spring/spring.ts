@@ -7,9 +7,9 @@ import type {
 } from '../../commonTypes';
 import { describeNativeSpring } from '../nativeTiming';
 import {
+  applyUserConfig,
   defineAnimation,
   getReduceMotionForAnimation,
-  safeMergeConfigs,
 } from '../util';
 import type { SpringConfig } from './springConfigs';
 import {
@@ -65,21 +65,15 @@ export const withSpring = ((
 
   return defineAnimation<SpringAnimation>(toValue, () => {
     'worklet';
-    const defaultConfig: DefaultSpringConfig = {
-      ...GentleSpringConfig,
-      ...GentleSpringConfigWithDuration,
-      overshootClamping: false,
-      energyThreshold: 6e-9,
-      velocity: 0,
-      reduceMotion: undefined,
-      clamp: undefined,
-    } as const;
-
-    const config: DefaultSpringConfig & SpringConfigInner = safeMergeConfigs<
-      DefaultSpringConfig & SpringConfigInner
-    >(
+    const config = applyUserConfig<DefaultSpringConfig & SpringConfigInner>(
       {
-        ...defaultConfig,
+        ...GentleSpringConfig,
+        ...GentleSpringConfigWithDuration,
+        overshootClamping: false,
+        energyThreshold: 6e-9,
+        velocity: 0,
+        reduceMotion: undefined,
+        clamp: undefined,
         useDuration: !!(userConfig?.duration || userConfig?.dampingRatio),
         skipAnimation: false,
       },

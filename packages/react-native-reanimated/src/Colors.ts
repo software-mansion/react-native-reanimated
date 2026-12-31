@@ -327,7 +327,7 @@ const names: Record<string, number> = {
 };
 
 // copied from react-native/Libraries/Components/View/ReactNativeStyleAttributes
-export const ColorProperties = [
+export const ColorProperties = new Set([
   'backgroundColor',
   'borderBottomColor',
   'borderColor',
@@ -356,7 +356,7 @@ export const ColorProperties = [
   'lightingColor',
   'stopColor',
   'stroke',
-];
+]);
 
 export function normalizeColor(color: unknown): number | null {
   'worklet';

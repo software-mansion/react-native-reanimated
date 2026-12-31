@@ -10,12 +10,12 @@ import type { AnimationToDecoration } from './utilCommon';
 import { decorateAnimation, IN_STYLE_UPDATER } from './utilCommon';
 
 export {
+  applyUserConfig,
   getReduceMotionForAnimation,
   getReduceMotionFromConfig,
   initialUpdaterRun,
   isValidLayoutAnimationProp,
   recognizePrefixSuffix,
-  safeMergeConfigs,
 } from './utilCommon';
 
 export function assertEasingIsWorklet(
