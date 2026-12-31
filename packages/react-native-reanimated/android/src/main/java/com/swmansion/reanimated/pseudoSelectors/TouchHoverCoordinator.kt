@@ -36,7 +36,13 @@ class TouchHoverCoordinator(
         val windowRef = WeakReference(window)
         private val downPoint = FloatArray(2)
 
+        // False while another Window.Callback wraps this observer, so it could not be unwrapped.
+        var active = true
+
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (!active) {
+                return original.dispatchTouchEvent(event)
+            }
             val root = windowRef.get()?.decorView as? ViewGroup
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -281,7 +287,9 @@ class TouchHoverCoordinator(
         isExtra: Boolean,
     ) {
         observedWindows.removeAll { it.liveWindow() == null }
-        if (observedWindows.any { it.liveWindow() === window }) {
+        val existing = observedWindows.firstOrNull { it.liveWindow() === window }?.get()
+        if (existing != null) {
+            existing.active = true
             return
         }
         val original = window.callback ?: return
@@ -313,25 +321,27 @@ class TouchHoverCoordinator(
             when {
                 observer == null -> true
                 observer.isExtra -> false
-                else -> {
-                    restoreCallback(observer)
-                    true
-                }
+                // Kept when another callback wraps it, so the next registration reuses it.
+                else -> restoreCallback(observer)
             }
         }
         clearAll()
     }
 
-    private fun restoreCallback(observer: WindowObserver) {
-        val window = observer.windowRef.get() ?: return
+    // Returns false when another callback wraps the observer: it stays in the chain, inactive.
+    private fun restoreCallback(observer: WindowObserver): Boolean {
+        val window = observer.windowRef.get() ?: return true
         if (window.callback === observer) {
             window.callback = observer.original
+            return true
         }
+        observer.active = false
+        return false
     }
 
     fun isWindowObserved(view: View): Boolean {
         val decor = view.rootView
-        return observedWindows.any { it.liveWindow()?.decorView === decor }
+        return observedWindows.any { it.get()?.active == true && it.liveWindow()?.decorView === decor }
     }
 
     private fun View.activityWindow(): Window? {
