@@ -2036,7 +2036,7 @@ var require_workletStringCode = __commonJS({
     }
     function getClosurePlugin(closureVariables, classDeclarationCount) {
       const closureDeclaration = (0, types_12.variableDeclaration)("let", [
-        (0, types_12.variableDeclarator)((0, types_12.arrayPattern)(closureVariables.map((variable) => (0, types_12.identifier)(variable.name))), (0, types_12.memberExpression)((0, types_12.thisExpression)(), (0, types_12.identifier)("__closure")))
+        (0, types_12.variableDeclarator)((0, types_12.objectPattern)(closureVariables.map((variable, index) => (0, types_12.objectProperty)((0, types_12.numericLiteral)(index), (0, types_12.identifier)(variable.name)))), (0, types_12.memberExpression)((0, types_12.thisExpression)(), (0, types_12.identifier)("__closure")))
       ]);
       return {
         visitor: {

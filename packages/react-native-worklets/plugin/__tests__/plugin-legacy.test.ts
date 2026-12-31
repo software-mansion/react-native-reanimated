@@ -636,6 +636,40 @@ describe('babel plugin', () => {
       return fun.apply(self, args);
     }
 
+    test('reads each captured value at its position', () => {
+      const result = runWorkletCode(
+        html`<script>
+          let value = 5;
+          const step = 2;
+          function count(depth) {
+            'worklet';
+            value = value - step;
+            return depth ? [value, count(depth - 1), value] : [value];
+          }
+        </script>`,
+        [1],
+        [5, 2]
+      );
+      expect(result).toEqual([3, [3], 3]);
+    });
+
+    test('reads captured values without an iterator', () => {
+      const closure = [5];
+      const iterator = jest.spyOn(closure, Symbol.iterator);
+      runWorkletCode(
+        html`<script>
+          const k = 5;
+          function foo() {
+            'worklet';
+            return k;
+          }
+        </script>`,
+        [],
+        closure
+      );
+      expect(iterator).not.toHaveBeenCalled();
+    });
+
     test('lets parameter defaults read captured values', () => {
       expect(
         runWorkletCode(html`<script>
