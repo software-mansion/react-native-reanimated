@@ -162,7 +162,7 @@ double TransitionProgressProvider::getMinDelay(const double timestamp) const {
   return minDelay;
 }
 
-TransitionPropertyProgressProviders TransitionProgressProvider::getPropertyProgressProviders() const {
+const TransitionPropertyProgressProviders &TransitionProgressProvider::getPropertyProgressProviders() const {
   return propertyProgressProviders_;
 }
 

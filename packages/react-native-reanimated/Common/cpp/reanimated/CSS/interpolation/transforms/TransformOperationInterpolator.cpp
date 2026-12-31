@@ -13,14 +13,14 @@ namespace reanimated::css {
 
 // Base implementation for simple operations
 template <typename TOperation>
-std::unique_ptr<StyleOperation> TransformOperationInterpolator<TOperation>::interpolate(
+folly::dynamic TransformOperationInterpolator<TOperation>::interpolate(
     double progress,
     const std::shared_ptr<StyleOperation> &from,
     const std::shared_ptr<StyleOperation> &to,
     const StyleOperationsInterpolationContext & /* context */) const {
   const auto &fromOp = *std::static_pointer_cast<TOperation>(from);
   const auto &toOp = *std::static_pointer_cast<TOperation>(to);
-  return std::make_unique<TOperation>(fromOp.value.interpolate(progress, toOp.value));
+  return TOperation(fromOp.value.interpolate(progress, toOp.value)).toDynamic();
 }
 
 // Specialization for PerspectiveOperation
@@ -28,7 +28,7 @@ TransformOperationInterpolator<PerspectiveOperation>::TransformOperationInterpol
     const std::shared_ptr<PerspectiveOperation> &defaultOperation)
     : StyleOperationInterpolator(defaultOperation) {}
 
-std::unique_ptr<StyleOperation> TransformOperationInterpolator<PerspectiveOperation>::interpolate(
+folly::dynamic TransformOperationInterpolator<PerspectiveOperation>::interpolate(
     double progress,
     const std::shared_ptr<StyleOperation> &from,
     const std::shared_ptr<StyleOperation> &to,
@@ -43,11 +43,11 @@ std::unique_ptr<StyleOperation> TransformOperationInterpolator<PerspectiveOperat
     const double fromReciprocal = 1.0 / fromValue.value;
     const double toReciprocal = 1.0 / toValue.value;
     const double reciprocal = fromReciprocal + progress * (toReciprocal - fromReciprocal);
-    return std::make_unique<PerspectiveOperation>(
-        reciprocal == 0.0 ? std::numeric_limits<double>::infinity() : 1.0 / reciprocal);
+    return PerspectiveOperation(reciprocal == 0.0 ? std::numeric_limits<double>::infinity() : 1.0 / reciprocal)
+        .toDynamic();
   }
 
-  return std::make_unique<PerspectiveOperation>(fromValue.interpolate(progress, toValue));
+  return PerspectiveOperation(fromValue.interpolate(progress, toValue)).toDynamic();
 }
 
 // Specialization for MatrixOperation
@@ -55,7 +55,7 @@ TransformOperationInterpolator<MatrixOperation>::TransformOperationInterpolator(
     const std::shared_ptr<MatrixOperation> &defaultOperation)
     : StyleOperationInterpolator(defaultOperation) {}
 
-std::unique_ptr<StyleOperation> TransformOperationInterpolator<MatrixOperation>::interpolate(
+folly::dynamic TransformOperationInterpolator<MatrixOperation>::interpolate(
     double progress,
     const std::shared_ptr<StyleOperation> &from,
     const std::shared_ptr<StyleOperation> &to,
@@ -68,7 +68,7 @@ std::unique_ptr<StyleOperation> TransformOperationInterpolator<MatrixOperation>:
   const auto toMatrix = matrixFromOperation(toOperation, shouldBe3D, context);
 
   if (shouldBe3D) {
-    return std::make_unique<MatrixOperation>(interpolateMatrix<TransformMatrix3D>(progress, fromMatrix, toMatrix));
+    return MatrixOperation(interpolateMatrix<TransformMatrix3D>(progress, fromMatrix, toMatrix)).toDynamic();
   }
 
   const auto result2D = interpolateMatrix<TransformMatrix2D>(progress, fromMatrix, toMatrix);
@@ -76,7 +76,7 @@ std::unique_ptr<StyleOperation> TransformOperationInterpolator<MatrixOperation>:
   // Unfortunately 2D matrices aren't handled properly in RN, so we have to
   // convert them to 3D
   // see the issue: https://github.com/react/react-native/issues/53639
-  return std::make_unique<MatrixOperation>(TransformMatrix3D::from2D(result2D));
+  return MatrixOperation(TransformMatrix3D::from2D(result2D)).toDynamic();
 }
 
 template <typename MatrixType>
@@ -156,7 +156,7 @@ TransformOperationInterpolator<TOperation>::TransformOperationInterpolator(
     : StyleOperationInterpolator(defaultOperation), config_(std::move(config)) {}
 
 template <ResolvableOp TOperation>
-std::unique_ptr<StyleOperation> TransformOperationInterpolator<TOperation>::interpolate(
+folly::dynamic TransformOperationInterpolator<TOperation>::interpolate(
     double progress,
     const std::shared_ptr<StyleOperation> &from,
     const std::shared_ptr<StyleOperation> &to,
@@ -164,7 +164,7 @@ std::unique_ptr<StyleOperation> TransformOperationInterpolator<TOperation>::inte
   const auto &fromOp = *std::static_pointer_cast<TOperation>(from);
   const auto &toOp = *std::static_pointer_cast<TOperation>(to);
 
-  return std::make_unique<TOperation>(fromOp.value.interpolate(progress, toOp.value, getRelativeValueContext(context)));
+  return TOperation(fromOp.value.interpolate(progress, toOp.value, getRelativeValueContext(context))).toDynamic();
 }
 
 template <ResolvableOp TOperation>

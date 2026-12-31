@@ -137,6 +137,9 @@ folly::dynamic CSSTransition::startLoopRun(folly::dynamic initialUpdate, const d
 }
 
 folly::dynamic CSSTransition::takeUpdates() {
+  if (loopTransition_ && pendingInitialUpdate_.empty()) {
+    return loopTransition_->computeCurrentStyle(shadowNode_);
+  }
   auto updates = std::exchange(pendingInitialUpdate_, folly::dynamic::object());
   if (loopTransition_) {
     updates.update(loopTransition_->computeCurrentStyle(shadowNode_));

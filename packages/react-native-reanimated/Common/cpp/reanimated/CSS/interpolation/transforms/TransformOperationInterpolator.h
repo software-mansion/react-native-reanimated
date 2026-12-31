@@ -15,7 +15,7 @@ class TransformOperationInterpolator : public StyleOperationInterpolator {
  public:
   using StyleOperationInterpolator::StyleOperationInterpolator;
 
-  std::unique_ptr<StyleOperation> interpolate(
+  folly::dynamic interpolate(
       double progress,
       const std::shared_ptr<StyleOperation> &from,
       const std::shared_ptr<StyleOperation> &to,
@@ -28,7 +28,7 @@ class TransformOperationInterpolator<PerspectiveOperation> : public StyleOperati
  public:
   explicit TransformOperationInterpolator(const std::shared_ptr<PerspectiveOperation> &defaultOperation);
 
-  std::unique_ptr<StyleOperation> interpolate(
+  folly::dynamic interpolate(
       double progress,
       const std::shared_ptr<StyleOperation> &from,
       const std::shared_ptr<StyleOperation> &to,
@@ -41,7 +41,7 @@ class TransformOperationInterpolator<MatrixOperation> : public StyleOperationInt
  public:
   explicit TransformOperationInterpolator(const std::shared_ptr<MatrixOperation> &defaultOperation);
 
-  std::unique_ptr<StyleOperation> interpolate(
+  folly::dynamic interpolate(
       double progress,
       const std::shared_ptr<StyleOperation> &from,
       const std::shared_ptr<StyleOperation> &to,
@@ -66,7 +66,7 @@ class TransformOperationInterpolator<TOperation> : public StyleOperationInterpol
       const std::shared_ptr<TOperation> &defaultOperation,
       RelativeValueInterpolatorConfig config);
 
-  std::unique_ptr<StyleOperation> interpolate(
+  folly::dynamic interpolate(
       double progress,
       const std::shared_ptr<StyleOperation> &from,
       const std::shared_ptr<StyleOperation> &to,
