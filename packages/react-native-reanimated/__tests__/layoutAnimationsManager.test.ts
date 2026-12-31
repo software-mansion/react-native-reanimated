@@ -2300,6 +2300,19 @@ describe('LayoutAnimationsManager', () => {
       expect(counter.calls).toBe(callsOfSecondFit);
     });
 
+    test.each([
+      ['an unchanged timing', () => withTiming(1), 1],
+      ['an instant timing', () => withTiming(2, { duration: 0 }), 2],
+      ['a spring at rest', () => withSpring(1), 1],
+    ] as const)('%s uses one segment', (_, create, endValue) => {
+      const build = (segments: number) =>
+        summaryOf('originX', 1, create, { ...LIMITS, segments });
+      expect(scalarSegmentsOf(build(1).leaves[0].track)).toEqual([
+        { endOffset: 1, endValue },
+      ]);
+      expect(build(0)).toMatchObject({ exceededLimit: 'segments', leaves: [] });
+    });
+
     test('more segments than the limit give no leaves', () => {
       const withDefault = () => withTiming(1);
       const limitOf = (segments: number) => ({ ...LIMITS, segments });

@@ -332,6 +332,15 @@ describe('fitEasingCurve', () => {
       { endOffset: 0.5, endProgress: 1, controlProgress: [1 / 3, 2 / 3] },
       { endOffset: 1, endProgress: 1, controlProgress: [1, 1] },
     ]);
+    const fits: EasingCurveFits = new WeakMap();
+    expect(fitEasingCurveOnce(fits, easing, TOLERANCE)).toEqual([
+      {
+        endOffset: 0.5,
+        endProgress: 1,
+        cubicBezier: [1 / 3, 1 / 3, 2 / 3, 2 / 3],
+      },
+      { endOffset: 1, endProgress: 1 },
+    ]);
   });
 
   test('no piece has equal ends and a move between them', () => {
