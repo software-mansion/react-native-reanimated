@@ -194,12 +194,13 @@ describe('LayoutAnimationsManager', () => {
   test('keeps a new animation that the cancel callback of a stop starts', () => {
     const tag = 30;
     const newCallback = jest.fn();
-    const newConfig = (): LayoutAnimation => ({
-      ...makePendingConfig(newCallback)(),
-      initialValues: { originX: 5 },
-    });
     const oldCallback = jest.fn(() =>
-      manager.start(tag, LayoutAnimationType.LAYOUT, {}, newConfig)
+      manager.start(
+        tag,
+        LayoutAnimationType.LAYOUT,
+        {},
+        makePendingConfig(newCallback)
+      )
     );
     manager.start(
       tag,
