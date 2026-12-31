@@ -103,17 +103,54 @@ export function fitEasingCurve(
   return pieces;
 }
 
+type ProgressSegment = {
+  endOffset: number;
+  endProgress: number;
+  cubicBezier?: [number, number, number, number];
+};
+
 export type EasingCurveFits = WeakMap<
   EasingFunction,
-  Map<number, EasingCurvePiece[] | undefined>
+  Map<number, ProgressSegment[] | undefined>
 >;
+
+function fitSegments(
+  easing: EasingFunction,
+  tolerance: number
+): ProgressSegment[] | undefined {
+  'worklet';
+  const segments: ProgressSegment[] = [];
+  let startProgress = 0;
+  const pieces = fitEasingCurve(easing, tolerance) ?? [];
+  for (const piece of pieces) {
+    const { endOffset, endProgress, controlProgress } = piece;
+    const rise = endProgress - startProgress;
+    const controlOf = (control: number) => (control - startProgress) / rise;
+    segments.push(
+      rise === 0
+        ? { endOffset, endProgress }
+        : {
+            endOffset,
+            endProgress,
+            cubicBezier: [
+              1 / 3,
+              controlOf(controlProgress[0]),
+              2 / 3,
+              controlOf(controlProgress[1]),
+            ],
+          }
+    );
+    startProgress = endProgress;
+  }
+  return segments.length > 0 ? segments : undefined;
+}
 
 /** The easing must be pure: each later call gives the first fit. */
 export function fitEasingCurveOnce(
   fits: EasingCurveFits,
   easing: EasingFunction,
   tolerance: number
-): EasingCurvePiece[] | undefined {
+): ProgressSegment[] | undefined {
   'worklet';
   let fitsOfEasing = fits.get(easing);
   if (!fitsOfEasing) {
@@ -121,7 +158,7 @@ export function fitEasingCurveOnce(
     fits.set(easing, fitsOfEasing);
   }
   if (!fitsOfEasing.has(tolerance)) {
-    fitsOfEasing.set(tolerance, fitEasingCurve(easing, tolerance));
+    fitsOfEasing.set(tolerance, fitSegments(easing, tolerance));
   }
   return fitsOfEasing.get(tolerance);
 }

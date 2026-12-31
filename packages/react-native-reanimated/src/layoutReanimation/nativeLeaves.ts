@@ -108,13 +108,6 @@ type Fitting = {
   lever: number;
 };
 
-/** The easing of a timing in segments of progress from 0 to 1. */
-type ProgressSegment = {
-  endOffset: number;
-  endProgress: number;
-  cubicBezier?: [number, number, number, number];
-};
-
 /**
  * A value of an operation as the frame driver reads it, and the factor that
  * gives its native scalar.
@@ -158,7 +151,6 @@ const KEYS_IN_POINTS = [
   'translateX',
   'translateY',
 ];
-const STRAIGHT_LINE: ProgressSegment[] = [{ endOffset: 1, endProgress: 1 }];
 function kindOf(operation: TransformOperationLeaf): string {
   'worklet';
   return Object.keys(operation)[0];
@@ -330,50 +322,6 @@ export function replayTimesOf(
   return replayTimes;
 }
 
-/**
- * Has no result for an easing function with no fit. The control points of a
- * fitted segment make its easing a cubic polynomial of time.
- */
-function progressSegmentsOf(
-  easing: NativeEasing,
-  tolerance: number,
-  fits: EasingCurveFits
-): ProgressSegment[] | undefined {
-  'worklet';
-  if (easing.kind === 'linear') {
-    return STRAIGHT_LINE;
-  }
-  if (easing.kind === 'cubicBezier') {
-    return [
-      { endOffset: 1, endProgress: 1, cubicBezier: easing.controlPoints },
-    ];
-  }
-  const segments: ProgressSegment[] = [];
-  let startProgress = 0;
-  const pieces = fitEasingCurveOnce(fits, easing.easing, tolerance) ?? [];
-  for (const piece of pieces) {
-    const { endOffset, endProgress, controlProgress } = piece;
-    const rise = endProgress - startProgress;
-    const controlOf = (control: number) => (control - startProgress) / rise;
-    segments.push(
-      rise === 0
-        ? { endOffset, endProgress }
-        : {
-            endOffset,
-            endProgress,
-            cubicBezier: [
-              1 / 3,
-              controlOf(controlProgress[0]),
-              2 / 3,
-              controlOf(controlProgress[1]),
-            ],
-          }
-    );
-    startProgress = endProgress;
-  }
-  return segments.length > 0 ? segments : undefined;
-}
-
 function valueBetween(start: number, end: number, progress: number): number {
   'worklet';
   return progress === 1 ? end : start + (end - start) * progress;
@@ -452,22 +400,31 @@ function trackOf(
       value = phase.toValue;
     } else {
       const change = Math.abs(phase.toValue - value);
-      const pieces =
-        change === 0 || phase.durationMs === 0
-          ? STRAIGHT_LINE
-          : progressSegmentsOf(
-              phase.easing,
-              fitToleranceOf(key, change, lever),
-              fits
-            );
-      if (!pieces) {
-        return {};
-      }
-      for (const { endOffset, endProgress, cubicBezier } of pieces) {
+      const easing =
+        change === 0 || phase.durationMs === 0 ? undefined : phase.easing;
+      if (easing?.kind === 'function') {
+        const pieces = fitEasingCurveOnce(
+          fits,
+          easing.easing,
+          fitToleranceOf(key, change, lever)
+        );
+        if (!pieces) {
+          return {};
+        }
+        for (const { endOffset, endProgress, cubicBezier } of pieces) {
+          segments.push({
+            endOffset: offsetOf(phaseStartMs + endOffset * phase.durationMs),
+            endValue: valueBetween(value, phase.toValue, endProgress),
+            ...(cubicBezier && { cubicBezier }),
+          });
+        }
+      } else {
         segments.push({
-          endOffset: offsetOf(phaseStartMs + endOffset * phase.durationMs),
-          endValue: valueBetween(value, phase.toValue, endProgress),
-          ...(cubicBezier && { cubicBezier }),
+          endOffset: offsetOf(phaseStartMs + phase.durationMs),
+          endValue: phase.toValue,
+          ...(easing?.kind === 'cubicBezier' && {
+            cubicBezier: easing.controlPoints,
+          }),
         });
       }
       value = phase.toValue;
@@ -966,6 +923,22 @@ export function summarizeNativeLeaf(
   );
   if (!scalarPhases) {
     return { initialValue };
+  }
+  const [phase] = scalarPhases;
+  const isOneStillSegment =
+    scalarPhases.length === 1 &&
+    phase.kind === 'timing' &&
+    (phase.durationMs === 0 || phase.toValue === initialValue);
+  if (isOneStillSegment && segmentBudget > 0) {
+    return {
+      initialValue,
+      track: {
+        kind: 'scalar',
+        delayMs: 0,
+        durationMs: phase.durationMs,
+        segments: [{ endOffset: 1, endValue: phase.toValue }],
+      },
+    };
   }
   const timeline = timelineOf(initialValue, scalarPhases);
   return {
