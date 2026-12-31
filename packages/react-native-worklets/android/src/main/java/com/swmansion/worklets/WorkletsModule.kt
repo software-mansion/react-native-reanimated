@@ -2,6 +2,7 @@ package com.swmansion.worklets
 
 import com.facebook.jni.HybridData
 import com.facebook.proguard.annotations.DoNotStrip
+import com.facebook.react.bridge.JavaScriptContextHolder
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactMethod
@@ -117,10 +118,13 @@ class WorkletsModule(
         return mSlowAnimationsEnabled
     }
 
+    @OptIn(FrameworkAPI::class)
     override fun initialize() {
-        reactApplicationContext.addLifecycleEventListener(this)
-        HeadlessJsTaskContext.getInstance(reactApplicationContext).addTaskEventListener(this)
-        createHybrid()
+        val context = reactApplicationContext
+        val jsContextHolder = context.javaScriptContextHolder ?: return
+        context.addLifecycleEventListener(this)
+        HeadlessJsTaskContext.getInstance(context).addTaskEventListener(this)
+        createHybrid(jsContextHolder)
         Thread({ prepareProxyCpp() }, "WorkletsProxyPrepare").start()
     }
 
@@ -182,13 +186,9 @@ class WorkletsModule(
     }
 
     @OptIn(FrameworkAPI::class)
-    private fun createHybrid() {
-        val context = reactApplicationContext
-        val jsContext =
-            checkNotNull(context.javaScriptContextHolder) {
-                "[Worklets] JavaScript context is not available yet."
-            }.get()
-        val jsCallInvokerHolder = context.jsCallInvokerHolder as CallInvokerHolderImpl
-        mHybridData = initHybrid(jsContext, jsCallInvokerHolder, mAndroidUIScheduler, mNetworking)
+    private fun createHybrid(jsContextHolder: JavaScriptContextHolder) {
+        val jsCallInvokerHolder = reactApplicationContext.jsCallInvokerHolder as CallInvokerHolderImpl
+        mHybridData =
+            initHybrid(jsContextHolder.get(), jsCallInvokerHolder, mAndroidUIScheduler, mNetworking)
     }
 }
