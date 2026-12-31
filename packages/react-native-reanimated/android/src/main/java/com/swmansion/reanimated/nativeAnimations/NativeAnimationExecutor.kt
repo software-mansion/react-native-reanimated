@@ -425,7 +425,10 @@ internal class NativeAnimationExecutor(
         startValue: DoubleArray,
         holdFraction: Float,
     ): Timeline {
-        val timingKeys = spec.timelines.flatMap { timeline -> timeline.segments.map { it.timing } }
+        val timingKeys = ArrayList<TimingKey>()
+        for (timeline in spec.timelines) {
+            timeline.segments.mapTo(timingKeys) { it.timing }
+        }
         val timings = ArrayList<TimeInterpolator>(timingKeys.size)
         try {
             timingKeys.forEach { timings.add(timingCache.acquire(it)) }
@@ -442,8 +445,11 @@ internal class NativeAnimationExecutor(
                 ComponentTimeline(
                     slot = slot,
                     values =
-                        listOf(startValue.copyOfRange(slot, slot + spec.componentCount)) + timeline.segments.map { it.endValue },
-                    endOffsets = timeline.segments.map { it.endOffset }.toDoubleArray(),
+                        ArrayList<DoubleArray>(segmentCount + 1).apply {
+                            add(startValue.copyOfRange(slot, slot + spec.componentCount))
+                            timeline.segments.mapTo(this) { it.endValue }
+                        },
+                    endOffsets = DoubleArray(segmentCount) { timeline.segments[it].endOffset },
                     timings = timings.subList(firstTiming, firstTiming + segmentCount),
                     timingKeys = timingKeys.subList(firstTiming, firstTiming + segmentCount),
                     interpolation = interpolation,

@@ -854,20 +854,20 @@ void LayoutAnimationsProxy::updateLightTree(
         }
         const auto &node = nodeIt->second;
         const auto tag = mutation.newChildShadowView.tag;
+        const bool mayHaveRunningAnimations = hasLayoutAnimationRecords() || mayHaveNativeGroups;
         // Checked per mutation, as an Insert can transfer a config.
         const bool mayAnimate = !node->isCarrier() &&
-            (hasLayoutAnimationRecords() || mayHaveNativeGroups ||
-             layoutAnimationsManager_->hasLayoutAnimationConfigs(LAYOUT));
+            (mayHaveRunningAnimations || layoutAnimationsManager_->hasLayoutAnimationConfigs(LAYOUT));
         const bool hasNewProps = mutation.oldChildShadowView.props != mutation.newChildShadowView.props;
         RegisteredLayoutAnimation animation;
         auto shouldAnimate = false;
         if (mayAnimate) {
           animation = layoutAnimationsManager_->getLayoutAnimationConfig(tag, LAYOUT);
-          if (!animation.config) {
+          if (!animation.config && mayHaveRunningAnimations) {
             animation = runningLayoutAnimationConfig(tag);
           }
           const bool leavesNativeRoute =
-              hasNewProps && nativeLayoutGroups_ && !nativeLayoutGroups_->canContinueOn(mutation.newChildShadowView);
+              hasNewProps && mayHaveNativeGroups && !nativeLayoutGroups_->canContinueOn(mutation.newChildShadowView);
           if (leavesNativeRoute && !animation.config) {
             handNativeGroupToFrameDriver(tag);
           }
@@ -1831,12 +1831,10 @@ bool LayoutAnimationsProxy::startNativePlayback(ManagedLayoutAnimationStart &sta
       : native_animation::EndpointPolicy::MountedModelMustMatchEndpoint;
   const auto summary = buildSummary.asObject(uiRuntime_);
   // The frame driver starts an exit from the live values of the native group that the exit interrupts.
-  const auto summaryRefusal =
+  auto build =
       start.type == LayoutAnimationType::EXITING && summary.getProperty(uiRuntime_, "replacesLiveLeaf").asBool()
-      ? std::optional<NativeLayoutRefusal>(native_animation::TrackBuildFailure::UnsupportedContinuation)
-      : nativeLayoutSummaryRefusal(uiRuntime_, summary);
-  auto build = summaryRefusal
-      ? std::variant<NativeLayoutTracks, NativeLayoutRefusal>(*summaryRefusal)
+      ? std::variant<NativeLayoutTracks, NativeLayoutRefusal>(
+            NativeLayoutRefusal{native_animation::TrackBuildFailure::UnsupportedContinuation})
       : makeNativeLayoutTracks(uiRuntime_, summary, start.after, *nativeAnimationHost_, endpointPolicy);
   if (const auto *next = std::get_if<NativeLayoutTracks>(&build);
       next && !start.liveLeaves.empty() && !nativeLayoutGroups_->canContinueOn(start.after, next->tracks)) {

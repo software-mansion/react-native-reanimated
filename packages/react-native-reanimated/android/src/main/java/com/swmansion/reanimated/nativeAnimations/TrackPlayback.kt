@@ -17,8 +17,14 @@ internal data class TrackKey(
 ) {
     companion object {
         fun listOf(values: LongArray): List<TrackKey> =
-            values.asList().chunked(TrackEncoding.TRACK_KEY_LENGTH).map { (surfaceId, tag, owner, generation, target) ->
-                TrackKey(surfaceId.toInt(), tag.toInt(), owner.toInt(), generation, target.toInt())
+            (values.indices step TrackEncoding.TRACK_KEY_LENGTH).map { start ->
+                TrackKey(
+                    values[start].toInt(),
+                    values[start + 1].toInt(),
+                    values[start + 2].toInt(),
+                    values[start + 3],
+                    values[start + 4].toInt(),
+                )
             }
     }
 }
