@@ -1,6 +1,7 @@
 'use strict';
 import type { EasingCurveFits } from '../animation/nativeEasingCurve';
 import { fitEasingCurveOnce } from '../animation/nativeEasingCurve';
+import type { SpringCache } from '../animation/spring/springUtils';
 import {
   LARGEST_SPRING_STEP_MS,
   springRatesOf,
@@ -82,11 +83,7 @@ type Timeline = {
 };
 
 /** The segments of a timeline over the duration of its phases. */
-type TimelineTrack = {
-  delayMs: number;
-  durationMs: number;
-  segments: NativeLeafSegment[];
-};
+type TimelineTrack = Extract<NativeLeafTrack, { kind: 'scalar' }>;
 
 /**
  * One operation of a `transform` leaf. It has no timeline when its animation
@@ -105,7 +102,11 @@ type DescribedOperation = OperationRecord & { timeline: Timeline };
  * function. `lever` is the largest distance in points from the center of the
  * view to a point of the view.
  */
-type Fitting = { fits: EasingCurveFits; lever: number };
+type Fitting = {
+  fits: EasingCurveFits;
+  springCache: SpringCache;
+  lever: number;
+};
 
 /** The easing of a timing in segments of progress from 0 to 1. */
 type ProgressSegment = {
@@ -237,7 +238,7 @@ function timelineOf(initialValue: number, phases: ScalarPhase[]): Timeline {
   return {
     start: jumpsAtStart ? first.toValue : initialValue,
     delayMs,
-    phases: phases.slice(index),
+    phases: index === 0 ? phases : phases.slice(index),
   };
 }
 
@@ -473,7 +474,7 @@ function trackOf(
     }
     phaseStartMs += phase.durationMs;
   }
-  return { track: { delayMs, durationMs, segments } };
+  return { track: { kind: 'scalar', delayMs, durationMs, segments } };
 }
 
 /**
@@ -545,13 +546,20 @@ function jumpTo(toValue: number): ScalarPhase {
  */
 function settleSpringPhase(
   start: number,
-  { toValue, config }: WithNumberTarget<NativeSpringPhase>
+  { toValue, config }: WithNumberTarget<NativeSpringPhase>,
+  springCache: SpringCache
 ): ScalarPhase | undefined {
   'worklet';
   if (config.skipAnimation) {
     return jumpTo(toValue);
   }
-  const springStart = springStartOf(config, toValue, start, config.velocity);
+  const springStart = springStartOf(
+    config,
+    toValue,
+    start,
+    config.velocity,
+    springCache
+  );
   const { x0, v0, initialEnergy } = springStart;
   if (initialEnergy === 0) {
     return jumpTo(toValue);
@@ -570,7 +578,8 @@ function settleSpringPhase(
   const durationMs = springSettleTime(
     config,
     springStart,
-    boundsOf('durationMs').max
+    boundsOf('durationMs').max,
+    springCache
   );
   if (!isInsideGate('durationMs', durationMs)) {
     return undefined;
@@ -595,14 +604,17 @@ function settleSpringPhase(
  */
 function settleSpringPhases(
   start: number,
-  phases: NumberPhase[]
+  phases: NumberPhase[],
+  springCache: SpringCache
 ): ScalarPhase[] | undefined {
   'worklet';
   const scalarPhases: ScalarPhase[] = [];
   let value = start;
   for (const phase of phases) {
     const scalarPhase =
-      phase.kind === 'spring' ? settleSpringPhase(value, phase) : phase;
+      phase.kind === 'spring'
+        ? settleSpringPhase(value, phase, springCache)
+        : phase;
     if (!scalarPhase) {
       return undefined;
     }
@@ -692,7 +704,8 @@ function operationPhasesOf(
   kind: string,
   start: OperationScalar,
   initialValue: unknown,
-  animation: unknown
+  animation: unknown,
+  springCache: SpringCache
 ): ScalarPhase[] | undefined {
   'worklet';
   const numberPhases: NumberPhase[] = [];
@@ -708,7 +721,8 @@ function operationPhasesOf(
     numberPhases.push({ ...phase, toValue: target.value });
   }
   const { nativeFactor } = start;
-  const scalarPhases = settleSpringPhases(start.value, numberPhases) ?? [];
+  const scalarPhases =
+    settleSpringPhases(start.value, numberPhases, springCache) ?? [];
   return scalarPhases.map((phase) =>
     phase.kind === 'hold'
       ? phase
@@ -737,7 +751,8 @@ function operationTimelineOf(start: number, phases: ScalarPhase[]): Timeline {
 
 export function hasMovingNonPlanarTransform(
   initialValue: unknown,
-  leaf: unknown
+  leaf: unknown,
+  springCache: SpringCache
 ): boolean {
   'worklet';
   if (!Array.isArray(leaf)) {
@@ -757,7 +772,8 @@ export function hasMovingNonPlanarTransform(
     ]?.[kind];
     const start = operationScalarOf(kind, initial, initial);
     const phases =
-      start && operationPhasesOf(kind, start, initial, operation[kind]);
+      start &&
+      operationPhasesOf(kind, start, initial, operation[kind], springCache);
     if (!start || !phases?.length) {
       return false;
     }
@@ -848,7 +864,13 @@ function summarizeTransformLeaf(
     const start = operationScalarOf(kind, initial, initial);
     const phases =
       operationKinds.length === 1 && start
-        ? operationPhasesOf(kind, start, initial, leaf[index][kind])
+        ? operationPhasesOf(
+            kind,
+            start,
+            initial,
+            leaf[index][kind],
+            fitting.springCache
+          )
         : undefined;
     if (!start || !phases) {
       return { initialValue: undefined };
@@ -939,17 +961,16 @@ export function summarizeNativeLeaf(
   }
   const scalarPhases = settleSpringPhases(
     initialValue,
-    phases as NumberPhase[]
+    phases as NumberPhase[],
+    fitting.springCache
   );
   if (!scalarPhases) {
     return { initialValue };
   }
   const timeline = timelineOf(initialValue, scalarPhases);
-  const { track, ...lowered } = trackOf(timeline, key, fitting, segmentBudget);
   return {
     initialValue: timeline.start,
-    ...lowered,
-    ...(track && { track: { kind: 'scalar', ...track } }),
+    ...trackOf(timeline, key, fitting, segmentBudget),
   };
 }
 

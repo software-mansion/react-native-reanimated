@@ -19,7 +19,11 @@ jest.mock('../src/featureFlags', () => ({
     name === 'IOS_LAYOUT_ANIMATIONS_CORE_ANIMATION',
 }));
 
-const FITTING = { fits: new WeakMap(), lever: 100 };
+const FITTING = {
+  fits: new WeakMap(),
+  springCache: { stiffnesses: [] },
+  lever: 100,
+};
 const FRAME_MS = 1000 / 60;
 
 function onUIRuntime<T>(create: () => T): AnimationObject {
