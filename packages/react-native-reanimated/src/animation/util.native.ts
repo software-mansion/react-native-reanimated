@@ -17,12 +17,12 @@ import type { AnimationToDecoration } from './utilCommon';
 import { decorateAnimation, IN_STYLE_UPDATER } from './utilCommon';
 
 export {
+  applyUserConfig,
   getReduceMotionForAnimation,
   getReduceMotionFromConfig,
   initialUpdaterRun,
   isValidLayoutAnimationProp,
   recognizePrefixSuffix,
-  safeMergeConfigs,
 } from './utilCommon';
 
 // is-tree-shakable-suppress
@@ -49,27 +49,30 @@ export function assertEasingIsWorklet(
   }
 }
 
+function createAnimation<T extends AnimationObject | StyleLayoutAnimation>(
+  factory: () => T
+): T {
+  'worklet';
+  const animation = factory();
+  decorateAnimation(animation);
+  return animation;
+}
+
 export function defineAnimation<
   T extends AnimationObject | StyleLayoutAnimation, // type that's supposed to be returned
   U extends AnimationObject | StyleLayoutAnimation = T, // type that's received
 >(starting: AnimationToDecoration<T, U>, factory: () => T): T {
   'worklet';
-  if (
-    globalThis.__RUNTIME_KIND === RuntimeKind.ReactNative &&
-    IN_STYLE_UPDATER.current
-  ) {
+  if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
+    return createAnimation(factory);
+  }
+  if (IN_STYLE_UPDATER.current) {
     return starting as unknown as T;
   }
   const create = () => {
     'worklet';
-    const animation = factory();
-    decorateAnimation<U>(animation as unknown as U);
-    return animation;
+    return createAnimation(factory);
   };
-
-  if (globalThis.__RUNTIME_KIND !== RuntimeKind.ReactNative) {
-    return create();
-  }
   create.__isAnimationDefinition = true;
 
   // @ts-expect-error it's fine

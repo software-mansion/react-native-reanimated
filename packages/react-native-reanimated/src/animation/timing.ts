@@ -10,10 +10,10 @@ import type {
 import type { EasingFunctionFactory } from '../Easing';
 import { describeNativeTiming } from './nativeTiming';
 import {
+  applyUserConfig,
   assertEasingIsWorklet,
   defineAnimation,
   getReduceMotionForAnimation,
-  safeMergeConfigs,
 } from './util';
 
 /**
@@ -107,7 +107,7 @@ export const withTiming = function (
 
   return defineAnimation<TimingAnimation>(toValue, () => {
     'worklet';
-    const config = safeMergeConfigs<DefaultTimingConfig>(
+    const config = applyUserConfig<DefaultTimingConfig>(
       { duration: 300, easing: defaultEasing },
       userConfig
     );
@@ -137,11 +137,7 @@ export const withTiming = function (
         return true;
       }
 
-      const normalizedTime = Math.min(
-        Math.max(runtime / config.duration, 0),
-        1
-      );
-      const progress = animation.easing(normalizedTime);
+      const progress = animation.easing(runtime / config.duration);
       animation.current =
         (startValue as number) + (toValue - (startValue as number)) * progress;
       return false;

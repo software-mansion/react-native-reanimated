@@ -5,9 +5,9 @@ import type {
   Timestamp,
 } from '../../commonTypes';
 import {
+  applyUserConfig,
   defineAnimation,
   getReduceMotionForAnimation,
-  safeMergeConfigs,
 } from '../util';
 import { rigidDecay } from './rigidDecay';
 import { rubberBandDecay } from './rubberBandDecay';
@@ -75,7 +75,7 @@ export const withDecay = function (
 
   return defineAnimation<DecayAnimation>(0, () => {
     'worklet';
-    const config = safeMergeConfigs<DefaultDecayConfig>(
+    const config = applyUserConfig<DefaultDecayConfig>(
       {
         deceleration: 0.998,
         velocityFactor: 1,

@@ -268,14 +268,14 @@ const processColorOrColors: ValueProcessor<
 export function processColorsInProps(props: StyleProps) {
   'worklet';
   for (const key in props) {
-    if (!ColorProperties.includes(key)) continue;
+    if (!ColorProperties.has(key)) continue;
     processStylePropInPlace(props, key, processColorOrColors);
   }
 }
 
 export function unprocessColorsInProps(props: StyleProps) {
   for (const key in props) {
-    if (!ColorProperties.includes(key)) continue;
+    if (!ColorProperties.has(key)) continue;
     const value = props[key];
     props[key] = Array.isArray(value)
       ? value.map((c) => unprocessColor(c))

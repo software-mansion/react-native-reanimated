@@ -31,6 +31,37 @@ function startTiming(
 }
 
 describe('withTiming', () => {
+  test('only the array animation keeps the callback', () => {
+    const callback = jest.fn();
+    const animation = withTiming(
+      [10, 30],
+      { duration: 100, reduceMotion: ReduceMotion.Never },
+      callback
+    ) as unknown as TimingAnimation;
+    animation.onStart(animation, [0, 10], START, null);
+    animation.onFrame(animation, START + 50);
+
+    expect(animation.current).toEqual([5, 20]);
+    expect(animation.callback).toBe(callback);
+    expect(animation[0]).not.toHaveProperty('callback');
+    expect(animation[1]).not.toHaveProperty('callback');
+  });
+
+  test.each([
+    ['transparent', 'rgba(0, 0, 0, 0)'],
+    ['#1234', 'rgba(17, 34, 51, 0.26666666666666666)'],
+    ['#12ab34', 'rgba(18, 171, 52, 1)'],
+  ])('keeps the color channels when starting from %s', (from, expected) => {
+    const animation = withTiming('white', {
+      duration: 100,
+      reduceMotion: ReduceMotion.Never,
+    }) as unknown as TimingAnimation;
+    animation.onStart(animation, from, START, null);
+    expect(animation.current).toBe(expected);
+    expect(animation.onFrame(animation, START + 100)).toBe(true);
+    expect(animation.current).toBe('rgba(255, 255, 255, 1)');
+  });
+
   test('eases in and out with a quadratic function by default', () => {
     const easeInOutQuad = Easing.inOut(Easing.quad) as EasingFunction;
     const animation = withTiming(1, {

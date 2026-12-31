@@ -117,11 +117,11 @@ export function withStyleAnimation(
           typeof currentEntry.value === 'object' &&
           currentEntry.value.onFrame === undefined
         ) {
-          // nested object
+          const { path } = currentEntry;
           for (const key of Object.keys(currentEntry.value)) {
             entriesToCheck.push({
               value: currentEntry.value[key],
-              path: currentEntry.path.concat(key),
+              path: path.length === 0 ? [key] : path.concat(key),
             });
           }
         } else {
@@ -145,19 +145,19 @@ export function withStyleAnimation(
 
           // When working with animations changing colors, we need to make sure that each one of them begins with a rgba, not a processed number.
           // Thus, we only set the path to a processed color, but currentStyleAnimation.current stays as rgba.
+          const { path } = currentEntry;
           const isAnimatingColorProp =
-            ColorProperties.includes(currentEntry.path[0] as string) ||
-            (currentEntry.path[0] === 'boxShadow' &&
-              currentEntry.path.length > 2 &&
-              currentEntry.path[2] === 'color');
-
-          setPath(
-            animation.current,
-            currentEntry.path,
-            isAnimatingColorProp
-              ? processColor(currentStyleAnimation.current)
-              : currentStyleAnimation.current
-          );
+            ColorProperties.has(path[0] as string) ||
+            (path[0] === 'boxShadow' && path.length > 2 && path[2] === 'color');
+          const { current } = animation;
+          const value = isAnimatingColorProp
+            ? processColor(currentStyleAnimation.current)
+            : currentStyleAnimation.current;
+          if (path.length === 1) {
+            current[path[0]] = value;
+          } else {
+            setPath(current, path, value);
+          }
         }
       }
       return !stillGoing;
@@ -190,17 +190,17 @@ export function withStyleAnimation(
           typeof currentEntry.value === 'object' &&
           currentEntry.value.onStart === undefined
         ) {
+          const { path } = currentEntry;
           for (const key of Object.keys(currentEntry.value)) {
             entriesToCheck.push({
               value: currentEntry.value[key],
-              path: currentEntry.path.concat(key),
+              path: path.length === 0 ? [key] : path.concat(key),
             });
           }
         } else {
-          const prevAnimation = resolvePath(
-            previousAnimation?.styleAnimations,
-            currentEntry.path
-          );
+          const prevAnimation = previousAnimation
+            ? resolvePath(previousAnimation.styleAnimations, currentEntry.path)
+            : undefined;
           let prevVal = resolvePath(value, currentEntry.path);
           if (
             prevAnimation &&
