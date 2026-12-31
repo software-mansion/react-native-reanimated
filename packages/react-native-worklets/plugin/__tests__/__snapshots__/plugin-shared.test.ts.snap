@@ -225,7 +225,7 @@ function Box() {
 exports[`babel plugin core (bundleless mode) closure handling allows assigning to a captured variable 1`] = `
 "let x = 0;
 const _worklet_1_init_data = {
-  code: "(function foo_testJs1(){let[x]=this.__closure;if(x>1){x=0;}})",
+  code: "(function foo_testJs1(){let{0:x}=this.__closure;if(x>1){x=0;}})",
   location: "test.js"
 };
 const foo = function foo_testJs1Factory([_worklet_1_init_data, x]) {
@@ -251,7 +251,7 @@ exports[`babel plugin core (bundleless mode) closure handling captures locally b
   log: () => 42
 };
 const _worklet_1_init_data = {
-  code: "(function f_testJs1(){let[console]=this.__closure;console.log(console);})",
+  code: "(function f_testJs1(){let{0:console}=this.__closure;console.log(console);})",
   location: "test.js"
 };
 const f = function f_testJs1Factory([_worklet_1_init_data, console]) {
@@ -274,7 +274,7 @@ exports[`babel plugin core (bundleless mode) closure handling captures multiple 
 "const a = 1;
 const b = 2;
 const _worklet_1_init_data = {
-  code: "(function foo_testJs1(){let[a,b]=this.__closure;return a+b;})",
+  code: "(function foo_testJs1(){let{0:a,1:b}=this.__closure;return a+b;})",
   location: "test.js"
 };
 const foo = function foo_testJs1Factory([_worklet_1_init_data, a, b]) {

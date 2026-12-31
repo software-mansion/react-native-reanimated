@@ -8,7 +8,6 @@ import type {
   VariableDeclaration,
 } from '@babel/types';
 import {
-  arrayPattern,
   assertBlockStatement,
   blockStatement,
   callExpression,
@@ -25,6 +24,9 @@ import {
   isProgram,
   isVariableDeclaration,
   memberExpression,
+  numericLiteral,
+  objectPattern,
+  objectProperty,
   restElement,
   returnStatement,
   thisExpression,
@@ -305,8 +307,10 @@ function getClosurePlugin(
 ): PluginItem {
   const closureDeclaration = variableDeclaration('let', [
     variableDeclarator(
-      arrayPattern(
-        closureVariables.map((variable) => identifier(variable.name))
+      objectPattern(
+        closureVariables.map((variable, index) =>
+          objectProperty(numericLiteral(index), identifier(variable.name))
+        )
       ),
       memberExpression(thisExpression(), identifier('__closure'))
     ),
