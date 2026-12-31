@@ -3,6 +3,7 @@
 
 #include <reanimated/Compat/ReactNativeDebug.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -200,11 +201,16 @@ void CSSTransitionsRegistry::updateInUpdatesRegistry(
     const std::shared_ptr<CSSTransition> &transition,
     const folly::dynamic &updates) {
   const auto &shadowNode = transition->getShadowNode();
+  const auto &transitionProperties = transition->getLoopProperties();
+  if (!updates.empty() &&
+      std::ranges::all_of(transitionProperties, [&](const auto &prop) { return updates.count(prop) != 0; })) {
+    setInUpdatesRegistry(shadowNode->getFamilyShared(), updates);
+    return;
+  }
   const auto &lastUpdates = getUpdatesFromRegistry(shadowNode->getTag());
   if (updates.empty() && lastUpdates.empty()) {
     return;
   }
-  const auto &transitionProperties = transition->getLoopProperties();
 
   folly::dynamic filteredUpdates = folly::dynamic::object;
 

@@ -236,9 +236,7 @@ folly::dynamic OperationsStyleInterpolator::interpolateOperations(
 
     // fromOperation and toOperation have the same type
     const auto &interpolator = interpolators_->at(fromOperation->type);
-    const auto interpolationResult =
-        interpolator->interpolate(keyframeProgress, fromOperation, toOperation, updateContext);
-    result.push_back(interpolationResult->toDynamic());
+    result.push_back(interpolator->interpolate(keyframeProgress, fromOperation, toOperation, updateContext));
   }
 
   return result;

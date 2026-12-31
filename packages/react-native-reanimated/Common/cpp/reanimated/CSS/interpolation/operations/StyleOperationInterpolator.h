@@ -24,7 +24,7 @@ class StyleOperationInterpolator {
   virtual ~StyleOperationInterpolator() = default;
 
   std::shared_ptr<StyleOperation> getDefaultOperation() const;
-  virtual std::unique_ptr<StyleOperation> interpolate(
+  virtual folly::dynamic interpolate(
       double progress,
       const std::shared_ptr<StyleOperation> &from,
       const std::shared_ptr<StyleOperation> &to,

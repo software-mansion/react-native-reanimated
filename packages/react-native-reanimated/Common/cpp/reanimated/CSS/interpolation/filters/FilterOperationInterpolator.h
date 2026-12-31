@@ -14,7 +14,7 @@ class FilterOperationInterpolator final : public StyleOperationInterpolator {
  public:
   using StyleOperationInterpolator::StyleOperationInterpolator;
 
-  std::unique_ptr<StyleOperation> interpolate(
+  folly::dynamic interpolate(
       double progress,
       const std::shared_ptr<StyleOperation> &from,
       const std::shared_ptr<StyleOperation> &to,

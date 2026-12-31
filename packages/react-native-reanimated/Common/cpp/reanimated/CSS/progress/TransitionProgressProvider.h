@@ -67,7 +67,7 @@ class TransitionProgressProvider final {
 
   TransitionProgressState getState() const;
   double getMinDelay(double timestamp) const;
-  TransitionPropertyProgressProviders getPropertyProgressProviders() const;
+  const TransitionPropertyProgressProviders &getPropertyProgressProviders() const;
   std::unordered_set<std::string> getRemovedProperties() const;
 
   void setMilestoneReporter(MilestoneReporter reporter);
