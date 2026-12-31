@@ -23,6 +23,11 @@ export function valueSetter<Value>(
       (value as unknown as AnimationObject).onFrame !== undefined &&
       (value as unknown as AnimationObject).onStart !== undefined)
   ) {
+    const startedInCallback = mutable._animation;
+    if (startedInCallback) {
+      startedInCallback.cancelled = true;
+      mutable._animation = null;
+    }
     const animation: AnimationObject<Value> =
       typeof value === 'function'
         ? // TODO TYPESCRIPT fix this after fixing AnimationObject type
