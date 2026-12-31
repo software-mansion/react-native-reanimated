@@ -11,17 +11,19 @@ import type {
   LayoutAnimationType,
   LayoutAnimationValues,
   LiveLayoutLeaf,
-  Mutable,
   NativeLayoutBuilds,
   NativeLayoutLimits,
   NativeLayoutPlatformRules,
   NativeLeafTrack,
   NestedObjectValues,
 } from '../commonTypes';
-import type { LayoutAnimationStart } from './layoutAnimationStarts';
+import type {
+  LayoutAnimationStart,
+  LayoutAnimationValue,
+} from './layoutAnimationStarts';
 import {
   callLayoutCallback,
-  makeMutableUI,
+  makeLayoutAnimationValue,
   startAtLateFirstFrame,
 } from './layoutAnimationStarts';
 import type { LiveLeafRelation, NativeLeaf } from './nativeLeaves';
@@ -44,7 +46,7 @@ import {
 export type LayoutFrameDriver = {
   currentAnimationForTag: Map<number, LayoutAnimation['animations']>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  mutableValuesForTag: Map<number, Mutable<any>>;
+  mutableValuesForTag: Map<number, LayoutAnimationValue<any>>;
   getMountStart: () => LayoutAnimationStart | undefined;
   getStartTimestamp: () => number;
   getNativeFrameLag: () => number;
@@ -421,7 +423,7 @@ export function createNativeLayoutBuilds({
       animations[liveLeaf.key] = leaf;
       values[liveLeaf.key] = currentOfNativeLeaf(leaf);
     }
-    const value = makeMutableUI(values);
+    const value = makeLayoutAnimationValue(values);
     value._animation = withStyleAnimation(animations, callLayoutCallback);
     currentAnimationForTag.set(tag, animations);
     mutableValuesForTag.set(tag, value);

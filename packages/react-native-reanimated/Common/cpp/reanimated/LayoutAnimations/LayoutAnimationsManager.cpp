@@ -301,7 +301,6 @@ bool LayoutAnimationsManager::callLayoutAnimationsManager(
     const std::function<void(jsi::Runtime &, const jsi::Function &)> &call) {
   return runGuardedOnUIRuntime(rt, methodName, [&](jsi::Runtime &runtime) {
     const auto method = runtime.global()
-                            .getPropertyAsObject(runtime, "global")
                             .getPropertyAsObject(runtime, "LayoutAnimationsManager")
                             .getPropertyAsFunction(runtime, methodName);
     call(runtime, method);
@@ -333,26 +332,22 @@ bool LayoutAnimationsManager::runGuardedOnUIRuntime(
 void LayoutAnimationsManager::transferConfigFromNativeID(const int nativeId, const int tag) {
   auto lock = std::unique_lock<std::recursive_mutex>(animationsMutex_);
   auto sharedTransitionLock = std::unique_lock<std::mutex>(sharedTransitionManager_->mutex_);
-  const auto entering = enteringAnimationsForNativeID_[nativeId];
-  if (entering.config) {
-    enteringAnimations_.insert_or_assign(tag, entering);
+  auto entering = enteringAnimationsForNativeID_.extract(nativeId);
+  if (entering && entering.mapped().config) {
+    enteringAnimations_.insert_or_assign(tag, std::move(entering.mapped()));
   }
-  enteringAnimationsForNativeID_.erase(nativeId);
 
-  const auto sharedTransitionConfig = sharedTransitionsForNativeID_[nativeId];
-  if (sharedTransitionConfig.animation) {
+  auto shared = sharedTransitionsForNativeID_.extract(nativeId);
+  if (shared && shared.mapped().animation) {
     sharedTransitionManager_->setName(tag, sharedTransitionManager_->nativeIDToName_[nativeId]);
-    sharedTransitions_.insert_or_assign(tag, sharedTransitionConfig);
+    sharedTransitions_.insert_or_assign(tag, std::move(shared.mapped()));
   }
-  sharedTransitionsForNativeID_.erase(nativeId);
   sharedTransitionManager_->nativeIDToName_.erase(nativeId);
 
-  // Transfer progress shared transition config from nativeId to view tag
-  const auto progressConfig = progressSharedTransitionsForNativeID_[nativeId];
-  if (progressConfig) {
-    progressSharedTransitions_.insert_or_assign(tag, RegisteredLayoutAnimation{.config = progressConfig});
+  auto progress = progressSharedTransitionsForNativeID_.extract(nativeId);
+  if (progress && progress.mapped()) {
+    progressSharedTransitions_.insert_or_assign(tag, RegisteredLayoutAnimation{.config = std::move(progress.mapped())});
   }
-  progressSharedTransitionsForNativeID_.erase(nativeId);
 }
 
 std::shared_ptr<SharedTransitionManager> LayoutAnimationsManager::getSharedTransitionManager() {

@@ -69,10 +69,9 @@ describe('updateLayoutAnimations', () => {
     ]);
   });
 
-  test('configures an unmounting exit without the unmounting flag in the batch item', () => {
+  test('sends an exit with its frame driver setting', () => {
     updateLayoutAnimations(4, LayoutAnimationType.EXITING, animation, {
       frameDriven: false,
-      isUnmounting: true,
     });
 
     expect(lastBatch()).toStrictEqual([

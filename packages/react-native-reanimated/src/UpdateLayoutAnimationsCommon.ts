@@ -21,7 +21,6 @@ export type UpdateLayoutAnimations = (
 
 interface LayoutAnimationUpdateOptions {
   frameDriven?: boolean | undefined;
-  isUnmounting?: boolean | undefined;
   sharedTransitionTag?: string | undefined;
   sharedTransitionContentFade?: SharedTransitionContentFade | undefined;
   sharedTransitionCallback?: ((finished: boolean) => void) | undefined;

@@ -175,7 +175,11 @@ export type ProgressSharedTransitionAnimation = (
 type ChangedStyle = { key: string; current: unknown; target: unknown };
 
 // `globalOrigin*` and `transformMatrix` repeat `origin*` and `transform`.
-const ALIAS_NAMES = ['GlobalOriginX', 'GlobalOriginY', 'TransformMatrix'];
+const ALIAS_NAMES = new Set([
+  'GlobalOriginX',
+  'GlobalOriginY',
+  'TransformMatrix',
+]);
 const GEOMETRY_KEYS = [
   'originX',
   'originY',
@@ -201,10 +205,17 @@ function isEqual(a: unknown, b: unknown): boolean {
   const aRecord = a as Record<string, unknown>;
   const bRecord = b as Record<string, unknown>;
   const keys = Object.keys(aRecord);
-  return (
-    keys.length === Object.keys(bRecord).length &&
-    keys.every((key) => isEqual(aRecord[key], bRecord[key]))
-  );
+  if (keys.length !== Object.keys(bRecord).length) {
+    return false;
+  }
+  for (const key of keys) {
+    const current = aRecord[key];
+    const target = bRecord[key];
+    if (current !== target && !isEqual(current, target)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A transparent color takes the RGB of the other color, as in
@@ -235,7 +246,11 @@ function getChangedStyles(
     const name = currentKey.slice('current'.length);
     const current = record[currentKey];
     const target = record['target' + name];
-    if (ALIAS_NAMES.includes(name) || isEqual(current, target)) {
+    if (
+      current === target ||
+      ALIAS_NAMES.has(name) ||
+      isEqual(current, target)
+    ) {
       continue;
     }
     const isColorStyle = name.endsWith('Color');
@@ -388,12 +403,12 @@ function getSourceValue(record: Record<string, unknown>, key: string) {
 
 function getCustomInitialStyle(
   values: SharedTransitionAnimationsValues,
-  animations: StyleProps
+  animations: StyleProps,
+  changedStyles: ChangedStyle[]
 ): StyleProps {
   'worklet';
   const record = values as unknown as Record<string, unknown>;
-  const styles: Pick<ChangedStyle, 'key' | 'current'>[] =
-    getChangedStyles(values);
+  const styles: Pick<ChangedStyle, 'key' | 'current'>[] = [...changedStyles];
   for (const key in animations) {
     const current = getSourceValue(record, key);
     if (current !== undefined && !styles.some((style) => style.key === key)) {
@@ -760,10 +775,16 @@ export class SharedTransition
             contentOpacity.target
           );
         }
-        const initialValues = getCustomInitialStyle(values, animations);
+        const changedStyles = getChangedStyles(values);
+        const initialValues = getCustomInitialStyle(
+          values,
+          animations,
+          changedStyles
+        );
         if (values.currentClipOriginX !== undefined) {
-          const clipClock = changedClipKeysOf(values).some(
-            (key) => delayedAnimations[key] === undefined
+          const clipClock = changedStyles.some(
+            ({ key }) =>
+              CLIP_KEYS.includes(key) && delayedAnimations[key] === undefined
           );
           Object.assign(
             delayedAnimations,
@@ -901,13 +922,6 @@ export class SharedTransition
       return style;
     };
   }
-}
-
-function changedClipKeysOf(values: SharedTransitionAnimationsValues) {
-  'worklet';
-  return getChangedStyles(values)
-    .map(({ key }) => key)
-    .filter((key) => CLIP_KEYS.includes(key));
 }
 
 function warnUnsupportedModifier(name: string) {

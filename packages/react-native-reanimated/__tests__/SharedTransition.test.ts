@@ -639,6 +639,17 @@ describe('SharedTransition with a clip', () => {
     expect(animations.sharedTransitionClipProgress).toBe(1);
   });
 
+  test('uses the default progress for the part of the clip left out of a custom animation', () => {
+    const { initialValues, animations } = SharedTransition.custom(() => {
+      'worklet';
+      return { clipWidth: withTiming(150) };
+    }).build()(clippedLayoutValues);
+    expect(initialValues.clipWidth).toBe(100);
+    expect(initialValues.sharedTransitionClipProgress).toBe(0);
+    expect(animations.clipWidth.toValue).toBe(150);
+    expect(animations.sharedTransitionClipProgress).toHaveProperty('onFrame');
+  });
+
   test('leaves the clip progress of a gesture to the native side', () => {
     const style = SharedTransition.progressAnimation(() => {
       'worklet';
