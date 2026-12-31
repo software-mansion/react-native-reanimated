@@ -1,8 +1,13 @@
 'use strict';
 import type { AnimationObject, Mutable } from './commonTypes';
 
+export type AnimationState<Value> = Pick<
+  Mutable<Value>,
+  'value' | '_value' | '_animation'
+>;
+
 export function valueSetter<Value>(
-  mutable: Mutable<Value>,
+  mutable: AnimationState<Value>,
   value: Value,
   forceUpdate = false
 ): void {

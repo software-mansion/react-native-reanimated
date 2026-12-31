@@ -1,11 +1,10 @@
 'use strict';
 
-import type { ShareableHost } from 'react-native-worklets';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
-import type { Mutable, Timestamp } from '../commonTypes';
-import { mutableHostDecorator } from '../mutablesCommon';
+import type { Timestamp } from '../commonTypes';
+import type { AnimationState } from '../valueSetter';
 
 // Android moves the start of an animator whose first frame is two frames
 // (at 60 Hz) late.
@@ -40,11 +39,26 @@ export function startAtLateFirstFrame(
   };
 }
 
-export function makeMutableUI<TValue>(initial: TValue): Mutable<TValue> {
+export type LayoutAnimationValue<T> = AnimationState<T> & {
+  onChange?: ((value: T) => void) | undefined;
+};
+
+export function makeLayoutAnimationValue<T>(
+  initial: T
+): LayoutAnimationValue<T> {
   'worklet';
-  return mutableHostDecorator({
+  const state: LayoutAnimationValue<T> = {
     value: initial,
-  } as ShareableHost<TValue> & Mutable<TValue>);
+    _animation: null,
+    get _value() {
+      return state.value;
+    },
+    set _value(value: T) {
+      state.value = value;
+      state.onChange?.(value);
+    },
+  };
+  return state;
 }
 
 export function reportLayoutError(error: unknown) {

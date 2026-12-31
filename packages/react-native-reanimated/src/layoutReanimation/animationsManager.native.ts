@@ -2,7 +2,7 @@
 
 import { runOnUISync } from 'react-native-worklets';
 
-import { cancelAnimation, withStyleAnimation } from '../animation';
+import { withStyleAnimation } from '../animation';
 import type { MovableStyleLayoutAnimation } from '../animation/styleAnimation';
 import { isValidLayoutAnimationProp } from '../animation/util';
 import { IS_ANDROID, logger } from '../common';
@@ -11,25 +11,25 @@ import type {
   LayoutAnimationsManager,
   LayoutAnimationValues,
   NativeLayoutBuilds,
-  SharedValue,
   Timestamp,
 } from '../commonTypes';
 import { LayoutAnimationType } from '../commonTypes';
 import { getStaticFeatureFlag } from '../featureFlags';
+import { valueSetter } from '../valueSetter';
 import type {
   LayoutAnimationStart,
+  LayoutAnimationValue,
   LayoutBatch,
 } from './layoutAnimationStarts';
 import {
   callLayoutCallback,
-  makeMutableUI,
+  makeLayoutAnimationValue,
   reportLayoutError,
   startAtLateFirstFrame,
 } from './layoutAnimationStarts';
 import type { LayoutFrameDriver } from './nativeLayoutBuilds';
 import { createNativeLayoutBuilds } from './nativeLayoutBuilds';
 
-const TAG_OFFSET = 1e9;
 const USE_ANIMATION_BACKEND = getStaticFeatureFlag('USE_ANIMATION_BACKEND');
 const PLAYS_NATIVE_LAYOUT_ANIMATIONS = getStaticFeatureFlag(
   IS_ANDROID
@@ -39,34 +39,14 @@ const PLAYS_NATIVE_LAYOUT_ANIMATIONS = getStaticFeatureFlag(
 
 function startObservingProgress(
   tag: number,
-  sharedValue: SharedValue<Record<string, unknown>>,
+  state: LayoutAnimationValue<Record<string, unknown>>,
   scheduleFlush: () => void
 ): void {
   'worklet';
-  sharedValue.addListener(tag + TAG_OFFSET, () => {
-    global._notifyAboutProgress(tag, sharedValue.value);
+  state.onChange = (current) => {
+    global._notifyAboutProgress(tag, current);
     scheduleFlush();
-  });
-}
-
-function removeProgressListener(
-  tag: number,
-  sharedValue: SharedValue<number>
-): void {
-  'worklet';
-  sharedValue.removeListener(tag + TAG_OFFSET);
-}
-
-function stopObservingProgress(
-  tag: number,
-  sharedValue: SharedValue<number>,
-  scheduleFlush: () => void,
-  removeView = false
-): void {
-  'worklet';
-  removeProgressListener(tag, sharedValue);
-  global._notifyAboutEnd(tag, removeView);
-  scheduleFlush();
+  };
 }
 
 function warnAboutUnsupportedProps(animations: Record<string, unknown>) {
@@ -161,9 +141,9 @@ function createLayoutAnimationManager(
       return;
     }
     // native already made its cleanup, so we just do cleanup here on JS side
-    value.removeListener(tag + TAG_OFFSET);
+    value.onChange = undefined;
     try {
-      cancelAnimation(value);
+      valueSetter(value, value.value);
     } catch (error) {
       reportLayoutError(error);
     } finally {
@@ -244,10 +224,10 @@ function createLayoutAnimationManager(
 
     let value = mutableValuesForTag.get(tag);
     if (value === undefined) {
-      value = makeMutableUI(style.initialValues);
+      value = makeLayoutAnimationValue(style.initialValues);
       mutableValuesForTag.set(tag, value);
     } else {
-      removeProgressListener(tag, value);
+      value.onChange = undefined;
       value._value = style.initialValues;
     }
 
@@ -259,7 +239,9 @@ function createLayoutAnimationManager(
           currentAnimationForTag.delete(tag);
           mutableValuesForTag.delete(tag);
           const shouldRemoveView = type === LayoutAnimationType.EXITING;
-          stopObservingProgress(tag, value, scheduleFlush, shouldRemoveView);
+          value.onChange = undefined;
+          global._notifyAboutEnd(tag, shouldRemoveView);
+          scheduleFlush();
         }
         if (style.callback) {
           callLayoutCallback(style, finished);
@@ -276,7 +258,7 @@ function createLayoutAnimationManager(
     }
     global.__frameTimestamp = startTimestamp;
     try {
-      value.value = animation;
+      valueSetter(value, animation);
     } finally {
       global.__frameTimestamp = previousFrameTimestamp;
       startCaller = previousStartCaller;

@@ -269,6 +269,57 @@ describe('LayoutAnimationsManager', () => {
     expect(globalThis._notifyAboutEnd).toHaveBeenCalledWith(7, true);
   });
 
+  test('keeps the listener of a new animation started by the end callback', () => {
+    const tag = 84;
+    const second = jest.fn();
+    const first = jest.fn(() => {
+      manager.start(
+        tag,
+        LayoutAnimationType.LAYOUT,
+        {},
+        makePendingConfig(second)
+      );
+    });
+    manager.start(tag, LayoutAnimationType.LAYOUT, {}, () => ({
+      ...makeConfig([])(),
+      callback: first,
+    }));
+
+    expect(first).toHaveBeenCalledWith(true);
+    expect(globalThis._notifyAboutEnd).toHaveBeenCalledTimes(1);
+    expect(globalThis._notifyAboutProgress).toHaveBeenCalledTimes(2);
+    expect(globalThis._notifyAboutProgress).toHaveBeenLastCalledWith(tag, {
+      originX: 0,
+    });
+    manager.stop(tag);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledWith(false);
+    expect(globalThis._notifyAboutEnd).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not send progress when a leaf stops its own frame', () => {
+    const tag = 85;
+    const callback = jest.fn();
+    const leaf: AnimationObject = {
+      current: 0,
+      onStart: jest.fn(),
+      onFrame() {
+        manager.stop(tag);
+        return false;
+      },
+    };
+    manager.start(tag, LayoutAnimationType.LAYOUT, {}, () => ({
+      initialValues: { originX: 0 },
+      animations: { originX: leaf as unknown as number },
+      callback,
+    }));
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(false);
+    expect(globalThis._notifyAboutProgress).not.toHaveBeenCalled();
+    expect(globalThis._notifyAboutEnd).not.toHaveBeenCalled();
+  });
+
   test('reports both completions when a tag restarts before a pull', () => {
     const config = makeConfig([]);
 
@@ -1797,6 +1848,32 @@ describe('LayoutAnimationsManager', () => {
       targetWidth: GROW.currentWidth,
       targetHeight: GROW.currentHeight,
     };
+    test.each([ReduceMotion.Never, ReduceMotion.Always, ReduceMotion.System])(
+      'applies %s on each start of a linear transition',
+      (rule) => {
+        const layout = new LinearTransition()
+          .frameDriven()
+          .reduceMotion(rule)
+          .build();
+        const previous = ReducedMotionManager.uiValue.value;
+        try {
+          for (const enabled of [false, true]) {
+            ReducedMotionManager.uiValue.value = enabled;
+            const { animations } = onUIRuntime(() => layout(MOVE_X));
+            const reduceMotion =
+              rule === ReduceMotion.System
+                ? enabled
+                : rule === ReduceMotion.Always;
+            for (const leaf of Object.values(animations)) {
+              expect(leaf).toHaveProperty('reduceMotion', reduceMotion);
+            }
+          }
+        } finally {
+          ReducedMotionManager.uiValue.value = previous;
+        }
+      }
+    );
+
     let lastBuildId = 600;
     const summaryOf = (
       layout: (values: LayoutAnimationValues) => LayoutAnimation,

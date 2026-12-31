@@ -157,18 +157,21 @@ export class BaseAnimationBuilder {
   }
 
   getDelayFunction(): AnimationFunction {
-    const isDelayProvided = this.randomizeDelay || this.delayV;
     const reduceMotion = this.getReduceMotion();
-    return isDelayProvided
-      ? (delay, animation) => {
-          'worklet';
-          return withDelay(delay, animation, reduceMotion);
-        }
-      : (_, animation) => {
-          'worklet';
-          animation.reduceMotion = getReduceMotionFromConfig(reduceMotion);
-          return animation;
-        };
+    if (this.randomizeDelay || this.delayV) {
+      return (delay, animation) => {
+        'worklet';
+        return withDelay(delay, animation, reduceMotion);
+      };
+    }
+    switch (reduceMotion) {
+      case ReduceMotion.Always:
+        return withReducedMotion;
+      case ReduceMotion.Never:
+        return withFullMotion;
+      default:
+        return withSystemMotion;
+    }
   }
 
   static build<T extends typeof BaseAnimationBuilder>(
@@ -178,3 +181,21 @@ export class BaseAnimationBuilder {
     return instance.build();
   }
 }
+
+const withSystemMotion: AnimationFunction = (_, animation) => {
+  'worklet';
+  animation.reduceMotion = getReduceMotionFromConfig();
+  return animation;
+};
+
+const withReducedMotion: AnimationFunction = (_, animation) => {
+  'worklet';
+  animation.reduceMotion = true;
+  return animation;
+};
+
+const withFullMotion: AnimationFunction = (_, animation) => {
+  'worklet';
+  animation.reduceMotion = false;
+  return animation;
+};
