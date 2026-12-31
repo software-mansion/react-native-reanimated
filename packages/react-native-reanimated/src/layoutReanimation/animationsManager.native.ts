@@ -150,12 +150,10 @@ function createLayoutAnimationManager(): LayoutAnimationsManager {
     }
     // native already made its cleanup, so we just do cleanup here on JS side
     value.removeListener(tag + TAG_OFFSET);
-    try {
-      cancelAnimation(value);
-    } finally {
-      currentAnimationForTag.delete(tag);
-      mutableValuesForTag.delete(tag);
-    }
+    // The cancel callback can start a new animation for this tag.
+    currentAnimationForTag.delete(tag);
+    mutableValuesForTag.delete(tag);
+    cancelAnimation(value);
   };
 
   return {
